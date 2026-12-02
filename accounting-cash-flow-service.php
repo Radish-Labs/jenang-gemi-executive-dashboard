@@ -321,3 +321,45 @@ function jg_accounting_purchase_order_payment_ledger_rows_read(PDO $skuPdo, stri
         ];
     }, $stmt->fetchAll());
 }
+
+/**
+ * The cash-flow ledger as CSV rows: every movement in the report that matches the page's filters
+ * (flow "all", "income" or "cost", and the same free-text search as the page), header first.
+ * Text cells that a spreadsheet would read as a formula are prefixed with an apostrophe.
+ * @return list<list<string|int>>
+ */
+function jg_accounting_cash_flow_csv_rows(array $report, string $flow = 'all', string $search = ''): array
+{
+    $flow = in_array($flow, ['income', 'cost'], true) ? $flow : 'all';
+    $needle = function_exists('mb_strtolower') ? mb_strtolower(trim($search), 'UTF-8') : strtolower(trim($search));
+    $lower = static fn (string $value): string => function_exists('mb_strtolower') ? mb_strtolower($value, 'UTF-8') : strtolower($value);
+    $text = static function (mixed $value): string {
+        $value = trim((string) ($value ?? ''));
+        return $value !== '' && in_array($value[0], ['=', '+', '-', '@', "\t", "\r"], true) ? "'" . $value : $value;
+    };
+    $rows = [['Date', 'Flow', 'Transaction', 'Counterparty', 'Category', 'Source', 'Account', 'Reference', 'Notes', 'Receipt', 'Amount']];
+    foreach ((array) ($report['transactions'] ?? []) as $row) {
+        if (!is_array($row)) continue;
+        $rowFlow = (string) ($row['flow'] ?? '');
+        if ($flow !== 'all' && $rowFlow !== $flow) continue;
+        if ($needle !== '') {
+            $haystack = $lower(implode(' ', array_map(static fn (string $key): string => (string) ($row[$key] ?? ''), ['transaction', 'category', 'source_label', 'counterparty', 'account', 'reference', 'notes'])));
+            if (!str_contains($haystack, $needle)) continue;
+        }
+        $rows[] = [
+            (string) ($row['date'] ?? ''),
+            $rowFlow === 'income' ? 'Money in' : 'Money out',
+            $text($row['transaction'] ?? ''),
+            $text($row['counterparty'] ?? ''),
+            $text($row['category'] ?? ''),
+            $text($row['source_label'] ?? ''),
+            $text($row['account'] ?? ''),
+            $text($row['reference'] ?? ''),
+            $text($row['notes'] ?? ''),
+            $text($row['receipt_url'] ?? ''),
+            (int) ($row['amount'] ?? 0),
+        ];
+    }
+    return $rows;
+}
+

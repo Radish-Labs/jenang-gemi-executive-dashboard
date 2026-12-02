@@ -15,6 +15,17 @@ if (session_status() === PHP_SESSION_ACTIVE) {
     session_write_close();
 }
 
+// ?check=1 answers at once with the current change sequence: one read, no held worker.
+// The dashboard polls this while its tab is visible. The stream below stays for older clients.
+if (isset($_GET['check'])) {
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store, max-age=0');
+    $state = analyticsReadLiveState();
+    $state['sequence'] = max(0, (int) ($state['sequence'] ?? 0));
+    echo json_encode(['ok' => true] + $state, JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
 header('Content-Type: text/event-stream; charset=utf-8');
 header('Cache-Control: no-cache, no-transform');
 header('Connection: keep-alive');

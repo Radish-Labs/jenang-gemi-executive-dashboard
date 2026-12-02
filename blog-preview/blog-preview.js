@@ -27,3 +27,14 @@ document.querySelector('.preview-body')?.addEventListener('click', (event) => {
 document.querySelector('[data-youtube-player-close]')?.addEventListener('click', closePlayer);
 playerDialog?.addEventListener('click', (event) => { if (event.target === playerDialog) closePlayer(); });
 playerDialog?.addEventListener('close', () => playerFrame?.replaceChildren());
+
+const copyButton = document.querySelector('[data-copy-preview-link]');
+copyButton?.addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(window.location.href);
+    copyButton.textContent = 'Link copied';
+  } catch (_error) {
+    copyButton.textContent = 'Copy from the address bar';
+  }
+  window.setTimeout(() => { copyButton.textContent = 'Copy link'; }, 2200);
+});

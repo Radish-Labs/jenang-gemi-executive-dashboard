@@ -4,11 +4,13 @@ if (root) {
   const endpoint = root.dataset.endpoint || '../api/blogs/';
   const csrfToken = root.dataset.csrfToken || '';
   const topics = {
-    'healthy-eating': { label: 'Healthy Eating', accent: '#9dff00' },
-    'keeping-fit': { label: 'Keeping Fit', accent: '#22d3ee' },
-    'losing-weight': { label: 'Losing Weight', accent: '#ffd400' },
-    'diabetes-remission': { label: 'Diabetes Remission', accent: '#a78bfa' }
+    'healthy-eating': { label: 'Healthy eating' },
+    'keeping-fit': { label: 'Keeping fit' },
+    'losing-weight': { label: 'Losing weight' },
+    'diabetes-remission': { label: 'Diabetes remission' }
   };
+  const statusTones = { draft: '', in_review: 'is-warn', scheduled: 'is-info', ready: 'is-ink', archived: '' };
+  const PAGE_SIZE = 10;
   const statusLabels = { draft: 'Draft', in_review: 'In review', scheduled: 'Scheduled', ready: 'Ready in queue', archived: 'Archived' };
 
   const elements = {
@@ -74,7 +76,13 @@ if (root) {
     deliveryControl: root.querySelector('[data-delivery-control]'),
     deliveryLabel: root.querySelector('[data-delivery-label]'),
     sandboxLink: root.querySelector('[data-sandbox-link]'),
-    workbench: root.querySelector('.blog-workbench')
+    workbench: root.querySelector('.blog-workbench'),
+    editorHeading: root.querySelector('[data-editor-heading]'),
+    libraryCount: root.querySelector('[data-library-count]'),
+    libraryPager: root.querySelector('[data-library-pager]'),
+    libraryPageText: root.querySelector('[data-library-page-text]'),
+    checksCount: root.querySelector('[data-checks-count]'),
+    coverName: root.querySelector('[data-cover-name]')
   };
 
   const state = {
@@ -103,7 +111,9 @@ if (root) {
     suppressYoutubeClick: false,
     imageLayoutFrame: 0,
     delivery: null,
-    deliverySaving: false
+    deliverySaving: false,
+    page: 0,
+    mode: 'library'
   };
 
   const HISTORY_LIMIT = 100;
@@ -258,15 +268,16 @@ if (root) {
     if (!delivery || !elements.deliveryControl) return;
     state.delivery = delivery;
     const descriptions = {
-      off: 'Off · public page hidden',
-      sandbox: 'Sandbox · unlisted and noindex',
-      live: 'Live · public and indexable'
+      off: 'Nothing is published; the article page is hidden',
+      sandbox: 'Articles go to the unlisted sandbox page only',
+      live: 'Scheduled articles publish to zerofoods.id'
     };
     elements.deliveryLabel.textContent = descriptions[delivery.mode] || delivery.label || 'Off';
     elements.deliveryControl.dataset.mode = delivery.mode;
     statusLabels.ready = delivery.mode === 'live' ? 'Published' : 'Ready in queue';
+    statusTones.ready = delivery.mode === 'live' ? 'is-good' : 'is-ink';
     const readyMetricLabel = root.querySelector('[data-library-status="ready"] span');
-    if (readyMetricLabel) readyMetricLabel.textContent = statusLabels.ready;
+    if (readyMetricLabel) readyMetricLabel.textContent = delivery.mode === 'live' ? 'Published' : 'Queue';
     elements.deliveryControl.querySelectorAll('[data-delivery-mode]').forEach((button) => {
       button.classList.toggle('is-active', button.dataset.deliveryMode === delivery.mode);
       button.setAttribute('aria-pressed', String(button.dataset.deliveryMode === delivery.mode));
@@ -375,21 +386,41 @@ if (root) {
     return posts;
   };
 
+  const formatShortDate = (value, withTime) => {
+    if (!value) return '';
+    const date = new Date(`${value}:00+07:00`);
+    if (Number.isNaN(date.getTime())) return '';
+    const parts = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Jakarta' }).formatToParts(date);
+    const part = (type) => parts.find((item) => item.type === type)?.value || '';
+    return withTime ? `${part('day')} ${part('month')} ${part('hour')}.${part('minute')}` : `${part('day')} ${part('month')}`;
+  };
+
   const renderLibrary = () => {
     const posts = filteredPosts();
+    const pages = Math.max(1, Math.ceil(posts.length / PAGE_SIZE));
+    state.page = Math.min(Math.max(0, state.page), pages - 1);
+    elements.libraryPager.hidden = pages <= 1;
+    elements.libraryPageText.textContent = `${state.page + 1} / ${pages}`;
+    root.querySelector('[data-library-page="-1"]').disabled = state.page === 0;
+    root.querySelector('[data-library-page="1"]').disabled = state.page >= pages - 1;
     if (!posts.length) {
-      elements.library.innerHTML = `<div class="blog-library-empty">${state.posts.length ? 'No articles match these filters.' : 'No articles yet. Create the first ZERO story when you are ready.'}</div>`;
+      elements.libraryCount.textContent = state.posts.length ? `0 of ${state.posts.length} articles` : '';
+      elements.library.innerHTML = `<tr class="g-empty-row"><td colspan="5"><div class="g-table-empty"><strong>${state.posts.length ? 'No articles match' : 'No articles yet'}</strong><span>${state.posts.length ? 'Try another status, topic or search.' : 'Create the first ZERO story when you are ready.'}</span></div></td></tr>`;
       return;
     }
-    elements.library.innerHTML = posts.map((post) => {
+    const visible = posts.slice(state.page * PAGE_SIZE, state.page * PAGE_SIZE + PAGE_SIZE);
+    elements.libraryCount.textContent = `${visible.length} of ${posts.length} article${posts.length === 1 ? '' : 's'}`;
+    elements.library.innerHTML = visible.map((post, index) => {
       const topic = topics[post.topic] || topics['healthy-eating'];
       const effectiveStatus = post.effective_status || post.status;
-      const timing = effectiveStatus === 'scheduled' || effectiveStatus === 'ready' ? formatSchedule(post.scheduled_at) : `Edited ${relativeTime(post.updated_at)}`;
-      return `<button type="button" class="blog-library-item${Number(elements.id.value) === post.id ? ' is-active' : ''}" data-post-id="${post.id}">
-        <span class="blog-library-item-meta"><span class="blog-status-pill" data-status="${escapeHtml(effectiveStatus)}">${escapeHtml(statusLabels[effectiveStatus] || effectiveStatus)}</span><span class="blog-topic-pill" style="--topic-color:${topic.accent}">${escapeHtml(topic.label)}</span></span>
-        <strong>${escapeHtml(post.title || 'Untitled article')}</strong>
-        <small>${escapeHtml(timing)} · ${Number(post.word_count || 0).toLocaleString()} words</small>
-      </button>`;
+      const when = effectiveStatus === 'scheduled' ? formatShortDate(post.scheduled_at, true) : (effectiveStatus === 'ready' ? formatShortDate(post.scheduled_at, false) : '');
+      return `<tr class="blog-library-item${Number(elements.id.value) === post.id ? ' is-active' : ''}" data-post-id="${post.id}" style="animation-delay:${Math.min(index, 10) * 18}ms">
+        <td class="g-cell-title"><button type="button" class="g-row-link">${escapeHtml(post.title || 'Untitled article')}</button></td>
+        <td class="g-cell-muted">${escapeHtml(topic.label)}</td>
+        <td>${escapeHtml(post.author || '')}</td>
+        <td><span class="ed-pill blog-status-pill ${statusTones[effectiveStatus] || ''}" data-status="${escapeHtml(effectiveStatus)}">${escapeHtml(statusLabels[effectiveStatus] || effectiveStatus)}</span></td>
+        <td class="g-cell-mono" title="${escapeHtml(`Edited ${relativeTime(post.updated_at)} · ${Number(post.word_count || 0).toLocaleString()} words`)}">${escapeHtml(when || '–')}</td>
+      </tr>`;
     }).join('');
   };
 
@@ -398,7 +429,7 @@ if (root) {
       elements.historyList.innerHTML = '<p class="blog-muted">No earlier versions yet. A version is added whenever saved content changes.</p>';
       return;
     }
-    elements.historyList.innerHTML = state.revisions.map((revision) => `<div class="blog-history-item"><span><strong>Version ${revision.version}</strong><small>${escapeHtml(new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' }).format(new Date(revision.created_at)))} WIB</small></span><button type="button" data-restore-revision="${revision.id}">Restore</button></div>`).join('');
+    elements.historyList.innerHTML = state.revisions.map((revision) => `<div class="blog-history-item"><span><strong>Saved ${escapeHtml(new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Jakarta' }).format(new Date(revision.created_at)).replace(':', '.'))}</strong><small>Version ${revision.version} · ${escapeHtml(relativeTime(revision.created_at))}</small></span><button type="button" class="ed-btn is-small" data-restore-revision="${revision.id}">Restore</button></div>`).join('');
   };
 
   const resizeTitle = () => {
@@ -437,10 +468,15 @@ if (root) {
     root.querySelector('[data-serp-description]').textContent = elements.seoDescription.value.trim() || elements.excerpt.value.trim() || 'Add an SEO description or article summary to preview how the page may appear in search.';
     elements.currentStatus.textContent = statusLabels[effectiveStatus] || effectiveStatus;
     elements.currentStatus.dataset.status = effectiveStatus;
-    elements.articleMeta.textContent = elements.id.value ? `Version ${elements.version.value} · ${topic.label}` : `New article · ${topic.label}`;
+    elements.currentStatus.className = `ed-pill blog-status-badge ${statusTones[effectiveStatus] || ''}`;
+    elements.articleMeta.textContent = elements.id.value ? `Version ${elements.version.value}` : 'New article';
+    elements.articleMeta.title = topic.label;
+    elements.editorHeading.textContent = elements.title.value.trim() || 'Untitled article';
+    root.querySelectorAll('[data-status-option]').forEach((option) => option.setAttribute('aria-checked', String(option.dataset.statusOption === elements.status.value)));
 
     const checks = getChecklist();
     root.querySelectorAll('[data-check]').forEach((item) => item.classList.toggle('is-complete', Boolean(checks[item.dataset.check])));
+    elements.checksCount.textContent = `${Object.values(checks).filter(Boolean).length}/${Object.keys(checks).length}`;
     const required = ['title', 'excerpt', 'body', 'author', 'schedule'];
     const complete = required.filter((key) => checks[key]).length;
     const score = Math.round((complete / required.length) * 100);
@@ -454,6 +490,7 @@ if (root) {
     elements.coverPreview.hidden = !url;
     elements.coverEmpty.hidden = Boolean(url);
     elements.coverChange.hidden = !url;
+    elements.coverName.textContent = url ? 'Shown on the article and in search' : 'No cover yet';
     if (url) elements.coverPreview.src = url;
   };
 
@@ -626,7 +663,7 @@ if (root) {
       if (panel.hidden || !frame || !elements.body.contains(figure)) return;
       const editorRect = elements.form.getBoundingClientRect();
       const frameRect = frame.getBoundingClientRect();
-      const panelWidth = Math.max(300, Math.min(560, editorRect.width - 24, window.innerWidth - 24));
+      const panelWidth = Math.max(280, Math.min(340, editorRect.width - 24, window.innerWidth - 24));
       panel.style.width = `${panelWidth}px`;
       const panelHeight = panel.offsetHeight;
       const leftBoundary = Math.max(12, editorRect.left + 12);
@@ -664,6 +701,44 @@ if (root) {
     if (elements.imageLayout.hidden) elements.imageLayout.style.visibility = 'hidden';
     elements.imageLayout.hidden = false;
     positionImageLayout();
+  };
+
+  // The page has two views: the article library and the editor for one article.
+  // The open article is kept in ?post= so the browser's back button returns to the library.
+  const setMode = (mode, postKey = null) => {
+    const url = new URL(window.location.href);
+    const wanted = mode === 'editor' && postKey ? String(postKey) : null;
+    if (url.searchParams.get('post') !== wanted) {
+      if (wanted) url.searchParams.set('post', wanted);
+      else url.searchParams.delete('post');
+      const push = mode === 'editor' && state.mode !== 'editor';
+      window.history[push ? 'pushState' : 'replaceState']({ blogPost: wanted }, '', url);
+    }
+    state.mode = mode;
+    root.dataset.blogMode = mode;
+    if (mode === 'library') {
+      selectFigure(null);
+      elements.moreMenu.hidden = true;
+      renderLibrary();
+    }
+    window.scrollTo({ top: 0 });
+  };
+
+  const showLibrary = async ({ fromHistory = false } = {}) => {
+    if (state.mode !== 'editor') return;
+    if (state.dirty) {
+      const saved = canAutosave() ? await savePost() : null;
+      if (!saved && !window.confirm('This article has changes that are not saved. Leave the editor anyway?')) {
+        if (fromHistory) window.history.pushState({ blogPost: elements.id.value || 'new' }, '', `?post=${elements.id.value || 'new'}`);
+        return;
+      }
+      state.dirty = false;
+    }
+    if (!fromHistory && window.history.state?.blogPost) {
+      window.history.back();
+      return;
+    }
+    setMode('library');
   };
 
   const blankPost = () => ({
@@ -715,6 +790,7 @@ if (root) {
     elements.empty.hidden = true;
     elements.inspector.hidden = false;
     elements.workbench.classList.add('has-active-editor');
+    setMode('editor', post.id || 'new');
     state.dirty = false;
     resetHistory();
     setSaveState(post.id ? 'All changes saved' : 'New draft');
@@ -873,6 +949,7 @@ if (root) {
       elements.id.value = response.post.id;
       elements.version.value = response.post.version;
       state.slugTouched = true;
+      if (state.mode === 'editor') setMode('editor', response.post.id);
       saveSucceeded = true;
       const hasNewerChanges = state.changeRevision !== saveRevision;
       if (!hasNewerChanges) {
@@ -1508,9 +1585,39 @@ if (root) {
     [elements.search, elements.topicFilter, elements.sort].forEach((control) => control.addEventListener('input', renderLibrary));
     root.querySelectorAll('[data-library-status]').forEach((button) => button.addEventListener('click', () => {
       state.statusFilter = button.dataset.libraryStatus || '';
-      root.querySelectorAll('[data-library-status]').forEach((item) => item.classList.toggle('is-active', item === button));
+      state.page = 0;
+      root.querySelectorAll('[data-library-status]').forEach((item) => {
+        item.classList.toggle('is-active', item === button);
+        item.setAttribute('aria-pressed', String(item === button));
+      });
       renderLibrary();
     }));
+    [elements.search, elements.topicFilter, elements.sort].forEach((control) => control.addEventListener('input', () => { state.page = 0; }, { capture: true }));
+    root.querySelectorAll('[data-library-page]').forEach((button) => button.addEventListener('click', () => {
+      state.page += Number(button.dataset.libraryPage);
+      renderLibrary();
+    }));
+    root.querySelectorAll('[data-back-to-library]').forEach((button) => button.addEventListener('click', () => showLibrary()));
+    window.addEventListener('popstate', () => {
+      const postKey = new URL(window.location.href).searchParams.get('post');
+      if (!postKey) showLibrary({ fromHistory: true });
+      else if (postKey !== String(elements.id.value || 'new') && Number(postKey)) loadPost(Number(postKey));
+    });
+    root.querySelectorAll('[data-status-option]').forEach((option) => option.addEventListener('click', () => {
+      if (elements.status.value === option.dataset.statusOption) return;
+      elements.status.value = option.dataset.statusOption;
+      elements.status.dispatchEvent(new Event('input', { bubbles: true }));
+    }));
+    document.addEventListener('selectionchange', () => {
+      if (state.mode !== 'editor' || !rangeBelongsToEditor(window.getSelection()?.rangeCount ? window.getSelection().getRangeAt(0) : null)) return;
+      const block = String(document.queryCommandValue('formatBlock') || '').toLowerCase().replace(/[<>]/g, '');
+      root.querySelectorAll('[data-format="formatBlock"]').forEach((button) => button.classList.toggle('is-active', button.dataset.value === (block || 'p')));
+      root.querySelectorAll('[data-format="bold"], [data-format="italic"], [data-format="insertOrderedList"], [data-format="insertUnorderedList"]').forEach((button) => {
+        let on = false;
+        try { on = document.queryCommandState(button.dataset.format); } catch (_error) { on = false; }
+        button.classList.toggle('is-active', on);
+      });
+    });
 
     elements.form.addEventListener('submit', (event) => event.preventDefault());
     [elements.title, elements.excerpt, elements.topic, elements.font, elements.status, elements.author, elements.slug, elements.schedule, elements.seoTitle, elements.seoDescription].forEach((control) => control.addEventListener('input', () => {
@@ -1713,7 +1820,17 @@ if (root) {
       event.currentTarget.setAttribute('aria-expanded', String(!elements.moreMenu.hidden));
     });
     document.addEventListener('click', (event) => {
-      if (!event.target.closest('[data-more-menu], [data-more-toggle]')) elements.moreMenu.hidden = true;
+      if (!event.target.closest('[data-more-menu], [data-more-toggle]') || event.target.closest('[data-more-menu] button')) {
+        elements.moreMenu.hidden = true;
+        root.querySelector('[data-more-toggle]').setAttribute('aria-expanded', 'false');
+      }
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !elements.moreMenu.hidden) {
+        elements.moreMenu.hidden = true;
+        root.querySelector('[data-more-toggle]').setAttribute('aria-expanded', 'false');
+        root.querySelector('[data-more-toggle]').focus();
+      }
     });
     root.querySelector('[data-duplicate-post]').addEventListener('click', duplicatePost);
     root.querySelector('[data-archive-post]').addEventListener('click', archivePost);
@@ -1763,8 +1880,11 @@ if (root) {
       renderStats();
       renderLibrary();
       setSaveState('Ready');
+      const postKey = new URL(window.location.href).searchParams.get('post');
+      if (Number(postKey)) loadPost(Number(postKey));
+      else if (postKey) setMode('library');
     } catch (error) {
-      elements.library.innerHTML = '<div class="blog-library-empty">The article library could not be loaded. Refresh to try again.</div>';
+      elements.library.innerHTML = '<tr class="g-empty-row"><td colspan="5"><div class="g-table-empty is-error"><strong>The article library could not be loaded</strong><span>Refresh the page to try again.</span></div></td></tr>';
       setSaveState('Workspace offline', 'error');
       showToast(error.message, 'error');
     }

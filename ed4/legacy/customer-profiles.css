@@ -1,0 +1,70 @@
+/* Generated from the pre-4.0 stylesheets by extract-layout.cjs: layout only. Do not edit by hand. */
+@layer legacy {
+/*  from customer-profiles/customer-profiles.css  */.customer-profiles-page {min-width: 0;min-height: 100vh;overflow: auto}
+.customer-profiles-topbar {position: sticky;top: 0;z-index: 30;padding-inline: clamp(22px, 3vw, 46px)}
+.customer-profiles-topbar .admin-topbar-brand { align-items: flex-start; }
+.customer-profiles-topbar .admin-topbar-brand h1 { margin: 2px 0 0; }
+.customer-profiles-layout {display: grid;gap: 18px;width: min(1540px, calc(100% - clamp(30px, 5vw, 80px)));margin: 0 auto;padding: clamp(26px, 4vw, 48px) 0 80px}
+.customer-profiles-toolbar {display: flex;align-items: center;justify-content: space-between;gap: 18px;min-height: 42px}
+.customer-profiles-toolbar > p {display: flex;align-items: baseline;gap: 10px;margin: 0}
+.customer-profiles-freshness {display: grid;grid-template-columns: auto minmax(0, 1fr);align-items: center;gap: 4px 10px;min-width: 210px;padding: 0}
+.customer-profiles-freshness button {grid-column: 2;justify-self: start;padding: 0;cursor: pointer}
+.customer-live-dot {width: 9px;height: 9px}
+.customer-kpi-grid {display: grid;grid-template-columns: repeat(5, minmax(0, 1fr));gap: 12px}
+.customer-kpi-grid article {display: grid;gap: 8px;min-height: 136px;padding: 20px}
+.customer-kpi-grid small { align-self: end; }
+.customer-profile-grid {display: grid;grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);gap: 18px}
+.customer-profile-panel { padding: clamp(20px, 2.5vw, 30px); }
+.customer-panel-head,
+.customer-directory-head {display: flex;align-items: flex-end;justify-content: space-between;gap: 20px}
+.customer-panel-head h3,
+.customer-directory-head h3 { margin: 4px 0 0; }
+.customer-panel-head small,
+.customer-directory-head p { margin: 0; }
+.customer-segment-list,
+.customer-channel-list { display: grid; gap: 14px; margin-top: 24px; }
+.customer-segment-row,
+.customer-channel-row { display: grid; gap: 7px; }
+.customer-segment-meta,
+.customer-channel-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.customer-profile-bar { height: 8px; overflow: hidden; }
+.customer-profile-bar i { display: block; width: var(--bar-width, 0%); height: 100%; }
+.customer-directory-panel { min-width: 0; }
+.customer-directory-head > div:first-child { display: grid; gap: 4px; }
+.customer-directory-controls { display: flex; align-items: flex-end; justify-content: flex-end; gap: 9px; flex-wrap: wrap; }
+.customer-directory-controls label:not(.customer-repeat-toggle) { display: grid; gap: 6px; }
+.customer-directory-controls input[type="search"],
+.customer-directory-controls select {min-height: 40px;padding: 0 12px}
+.customer-directory-controls input[type="search"] { width: min(260px, 32vw); }
+.customer-repeat-toggle { display: flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 12px; cursor: pointer; }
+.customer-profile-table-wrap { margin-top: 22px; overflow: auto; }
+.customer-profile-table { width: 100%; min-width: 1050px; border-collapse: collapse; }
+.customer-profile-table th,
+.customer-profile-table td { padding: 14px 12px; text-align: left; vertical-align: middle; }
+.customer-profile-table td > strong,
+.customer-profile-table td > small { display: block; }
+.customer-profile-table td > small { margin-top: 4px; }
+.customer-segment-badge,
+.customer-channel-chip {display: inline-flex;align-items: center;min-height: 24px;margin: 2px 3px 2px 0;padding: 0 8px}
+.customer-definition-note { display: flex; align-items: center; gap: 12px 20px; padding: 17px 20px; }
+.customer-definition-note strong { white-space: nowrap; }
+.customer-definition-note p { margin: 0; }
+.customer-definition-note span { margin-left: auto; white-space: nowrap; }
+@media (max-width: 1200px) {.customer-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.customer-profile-grid { grid-template-columns: 1fr; }
+.customer-directory-head { align-items: stretch; flex-direction: column; }
+.customer-directory-controls { justify-content: flex-start; }
+}
+@media (max-width: 760px) {.customer-profiles-layout { width: min(100% - 22px, 1540px); padding-top: 14px; }
+.customer-profiles-toolbar { align-items: flex-start; flex-direction: column; }
+.customer-profiles-toolbar > p { align-items: flex-start; flex-direction: column; gap: 3px; }
+.customer-profiles-freshness { min-width: 0; }
+.customer-kpi-grid { grid-template-columns: 1fr 1fr; }
+.customer-kpi-grid article { min-height: 118px; }
+.customer-directory-controls { display: grid; grid-template-columns: 1fr 1fr; }
+.customer-directory-controls input[type="search"] { width: 100%; }
+.customer-directory-controls label:first-child { grid-column: 1 / -1; }
+.customer-definition-note { align-items: flex-start; flex-direction: column; }
+.customer-definition-note span { margin-left: 0; white-space: normal; }
+}
+}

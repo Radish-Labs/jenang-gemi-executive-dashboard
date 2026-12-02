@@ -1,0 +1,92 @@
+/* Generated from the pre-4.0 stylesheets by extract-layout.cjs: layout only. Do not edit by hand. */
+@layer legacy {
+/*  from order/order-breakdown.css  */.admin-order-breakdown-body {min-height: 100vh;overflow-y: auto}
+.admin-order-breakdown-shell {width: min(1480px, calc(100% - 48px));margin: 0 auto;padding: 52px 0 72px}
+.admin-order-breakdown-hero {display: flex;align-items: flex-start;justify-content: space-between;gap: 24px;padding: 28px 30px}
+.admin-order-breakdown-hero h1 {margin: 7px 0 5px}
+.admin-order-breakdown-hero p,
+.admin-order-breakdown-card h2 { margin: 0; }
+.admin-order-breakdown-status {padding: 9px 13px}
+.admin-order-hero-actions {display: flex;align-items: center;gap: 9px}
+.admin-order-label-button {display: inline-flex;align-items: center;gap: 7px;min-height: 36px;padding: 0 12px;cursor: not-allowed}
+.admin-order-label-button svg {width: 15px;height: 15px}
+.admin-order-label-button.is-available {cursor: pointer}
+.admin-order-breakdown-loading {display: grid;grid-template-columns: repeat(4, 1fr);gap: 14px;margin-top: 20px}
+.admin-order-breakdown-loading[hidden],
+.admin-order-breakdown-error[hidden],
+[data-order-content][hidden] {display: none !important}
+.admin-order-breakdown-loading span {height: 120px}
+.admin-order-economics {display: grid;grid-template-columns: repeat(4, minmax(0, 1fr));gap: 14px;margin-top: 20px}
+.admin-order-economics article { padding: 20px; }
+.admin-order-economics span,
+.admin-order-economics small { display: block; }
+.admin-order-economics strong { display: block; margin: 10px 0 5px; }
+.admin-order-metric-label {display: flex;align-items: center;gap: 9px}
+.admin-order-metric-label i {display: grid;place-items: center;width: 29px;height: 29px}
+.admin-order-metric-label svg,
+.admin-order-timeline-marker svg {width: 16px;height: 16px}
+.admin-order-cost-quality {display: flex;gap: 14px;align-items: baseline;margin-top: 14px;padding: 14px 18px}
+.admin-order-breakdown-columns {display: grid;grid-template-columns: minmax(0, 1.35fr) minmax(340px, .65fr);gap: 16px;margin-top: 16px}
+.admin-order-breakdown-card { overflow: hidden; }
+.admin-order-breakdown-card > header {display: flex;justify-content: space-between;align-items: end;gap: 16px;padding: 20px 22px}
+.admin-order-breakdown-card h2 { margin-top: 5px; }
+.admin-order-product { padding: 20px 22px; }
+.admin-order-product-head { display: flex; justify-content: space-between; gap: 16px; }
+.admin-order-product-head strong,
+.admin-order-product-head span { display: block; }
+.admin-order-product-head span { margin-top: 4px; }
+.admin-order-product-head b { padding: 5px 9px; height: fit-content; }
+.admin-order-product dl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 16px 0 0; }
+.admin-order-product dl div { padding: 10px; }
+.admin-order-product dd { margin: 5px 0 0; }
+.admin-order-product-note { display: block; margin-top: 12px; }
+.admin-order-timeline {position: relative;list-style: none;margin: 0;padding: 10px 22px 18px}
+.admin-order-timeline-summary {display: grid;grid-template-columns: 1fr 1.35fr;gap: 14px;padding: 17px 20px 16px}
+.admin-order-current-state,
+.admin-order-next-state {min-width: 0;padding: 12px}
+.admin-order-current-state {display: flex;align-items: center;gap: 11px}
+.admin-order-current-state > i {position: relative;flex: 0 0 auto;width: 11px;height: 11px}
+.admin-order-current-state > i::after {content: "";position: absolute;inset: -6px}
+.admin-order-current-state span,
+.admin-order-next-state span {display: block}
+.admin-order-current-state strong,
+.admin-order-next-state strong {display: block;margin-top: 5px}
+.admin-order-next-state small { display: block; margin-top: 4px; }
+.admin-order-progress { grid-column: 1 / -1; }
+.admin-order-progress > span { display: block; margin-bottom: 7px; }
+.admin-order-progress > div { height: 4px; overflow: hidden; }
+.admin-order-progress > div i { display: block; width: var(--order-progress, 0%); height: 100%; }
+.admin-order-timeline::before {content: "";position: absolute;top: 34px;bottom: 42px;left: 41px;width: 1px}
+.admin-order-timeline li {position: relative;z-index: 1;display: grid;grid-template-columns: 38px minmax(0, 1fr) auto;gap: 12px;align-items: center;min-height: 74px}
+.admin-order-timeline-marker {display: grid;place-items: center;width: 36px;height: 36px}
+.admin-order-timeline-copy strong,
+.admin-order-timeline-copy span,
+.admin-order-timeline time,
+.admin-order-timeline time small { display: block; }
+.admin-order-timeline-copy > div { display: flex; align-items: center; gap: 7px; }
+.admin-order-timeline-copy b {padding: 3px 6px}
+.admin-order-timeline-copy span { margin-top: 5px; }
+.admin-order-timeline time { text-align: right; white-space: nowrap; }
+.admin-order-facts-card { margin-top: 16px; }
+.admin-order-facts { display: grid; grid-template-columns: repeat(4, 1fr); margin: 0; }
+.admin-order-facts div { min-width: 0; padding: 18px 22px; }
+.admin-order-facts dd { margin: 7px 0 0; overflow-wrap: anywhere; }
+.admin-order-breakdown-error { max-width: 650px; margin: 40px auto 0; padding: 34px; text-align: center; }
+.admin-order-breakdown-error h2 { margin: 9px 0; }
+@media (max-width: 900px) {.admin-order-breakdown-shell { width: min(100% - 28px, 720px); padding-top: 22px; }
+.admin-order-economics { grid-template-columns: repeat(2, 1fr); }
+.admin-order-breakdown-columns { grid-template-columns: 1fr; }
+.admin-order-facts { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 560px) {.admin-order-breakdown-hero { padding: 22px; }
+.admin-order-breakdown-hero { flex-direction: column; }
+.admin-order-economics { grid-template-columns: 1fr; }
+.admin-order-product dl { grid-template-columns: repeat(2, 1fr); }
+.admin-order-facts { grid-template-columns: 1fr; }
+.admin-order-cost-quality { align-items: flex-start; flex-direction: column; }
+.admin-order-timeline-summary { grid-template-columns: 1fr; }
+.admin-order-progress { grid-column: auto; }
+.admin-order-timeline li { grid-template-columns: 38px minmax(0, 1fr); padding: 10px 0; }
+.admin-order-timeline time { grid-column: 2; text-align: left; }
+}
+}

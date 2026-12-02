@@ -1,0 +1,86 @@
+/* Generated from the pre-4.0 stylesheets by extract-layout.cjs: layout only. Do not edit by hand. */
+@layer legacy {
+/*  from dashboard/product-flavors/product-flavors.css  */* {box-sizing: border-box}
+html {min-width: 320px}
+.product-flavor-body {min-height: 100vh;margin: 0;overflow-x: hidden}
+.product-flavor-page {width: min(100%, 1680px);min-height: 100vh;margin: 0 auto;padding: 0 clamp(18px, 3vw, 52px) 42px}
+.product-flavor-topbar {display: grid;grid-template-columns: 42px minmax(0, 1fr) auto;gap: 18px;align-items: center;min-height: 126px}
+.product-flavor-title h1 {margin: 5px 0 0}
+.product-flavor-title p {margin: 8px 0 0}
+.product-flavor-top-actions {display: flex;gap: 15px;align-items: center}
+.product-flavor-top-actions > a {min-height: 34px;display: inline-flex;align-items: center;padding: 0 13px}
+.product-flavor-live-status {display: flex;align-items: center;gap: 8px;white-space: nowrap}
+.product-flavor-live-status i {width: 7px;height: 7px}
+.product-flavor-controls {display: flex;gap: 22px;align-items: end;min-height: 94px;padding: 18px 0}
+.product-flavor-control-group {display: grid;gap: 8px}
+.product-flavor-segment {flex-wrap: wrap;display: inline-flex;gap: 2px;padding: 3px}
+.product-flavor-segment button,
+.product-flavor-date-range button,
+.product-flavor-export {min-height: 33px;cursor: pointer}
+.product-flavor-segment button {padding: 0 13px}
+.product-flavor-date-range {display: flex;gap: 9px;align-items: end}
+.product-flavor-date-range[hidden] {display: none}
+.product-flavor-date-range label {display: grid;gap: 6px}
+.product-flavor-date-range input {width: 133px;height: 40px;padding: 0 9px}
+.product-flavor-date-range > span {padding-bottom: 12px}
+.product-flavor-date-range button,
+.product-flavor-export {height: 40px;padding: 0 14px}
+.product-flavor-metric-control {margin-left: auto}
+.product-flavor-export {display: inline-flex;gap: 7px;align-items: center}
+.product-flavor-export svg {width: 16px;height: 16px}
+.product-flavor-sheet {padding-top: 34px}
+.product-flavor-sheet-heading {display: flex;justify-content: space-between;gap: 24px;align-items: end;padding-bottom: 15px}
+.product-flavor-sheet-heading h2 {margin: 4px 0 0}
+.product-flavor-performance-guide {display: grid;gap: 7px;justify-items: end}
+.product-flavor-performance-guide > div {display: flex;gap: 13px;align-items: center}
+.product-flavor-performance-guide span {display: inline-flex;gap: 6px;align-items: center}
+.product-flavor-performance-guide span i {width: 18px;height: 5px}
+.product-flavor-performance-guide p {margin: 0}
+.product-flavor-sheet-scroll {min-height: 0;overflow-x: auto;overflow-y: hidden}
+.product-flavor-table {width: 100%;min-width: 880px;border-collapse: separate;border-spacing: 0}
+.product-flavor-table th,
+.product-flavor-table td {min-width: 112px;height: 42px;padding: 0 13px;text-align: right;white-space: nowrap}
+.product-flavor-table thead th {position: sticky;z-index: 5;top: 0;height: 44px}
+.product-flavor-table .is-period {left: 0;width: 145px;min-width: 145px;max-width: 145px;text-align: left}
+.product-flavor-table .is-flavor {left: 145px;width: 185px;min-width: 185px;max-width: 185px;text-align: left}
+.product-flavor-table tbody .is-period,
+.product-flavor-table tbody .is-flavor {position: sticky;z-index: 2}
+.product-flavor-table thead .is-period,
+.product-flavor-table thead .is-flavor {z-index: 7}
+.product-flavor-drill-link {display: flex;align-items: center;justify-content: space-between;gap: 8px;min-height: 42px}
+.product-flavor-drill-link.is-column {justify-content: flex-end;min-height: 44px}
+.product-flavor-drill-link svg,
+.product-flavor-cell-link svg {width: 13px;height: 13px;flex: 0 0 auto}
+.product-flavor-cell-link {display: flex;align-items: center;justify-content: flex-end;gap: 5px;min-height: 42px;margin: 0 -13px;padding: 0 13px}
+.product-flavor-table .is-total {min-width: 128px}
+.product-flavor-table .is-revenue {min-width: 148px}
+.product-flavor-table .is-period-total th,
+.product-flavor-table .is-period-total td {height: 38px}
+.product-flavor-table tfoot th,
+.product-flavor-table tfoot td {height: 46px}
+.product-flavor-loading-cell {height: 260px;text-align: center}
+.product-flavor-empty {min-height: 280px;place-items: center;align-content: center;text-align: center}
+.product-flavor-empty:not([hidden]) {display: grid}
+.product-flavor-empty p {margin: 8px 0 0}
+@media (max-width: 1050px) {.product-flavor-controls {flex-wrap: wrap;align-items: end}
+.product-flavor-metric-control {margin-left: 0}
+}
+@media (max-width: 720px) {.product-flavor-page {padding-inline: 14px}
+.product-flavor-topbar {grid-template-columns: 38px minmax(0, 1fr);min-height: 112px}
+.product-flavor-title p,
+.product-flavor-top-actions {display: none}
+.product-flavor-controls {gap: 14px 10px}
+.product-flavor-control-group {min-width: calc(50% - 5px)}
+.product-flavor-control-group:has([data-scope-controls]) { width: 100%; }
+.product-flavor-control-group .product-flavor-segment {display: flex}
+.product-flavor-segment button {flex: 1;padding-inline: 8px}
+.product-flavor-date-range {width: 100%;flex-wrap: wrap}
+.product-flavor-date-range label {flex: 1}
+.product-flavor-date-range input {width: 100%}
+.product-flavor-export {width: calc(50% - 5px);justify-content: center}
+.product-flavor-sheet-heading {align-items: start;flex-direction: column;gap: 7px}
+.product-flavor-performance-guide {justify-items: start}
+.product-flavor-table .is-period {width: 118px;min-width: 118px;max-width: 118px}
+.product-flavor-table .is-flavor {left: 118px;width: 150px;min-width: 150px;max-width: 150px}
+}
+}

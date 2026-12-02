@@ -11,10 +11,13 @@ const accounts = [
   ['tiktok', 'jenang-gemi-tiktok'], ['tiktok', 'zero-tiktok'], ['whatsapp', 'other']
 ].map(([platform, account]) => ({ platform, account }));
 let requests = 0;
+let liveSequence = 1;
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname.startsWith('/api/')) {
     res.setHeader('Content-Type', 'application/json');
+    // The dashboard checks this sequence for changes (on a timer and whenever the tab comes back).
+    if (url.pathname === '/api/live/' && url.searchParams.has('check')) return res.end(JSON.stringify({ ok: true, sequence: liveSequence, reason: 'sales' }));
     if (url.searchParams.get('action') === 'daily_summary') {
       requests++;
       const month = url.searchParams.get('start_date').slice(0, 7);
@@ -62,7 +65,7 @@ const server = http.createServer((req, res) => {
     const scroll = page.locator('[data-daily-sheet-scroll]');
     const settled = () => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const assertTodayVisible = async (date) => {
-      await page.waitForFunction((value) => document.querySelector('.daily-day-cell[aria-current="date"]')?.textContent.includes(value), date);
+      await page.waitForFunction((value) => document.querySelector('.daily-day-cell[aria-current="date"]')?.dataset.date === value, date);
       await today.waitFor({ state: 'visible' });
       await settled();
       assert.equal(await today.count(), 1);
@@ -86,7 +89,9 @@ const server = http.createServer((req, res) => {
     await settled();
     assert.deepEqual(await position(), before, 'Changing chart metric preserves the table position');
     const refreshed = page.waitForResponse((response) => response.url().includes('action=daily_summary'));
-    await page.evaluate(() => window.dailyLive.dispatchEvent(new MessageEvent('change', { data: JSON.stringify({ sequence: 1, reason: 'sales' }) })));
+    // A sale lands: the next check sees a higher sequence. Returning to the tab checks at once.
+    liveSequence += 1;
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await refreshed;
     await page.waitForFunction(() => !document.querySelector('[data-daily-status]').textContent.startsWith('Refreshing'));
     await settled();
@@ -105,7 +110,7 @@ const server = http.createServer((req, res) => {
     for (const month of ['2026-08', '2026-10', '2026-09']) {
       await page.locator('[data-daily-month]').fill(month);
       await page.locator('[data-daily-month]').dispatchEvent('change');
-      await page.waitForFunction((value) => document.querySelector('[data-daily-sheet-body] tr small')?.textContent.startsWith(value), month);
+      await page.waitForFunction((value) => document.querySelector('[data-daily-sheet-body] th[data-date]')?.dataset.date.startsWith(value), month);
       await settled();
       if (month === '2026-09') await assertTodayVisible('2026-09-24');
       else { assert.equal(await today.count(), 0); assert.equal((await position())[0], 0); }

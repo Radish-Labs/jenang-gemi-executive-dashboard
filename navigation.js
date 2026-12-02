@@ -44,6 +44,16 @@ if (rail) {
   const budgetAlert = document.querySelector('[data-ed-budget-alert]');
   tools.append(breadcrumb);
   host?.prepend(tools, budgetAlert);
+  // 4.0: Back is a small caption above the page title (like "← Accounting" on Cash flow), unless
+  // the page already has its own way back there. It still follows the visit trail below.
+  const pageTitle = document.querySelector('.admin-topbar h1');
+  const titleBox = pageTitle?.parentElement;
+  const ownBack = titleBox?.closest('.admin-topbar')?.querySelector(':scope > :first-child a[href]:not([data-ed-back]), :scope > :first-child [data-website-back], :scope > :first-child [aria-label^="Back"]');
+  if (titleBox && !ownBack) {
+    backLink.classList.add('ed-back-caption');
+    titleBox.classList.add('has-back-caption');
+    titleBox.prepend(backLink);
+  }
   const trailKey = 'executive-navigation-trail-v1';
   let trail = [];
   try { trail = JSON.parse(sessionStorage.getItem(trailKey) || '[]'); } catch (_) {}
@@ -232,6 +242,8 @@ if (rail) {
   syncAlerts();
   const toggle = document.querySelector('[data-admin-rail-toggle]');
   const moreButton = document.querySelector('[data-mobile-nav-more]');
+  // The dashboard wires its own tab bar (admin.js); standalone pages open the drawer from "More" here.
+  if (!document.querySelector('[data-admin-dashboard]')) moreButton?.addEventListener('click', () => toggle?.click());
   const tabbar = document.querySelector('.admin-mobile-tabbar');
   const mobileQuery = matchMedia('(max-width: 767px)');
   let wasMobileOpen = false;

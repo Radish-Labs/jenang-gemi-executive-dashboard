@@ -1,0 +1,150 @@
+/* Generated from the pre-4.0 stylesheets by extract-layout.cjs: layout only. Do not edit by hand. */
+@layer legacy {
+/*  from dashboard/product-analytics/product-analytics.css  */* { box-sizing: border-box; }
+.product-analytics-page [hidden] { display: none !important; }
+html { min-width: 320px; }
+.product-analytics-body {min-height: 100vh;margin: 0;overflow-x: hidden}
+.product-analytics-page {width: min(100%, 1580px);min-height: 100vh;margin: 0 auto;padding: 0 clamp(18px, 3vw, 52px) 64px}
+.product-analytics-topbar {display: grid;grid-template-columns: 42px minmax(0, 1fr) auto;gap: 18px;align-items: center;min-height: 146px}
+.product-analytics-heading nav {display: flex;gap: 7px;align-items: center}
+.product-analytics-heading h1 {margin: 7px 0 0}
+.product-analytics-heading > p {max-width: 780px;margin: 10px 0 0}
+.product-analytics-actions { display: flex; gap: 9px; align-items: center; }
+.product-analytics-status {display: inline-flex;gap: 8px;align-items: center;margin-right: 5px;white-space: nowrap}
+.product-analytics-status i {width: 7px;height: 7px}
+.product-analytics-icon-button,
+.product-analytics-export,
+.product-analytics-date-form button {height: 40px;cursor: pointer}
+.product-analytics-icon-button {display: grid;width: 40px;place-items: center;padding: 0}
+.product-analytics-icon-button svg,
+.product-analytics-export svg {width: 16px;height: 16px}
+.product-analytics-export {display: inline-flex;gap: 7px;align-items: center;padding: 0 15px}
+.product-analytics-controls {display: flex;flex-wrap: wrap;gap: 22px;align-items: end;min-height: 92px;padding: 17px 0}
+.product-analytics-control { display: grid; gap: 8px; }
+.product-analytics-control.is-metric { margin-left: auto; }
+.product-analytics-segment {display: inline-flex;flex-wrap: wrap;gap: 2px;padding: 3px}
+.product-analytics-segment button {min-height: 32px;padding: 0 13px;cursor: pointer}
+.product-analytics-date-form { display: flex; gap: 9px; align-items: end; }
+.product-analytics-date-form[hidden] { display: none; }
+.product-analytics-date-form label { display: grid; gap: 6px; }
+.product-analytics-date-form input {width: 134px;height: 39px;padding: 0 10px}
+.product-analytics-date-form > span { padding-bottom: 11px; }
+.product-analytics-date-form button { padding: 0 15px; }
+.product-analytics-kpis {display: grid;grid-template-columns: repeat(4, 1fr)}
+.product-analytics-kpi {min-width: 0;padding: 28px 22px 27px 0}
+.product-analytics-kpi:not(:first-child) { padding-left: 22px; }
+.product-analytics-kpi strong { display: block; margin-top: 9px; }
+.product-analytics-kpi small { display: flex; gap: 5px; align-items: center; margin-top: 10px; }
+.product-analytics-kpi.is-ranking { padding-block: 22px; }
+.product-analytics-kpi-ranking { display: grid; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; }
+.product-analytics-kpi-ranking li { display: grid; grid-template-columns: 17px minmax(0, 1fr) auto; gap: 7px; align-items: center; min-width: 0; }
+.product-analytics-kpi-ranking li > i { display: grid; width: 16px; height: 16px; place-items: center; }
+.product-analytics-kpi-ranking li > span { min-width: 0; }
+.product-analytics-kpi-ranking li b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.product-analytics-kpi-ranking li small { display: block; margin: 2px 0 0; }
+.product-analytics-kpi-ranking-empty { margin: 17px 0 0; }
+.product-analytics-hero { padding: 34px 0 38px; }
+.product-analytics-section-heading { display: flex; justify-content: space-between; gap: 20px; align-items: end; margin-bottom: 18px; }
+.product-analytics-section-heading h2 { margin: 5px 0 0; }
+.product-analytics-section-heading > p { margin: 0; }
+.product-analytics-chart-legend { display: flex; gap: 16px; }
+.product-analytics-chart-legend { flex-wrap: wrap; }
+.product-analytics-chart-legend span { display: inline-flex; gap: 6px; align-items: center; }
+.product-analytics-chart-legend i { width: 20px; height: 3px; }
+.product-analytics-chart-wrap {position: relative;height: clamp(300px, 35vw, 440px);overflow: hidden}
+.product-analytics-chart-wrap canvas { display: block; width: 100%; height: 100%; }
+.product-analytics-tooltip {position: absolute;z-index: 3;min-width: 132px;padding: 9px 10px;pointer-events: none}
+.product-analytics-tooltip strong { display: block; }
+.product-analytics-method { margin: 10px 0 0; }
+.product-analytics-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.product-analytics-panel { min-width: 0; padding: 32px 34px 35px 0; }
+.product-analytics-panel:nth-child(even) { padding-right: 0; padding-left: 34px; }
+.product-analytics-panel.is-wide {grid-column: 1 / -1;padding: 32px 0 35px}
+.product-analytics-ranking.is-account-grid { grid-template-columns: 1fr; }
+.product-analytics-ranking { display: grid; gap: 15px; }
+.product-analytics-rank-row { display: grid; grid-template-columns: minmax(90px, 150px) minmax(80px, 1fr) auto; gap: 13px; align-items: center; }
+.product-analytics-rank-label { min-width: 0; }
+.product-analytics-rank-label a,
+.product-analytics-rank-label strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.product-analytics-rank-label small { display: block; margin-top: 3px; }
+.product-analytics-rank-number { display: inline-grid; width: 17px; height: 17px; margin-right: 8px; place-items: center; }
+.product-analytics-rank-row.is-account { grid-template-columns: minmax(170px, 240px) minmax(120px, 1fr) auto; }
+.product-analytics-rank-track { height: 7px; overflow: hidden; }
+.product-analytics-rank-track i { display: block; width: var(--rank-fill); height: 100%; }
+.product-analytics-rank-value { min-width: 76px; text-align: right; }
+.product-analytics-rank-value strong { display: block; }
+.product-analytics-ranking-empty { min-height: 118px; display: grid; place-items: center; text-align: center; }
+.product-analytics-history { padding: 34px 0 0; }
+.product-analytics-history .product-analytics-section-heading > div { flex-shrink: 0; }
+.product-analytics-table-scroll { overflow-x: auto; }
+.product-analytics-history table { width: 100%; min-width: 760px; border-collapse: collapse; }
+.product-analytics-history th,
+.product-analytics-history td { height: 43px; padding: 0 14px; text-align: right; white-space: nowrap; }
+.product-analytics-history th:first-child,
+.product-analytics-history td:first-child { text-align: left; }
+.product-analytics-winner-mark { display: inline-block; margin-right: 6px; }
+.product-analytics-change { display: inline-flex; gap: 5px; align-items: center; justify-content: flex-end; }
+.product-analytics-status-pill { display: inline-flex; min-height: 22px; align-items: center; padding: 0 8px; }
+.product-analytics-empty { min-height: 420px; align-content: center; justify-items: center; text-align: center; }
+.product-analytics-empty:not([hidden]) { display: grid; }
+.product-analytics-empty p { margin: 9px 0 18px; }
+.product-analytics-empty a { min-height: 38px; display: inline-flex; align-items: center; padding: 0 15px; }
+.product-analytics-compare { padding: 24px 0; }
+.product-analytics-compare .product-analytics-section-heading { margin-bottom: 10px; }
+.product-analytics-compare-context { margin: 0 0 16px; }
+.product-analytics-compare-fields { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 12px; }
+.product-analytics-compare-fields label { display: grid; min-width: 0; gap: 8px; }
+.product-analytics-compare-fields select { width: 100%; min-width: 0; min-height: 40px; padding: 0 10px; }
+.product-analytics-compare-message { margin: 12px 0 0; }
+.product-analytics-compare-message:empty { display: none; }
+.product-analytics-compare [data-compare-retry] { margin-top: 12px; }
+.product-analytics-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding-top: 24px; }
+.product-analytics-comparison-card { min-width: 0; padding: 20px; }
+.product-analytics-comparison-card h3 { margin: 0 0 20px; overflow-wrap: anywhere; }
+.product-analytics-comparison-card dl { display: grid; gap: 15px; margin: 0; }
+.product-analytics-comparison-card dl > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; }
+.product-analytics-comparison-card dd { margin: 0; overflow-wrap: anywhere; }
+.product-analytics-comparison-card p { margin: 16px 0 0; }
+.product-analytics-comparison-difference { grid-column: 1 / -1; margin: 0; }
+.product-analytics-mix-context { margin: 24px 0 0; }
+.product-analytics-export:disabled { cursor: default; }
+@media (max-width: 900px) {.product-analytics-topbar { grid-template-columns: 40px minmax(0, 1fr); padding-block: 24px; }
+.product-analytics-actions { grid-column: 2; }
+.product-analytics-status { margin-right: auto; }
+.product-analytics-kpis { grid-template-columns: repeat(2, 1fr); }
+.product-analytics-kpi:nth-child(3) { padding-left: 0; }
+}
+@media (max-width: 700px) {.product-analytics-page { padding-inline: 14px; }
+.product-analytics-controls { flex-wrap: wrap; gap: 14px 10px; }
+.product-analytics-control { max-width: 100%; }
+.product-analytics-control:has([data-scope-controls]) { width: 100%; }
+.product-analytics-control.is-metric { margin-left: 0; }
+.product-analytics-segment { display: flex; }
+.product-analytics-segment button { flex: 1; padding-inline: 8px; }
+.product-analytics-date-form { width: 100%; flex-wrap: wrap; }
+.product-analytics-date-form label { flex: 1; }
+.product-analytics-date-form input { width: 100%; }
+.product-analytics-chart-wrap { height: 315px; }
+.product-analytics-grid { grid-template-columns: 1fr; }
+.product-analytics-panel,
+.product-analytics-panel:nth-child(even) { padding: 28px 0; }
+.product-analytics-panel.is-wide { grid-column: auto; padding: 28px 0; }
+.product-analytics-ranking.is-account-grid { grid-template-columns: 1fr; }
+.product-analytics-rank-row.is-account { grid-template-columns: minmax(125px, 160px) 1fr auto; }
+.product-analytics-rank-row { grid-template-columns: minmax(86px, 125px) 1fr auto; gap: 9px; }
+.product-analytics-section-heading { align-items: start; flex-direction: column; gap: 8px; }
+.product-analytics-compare-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.product-analytics-compare-fields label:first-child { grid-column: 1 / -1; }
+.product-analytics-comparison { gap: 10px; }
+.product-analytics-comparison-card { padding: 14px; }
+.product-analytics-comparison-card dl > div { display: grid; }
+}
+@media (max-width: 470px) {.product-analytics-topbar { gap: 11px; }
+.product-analytics-actions { grid-column: 1 / -1; }
+.product-analytics-status { display: none; }
+.product-analytics-icon-button { margin-left: auto; }
+.product-analytics-kpi { padding: 22px 12px 21px 0; }
+.product-analytics-kpi:not(:first-child) { padding-left: 12px; }
+.product-analytics-kpi:nth-child(3) { padding-left: 0; }
+}
+}

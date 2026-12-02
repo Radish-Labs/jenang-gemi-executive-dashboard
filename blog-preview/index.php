@@ -1,12 +1,13 @@
 <?php
 declare(strict_types=1);
+require_once dirname(__DIR__) . '/ed4.php';
 
 require dirname(__DIR__) . '/blog-builder-bootstrap.php';
 
 header('Cache-Control: no-store, max-age=0');
 header('X-Robots-Tag: noindex, nofollow, noarchive');
 header('Referrer-Policy: no-referrer');
-header("Content-Security-Policy: default-src 'none'; img-src 'self' data: https://i.ytimg.com; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self'; frame-src https://www.youtube-nocookie.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+header("Content-Security-Policy: default-src 'none'; img-src 'self' data: https://i.ytimg.com; style-src 'self'; style-src-attr 'unsafe-inline'; font-src 'self'; script-src 'self'; frame-src https://www.youtube-nocookie.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
 
 $token = strtolower(trim((string) ($_GET['token'] ?? '')));
 $post = null;
@@ -41,54 +42,52 @@ if (is_array($post) && !empty($post['updated_at'])) {
 }
 ?>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-admin-theme="light">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex,nofollow,noarchive">
     <title><?php echo $post ? $escape($post['title']) . ' · Private ZERO preview' : 'Preview unavailable · ZERO'; ?></title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap">
-    <link rel="stylesheet" href="./blog-preview.css?v=<?php echo urlencode((string) (@filemtime(__DIR__ . '/blog-preview.css') ?: '1')); ?>">
+    <?php /* The public preview reads like the ZERO website, so it is always light. Its strict security
+             policy allows no inline script, so the head leaves out the prefetch rules. */ ?>
+    <?php ed4_head([], ['ed4/pages-growth.css'], false); ?>
 </head>
-<body>
+<body class="ed-growth ed-preview">
+    <header class="preview-bar">
+        <span class="preview-brand">ZERO</span>
+    </header>
 <?php if (!$post): ?>
     <main class="preview-unavailable">
-        <span class="preview-brand">ZERO</span>
-        <div class="preview-unavailable-mark">×</div>
+        <div class="preview-unavailable-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1-1"/><path d="M4 4l16 16"/></svg></div>
         <h1>This preview is unavailable</h1>
-        <p>The link may have been replaced or sharing may have been turned off. Ask the ZERO team for a new preview link.</p>
+        <p>The link may have been replaced, or sharing was turned off. Ask the ZERO team for a new preview link.</p>
     </main>
 <?php else: ?>
-    <header class="preview-bar">
-        <a class="preview-brand" aria-label="ZERO private article preview">ZERO</a>
-        <div class="preview-bar-copy"><strong>Private article preview</strong><span>Not published · Please don’t forward without permission</span></div>
-        <span class="preview-status"><i></i> Preview</span>
-    </header>
     <main>
         <article class="preview-article" data-article-font="<?php echo $escape($post['font_key']); ?>" data-topic="<?php echo $escape($post['topic']); ?>">
             <header class="preview-article-header">
-                <span class="preview-topic"><?php echo $escape($topic['label']); ?></span>
+                <span class="preview-topic"><?php echo $escape(ucfirst(strtolower((string) $topic['label']))); ?> · <?php echo (int) $post['reading_minutes']; ?> min read</span>
                 <h1><?php echo $escape($post['title']); ?></h1>
-                <?php if ((string) $post['excerpt'] !== ''): ?><p class="preview-excerpt"><?php echo $escape($post['excerpt']); ?></p><?php endif; ?>
                 <div class="preview-meta">
                     <span><?php echo $escape($post['author']); ?></span>
-                    <span><?php echo (int) $post['reading_minutes']; ?> min read</span>
                     <?php if ($updatedLabel !== ''): ?><span>Updated <?php echo $escape($updatedLabel); ?></span><?php endif; ?>
                 </div>
+                <?php if ((string) $post['excerpt'] !== ''): ?><p class="preview-excerpt"><?php echo $escape($post['excerpt']); ?></p><?php endif; ?>
             </header>
             <?php if ($coverUrl !== ''): ?><img class="preview-cover" src="<?php echo $coverUrl; ?>" alt="<?php echo $escape($post['title']); ?>" loading="eager"><?php endif; ?>
-            <div class="preview-body"><?php echo $bodyHtml !== '' ? $bodyHtml : '<p class="preview-empty">This draft does not have article content yet.</p>'; ?></div>
+            <div class="preview-body blog-preview-body"><?php echo $bodyHtml !== '' ? $bodyHtml : '<p class="preview-empty">This draft has no article text yet.</p>'; ?></div>
         </article>
     </main>
-    <footer class="preview-footer"><strong>ZERO private preview</strong><span>This draft is not live on the ZERO website.</span></footer>
+    <aside class="preview-dock" aria-label="Private preview">
+        <span class="preview-dock-status"><i aria-hidden="true"></i>Preview · not published</span>
+        <button type="button" class="preview-dock-copy" data-copy-preview-link>Copy link</button>
+    </aside>
 <?php endif; ?>
-    <dialog class="preview-youtube-dialog" data-youtube-player-dialog>
+    <dialog class="preview-youtube-dialog g-dialog is-wide" data-youtube-player-dialog aria-label="YouTube video">
         <div class="preview-youtube-card">
-            <header><strong>YouTube video</strong><button type="button" data-youtube-player-close aria-label="Close video player">×</button></header>
+            <header class="g-dialog-head"><div><h2>YouTube video</h2><p>The player loads from YouTube once you choose to watch.</p></div><button type="button" class="g-icon-close" data-youtube-player-close aria-label="Close video player"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
             <div class="preview-youtube-frame" data-youtube-player-frame></div>
-            <footer><span>The player loads from YouTube after you choose to watch.</span><a href="#" target="_blank" rel="noopener noreferrer" data-youtube-player-link>View on YouTube ↗</a></footer>
+            <footer class="g-dialog-foot"><a class="ed-btn is-small" href="#" target="_blank" rel="noopener noreferrer" data-youtube-player-link>View on YouTube <span aria-hidden="true">↗</span></a></footer>
         </div>
     </dialog>
     <script type="module" src="./blog-preview.js?v=<?php echo urlencode((string) (@filemtime(__DIR__ . '/blog-preview.js') ?: '1')); ?>"></script>

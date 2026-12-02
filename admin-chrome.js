@@ -277,11 +277,8 @@ const writeStoredTheme = (theme) => {
   writeThemeCookie(theme);
 };
 
-const getNextTheme = () => {
-  const currentTheme = normalizeTheme(document.documentElement.dataset.adminThemeMode || readStoredTheme());
-  const currentIndex = themeOptions.indexOf(currentTheme);
-  return themeOptions[(currentIndex + 1) % themeOptions.length];
-};
+// The top-bar switch flips what is on screen (dark <-> light); "System" is chosen in Preferences.
+const getNextTheme = () => (document.documentElement.dataset.adminTheme === 'light' ? 'dark' : 'light');
 
 const applyTheme = (theme) => {
   const normalizedTheme = normalizeTheme(theme);
@@ -322,6 +319,7 @@ const requestJson = async (url, options = {}) => {
 
 const installAdminDocumentPrefetching = () => {
   if (window.__jenangAdminDocumentPrefetchInstalled) return;
+  if (window.HTMLScriptElement?.supports?.('speculationrules') && document.querySelector('script[type="speculationrules"]')) return;
   window.__jenangAdminDocumentPrefetchInstalled = true;
   const prefetchedAdminDocuments = new Set();
 
@@ -365,56 +363,17 @@ const installAdminDocumentPrefetching = () => {
     }
   };
 
-  const scheduleIdleTask = (callback, timeout = 1200) => {
-    if (window.requestIdleCallback) {
-      window.requestIdleCallback(callback, { timeout });
-      return;
-    }
-    window.setTimeout(callback, timeout);
-  };
-
-  const adminDocumentPrefetchUrls = () => {
-    const priorityUrls = [
-      '../dashboard/?view=overview',
-      '../dashboard/?view=orders',
-      '../dashboard/?view=store-ops',
-      '../dashboard/?view=inventory-recap',
-      '../profit-loss/',
-      '../sku-db/',
-      '../affiliate-program/',
-      '../partner-program/',
-      '../back-dash/'
-    ];
-    const searchUrls = JENANG_GEMI_SEARCH_INDEX.map((entry) => entry.url);
-    const linkUrls = Array.from(document.querySelectorAll('a[href]'), (link) => link.getAttribute('href') || '');
-    return [...priorityUrls, ...searchUrls, ...linkUrls]
-      .map(normalizeAdminDocumentHref)
-      .filter((url, index, urls) => url && urls.indexOf(url) === index)
-      .slice(0, 16);
-  };
-
-  const warmAdminDocuments = () => {
-    adminDocumentPrefetchUrls().forEach((url, index) => {
-      window.setTimeout(() => {
-        prefetchAdminDocument(url, { fetchNow: index < 5 });
-      }, index * 160);
-    });
-  };
-
   const prefetchHoveredAdminLink = (event) => {
     const target = event.target instanceof Element ? event.target.closest('a[href]') : null;
     if (!(target instanceof HTMLAnchorElement)) return;
     prefetchAdminDocument(target.getAttribute('href') || target.href, { fetchNow: true });
   };
 
+  // Only a link the pointer rests on (or a finger touches) is fetched: no background warm-up of pages
+  // that may never be opened. Browsers with speculation rules get this from ed4_speed_rules() instead.
   document.addEventListener('pointerenter', prefetchHoveredAdminLink, true);
   document.addEventListener('focusin', prefetchHoveredAdminLink, true);
   document.addEventListener('touchstart', prefetchHoveredAdminLink, { capture: true, passive: true });
-  if (document.readyState === 'complete') {
-    scheduleIdleTask(warmAdminDocuments);
-  } else {
-    window.addEventListener('load', () => scheduleIdleTask(warmAdminDocuments), { once: true });
-  }
 };
 
 document.addEventListener('DOMContentLoaded', () => {

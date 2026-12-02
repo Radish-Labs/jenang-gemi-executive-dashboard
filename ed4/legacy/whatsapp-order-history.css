@@ -1,0 +1,141 @@
+/* Generated from the pre-4.0 stylesheets by extract-layout.cjs: layout only. Do not edit by hand. */
+@layer legacy {
+/*  from whatsapp-order-history.css  */.whatsapp-history-page {min-width: 0;min-height: 100vh;overflow: auto}
+.whatsapp-history-topbar {position: sticky;top: 0;z-index: 30;padding-inline: clamp(22px, 3vw, 46px)}
+.whatsapp-history-topbar .admin-topbar-brand {align-items: flex-start}
+.whatsapp-history-topbar .admin-topbar-brand h1 {margin: 2px 0 0}
+.whatsapp-history-layout,
+.whatsapp-detail-layout {width: min(1540px, calc(100% - clamp(28px, 4vw, 68px)));margin: 0 auto;padding: clamp(24px, 3.5vw, 48px) 0 80px}
+.whatsapp-history-hero,
+.whatsapp-detail-hero {display: flex;align-items: flex-end;justify-content: space-between;gap: 28px;padding: clamp(22px, 3vw, 34px)}
+.whatsapp-history-hero h2,
+.whatsapp-detail-hero h2,
+.whatsapp-detail-loading h2 {margin: 7px 0 7px}
+.whatsapp-history-hero p,
+.whatsapp-detail-hero p {max-width: 760px;margin: 0}
+.whatsapp-history-hero .admin-primary-btn,
+.whatsapp-detail-hero .admin-ghost-btn {display: inline-flex;align-items: center;justify-content: center;flex: 0 0 auto;min-height: 44px}
+.whatsapp-history-metrics,
+.whatsapp-detail-metrics {display: grid;grid-template-columns: repeat(4, minmax(0, 1fr));gap: 12px;margin-top: 14px}
+.whatsapp-history-metrics article,
+.whatsapp-detail-metrics article {display: grid;gap: 5px;min-width: 0;padding: 18px 20px}
+.whatsapp-history-metrics strong,
+.whatsapp-detail-metrics strong {overflow: hidden;text-overflow: ellipsis}
+.whatsapp-detail-metrics {grid-template-columns: repeat(5, minmax(0, 1fr))}
+.whatsapp-history-ledger,
+.whatsapp-detail-panel,
+.whatsapp-detail-loading {margin-top: 14px;padding: clamp(20px, 2.5vw, 28px)}
+.whatsapp-history-ledger-head,
+.whatsapp-detail-panel-head {display: flex;align-items: center;justify-content: space-between;gap: 18px}
+.whatsapp-history-ledger-head h3,
+.whatsapp-detail-panel-head h3 {margin: 4px 0 0}
+.whatsapp-history-filters {display: grid;grid-template-columns: minmax(260px, 1fr) minmax(180px, .28fr) minmax(180px, .28fr);gap: 12px;margin: 22px 0 16px}
+.whatsapp-history-filters label {display: grid;gap: 7px}
+.whatsapp-history-filters input,
+.whatsapp-history-filters select {width: 100%;min-height: 44px;padding: 10px 13px}
+.whatsapp-history-table-wrap,
+.whatsapp-detail-table-wrap {overflow-x: auto}
+.whatsapp-history-table,
+.whatsapp-detail-items-table {width: 100%;border-collapse: collapse}
+.whatsapp-history-table th,
+.whatsapp-detail-items-table th {padding: 13px 12px;text-align: left;white-space: nowrap}
+.whatsapp-history-table td,
+.whatsapp-detail-items-table td {padding: 16px 12px;vertical-align: middle}
+.whatsapp-history-row {cursor: pointer}
+.whatsapp-history-table td:first-child a,
+.whatsapp-history-table td:nth-child(2),
+.whatsapp-history-table td:nth-child(5),
+.whatsapp-detail-items-table td:first-child,
+.whatsapp-detail-items-table td:nth-child(5) {display: grid;gap: 4px}
+.whatsapp-history-status {display: inline-flex;align-items: center;width: max-content;padding: 7px 10px;white-space: nowrap}
+.whatsapp-history-payment-cell {min-width: 108px;white-space: nowrap}
+.whatsapp-history-payment-status,
+.whatsapp-history-pay-btn {display: inline-flex;align-items: center;justify-content: center;min-height: 30px;padding: 7px 10px}
+.whatsapp-history-pay-btn {cursor: pointer}
+.whatsapp-history-payment-dialog form {min-width: min(460px, calc(100vw - 40px))}
+.whatsapp-history-open {display: grid;place-items: center;width: 32px;height: 32px}
+.whatsapp-history-row-actions {display: inline-flex;align-items: center;gap: 8px}
+.whatsapp-history-icon-btn,
+.whatsapp-history-archived-mark {display: grid;place-items: center;width: 32px;height: 32px;padding: 0}
+.whatsapp-history-icon-btn {cursor: pointer}
+.whatsapp-history-icon-btn svg,
+.whatsapp-history-archived-mark svg,
+.whatsapp-detail-archived-badge svg {width: 16px;height: 16px}
+.whatsapp-history-pagination {display: flex;align-items: center;justify-content: flex-end;gap: 12px;padding-top: 18px}
+.whatsapp-history-pagination span {min-width: 100px;text-align: center}
+.whatsapp-history-pagination button:disabled {cursor: default}
+.whatsapp-detail-hero-actions {display: flex;align-items: center;gap: 10px}
+.whatsapp-detail-icon-action {display: inline-flex;align-items: center;justify-content: center;flex: 0 0 auto;width: 34px;height: 34px;padding: 0;cursor: pointer}
+.whatsapp-detail-icon-action svg {width: 22px;height: 22px}
+.whatsapp-detail-archived-badge {display: inline-flex;align-items: center;gap: 6px;min-height: 32px;padding: 6px 10px}
+.whatsapp-archive-dialog {width: min(620px, calc(100vw - 32px));max-height: min(780px, calc(100vh - 32px));padding: 0;overflow: auto}
+.whatsapp-archive-dialog form {display: grid;gap: 20px;padding: clamp(22px, 4vw, 32px)}
+.whatsapp-archive-dialog-head {display: flex;align-items: center;gap: 14px}
+.whatsapp-archive-dialog-head h2 {margin: 4px 0 0}
+.whatsapp-archive-dialog-icon {display: grid;place-items: center;flex: 0 0 auto;width: 46px;height: 46px}
+.whatsapp-archive-dialog-icon svg,
+.whatsapp-archive-option-icon svg,
+.whatsapp-archive-notice svg {width: 22px;height: 22px}
+.whatsapp-archive-dialog-copy {margin: 0}
+.whatsapp-archive-options {display: grid;gap: 10px}
+.whatsapp-archive-options label {display: grid;grid-template-columns: auto auto 1fr;align-items: center;gap: 13px;min-width: 0;padding: 15px;cursor: pointer}
+.whatsapp-archive-options label.is-disabled {cursor: not-allowed}
+.whatsapp-archive-options input {width: 18px;height: 18px;margin: 0}
+.whatsapp-archive-option-icon {display: grid;place-items: center;width: 38px;height: 38px}
+.whatsapp-archive-option-icon svg {width: 19px;height: 19px}
+.whatsapp-archive-options label > span:last-child {display: grid;gap: 4px;min-width: 0}
+.whatsapp-archive-notice {display: flex;align-items: flex-start;gap: 9px;margin: -4px 0 0}
+.whatsapp-archive-notice svg {flex: 0 0 auto;width: 17px;height: 17px;margin-top: 1px}
+.whatsapp-detail-icon-action.is-loading {pointer-events: none}
+.whatsapp-detail-grid {display: grid;grid-template-columns: minmax(0, 1.45fr) minmax(320px, .55fr);gap: 14px}
+.whatsapp-detail-items-panel {min-width: 0}
+.whatsapp-detail-item-actions,
+.whatsapp-detail-quantity-actions {display: flex;align-items: center;justify-content: flex-end;flex-wrap: wrap;gap: 12px}
+.whatsapp-detail-quantity-note:empty {display: none}
+.whatsapp-detail-quantity-actions[hidden],
+.whatsapp-detail-hero-actions [hidden] {display: none !important}
+.whatsapp-detail-quantity-input {width: 82px;min-height: 44px;padding: 8px}
+.whatsapp-detail-items-table td:first-child {min-width: 260px}
+.whatsapp-detail-items-table td:not(:first-child) {white-space: nowrap}
+.whatsapp-detail-side {display: grid;align-content: start;gap: 14px}
+.whatsapp-detail-side .whatsapp-detail-panel {margin-top: 14px}
+.whatsapp-detail-side .whatsapp-detail-panel + .whatsapp-detail-panel {margin-top: 0}
+.whatsapp-detail-facts {display: grid;gap: 12px;margin: 18px 0 0}
+.whatsapp-detail-facts > div {display: grid;gap: 5px;padding-bottom: 12px}
+.whatsapp-detail-facts > div:last-child {padding-bottom: 0}
+.whatsapp-detail-facts dd {margin: 0;overflow-wrap: anywhere}
+.whatsapp-detail-loading {min-height: 260px}
+.whatsapp-detail-loading h2 {max-width: 600px}
+@media (max-width: 1100px) {.whatsapp-history-metrics,
+.whatsapp-detail-metrics {grid-template-columns: repeat(2, minmax(0, 1fr))}
+.whatsapp-detail-metrics article.is-total {grid-column: 1 / -1}
+.whatsapp-detail-grid {grid-template-columns: 1fr}
+}
+@media (max-width: 720px) {.is-editing-quantities .whatsapp-detail-items-table {table-layout: fixed}
+.is-editing-quantities .whatsapp-detail-items-table :is(th, td):nth-child(n + 3), .is-editing-quantities .ed-table-scroll-hint {display: none}
+.is-editing-quantities .whatsapp-detail-items-table th:nth-child(2) {width: 110px}
+.is-editing-quantities .whatsapp-detail-items-table td:first-child {display: table-cell;min-width: 0;overflow-wrap: anywhere}
+.is-editing-quantities .whatsapp-detail-items-table td:first-child :is(strong, small) {display: block}
+.whatsapp-history-layout,
+.whatsapp-detail-layout {width: min(100% - 22px, 1540px);padding-top: 14px}
+.whatsapp-history-hero,
+.whatsapp-detail-hero,
+.whatsapp-history-ledger-head,
+.whatsapp-detail-panel-head {align-items: stretch;flex-direction: column}
+.whatsapp-history-hero .admin-primary-btn,
+.whatsapp-history-metrics,
+.whatsapp-detail-metrics,
+.whatsapp-history-filters {grid-template-columns: 1fr}
+.whatsapp-detail-metrics article.is-total {grid-column: auto}
+.whatsapp-detail-hero-actions {align-items: center;flex-flow: row wrap}
+.whatsapp-archive-options label {grid-template-columns: auto 1fr}
+.whatsapp-archive-option-icon {display: none}
+.whatsapp-history-pagination {justify-content: space-between}
+}
+.whatsapp-history-invoice-heading{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.whatsapp-history-invoice-heading h2{margin:0}
+.whatsapp-history-invoice-dialog .whatsapp-history-table{min-width:560px}
+.whatsapp-history-invoice-totals{margin:20px 0 0 auto;max-width:400px}
+.whatsapp-history-invoice-totals>div{display:flex;justify-content:space-between;gap:16px;padding:10px 0}
+.whatsapp-history-invoice-totals dd{margin:0;white-space:nowrap}
+}

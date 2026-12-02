@@ -216,6 +216,7 @@ try {
                 'year' => $year,
                 'month' => $allocationMonth,
                 'settings' => jg_profit_loss_settings($pdo, $year, $allocationMonth),
+                'months' => jg_profit_loss_allocation_months($pdo, $year),
             ]);
         }
         $skuStmt = $pdo->prepare(
@@ -435,7 +436,7 @@ try {
                 allocation_tree_json = VALUES(allocation_tree_json), updated_at = VALUES(updated_at)'
         );
         $stmt->execute([':year' => $year, ':month' => $month, ':allocation_tree_json' => $encodedTree]);
-        jg_profit_loss_json(['ok' => true, 'settings' => jg_profit_loss_settings($pdo, $year, $month)]);
+        jg_profit_loss_json(['ok' => true, 'settings' => jg_profit_loss_settings($pdo, $year, $month), 'months' => jg_profit_loss_allocation_months($pdo, $year)]);
     }
 
     if ($action === 'save_syrup_groups') {

@@ -6,6 +6,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/sku-db-bootstrap.php';
 require_once __DIR__ . '/website-commerce-bootstrap.php';
 require_once __DIR__ . '/direct-order-history.php';
+require_once __DIR__ . '/customer-profiles-bootstrap.php';
 
 const JG_WHATSAPP_ORDER_OPEN_STATUSES = ['PENDING_PUBLISH', 'PUBLISH_FAILED', 'IS_LISTED', 'IS_BEING_FULFILLED'];
 const JG_WHATSAPP_ORDER_METRIC_STATUSES = ['IS_LISTED', 'IS_BEING_FULFILLED', 'FULFILLED'];
@@ -611,6 +612,8 @@ function jg_whatsapp_format_order(PDO $pdo, array $row, bool $includeItems = tru
             'name' => (string) $row['customer_name'],
             'address' => (string) $row['customer_address'],
             'phone' => (string) $row['customer_phone'],
+            // Digits in international form for a wa.me link; '' when the phone is missing or masked.
+            'whatsapp' => jg_customer_profiles_whatsapp_number($row['customer_phone'] ?? ''),
         ],
         'pay_later' => (int) ($row['pay_later'] ?? 0) === 1,
         'payment_status' => $paymentStatus,
@@ -1474,10 +1477,29 @@ function jg_whatsapp_sync_history_lifecycle(PDO $pdo): void
 }
 
 /** @return array<string,mixed> */
+/**
+ * Which of the customer's orders this direct order is, counted the way Customer Profiles counts
+ * them (phone across channels, otherwise the name within this channel). Null when unknown.
+ */
+function jg_whatsapp_order_customer_history(PDO $pdo, array $row): ?array
+{
+    $channel = jg_whatsapp_sales_channel($row['sales_channel'] ?? 'whatsapp');
+    return jg_customer_profiles_order_history($pdo, [
+        'channel' => $channel,
+        'account' => $channel,
+        'order_id' => (string) ($row['order_id'] ?? ''),
+        'occurred_at' => (string) (($row['listed_at'] ?? '') ?: ($row['created_at'] ?? '')),
+        'customer_name' => (string) ($row['customer_name'] ?? ''),
+        'phone' => (string) ($row['customer_phone'] ?? ''),
+    ]);
+}
+
 function jg_whatsapp_order_detail(PDO $pdo, string $orderId): array
 {
     $row = jg_whatsapp_internal_order($pdo, $orderId);
     $order = jg_whatsapp_format_order($pdo, $row);
+    $customerHistory = jg_whatsapp_order_customer_history($pdo, $row);
+    $order['customer_history'] = $customerHistory;
     $order['can_queue'] = false;
     if (!empty($order['queued'])) {
         $order['can_cancel'] = empty($order['archived']);
@@ -1495,6 +1517,7 @@ function jg_whatsapp_order_detail(PDO $pdo, string $orderId): array
             )->execute([':updated_at' => jg_whatsapp_now(), ':id' => $row['id']]);
             $row = jg_whatsapp_internal_order($pdo, $orderId);
             $order = jg_whatsapp_format_order($pdo, $row);
+            $order['customer_history'] = $customerHistory;
         }
         $order['can_cancel'] = empty($order['archived']) && !empty($state['can_cancel']);
         $order['can_queue'] = empty($order['archived']) && !empty($state['can_queue']);

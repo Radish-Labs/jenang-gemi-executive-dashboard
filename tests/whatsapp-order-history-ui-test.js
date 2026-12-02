@@ -23,7 +23,7 @@ assert.match(historyPage, /<th>Payment<\/th>[\s\S]*?data-history-payment-dialog[
 assert.match(historyPage, /name="payment_method" value="bank" checked/, 'Bank must be the default when a Pay Later order is marked paid.');
 assert.match(dashboardPage, /data-order-payment-form[\s\S]*?name="payment_method" value="bank" checked/, 'The central Orders payment dialog must also default to Bank.');
 assert.match(dashboardScript, /openOrderPaymentDialog[\s\S]*?value="bank"[\s\S]*?bank\.checked = true/, 'Opening the central payment dialog must reset its default to Bank.');
-assert.match(historyPage, /data-history-archive-filter[\s\S]*?value="archived">Archived orders[\s\S]*?data-history-archive-dialog/, 'History must expose active and archived records plus an archive workflow.');
+assert.match(historyPage, /data-history-archive-filter[\s\S]*?value="archived">Archived[\s\S]*?data-history-archive-dialog/, 'History must expose active and archived records plus an archive workflow.');
 assert.match(historyPage, /name="hide_charts" checked[\s\S]*?name="hide_financials" checked[\s\S]*?name="restore_stock"/, 'The archive dialog must let the operator independently correct charts, financials, and inventory.');
 assert.match(historyScript, /action: 'history'/, 'History rows must load the paginated history API.');
 assert.match(historyScript, /lifecycleSynced: false[\s\S]*?sync_lifecycle[\s\S]*?lifecycleSynced = true/, 'History must reconcile lifecycle status once per page load before filtering records.');

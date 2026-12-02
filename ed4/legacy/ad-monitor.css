@@ -1,0 +1,24 @@
+/* Generated from the pre-4.0 stylesheets by extract-layout.cjs: layout only. Do not edit by hand. */
+@layer legacy {
+/*  from ad-monitor.css  */.ad-monitor { margin: 0 0 22px; padding: 20px; }
+.ad-monitor h2 { margin: 0; }
+.ad-monitor p { margin: 8px 0; }
+.ad-monitor-header, .ad-monitor-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.ad-monitor-header { justify-content: space-between; }
+.ad-monitor-header h2 { flex: 1 1 240px; }
+.ad-monitor-header-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.ad-monitor .ad-monitor-close { min-width: 44px; min-height: 44px; padding: 4px; }
+.ad-monitor [hidden] { display: none !important; }
+.ad-monitor.is-collapsed { padding: 0; }
+.ad-monitor [data-monitor-compact] { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.ad-monitor details > summary { cursor: pointer; padding: 12px 0 4px; }
+.ad-monitor-account { padding-top: 16px; }
+.ad-monitor-account h3 { margin: 0; }
+.ad-monitor-account-status-list { display: grid; gap: 12px; margin: 14px 0; padding: 0; list-style: none; }
+.ad-monitor-account-status { padding: 10px 12px; overflow-wrap: anywhere; }
+.ad-monitor-account-status p { margin: 4px 0 0; }
+.ad-monitor-campaign { margin: 12px 0; padding: 16px; overflow-wrap: anywhere; }
+.ad-monitor h4 { margin: 0; }
+.ad-monitor-dialog { max-width: min(520px, calc(100vw - 32px)); padding: 24px; }
+@media (max-width: 600px) { .ad-monitor { padding: 14px; } .ad-monitor button { min-height: 44px; } }
+}

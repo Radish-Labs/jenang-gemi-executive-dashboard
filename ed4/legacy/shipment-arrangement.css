@@ -1,0 +1,108 @@
+/* Generated from the pre-4.0 stylesheets by extract-layout.cjs: layout only. Do not edit by hand. */
+@layer legacy {
+/*  from shipment-arrangement.css  */.admin-arrangement-workspace.is-schedule { min-height: 0; }
+.admin-arrangement-workspace.is-schedule .admin-arrangement-primary { padding-top: 0; }
+.shipment-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 24px; }
+.shipment-metrics button { position: relative; display: grid; gap: 6px; padding: 23px 20px 23px 0; text-align: left; cursor: pointer; }
+.shipment-metrics button + button { padding-left: 22px; }
+.shipment-metrics button + button::before { content: ''; position: absolute; left: 0; top: 24px; bottom: 24px; width: 1px; }
+.shipment-notice { margin: 0 0 20px; padding: 12px 15px; }
+.shipment-notice[hidden] { display: none; }
+.shipment-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 18px; }
+.shipment-toolbar h3 { margin: 0 0 6px; }
+.shipment-day-nav { display: flex; align-items: center; gap: 4px; }
+.shipment-day-nav button, .shipment-day-nav input, .shipment-filters > button, .shipment-filters select, .shipment-filters input { box-sizing: border-box; min-height: 36px; padding: 7px 11px; }
+.shipment-day-nav button { cursor: pointer; }
+.shipment-day-nav [data-shipment-day] { min-width: 36px; }
+.shipment-day-nav input { width: 145px; }
+.shipment-filters { position: relative; display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+.shipment-filters > button { cursor: pointer; }
+.shipment-filters select { max-width: 225px; }
+.shipment-filters input { width: 235px; min-width: 100px; }
+.shipment-legend { margin-left: auto; }
+.shipment-legend summary { cursor: pointer; padding: 10px 0 10px 10px; white-space: nowrap; }
+.shipment-legend > div { position: absolute; z-index: 5; right: 0; top: 42px; width: min(320px, 90vw); box-sizing: border-box; padding: 18px; }
+.shipment-legend p { margin: 0 0 12px; display: flex; align-items: center; gap: 10px; }
+.shipment-legend i { display: inline-block; flex: 0 0 12px; height: 8px; }
+.shipment-legend small { display: block; }
+.shipment-timeline-scroll { overflow-x: auto; overscroll-behavior-inline: contain; }
+.shipment-timeline { min-width: 850px; }
+.shipment-axis, .shipment-lane { display: grid; grid-template-columns: 215px minmax(300px, 1fr) 205px; }
+.shipment-axis { min-height: 62px; align-items: center; }
+.shipment-axis > span { padding: 0 18px; }
+.shipment-axis > div { position: relative; height: 42px; margin: 0 20px; }
+.shipment-axis > div > span { position: absolute; top: 7px; }
+.shipment-now-label { position: absolute; z-index: 2; bottom: -6px; white-space: nowrap; padding: 3px 5px; }
+.shipment-lane { width: 100%; min-height: 110px; padding: 0; text-align: left; cursor: pointer; }
+.shipment-lane-heading { display: grid; align-content: center; gap: 6px; padding: 16px 18px; min-width: 0; }
+.shipment-lane-heading > strong { overflow-wrap: anywhere; }
+.shipment-lane-heading > small { overflow-wrap: anywhere; }
+.shipment-lane-progress { display: flex; align-items: center; gap: 8px; }
+.shipment-lane-progress > i { display: block; width: 44px; height: 4px; overflow: hidden; }
+.shipment-lane-progress b { display: block; height: 100%; }
+.shipment-lane-track { position: relative; margin: 0 20px; }
+.shipment-lane-track::before, .shipment-lane-track::after { content: ''; position: absolute; inset: 0 25%; }
+.shipment-lane-track::after { left: 50%; right: auto; }
+.shipment-window { box-sizing: border-box; position: absolute; top: 34px; height: 26px; min-width: 3px; }
+.shipment-window.is-point { width: 4px; }
+.shipment-window-time { position: absolute; top: 67px; white-space: nowrap; }
+.shipment-now { position: absolute; z-index: 1; inset-block: 0; pointer-events: none; }
+.shipment-deadline { position: absolute; z-index: 2; top: 42px; width: 10px; height: 10px; }
+.shipment-lane-result { display: grid; align-content: center; gap: 7px; padding: 16px 16px 16px 18px; min-width: 0; }
+.shipment-other > header { padding: 18px; }
+.shipment-other h3 { margin: 0 0 5px; }
+.shipment-other h3 > span { margin-left: 5px; }
+.shipment-other p { margin: 0; }
+.shipment-order { box-sizing: border-box; display: grid; grid-template-columns: minmax(170px, 1fr) minmax(200px, 1.05fr) minmax(200px, 1fr) 16px; align-items: center; gap: 16px; width: 100%; padding: 15px 18px; text-align: left; cursor: pointer; }
+.shipment-order > span { display: grid; gap: 5px; min-width: 0; }
+.shipment-order strong { overflow-wrap: anywhere; }
+.shipment-order small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.shipment-show-more { margin: 14px 18px; }
+.shipment-board-foot { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 13px 18px; }
+.shipment-empty { display: grid; justify-items: center; gap: 10px; padding: 48px 24px; text-align: center; }
+.shipment-empty p { margin: 0; max-width: 480px; }
+.shipment-empty.is-compact { padding: 25px; }
+.shipment-empty.is-compact .shipment-empty-symbol { display: none; }
+.shipment-inspector-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; padding: 16px; margin-bottom: 18px; }
+.shipment-inspector-facts > div { display: grid; gap: 6px; }
+.shipment-inspector-change { margin: 12px 16px; }
+@media (max-width: 1000px) {.shipment-order { grid-template-columns: minmax(150px, 1fr) minmax(170px, 1fr) 16px; }
+.shipment-order > span:nth-child(3) { grid-column: 1 / 3; display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.shipment-order-arrow { grid-row: 1; grid-column: 3; }
+}
+@media (max-width: 680px) {.shipment-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 18px; }
+.shipment-metrics button { padding: 16px 10px; }
+.shipment-metrics button + button { padding-left: 12px; }
+.shipment-metrics button:nth-child(3)::before { display: none; }
+.shipment-toolbar { align-items: start; flex-direction: column; gap: 14px; }
+.shipment-day-nav { width: 100%; }
+.shipment-day-nav input { flex: 1; min-width: 0; }
+.shipment-filters { flex-wrap: wrap; }
+.shipment-filters select { flex: 1; min-width: 130px; max-width: none; }
+.shipment-filters input { order: 2; flex: 1; width: 100%; }
+.shipment-legend { order: 3; }
+.shipment-legend > div { top: 85px; }
+.shipment-order { grid-template-columns: minmax(0, 1fr) 16px; gap: 8px; padding: 16px; }
+.shipment-order > span:nth-child(2) { grid-column: 1; }
+.shipment-order > span:nth-child(3) { display: grid; grid-column: 1; }
+.shipment-order-arrow { grid-column: 2; }
+.shipment-lane-heading { position: sticky; left: 0; z-index: 3; }
+.shipment-axis > span:first-child { position: sticky; left: 0; z-index: 4; align-self: stretch; display: flex; align-items: center; }
+}
+@media (max-width: 680px) {.admin-shipment-arrangement .shipment-filters input { flex: 1 0 calc(100% - 115px); }
+.shipment-timeline { min-width: 0; }
+.shipment-axis { display: block; padding: 10px 0; min-height: 42px; }
+.shipment-axis > span, .shipment-axis > span:first-child { display: none; }
+.shipment-axis > div { margin: 0 20px; }
+.shipment-lane { display: grid; grid-template-columns: minmax(0, 1fr); }
+.shipment-lane-heading { position: static; display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: 16px 18px 10px; }
+.shipment-lane-heading > small { grid-column: 1; }
+.shipment-lane-progress { grid-column: 2; grid-row: 1 / 3; }
+.shipment-lane-progress > i { width: 26px; }
+.shipment-lane-track { height: 58px; }
+.shipment-window { top: 8px; height: 20px; }
+.shipment-window-time { top: 35px; }
+.shipment-deadline { top: 13px; }
+.shipment-lane-result { padding: 10px 18px 16px; gap: 5px; }
+}
+}

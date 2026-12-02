@@ -591,7 +591,10 @@ document.addEventListener('DOMContentLoaded', () => {
     state.discount.percent = normalizedDiscountPercent(partner.discount_percent);
 
     const title = partner.name || partner.code || 'Partner';
-    if (partnerName) partnerName.textContent = `Edit ${title}`;
+    if (partnerName) partnerName.textContent = title;
+    document.title = `${title} · Partner profile`;
+    document.querySelectorAll('[data-partner-sales-link]').forEach((link) => { link.href = `../partner-sales/?code=${encodeURIComponent(partner.code || '')}`; });
+
     if (partnerCodeBadge) partnerCodeBadge.textContent = partner.code || 'Partner';
     if (passwordNote) {
       const passwordStatus = partner.password_configured

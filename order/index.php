@@ -25,80 +25,99 @@ $assetVersion = (string) max(
     <meta name="robots" content="noindex,nofollow">
     <?php render_admin_initial_theme_script(); ?>
     <?php render_admin_favicons('orders'); ?>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap">
-    <link rel="stylesheet" href="../admin.css?v=<?php echo urlencode($assetVersion ?: '1'); ?>">
-    <link rel="stylesheet" href="./order-breakdown.css?v=<?php echo urlencode($assetVersion ?: '1'); ?>">
+    <?php ed4_head([], ['ed4/pages-sales.css']); ?>
 </head>
-<body class="ed-standalone admin-body admin-order-breakdown-body">
-    <?php render_admin_sidebar(); ?>
-    <main class="admin-order-breakdown-shell" data-order-breakdown data-endpoint="../api/orders/" data-order-id="<?php echo htmlspecialchars($orderId, ENT_QUOTES); ?>">
-        <header class="admin-order-breakdown-hero">
-            <div>
-                <h1 data-order-title><?php echo htmlspecialchars($orderId !== '' ? $orderId : 'Order not selected', ENT_QUOTES); ?></h1>
-                <p data-order-subtitle>Loading status, products, and order economics…</p>
+<body class="admin-body is-dashboard admin-order-breakdown-body ed-sales ed-sales-record ed-sales-order">
+    <div class="admin-app admin-app-suite">
+        <div class="admin-shell">
+            <?php render_admin_sidebar(); ?>
+            <div class="admin-shell-main admin-order-breakdown-shell" data-order-breakdown data-endpoint="../api/orders/" data-order-id="<?php echo htmlspecialchars($orderId, ENT_QUOTES); ?>">
+                <header class="admin-topbar admin-order-breakdown-hero">
+                    <div class="admin-topbar-left">
+                        <div class="ed-sales-titlebar">
+                            <a class="admin-back-icon-link" href="../dashboard/?view=orders" aria-label="Back to All orders" title="All orders"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></a>
+                            <div>
+                                <span class="ed-sales-crumb"><a href="../dashboard/?view=orders">All orders</a><span data-order-subtitle>Loading status, products and order economics…</span></span>
+                                <div class="ed-sales-title-row">
+                                    <h1 data-order-title><?php echo htmlspecialchars($orderId !== '' ? $orderId : 'Order not selected', ENT_QUOTES); ?></h1>
+                                    <span class="ed-pill admin-order-breakdown-status" data-order-status>Loading</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="admin-topbar-actions admin-order-hero-actions" data-admin-home-chrome>
+                        <a class="ed-frame-btn" data-order-marketplace-link target="_blank" rel="noopener noreferrer" aria-label="Open in Shopee" hidden>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>
+                            <span>Open in Shopee</span>
+                        </a>
+                        <a class="ed-frame-btn admin-order-label-button" data-order-label aria-disabled="true" aria-label="Label unavailable">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="7" rx="1"/></svg>
+                            <span>Label unavailable</span>
+                        </a>
+                        <?php render_admin_topbar_action_buttons('orders'); ?>
+                    </div>
+                </header>
+
+                <main class="admin-order-breakdown-main">
+                    <section class="admin-order-breakdown-loading ed-sales-record-grid" data-order-loading aria-live="polite" aria-label="Loading order">
+                        <div class="ed-sales-record-main"><span class="ed-skel" style="height:220px"></span><span class="ed-skel" style="height:300px"></span></div>
+                        <div class="ed-sales-record-side"><span class="ed-skel" style="height:230px"></span><span class="ed-skel" style="height:260px"></span></div>
+                    </section>
+
+                    <section class="admin-order-breakdown-error ed-sales-card ed-sales-state" data-order-error hidden>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5m0 3h.01"/></svg>
+                        <h2>The order breakdown could not be loaded</h2>
+                        <p data-order-error-message>Please retry after the order source finishes syncing.</p>
+                        <button type="button" class="admin-primary-btn" data-order-retry>Retry</button>
+                    </section>
+
+                    <div class="ed-sales-record-grid" data-order-content hidden>
+                        <div class="ed-sales-record-main">
+                            <section class="admin-order-breakdown-card ed-sales-table-card">
+                                <div class="ed-sales-toolbar"><div class="ed-sales-toolbar-title"><h2>Products processed</h2><p>Revenue, cost and estimated gross profit for each line</p></div></div>
+                                <div class="admin-order-product-table-wrap">
+                                    <table class="admin-order-product-table">
+                                        <thead><tr><th>Product</th><th class="is-num">Qty</th><th class="is-num">Net revenue</th><th class="is-num">COGS</th><th class="is-num">Packing</th><th class="is-num">Est. GP</th></tr></thead>
+                                        <tbody class="admin-order-product-list" data-order-items></tbody>
+                                    </table>
+                                </div>
+                                <div class="ed-sales-foot"><span data-order-item-count>0 units</span></div>
+                            </section>
+
+                            <section class="admin-order-breakdown-card ed-sales-card">
+                                <div class="ed-sales-card-head"><div><h2>Order timeline</h2></div></div>
+                                <div class="admin-order-timeline-summary" data-order-timeline-summary></div>
+                                <ol class="admin-order-timeline" data-order-timeline></ol>
+                            </section>
+                        </div>
+
+                        <aside class="ed-sales-record-side">
+                            <section class="admin-order-economics ed-sales-card" aria-label="Order economics">
+                                <div class="ed-sales-card-head"><div><h2>Money</h2></div></div>
+                                <dl class="ed-sales-facts is-money">
+                                    <div data-order-gross-row hidden><dt>Buyer paid</dt><dd data-order-gross>Rp0</dd></div>
+                                    <div data-order-fees-row hidden><dt>Marketplace fees</dt><dd data-order-fees>Rp0</dd></div>
+                                    <div class="is-total is-net"><dt>Net revenue</dt><dd data-order-net>Rp0</dd></div>
+                                    <div><dt>COGS</dt><dd data-order-cogs>Rp0</dd></div>
+                                    <div><dt>Packing</dt><dd data-order-packing>Rp0</dd></div>
+                                    <div class="is-total is-profit"><dt>Estimated GP</dt><dd data-order-gp>Rp0</dd></div>
+                                </dl>
+                                <p class="ed-sales-card-caption" data-order-margin>Net revenue − COGS − packing</p>
+                                <div class="admin-order-cost-quality" data-order-coverage></div>
+                            </section>
+
+                            <section class="admin-order-breakdown-card admin-order-facts-card ed-sales-card">
+                                <div class="ed-sales-card-head"><div><h2>Source and fulfillment</h2></div></div>
+                                <dl class="admin-order-facts ed-sales-facts" data-order-facts></dl>
+                            </section>
+                        </aside>
+                    </div>
+                </main>
             </div>
-            <div class="admin-order-hero-actions">
-                <span class="admin-order-breakdown-status" data-order-status>Loading</span>
-                <a class="admin-order-label-button" data-order-label aria-disabled="true">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v5h5M10 13h5M10 17h5"/></svg>
-                    <span>Label unavailable</span>
-                </a>
-            </div>
-        </header>
-
-        <section class="admin-order-breakdown-loading" data-order-loading aria-live="polite">
-            <span></span><span></span><span></span><span></span>
-        </section>
-
-        <section class="admin-order-breakdown-error" data-order-error hidden>
-            <h2>The order breakdown could not be loaded</h2>
-            <p data-order-error-message>Please retry after the order source finishes syncing.</p>
-            <button type="button" class="admin-primary-btn" data-order-retry>Retry</button>
-        </section>
-
-        <div data-order-content hidden>
-            <section class="admin-order-economics" aria-label="Order economics">
-                <article class="is-net">
-                    <div class="admin-order-metric-label"><i aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M16 12h5M7 6V4h10v2"/><circle cx="16" cy="12.5" r="1"/></svg></i><span>Net revenue</span></div>
-                    <strong data-order-net>Rp0</strong><small>Seller-received order revenue</small>
-                </article>
-                <article>
-                    <div class="admin-order-metric-label"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m4 8 8-4 8 4-8 4-8-4Z"/><path d="m4 12 8 4 8-4M4 16l8 4 8-4"/></svg></i><span>COGS</span></div>
-                    <strong data-order-cogs>Rp0</strong><small>Effective SKU cost at order date</small>
-                </article>
-                <article>
-                    <div class="admin-order-metric-label"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m4 7 8-4 8 4v10l-8 4-8-4V7Z"/><path d="m4 7 8 4 8-4M12 11v10"/></svg></i><span>Packing cost</span></div>
-                    <strong data-order-packing>Rp0</strong><small>Monthly packing cost × physical units</small>
-                </article>
-                <article class="is-profit">
-                    <div class="admin-order-metric-label"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16"/><path d="m7 15 4-4 3 2 5-6"/><path d="M16 7h3v3"/></svg></i><span>Estimated GP</span></div>
-                    <strong data-order-gp>Rp0</strong><small data-order-margin>Net revenue − COGS − packing</small>
-                </article>
-            </section>
-
-            <section class="admin-order-cost-quality" data-order-coverage></section>
-
-            <div class="admin-order-breakdown-columns">
-                <section class="admin-order-breakdown-card">
-                    <header><div><h2>Products processed</h2></div><strong data-order-item-count>0 units</strong></header>
-                    <div class="admin-order-product-list" data-order-items></div>
-                </section>
-
-                <section class="admin-order-breakdown-card">
-                    <header><div><h2>Order timeline</h2></div></header>
-                    <div class="admin-order-timeline-summary" data-order-timeline-summary></div>
-                    <ol class="admin-order-timeline" data-order-timeline></ol>
-                </section>
-            </div>
-
-            <section class="admin-order-breakdown-card admin-order-facts-card">
-                <header><div><h2>Source and fulfillment</h2></div></header>
-                <dl class="admin-order-facts" data-order-facts></dl>
-            </section>
         </div>
-    </main>
+    </div>
+    <?php render_admin_notification_drawer(); ?>
+    <?php render_admin_chrome_script(); ?>
     <script type="module" src="./order-breakdown.js?v=<?php echo urlencode($assetVersion ?: '1'); ?>"></script>
 </body>
 </html>

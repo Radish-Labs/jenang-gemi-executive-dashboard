@@ -21,133 +21,111 @@ $affiliateJsVersion = (string) @filemtime(dirname(__DIR__) . '/affiliate-program
     <meta name="robots" content="noindex,nofollow">
 <?php render_admin_initial_theme_script(); ?>
 <?php render_admin_favicons('affiliates'); ?>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap">
-    <link rel="stylesheet" href="../admin.css?v=<?php echo urlencode($adminCssVersion ?: '1'); ?>">
+    <?php ed4_head([], ['ed4/pages-growth.css']); ?>
 </head>
-<body class="admin-body is-dashboard is-loading">
-    <div class="admin-loader" data-admin-loader aria-live="polite">
-        <div class="admin-loader-panel">
-            <span class="admin-chip">Preparing Affiliate Program</span>
-            <h2>Loading affiliate control room</h2>
-            <p>Fetching affiliate profiles, live performance, and management controls before reveal.</p>
-            <div class="admin-loader-bar">
-                <span class="admin-loader-progress" data-admin-loader-progress></span>
-            </div>
-            <strong class="admin-loader-label" data-admin-loader-label>Initializing...</strong>
-        </div>
-    </div>
-
+<body class="admin-body is-dashboard ed-growth g-affiliates-page">
     <div class="admin-app admin-app-suite" data-affiliate-dashboard data-analytics-endpoint="../api/analytics/" data-affiliates-endpoint="../api/affiliates/" data-live-endpoint="../api/live/">
-        <div class="admin-backdrop admin-backdrop-a"></div>
-        <div class="admin-backdrop admin-backdrop-b"></div>
         <div class="admin-shell">
             <?php render_admin_sidebar('website'); ?>
 
             <div class="admin-shell-main">
                 <header class="admin-topbar">
-                    <div class="admin-topbar-brand">
-                        <span class="admin-chip">Affiliate Program</span>
-                        <h1>Jenang Gemi Affiliate Program</h1>
+                    <div class="admin-topbar-left g-titletab">
+                        <a class="g-back admin-back-icon-link" href="../dashboard/?view=website" aria-label="Back to Websites and storefronts" title="Back to Websites and storefronts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a>
+                        <div class="admin-topbar-brand g-titlestack"><a class="g-crumb" href="../dashboard/?view=website">Websites &amp; storefronts</a><h1>Affiliate performance</h1></div>
                     </div>
-                    <?php render_admin_topbar_actions(); ?>
+                    <div class="admin-topbar-actions" data-admin-home-chrome>
+                        <span class="ed-live g-live" title="Live: new visits arrive as they happen"><i aria-hidden="true"></i>Live <small data-last-updated></small></span>
+                        <div class="g-top-actions">
+                            <label class="g-frame-select">
+                                <span class="ed-sr">Affiliate</span>
+                                <select data-affiliate-select disabled aria-label="Affiliate">
+                                    <option value="">Loading affiliates…</option>
+                                </select>
+                            </label>
+                            <a class="ed-frame-btn" href="../affiliate-profiles/">Directory</a>
+                            <a class="ed-frame-btn g-hide-phone" href="../dashboard/?view=campaigns">Campaigns</a>
+                        </div>
+                        <?php render_admin_topbar_action_buttons(); ?>
+                    </div>
                 </header>
 
                 <main class="admin-layout">
-            <section class="admin-affiliate-toolbar" aria-label="Affiliate shortcuts">
-                <div class="admin-website-child-return">
-                    <a class="admin-back-icon-link" href="../dashboard/?view=website" aria-label="Back to Website ecosystem" title="Back to Website ecosystem">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg>
-                    </a>
-                    <span><small>Website ecosystem</small><strong>Affiliates</strong></span>
-                </div>
-                <a class="admin-primary-btn admin-link-btn" href="../affiliate-profiles/">Affiliate Profiles</a>
-                <a class="admin-ghost-btn admin-link-btn" href="../dashboard/?view=campaigns">Campaigns</a>
-            </section>
-
-            <section class="admin-control-strip admin-control-strip-compact admin-affiliate-controls">
-                <div class="admin-control-group">
-                    <span class="admin-control-label">Affiliate</span>
-                    <label class="admin-select-wrap">
-                        <select class="admin-select" data-affiliate-select disabled>
-                            <option value="">Select affiliate</option>
-                        </select>
-                    </label>
-                </div>
-                <div class="admin-control-group">
-                    <span class="admin-control-label">Timeframe</span>
-                    <div class="admin-toggle-row admin-sliding-chart-toggle" data-timeframe-controls data-sliding-chart-toggle role="group" aria-label="Affiliate timeframe">
-                        <button type="button" class="admin-toggle-pill" data-timeframe="1h"><span>1H</span></button>
-                        <button type="button" class="admin-toggle-pill is-active" data-timeframe="24h"><span>24H</span></button>
-                        <button type="button" class="admin-toggle-pill" data-timeframe="7d"><span>7D</span></button>
-                        <button type="button" class="admin-toggle-pill" data-timeframe="30d"><span>30D</span></button>
-                        <button type="button" class="admin-toggle-pill" data-timeframe="90d"><span>90D</span></button>
-                        <button type="button" class="admin-toggle-pill" data-timeframe="all"><span>ALL</span></button>
-                    </div>
-                </div>
-                <div class="admin-control-group">
-                    <span class="admin-control-label">Trend Metric</span>
-                    <div class="admin-toggle-row admin-sliding-chart-toggle" data-metric-controls data-sliding-chart-toggle role="group" aria-label="Affiliate trend metric">
-                        <button type="button" class="admin-toggle-pill is-active" data-metric="views"><span>Views</span></button>
-                        <button type="button" class="admin-toggle-pill" data-metric="order_now_clicks"><span>Order Now</span></button>
-                        <button type="button" class="admin-toggle-pill" data-metric="checkout_clicks"><span>Checkout</span></button>
-                    </div>
-                </div>
-            </section>
-
-            <section class="admin-metric-grid">
-                <article class="admin-metric-card"><span>Total Views</span><strong data-summary-total-views>0</strong><small>Selected affiliate page views</small></article>
-                <article class="admin-metric-card"><span>Order Now Clicks</span><strong data-summary-order-clicks>0</strong><small>Demand from affiliate traffic</small></article>
-                <article class="admin-metric-card"><span>Checkout Clicks</span><strong data-summary-checkout-clicks>0</strong><small>WhatsApp intent from affiliate traffic</small></article>
-                <article class="admin-metric-card"><span>Avg. Time Spent</span><strong data-summary-time-spent>0s</strong><small>Average dwell time per affiliate session</small></article>
-            </section>
-
-            <section class="admin-main-grid">
-                <article class="admin-panel admin-panel-chart admin-panel-wide">
-                    <div class="admin-panel-head">
-                        <div>
-                            <span class="admin-panel-kicker">Trend</span>
-                            <h3 data-trend-title>Affiliate performance over time</h3>
+                    <div class="g-control-row">
+                        <div class="ed-seg admin-sliding-chart-toggle" data-timeframe-controls role="group" aria-label="Timeframe">
+                            <button type="button" class="admin-toggle-pill" data-timeframe="1h">1H</button>
+                            <button type="button" class="admin-toggle-pill is-active" data-timeframe="24h">24H</button>
+                            <button type="button" class="admin-toggle-pill" data-timeframe="7d">7D</button>
+                            <button type="button" class="admin-toggle-pill" data-timeframe="30d">30D</button>
+                            <button type="button" class="admin-toggle-pill" data-timeframe="90d">90D</button>
+                            <button type="button" class="admin-toggle-pill" data-timeframe="all">All</button>
                         </div>
-                        <span class="admin-panel-meta" data-trend-meta>Select an affiliate to begin</span>
-                    </div>
-                    <div class="admin-panel-inline-toggles admin-sliding-chart-toggle" data-affiliate-series-controls data-sliding-chart-toggle role="group" aria-label="Affiliate product lines">
-                        <button type="button" class="admin-toggle-pill admin-toggle-pill-series admin-toggle-pill-series-bubur is-active" data-affiliate-series="bubur"><span>Bubur</span></button>
-                        <button type="button" class="admin-toggle-pill admin-toggle-pill-series admin-toggle-pill-series-jamu is-active" data-affiliate-series="jamu"><span>Jamu</span></button>
-                    </div>
-                    <div class="admin-chart-surface">
-                        <canvas class="admin-chart-canvas admin-chart-canvas-lg" data-trend-chart width="1200" height="360"></canvas>
-                    </div>
-                </article>
-
-                <article class="admin-panel admin-panel-chart admin-hour-activity-panel">
-                    <div class="admin-panel-head">
-                        <div>
-                            <span class="admin-panel-kicker">Time of Day</span>
-                            <h3>Activity by hour</h3>
+                        <div class="ed-seg admin-sliding-chart-toggle" data-metric-controls role="group" aria-label="Metric">
+                            <button type="button" class="admin-toggle-pill is-active" data-metric="views">Views</button>
+                            <button type="button" class="admin-toggle-pill" data-metric="order_now_clicks">Order Now</button>
+                            <button type="button" class="admin-toggle-pill" data-metric="checkout_clicks">Checkout</button>
                         </div>
-                        <span class="admin-panel-meta">Peak engagement hours</span>
-                    </div>
-                    <div class="admin-chart-surface">
-                        <canvas class="admin-chart-canvas admin-chart-canvas-tall" data-hour-chart width="1000" height="420"></canvas>
-                    </div>
-                </article>
-
-                <article class="admin-panel admin-product-cart-panel">
-                    <div class="admin-panel-head">
-                        <div>
-                            <span class="admin-panel-kicker">Cart Composition</span>
-                            <h3>Product added to cart</h3>
+                        <div class="ed-seg admin-sliding-chart-toggle" data-affiliate-series-controls role="group" aria-label="Product line">
+                            <button type="button" class="admin-toggle-pill is-active" data-affiliate-series="both">Both</button>
+                            <button type="button" class="admin-toggle-pill" data-affiliate-series="bubur">Bubur</button>
+                            <button type="button" class="admin-toggle-pill" data-affiliate-series="jamu">Jamu</button>
                         </div>
-                        <span class="admin-panel-meta" data-product-cart-meta>Share of cart adds</span>
                     </div>
-                    <div class="admin-product-cart-rundown" data-product-cart-rundown>
-                        <p class="admin-empty">Pilih affiliate untuk melihat data.</p>
-                    </div>
-                </article>
 
-            </section>
+                    <section class="ed-kpis g-kpis-5" aria-label="Affiliate totals">
+                        <article class="ed-kpi"><span class="ed-kpi-label">Checkouts</span><strong class="ed-kpi-value" data-summary-checkout-clicks>–</strong><span class="ed-kpi-meta"><span class="ed-kpi-tone" data-kpi-checkout-delta></span><span data-kpi-checkout-meta>WhatsApp chats started</span></span></article>
+                        <article class="ed-kpi"><span class="ed-kpi-label">Revenue from affiliates</span><strong class="ed-kpi-value" data-kpi-revenue>–</strong><span class="ed-kpi-meta" data-kpi-revenue-meta>&nbsp;</span></article>
+                        <article class="ed-kpi"><span class="ed-kpi-label">Views</span><strong class="ed-kpi-value" data-summary-total-views>–</strong><span class="ed-kpi-meta"><span><b data-summary-order-clicks>–</b> Order Now · <b data-summary-time-spent>–</b> per visit</span></span></article>
+                        <article class="ed-kpi"><span class="ed-kpi-label" data-kpi4-label>Active affiliates</span><strong class="ed-kpi-value" data-kpi4-value>–</strong><span class="ed-kpi-meta" data-kpi4-meta>&nbsp;</span></article>
+                        <article class="ed-kpi"><span class="ed-kpi-label" data-kpi5-label>Best converting</span><strong class="ed-kpi-value g-kpi-name" data-kpi5-value>–</strong><span class="ed-kpi-meta" data-kpi5-meta>&nbsp;</span></article>
+                    </section>
+
+                    <div class="ed-row ed-row-8-4">
+                        <article class="g-card g-chart-card">
+                            <div class="g-card-head">
+                                <div><h2 data-trend-title>Views over time</h2><p data-trend-meta>Loading affiliates</p></div>
+                            </div>
+                            <div class="g-legend" data-trend-legend aria-hidden="true">
+                                <span class="g-legend-item is-total"><i></i>Total</span>
+                                <span class="g-legend-item" data-legend-series="bubur"><i style="background:var(--ed-p1)"></i>Bubur</span>
+                                <span class="g-legend-item" data-legend-series="jamu"><i style="background:var(--ed-p2)"></i>Jamu</span>
+                            </div>
+                            <div class="admin-chart-surface g-chart-surface">
+                                <canvas class="admin-chart-canvas" data-trend-chart role="img" aria-label="Affiliate trend chart"></canvas>
+                            </div>
+                        </article>
+                        <article class="g-card g-top-card">
+                            <div class="g-card-head">
+                                <div><h2>Top affiliates</h2><p data-top-meta>Checkouts</p></div>
+                            </div>
+                            <ol class="g-top-list" data-top-affiliates><li class="g-top-skel"><span class="ed-skel"></span></li><li class="g-top-skel"><span class="ed-skel"></span></li><li class="g-top-skel"><span class="ed-skel"></span></li></ol>
+                            <p class="g-caption g-top-foot" data-top-foot></p>
+                        </article>
+                    </div>
+
+                    <div class="ed-row g-row-5-7">
+                        <article class="g-card g-chart-card">
+                            <div class="g-card-head">
+                                <div><h2>Activity by hour</h2><p data-hour-meta>When their audiences visit · Jakarta time</p></div>
+                            </div>
+                            <div class="admin-chart-surface g-chart-surface">
+                                <canvas class="admin-chart-canvas" data-hour-chart role="img" aria-label="Activity by hour of day"></canvas>
+                            </div>
+                        </article>
+                        <article class="g-table-card admin-product-cart-panel">
+                            <div class="g-table-head">
+                                <h2>Added to cart</h2>
+                                <span class="g-grow"></span>
+                                <span class="g-caption" data-product-cart-meta>Share of cart adds</span>
+                            </div>
+                            <div class="g-table-scroll">
+                                <table class="g-table">
+                                    <thead><tr><th scope="col">Product</th><th scope="col" class="is-num">Added</th><th scope="col" class="is-num">Checked out</th><th scope="col" class="is-num">Rate</th></tr></thead>
+                                    <tbody data-product-cart-rundown><tr class="g-skel-row"><td colspan="4"><span class="ed-skel"></span></td></tr></tbody>
+                                </table>
+                            </div>
+                        </article>
+                    </div>
                 </main>
             </div>
         </div>
@@ -155,6 +133,7 @@ $affiliateJsVersion = (string) @filemtime(dirname(__DIR__) . '/affiliate-program
 
     <?php render_admin_notification_drawer(); ?>
     <?php render_admin_chrome_script(); ?>
+    <script defer src="../growth-charts.js?v=<?php echo urlencode((string) @filemtime(dirname(__DIR__) . '/growth-charts.js')); ?>"></script>
     <script type="module" src="../affiliate-program.js?v=<?php echo urlencode($affiliateJsVersion ?: '1'); ?>"></script>
 </body>
 </html>

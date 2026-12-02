@@ -13,12 +13,17 @@ document.addEventListener('DOMContentLoaded', () => {
     channelFilter: root.querySelector('[data-history-channel-filter]'),
     invoiceDialog: root.querySelector('[data-history-invoice-dialog]'),
     invoiceContent: root.querySelector('[data-history-invoice-content]'),
+    invoiceTitle: root.querySelector('[data-history-invoice-title]'),
+    invoiceSub: root.querySelector('[data-history-invoice-sub]'),
+    invoicePrint: root.querySelector('[data-history-invoice-print]'),
     previous: root.querySelector('[data-history-previous]'),
     next: root.querySelector('[data-history-next]'),
     page: root.querySelector('[data-history-page]'),
+    exportButton: root.querySelector('[data-history-export]'),
     paymentDialog: root.querySelector('[data-history-payment-dialog]'),
     paymentForm: root.querySelector('[data-history-payment-form]'),
     paymentOrderId: root.querySelector('[data-history-payment-id]'),
+    paymentAmount: root.querySelector('[data-history-payment-amount]'),
     paymentError: root.querySelector('[data-history-payment-error]'),
     paymentCancel: root.querySelector('[data-history-payment-cancel]'),
     paymentConfirm: root.querySelector('[data-history-payment-confirm]'),
@@ -58,6 +63,15 @@ document.addEventListener('DOMContentLoaded', () => {
     .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;').replaceAll("'", '&#039;');
   const money = (value) => currency.format(Number(value || 0));
+  const dayFormat = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', timeZone: 'Asia/Jakarta' });
+  const dayYearFormat = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta' });
+  const timeFormat = new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' });
+  const formatShort = (value) => {
+    const parsed = value ? new Date(value) : null;
+    if (!parsed || !Number.isFinite(parsed.getTime())) return { day: '—', time: '' };
+    const day = parsed.getFullYear() === new Date().getFullYear() ? dayFormat.format(parsed) : dayYearFormat.format(parsed);
+    return { day, time: timeFormat.format(parsed) };
+  };
   const formatDate = (value) => {
     const parsed = value ? new Date(value) : null;
     return parsed && Number.isFinite(parsed.getTime()) ? dateTime.format(parsed) : '—';
@@ -101,10 +115,17 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   };
 
+  const statusTone = (status) => ({
+    QUEUED: 'is-muted', PENDING_PUBLISH: 'is-muted', PUBLISH_FAILED: 'is-bad', IS_LISTED: 'is-info',
+    IS_BEING_FULFILLED: '', FULFILLED: 'is-good', CANCELLED: 'is-bad'
+  }[status] ?? '');
+  const archiveIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M5 7l1 13h12l1-13M9 11h6M8 4h8l1 3H7l1-3Z"/></svg>';
+  const emptyRow = (title, text) => `<tr class="ed-sales-empty-row"><td colspan="10"><div class="ed-sales-empty"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2M8.5 11h5"/></svg><strong>${escapeHtml(title)}</strong><span>${escapeHtml(text)}</span></div></td></tr>`;
+
   const renderOrders = (orders = []) => {
     if (!refs.body) return;
     if (!orders.length) {
-      refs.body.innerHTML = '<tr><td colspan="10" class="admin-empty">No direct orders match these filters.</td></tr>';
+      refs.body.innerHTML = emptyRow('No direct orders match these filters.', 'Try another channel, status or search, or switch Records to All.');
       return;
     }
     refs.body.innerHTML = orders.map((order) => {
@@ -118,30 +139,39 @@ document.addEventListener('DOMContentLoaded', () => {
       const canConfirmPayment = order.pay_later === true
         && order.can_confirm_payment === true
         && paymentStatus === 'unpaid';
-      const payment = canConfirmPayment
-        ? `<button type="button" class="whatsapp-history-pay-btn" data-history-confirm-payment="${escapeHtml(order.order_id)}">Mark paid</button>`
-        : `<span class="whatsapp-history-payment-status is-${escapeHtml(paymentStatus)}">${escapeHtml(paymentLabel(order))}</span>`;
+      const paymentTone = { paid: 'is-good', unpaid: 'is-warn', canceled: 'is-bad' }[paymentStatus] || '';
+      const payment = `<span class="ed-pill ${paymentTone} whatsapp-history-payment-status is-${escapeHtml(paymentStatus)}">${escapeHtml(paymentLabel(order))}</span>`;
+      const payAction = canConfirmPayment
+        ? `<button type="button" class="ed-btn is-small whatsapp-history-pay-btn" data-history-confirm-payment="${escapeHtml(order.order_id)}">Mark paid</button>`
+        : '';
       const archiveAction = order.can_archive === true
-        ? `<button type="button" class="whatsapp-history-icon-btn is-archive" data-history-archive="${escapeHtml(order.order_id)}" aria-label="Archive ${escapeHtml(order.order_id)}" title="Archive order"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M5 7l1 13h12l1-13M9 11h6M8 4h8l1 3H7l1-3Z"/></svg></button>`
-        : order.archived ? '<span class="whatsapp-history-archived-mark" title="Archived"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M5 7l1 13h12l1-13M9 11h6M8 4h8l1 3H7l1-3Z"/></svg></span>' : '';
+        ? `<button type="button" class="ed-sales-icon-btn whatsapp-history-icon-btn is-archive" data-history-archive="${escapeHtml(order.order_id)}" aria-label="Archive ${escapeHtml(order.order_id)}" title="Archive order">${archiveIcon}</button>`
+        : order.archived ? `<span class="ed-sales-icon-mark whatsapp-history-archived-mark" title="Archived ${escapeHtml(formatDate(order.archived_at))}" role="img" aria-label="Archived">${archiveIcon}</span>` : '';
+      const total = order.customer_total ?? (Number(order.merchandise_total || 0) + Number(order.shipping_cost || 0));
+      const discount = Number(order.discount_total || 0);
       return `<tr class="whatsapp-history-row${paymentStatus === 'canceled' || order.status === 'CANCELLED' ? ' is-canceled' : ''}${order.archived ? ' is-archived' : ''}" tabindex="0" role="link" data-order-url="${escapeHtml(url)}" ${isCounter ? `data-counter-invoice="${escapeHtml(order.order_id)}"` : ''} aria-label="Open ${escapeHtml(order.order_id)}">
-        <td><a href="${escapeHtml(url)}"><strong>${escapeHtml(order.order_id)}</strong><small>${escapeHtml(`${channelLabel}${order.archived ? ` · Archived ${formatDate(order.archived_at)}` : order.label_original_name ? ` · ${order.label_original_name}` : ''}`)}</small></a></td>
-        <td><strong>${escapeHtml(order.customer?.name || (order.sales_channel === 'walk_in' ? 'Walk-in customer' : 'Customer'))}</strong><small>${escapeHtml(contact)}</small></td>
-        <td><span class="whatsapp-history-status ${escapeHtml(statusClass(order.status))}">${escapeHtml(statusLabel(order.status))}</span></td>
-        <td>${escapeHtml(integer.format(itemCount))}</td>
-        <td><strong>${escapeHtml(money(order.merchandise_total))}</strong>${Number(order.discount_total || 0) > 0 ? `<small>−${escapeHtml(money(order.discount_total))}</small>` : ''}</td>
-        <td>${escapeHtml(money(order.shipping_cost))}</td>
-        <td><strong>${escapeHtml(money(order.customer_total ?? (Number(order.merchandise_total || 0) + Number(order.shipping_cost || 0))))}</strong></td>
-        <td class="whatsapp-history-payment-cell">${payment}</td>
-        <td>${escapeHtml(formatDate(order.created_at))}</td>
-        <td><span class="whatsapp-history-row-actions">${archiveAction}<span class="whatsapp-history-open" aria-hidden="true">→</span></span></td>
+        <td class="is-order"><a href="${escapeHtml(url)}"><strong>${escapeHtml(order.order_id)}</strong></a><small>${escapeHtml(`${channelLabel}${order.archived ? ` · Archived ${formatDate(order.archived_at)}` : order.label_original_name ? ` · ${order.label_original_name}` : ''}`)}</small></td>
+        <td class="is-customer"><strong>${escapeHtml(order.customer?.name || (order.sales_channel === 'walk_in' ? 'Walk-in customer' : 'Customer'))}</strong><small>${escapeHtml(contact)}</small></td>
+        <td class="is-status" data-label="Fulfillment"><span class="whatsapp-history-status ${escapeHtml(statusClass(order.status))} ${statusTone(order.status)}">${escapeHtml(statusLabel(order.status))}</span></td>
+        <td class="is-num" data-label="Items">${escapeHtml(integer.format(itemCount))}</td>
+        <td class="is-num" data-label="Merchandise"><strong>${escapeHtml(money(order.merchandise_total))}</strong>${discount > 0 ? `<small title="Discount">−${escapeHtml(money(discount))}</small>` : ''}</td>
+        <td class="is-num" data-label="Shipping">${order.sales_channel === 'walk_in' && !Number(order.shipping_cost || 0) ? '<span class="is-dim">—</span>' : escapeHtml(money(order.shipping_cost))}</td>
+        <td class="is-num is-total" data-label="Customer total"><strong>${escapeHtml(money(total))}</strong></td>
+        <td class="whatsapp-history-payment-cell" data-label="Payment">${payment}</td>
+        <td class="is-date" data-label="Created"><time datetime="${escapeHtml(order.created_at || '')}" title="${escapeHtml(formatDate(order.created_at))}">${escapeHtml(formatShort(order.created_at).day)}<small>${escapeHtml(formatShort(order.created_at).time)}</small></time></td>
+        <td class="is-actions"><span class="whatsapp-history-row-actions">${payAction}${archiveAction}</span></td>
       </tr>`;
     }).join('');
   };
 
   const renderPagination = () => {
     const pagination = state.pagination;
-    if (refs.page) refs.page.textContent = `Page ${pagination.page} of ${pagination.total_pages}`;
+    if (refs.page) {
+      refs.page.textContent = `${integer.format(pagination.page)} / ${integer.format(pagination.total_pages)}`;
+      refs.page.setAttribute('aria-label', `Page ${pagination.page} of ${pagination.total_pages}`);
+    }
+    root.classList.toggle('is-loading', state.loading);
+    refs.body?.closest('table')?.setAttribute('aria-busy', state.loading ? 'true' : 'false');
     if (refs.previous) refs.previous.disabled = state.loading || pagination.page <= 1;
     if (refs.next) refs.next.disabled = state.loading || pagination.page >= pagination.total_pages;
   };
@@ -185,6 +215,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (error?.name !== 'AbortError') {
         setError(error instanceof Error ? error.message : 'Unable to load direct order history.');
         if (refs.status) refs.status.textContent = 'History unavailable';
+        if (!state.orders.length && refs.body) refs.body.innerHTML = emptyRow('Direct orders could not be loaded.', 'Check the message above, then change a filter or reload to try again.');
       }
     } finally {
       if (state.requestController === controller) {
@@ -201,6 +232,12 @@ document.addEventListener('DOMContentLoaded', () => {
     loadHistory();
   });
   if (refs.search) refs.search.value = state.query;
+  // The full hint does not fit the search box on the narrowest phones.
+  const narrowSearch = window.matchMedia('(max-width: 400px)');
+  const fullPlaceholder = refs.search?.placeholder || '';
+  const syncPlaceholder = () => { if (refs.search) refs.search.placeholder = narrowSearch.matches ? 'Order, customer, phone, SKU' : fullPlaceholder; };
+  syncPlaceholder();
+  narrowSearch.addEventListener?.('change', syncPlaceholder);
   if (refs.statusFilter) refs.statusFilter.value = state.status;
   if (refs.archiveFilter) refs.archiveFilter.value = state.archive;
   refs.search?.addEventListener('input', () => {
@@ -241,6 +278,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!order || order.pay_later !== true || order.can_confirm_payment !== true) return;
     state.paymentOrderId = orderId;
     if (refs.paymentOrderId) refs.paymentOrderId.textContent = orderId;
+    if (refs.paymentAmount) {
+      const amount = order.customer_total ?? (Number(order.merchandise_total || 0) + Number(order.shipping_cost || 0));
+      refs.paymentAmount.textContent = amount > 0 ? money(amount) : 'This order';
+    }
     if (refs.paymentError) {
       refs.paymentError.textContent = '';
       refs.paymentError.hidden = true;
@@ -248,6 +289,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const bank = refs.paymentForm?.querySelector('input[name="payment_method"][value="bank"]');
     if (bank instanceof HTMLInputElement) bank.checked = true;
     refs.paymentDialog?.showModal?.();
+    if (bank instanceof HTMLInputElement) bank.focus({ preventScroll: true });
   };
   const confirmPayment = async () => {
     const orderId = state.paymentOrderId;
@@ -323,6 +365,8 @@ document.addEventListener('DOMContentLoaded', () => {
       if (option) {
         option.classList.toggle('is-disabled', !canRestore);
         option.title = canRestore ? '' : 'Walk-in orders never take stock out, so there is no stock to redeem.';
+        const hint = option.querySelector('small[data-default-text]');
+        if (hint) hint.textContent = canRestore ? hint.dataset.defaultText : 'Walk-in orders never take stock out, so there is no stock to redeem.';
       }
     }
     refs.archiveDialog?.showModal?.();
@@ -376,7 +420,10 @@ document.addEventListener('DOMContentLoaded', () => {
     invoiceRequest?.abort();
     const controller = new AbortController();
     invoiceRequest = controller;
-    refs.invoiceContent.textContent = 'Loading receipt…';
+    if (refs.invoiceTitle) refs.invoiceTitle.textContent = 'Walk-in receipt';
+    if (refs.invoiceSub) refs.invoiceSub.textContent = number;
+    if (refs.invoicePrint) refs.invoicePrint.hidden = true;
+    refs.invoiceContent.innerHTML = '<div class="ed-sales-dialog-loading" role="status"><span class="ed-spin" aria-hidden="true"></span>Loading receipt…</div>';
     refs.invoiceDialog.showModal();
     try {
       const params = new URLSearchParams({ action: 'walk_in_invoice', invoice: number });
@@ -384,16 +431,19 @@ document.addEventListener('DOMContentLoaded', () => {
       const payload = await response.json();
       if (!response.ok || !payload.ok) throw new Error(payload.error || 'Receipt could not be loaded.');
       const invoice = payload.invoice;
+      const lines = invoice.items || [];
+      if (refs.invoiceTitle) refs.invoiceTitle.innerHTML = `Receipt <span class="mono">${escapeHtml(invoice.order_id)}</span>`;
+      if (refs.invoiceSub) refs.invoiceSub.textContent = [invoice.customer?.name || 'Walk-in customer', formatDate(invoice.created_at), paymentLabel(invoice)].join(' · ');
+      if (refs.invoicePrint) refs.invoicePrint.hidden = false;
       refs.invoiceContent.innerHTML = `
-        <p><strong>${escapeHtml(invoice.order_id)}</strong><br>${escapeHtml(invoice.customer?.name || 'Walk-in customer')} · ${escapeHtml(formatDate(invoice.created_at))}</p>
-        <p>${escapeHtml(paymentLabel(invoice))}</p>
-        <div class="whatsapp-history-table-wrap"><table class="whatsapp-history-table"><thead><tr><th>Product</th><th>Qty</th><th>Unit price</th><th>Discount</th><th>Total</th></tr></thead>
-        <tbody>${(invoice.items || []).map(item => `<tr><td><strong>${escapeHtml(item.product_name)}</strong><small>${escapeHtml(item.sku)}</small></td><td>${escapeHtml(integer.format(item.quantity))}</td><td>${escapeHtml(money(item.unit_price))}</td><td>${escapeHtml(money(item.discount_total))}</td><td>${escapeHtml(money(item.line_total))}</td></tr>`).join('')}</tbody></table></div>
-        <dl class="whatsapp-history-invoice-totals"><div><dt>Merchandise after discounts</dt><dd>${escapeHtml(money(invoice.merchandise_total))}</dd></div><div><dt>Shipping</dt><dd>${escapeHtml(money(invoice.shipping_cost))}</dd></div><div><dt>Tax</dt><dd>${escapeHtml(money(invoice.tax))}</dd></div><div><dt>Customer total</dt><dd><strong>${escapeHtml(money(invoice.customer_total))}</strong></dd></div></dl>`;
+        <div class="whatsapp-history-table-wrap ed-sales-receipt-wrap"><table class="ed-sales-receipt-table"><thead><tr><th>Product</th><th class="is-num">Qty</th><th class="is-num">Unit price</th><th class="is-num">Discount</th><th class="is-num">Total</th></tr></thead>
+        <tbody>${lines.length ? lines.map(item => `<tr><td data-label="Product"><strong>${escapeHtml(item.product_name)}</strong><small class="mono">${escapeHtml(item.sku)}</small></td><td class="is-num" data-label="Qty">${escapeHtml(integer.format(item.quantity))}</td><td class="is-num" data-label="Unit price">${escapeHtml(money(item.unit_price))}</td><td class="is-num" data-label="Discount">${Number(item.discount_total || 0) > 0 ? escapeHtml(money(item.discount_total)) : '<span class="is-dim">—</span>'}</td><td class="is-num" data-label="Total"><strong>${escapeHtml(money(item.line_total))}</strong></td></tr>`).join('') : '<tr><td colspan="5" class="is-dim">No product lines were stored for this receipt.</td></tr>'}</tbody></table></div>
+        <dl class="whatsapp-history-invoice-totals ed-sales-totals"><div><dt>Merchandise after discounts</dt><dd>${escapeHtml(money(invoice.merchandise_total))}</dd></div><div><dt>Shipping</dt><dd>${escapeHtml(money(invoice.shipping_cost))}</dd></div><div><dt>Tax</dt><dd>${escapeHtml(money(invoice.tax))}</dd></div><div class="is-total"><dt>Customer total</dt><dd><strong>${escapeHtml(money(invoice.customer_total))}</strong></dd></div></dl>`;
     } catch (error) {
-      if (error.name !== 'AbortError') refs.invoiceContent.textContent = error.message || 'Receipt could not be loaded.';
+      if (error.name !== 'AbortError') refs.invoiceContent.innerHTML = `<p class="admin-form-error ed-sales-alert" role="alert">${escapeHtml(error.message || 'Receipt could not be loaded.')}</p>`;
     }
   };
+  refs.invoicePrint?.addEventListener('click', () => window.print());
   refs.invoiceDialog?.addEventListener('close', () => invoiceRequest?.abort());
   refs.body?.addEventListener('click', (event) => {
     const counter = event.target.closest('[data-counter-invoice]');
@@ -427,6 +477,72 @@ document.addEventListener('DOMContentLoaded', () => {
     event.preventDefault();
     window.location.href = row.dataset.orderUrl;
   });
+
+  // Export every record that matches the current filters, read page by page from the history API.
+  const csvCell = (value) => {
+    let text = value === null || value === undefined ? '' : String(value);
+    // Keep spreadsheet apps from running a customer-typed value as a formula.
+    if (/^[=@\t\r]/.test(text) || (/^[+-]/.test(text) && !/^[+-]?[\d\s().-]+$/.test(text))) text = `'${text}`;
+    return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  };
+  const csvRows = (rows) => '\ufeff' + rows.map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
+  const download = (text, filename) => {
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+    const link = Object.assign(document.createElement('a'), { href: url, download: filename });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  let exporting = false;
+  const exportCsv = async () => {
+    if (exporting || !refs.exportButton) return;
+    exporting = true;
+    const label = refs.exportButton.querySelector('span');
+    refs.exportButton.disabled = true;
+    refs.exportButton.setAttribute('aria-busy', 'true');
+    setError();
+    const orders = [];
+    try {
+      for (let page = 1, totalPages = 1; page <= totalPages; page += 1) {
+        if (label) label.textContent = totalPages > 1 ? `Exporting ${page} / ${totalPages}…` : 'Exporting…';
+        const params = new URLSearchParams({ action: 'history', include_walk_ins: '1', page: String(page), per_page: '100', archive: state.archive });
+        if (state.query) params.set('query', state.query);
+        if (state.channel !== 'all') params.set('channel', state.channel);
+        if (state.status) params.set('status', state.status);
+        const response = await fetch(`${endpoint}?${params}`, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || !payload.ok) throw new Error(payload.error || 'Direct orders could not be exported.');
+        // A partial source would make the file look complete when it is not.
+        if (payload.warnings?.length) throw new Error(`${payload.warnings.join(' ')} The export was not created.`);
+        totalPages = Number(payload.pagination?.total_pages || 1);
+        orders.push(...(Array.isArray(payload.orders) ? payload.orders : []));
+      }
+      const header = ['Order ID', 'Channel', 'Customer', 'Phone', 'Address', 'Fulfillment', 'Items', 'Merchandise', 'Discount', 'Shipping', 'Tax', 'Customer total', 'Payment status', 'Payment method', 'Pay later', 'Created', 'Archived at'];
+      const rows = orders.map((order) => {
+        const isCounter = order.source === 'counter';
+        const channel = order.sales_channel === 'walk_in' ? (isCounter ? 'Walk-in (counter)' : 'Walk-in') : 'WhatsApp';
+        const total = order.customer_total ?? (Number(order.merchandise_total || 0) + Number(order.shipping_cost || 0));
+        return [
+          order.order_id, channel, order.customer?.name || '', order.customer?.phone || '', order.customer?.address || '',
+          statusLabel(order.status), Number(order.item_count || 0), Number(order.merchandise_total || 0), Number(order.discount_total || 0),
+          Number(order.shipping_cost || 0), order.tax ?? '', Number(total || 0), String(order.payment_status || 'unpaid'),
+          order.payment_method || '', order.pay_later ? 'Yes' : 'No', order.created_at || '', order.archived ? (order.archived_at || 'Yes') : ''
+        ];
+      });
+      const stamp = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+      download(csvRows([header, ...rows]), `direct-orders-${state.archive}-${stamp}.csv`);
+      if (refs.status) refs.status.textContent = `${integer.format(orders.length)} order${orders.length === 1 ? '' : 's'} exported`;
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Direct orders could not be exported.');
+    } finally {
+      exporting = false;
+      refs.exportButton.disabled = false;
+      refs.exportButton.removeAttribute('aria-busy');
+      if (label) label.textContent = 'Export CSV';
+    }
+  };
+  refs.exportButton?.addEventListener('click', exportCsv);
 
   loadHistory();
   if (initialParams.get('invoice')) openInvoice(initialParams.get('invoice'));

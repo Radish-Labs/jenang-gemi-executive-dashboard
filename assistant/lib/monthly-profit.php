@@ -24,7 +24,7 @@ function monthlyProfitProjection(string $month,string $recipient,array $sales,ar
     $match=$matches===1 ? \jg_profit_share_find_recipient($tree,$recipient) : null;
     $ruleSource=$settings['allocation_source'] ?? 'unknown';
     // Defaults are dashboard behavior, but not evidence of a saved personal agreement.
-    $verified=$match!==null && in_array($ruleSource,['month','year_fallback'],true);
+    $verified=$match!==null && in_array($ruleSource,['month','carried','year_fallback'],true);
     $amount=max(0,$row['netProfit']);$effective=100.0;
     foreach(($match['percentages'] ?? []) as $pct){$amount=$amount*$pct/100;$effective=$effective*$pct/100;}
     $snapshot=$sales['meta']['snapshot_at'] ?? null;

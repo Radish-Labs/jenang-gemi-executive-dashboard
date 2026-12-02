@@ -787,3 +787,191 @@ function analyticsMatchesDashboardPath(string $path): bool
 
     return false;
 }
+
+/**
+ * Per-affiliate totals for one reporting window, used by Top affiliates and the directory cards.
+ * Event rules match buildTrafficAnalyticsPayload: page_view counts a view, order_now_click and
+ * checkout_click count clicks, add_to_cart(_click) counts a cart add, and time_spent keeps the
+ * longest elapsed time per session before averaging. Events must already have passed
+ * analyticsFilterReportingEvents() for the affiliate dataset (they carry _occurred_at_dt in the
+ * display timezone). Affiliates without events in the window are listed with zeros.
+ *
+ * @param array<int, array<string, mixed>> $filteredEvents
+ * @param array<int, array<string, mixed>> $affiliates analyticsLoadAffiliates() records (names, created_at)
+ */
+function analyticsBuildAffiliateLeaderboard(array $filteredEvents, array $affiliates, DateTimeImmutable $now, ?DateTimeImmutable $rangeStart, int $dailyDays = 30, int $bestMinViews = 20): array
+{
+    $dailyDays = max(1, min(90, $dailyDays));
+    $today = $now->setTime(0, 0);
+    $firstDay = $today->modify('-' . ($dailyDays - 1) . ' days');
+    if ($rangeStart !== null && $rangeStart->setTime(0, 0) > $firstDay) {
+        $firstDay = $rangeStart->setTime(0, 0);
+    }
+    $dayKeys = [];
+    for ($cursor = $firstDay; $cursor <= $today; $cursor = $cursor->modify('+1 day')) {
+        $dayKeys[] = $cursor->format('Y-m-d');
+    }
+    $emptyDaily = array_fill_keys($dayKeys, ['views' => 0, 'checkout_clicks' => 0]);
+
+    $rows = [];
+    $blankRow = static fn (string $code, string $name, string $createdAt) => [
+        'code' => $code,
+        'name' => $name,
+        'created_at' => $createdAt,
+        'views' => 0,
+        'order_now_clicks' => 0,
+        'checkout_clicks' => 0,
+        'add_to_cart_events' => 0,
+        'avg_time_spent_seconds' => 0,
+        'view_to_checkout_percent' => null,
+        'daily' => $emptyDaily,
+    ];
+    foreach ($affiliates as $affiliate) {
+        $code = strtoupper(trim((string) ($affiliate['code'] ?? '')));
+        if ($code === '') continue;
+        $rows[$code] = $blankRow($code, (string) ($affiliate['name'] ?? ''), (string) ($affiliate['created_at'] ?? ''));
+    }
+
+    $sessionTimes = [];
+    foreach ($filteredEvents as $event) {
+        $code = strtoupper(trim((string) ($event['affiliate_code'] ?? '')));
+        if ($code === '') continue;
+        if (!isset($rows[$code])) {
+            $rows[$code] = $blankRow($code, trim((string) ($event['affiliate_name'] ?? '')), '');
+        }
+        $occurredAt = $event['_occurred_at_dt'] ?? null;
+        $dayKey = $occurredAt instanceof DateTimeImmutable ? $occurredAt->format('Y-m-d') : '';
+        $type = (string) ($event['event_type'] ?? '');
+        if ($type === 'page_view') {
+            $rows[$code]['views']++;
+            if (isset($rows[$code]['daily'][$dayKey])) $rows[$code]['daily'][$dayKey]['views']++;
+        } elseif ($type === 'order_now_click') {
+            $rows[$code]['order_now_clicks']++;
+        } elseif ($type === 'checkout_click') {
+            $rows[$code]['checkout_clicks']++;
+            if (isset($rows[$code]['daily'][$dayKey])) $rows[$code]['daily'][$dayKey]['checkout_clicks']++;
+        } elseif ($type === 'add_to_cart' || $type === 'add_to_cart_click') {
+            $rows[$code]['add_to_cart_events']++;
+        } elseif ($type === 'time_spent') {
+            $session = (string) ($event['session_id'] ?? 'no-session');
+            $sessionTimes[$code][$session] = max($sessionTimes[$code][$session] ?? 0, (int) ($event['elapsed_ms'] ?? 0));
+        }
+    }
+
+    $totals = ['views' => 0, 'order_now_clicks' => 0, 'checkout_clicks' => 0, 'add_to_cart_events' => 0, 'avg_time_spent_seconds' => 0, 'active_affiliates' => 0, 'affiliates' => count($rows)];
+    $allSessions = [];
+    foreach ($rows as $code => &$row) {
+        $times = array_values($sessionTimes[$code] ?? []);
+        array_push($allSessions, ...$times);
+        $row['avg_time_spent_seconds'] = $times ? round(array_sum($times) / count($times) / 1000, 1) : 0;
+        $row['view_to_checkout_percent'] = $row['views'] > 0 ? round($row['checkout_clicks'] / $row['views'] * 100, 1) : null;
+        $row['daily'] = array_map(static fn (string $day, array $values): array => ['date' => $day] + $values, array_keys($row['daily']), array_values($row['daily']));
+        foreach (['views', 'order_now_clicks', 'checkout_clicks', 'add_to_cart_events'] as $metric) {
+            $totals[$metric] += $row[$metric];
+        }
+        if ($row['views'] > 0) $totals['active_affiliates']++;
+    }
+    unset($row);
+    $totals['avg_time_spent_seconds'] = $allSessions ? round(array_sum($allSessions) / count($allSessions) / 1000, 1) : 0;
+    $totals['view_to_checkout_percent'] = $totals['views'] > 0 ? round($totals['checkout_clicks'] / $totals['views'] * 100, 1) : null;
+
+    $rows = array_values($rows);
+    usort($rows, static fn (array $a, array $b): int => ($b['checkout_clicks'] <=> $a['checkout_clicks']) ?: ($b['views'] <=> $a['views']) ?: strcmp($a['code'], $b['code']));
+
+    $best = null;
+    foreach ($rows as $row) {
+        if ($row['views'] < $bestMinViews || $row['checkout_clicks'] < 1) continue;
+        if ($best === null || $row['checkout_clicks'] / $row['views'] > $best['checkout_clicks'] / $best['views']) $best = $row;
+    }
+
+    return [
+        'totals' => $totals,
+        'best_converting' => $best === null ? null : ['code' => $best['code'], 'name' => $best['name'], 'view_to_checkout_percent' => $best['view_to_checkout_percent'], 'views' => $best['views'], 'checkout_clicks' => $best['checkout_clicks']],
+        'daily_dates' => $dayKeys,
+        'affiliates' => $rows,
+    ];
+}
+
+/** Views, Order Now clicks and checkout clicks for a comparison window. */
+function analyticsCountAffiliateTotals(array $filteredEvents): array
+{
+    $totals = ['views' => 0, 'order_now_clicks' => 0, 'checkout_clicks' => 0];
+    foreach ($filteredEvents as $event) {
+        $type = (string) ($event['event_type'] ?? '');
+        if ($type === 'page_view') $totals['views']++;
+        elseif ($type === 'order_now_click') $totals['order_now_clicks']++;
+        elseif ($type === 'checkout_click') $totals['checkout_clicks']++;
+    }
+    return $totals;
+}
+
+/**
+ * Revenue that can be tied to an affiliate. Affiliate landing pages create a Jenang Gemi website
+ * order before opening WhatsApp and record that order ID as order_code on the checkout_click event,
+ * which also carries the affiliate code. Only paid website orders count (paid_at set), at their
+ * stored net revenue. Checkouts whose website order failed fall back to a WhatsApp code that is not
+ * an order ID, so they are counted as checkouts but never as revenue.
+ *
+ * @param array<int, array<string, mixed>> $attributedOrders rows: order_id, net_revenue, affiliate_code, device_id, source
+ */
+function analyticsBuildAffiliateRevenue(array $attributedOrders, array $excludedDeviceLookup, float $websiteNetRevenue): array
+{
+    $byCode = [];
+    $seen = [];
+    $total = 0.0;
+    foreach ($attributedOrders as $order) {
+        $orderId = trim((string) ($order['order_id'] ?? ''));
+        $code = strtoupper(trim((string) ($order['affiliate_code'] ?? '')));
+        if ($orderId === '' || $code === '' || isset($seen[$orderId])) continue;
+        if (analyticsShouldHideTrafficSource((string) ($order['source'] ?? ''))) continue;
+        $deviceId = analyticsNormalizeDeviceId((string) ($order['device_id'] ?? ''));
+        if ($deviceId !== '' && isset($excludedDeviceLookup[$deviceId])) continue;
+        $seen[$orderId] = true;
+        $value = max(0.0, (float) ($order['net_revenue'] ?? 0));
+        $byCode[$code] ??= ['paid_orders' => 0, 'net_revenue' => 0.0];
+        $byCode[$code]['paid_orders']++;
+        $byCode[$code]['net_revenue'] = round($byCode[$code]['net_revenue'] + $value, 2);
+        $total += $value;
+    }
+    $websiteNetRevenue = max(0.0, $websiteNetRevenue);
+    return [
+        'basis' => 'paid_website_orders_linked_by_checkout_click',
+        'paid_orders' => count($seen),
+        'net_revenue' => round($total, 2),
+        'website_net_revenue' => round($websiteNetRevenue, 2),
+        'share_of_website_percent' => $websiteNetRevenue > 0 ? round($total / $websiteNetRevenue * 100, 1) : null,
+        'by_affiliate' => $byCode,
+    ];
+}
+
+/** Paid website orders linked to an affiliate checkout, plus all paid Jenang Gemi website revenue, for the window. */
+function analyticsLoadAffiliateRevenue(PDO $pdo, ?DateTimeImmutable $rangeStart, DateTimeImmutable $now, array $excludedDeviceLookup): array
+{
+    $utc = new DateTimeZone('UTC');
+    $params = [':end_at' => $now->modify('+1 second')->setTimezone($utc)->format('Y-m-d H:i:s.u')];
+    $paidWindow = 'o.paid_at IS NOT NULL AND o.paid_at < :end_at';
+    $clickWindow = '';
+    if ($rangeStart !== null) {
+        $params[':start_at'] = $rangeStart->setTimezone($utc)->format('Y-m-d H:i:s.u');
+        $params[':click_start'] = $rangeStart->modify('-30 days')->setTimezone($utc)->format('Y-m-d H:i:s.u');
+        $paidWindow .= ' AND o.paid_at >= :start_at';
+        $clickWindow = ' AND occurred_at >= :click_start';
+    }
+    $linked = $pdo->prepare(
+        'SELECT o.order_id, o.net_revenue, e.affiliate_code, e.device_id, e.source
+         FROM website_orders o
+         INNER JOIN (
+             SELECT order_code, MIN(UPPER(TRIM(affiliate_code))) AS affiliate_code, MIN(device_id) AS device_id, MIN(LOWER(TRIM(source))) AS source
+             FROM analytics_events
+             WHERE event_type = \'checkout_click\' AND TRIM(affiliate_code) <> \'\' AND TRIM(order_code) <> \'\'' . $clickWindow . '
+             GROUP BY order_code
+         ) e ON e.order_code = o.order_id
+         WHERE ' . $paidWindow
+    );
+    $linked->execute($params);
+    $websiteParams = $params;
+    unset($websiteParams[':click_start']);
+    $website = $pdo->prepare('SELECT COALESCE(SUM(o.net_revenue), 0) FROM website_orders o WHERE o.platform = \'jenang_gemi_website\' AND ' . $paidWindow);
+    $website->execute($websiteParams);
+    return analyticsBuildAffiliateRevenue($linked->fetchAll(), $excludedDeviceLookup, (float) $website->fetchColumn());
+}

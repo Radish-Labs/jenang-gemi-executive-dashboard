@@ -54,6 +54,12 @@ function jg_wallet_handle_request(): void
             return;
         }
 
+        if ($method === 'GET' && $action === 'release_history') {
+            $weeks = (int) ($_GET['weeks'] ?? 12);
+            echo json_encode(jg_wallet_release_history($pdo, $weeks > 0 ? $weeks : 12), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            return;
+        }
+
         if ($method === 'GET' && $action === 'account') {
             echo json_encode(jg_wallet_account_response($pdo, $_GET), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
             return;

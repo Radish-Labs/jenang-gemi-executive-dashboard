@@ -101,7 +101,10 @@ $augustSettings = jg_profit_loss_settings($pdo, 2026, 8);
 $septemberSettings = jg_profit_loss_settings($pdo, 2026, 9);
 expect_profit_allocation($augustSettings['allocation_tree'][0]['name'] === 'August only', 'A monthly allocation must override the yearly fallback for that month only.');
 expect_profit_allocation($augustSettings['allocation_source'] === 'month', 'A monthly allocation must report its monthly source.');
-expect_profit_allocation($septemberSettings['allocation_tree'][0]['name'] === 'Year fallback', 'A month without an override must inherit the existing yearly allocation.');
-expect_profit_allocation($septemberSettings['allocation_source'] === 'year_fallback', 'An inherited allocation must report its yearly fallback source.');
+// A month without its own split carries the most recent earlier month (see profit-allocation-carry-forward-test.php).
+expect_profit_allocation($septemberSettings['allocation_tree'][0]['name'] === 'August only', 'A month without an override must carry the most recent earlier monthly allocation.');
+expect_profit_allocation($septemberSettings['allocation_source'] === 'carried' && $septemberSettings['allocation_source_month'] === 8, 'A carried allocation must report the month it came from.');
+$julySettings = jg_profit_loss_settings($pdo, 2026, 7);
+expect_profit_allocation($julySettings['allocation_tree'][0]['name'] === 'Year fallback' && $julySettings['allocation_source'] === 'year_fallback', 'Months before any monthly allocation still inherit the yearly allocation.');
 
 echo "Profit allocation checks passed.\n";

@@ -527,3 +527,121 @@ function jg_customer_profiles_read_bounded_source(PDO $pdo, string $sql, ?int $r
     foreach ($rows as $row) if ($remaining !== null && strlen((string) ($row['raw_json'] ?? '')) > 65536) throw new RuntimeException('Customer identity source exceeds the bounded reporting payload.');
     return $rows;
 }
+
+/**
+ * Which of a customer's orders this is ("4th order"), under the same identity rules and the
+ * same qualifying orders as Customer Profiles: a normalized phone links channels, otherwise the
+ * name links orders inside one channel. Orders are collapsed to order grain, sorted by time and
+ * then by channel, account and order ID. Returns null when the order has no usable identity.
+ *
+ * @param array<string,mixed> $target channel, account, order_id, occurred_at, customer_name/username, phone
+ * @param array<int,array<string,mixed>> $rows source rows that may belong to the same customer
+ * @return array{order_number:int,orders_total:int,matched_by:string,counted:bool}|null
+ */
+function jg_customer_profiles_order_position(array $target, array $rows): ?array
+{
+    $identity = jg_customer_profiles_identity($target);
+    if ($identity['key'] === '') return null;
+    $orderKey = static fn (array $order): string => jg_customer_profiles_channel($order['channel'] ?? 'other')
+        . '|' . strtolower(trim((string) ($order['account'] ?? $order['account_key'] ?? '')))
+        . '|' . trim((string) ($order['order_id'] ?? ''));
+    $targetKey = $orderKey($target);
+    $targetAt = jg_customer_profiles_date($target['occurred_at'] ?? '');
+    $orders = [];
+    foreach (jg_customer_profiles_collapse_orders($rows) as $order) {
+        if (jg_customer_profiles_identity($order)['key'] !== $identity['key']) continue;
+        $occurredAt = jg_customer_profiles_date($order['occurred_at'] ?? '');
+        if (!$occurredAt) continue;
+        $key = $orderKey($order);
+        if ($key === $targetKey) $targetAt = $occurredAt;
+        $orders[$key] = $occurredAt;
+    }
+    $counted = isset($orders[$targetKey]);
+    if (!$targetAt) return null;
+    $before = 0;
+    foreach ($orders as $key => $occurredAt) {
+        if ($key === $targetKey) continue;
+        if ($occurredAt < $targetAt || ($occurredAt == $targetAt && strcmp($key, $targetKey) < 0)) $before++;
+    }
+    return [
+        'order_number' => $before + 1,
+        'orders_total' => count($orders) + ($counted ? 0 : 1),
+        'matched_by' => $identity['confidence'] === 'phone' ? 'phone' : 'name',
+        'counted' => $counted,
+    ];
+}
+
+/**
+ * Reads the qualifying orders that can share the target's identity, from the same three sources
+ * and with the same status rules as jg_customer_profiles_source_rows_read(). The SQL only narrows
+ * the candidates (phone ending, or a name fragment); exact matching happens in PHP.
+ *
+ * @return array<int,array<string,mixed>>
+ */
+function jg_customer_profiles_identity_rows(PDO $pdo, array $target): array
+{
+    $identity = jg_customer_profiles_identity($target);
+    if ($identity['key'] === '') return [];
+    $digits = static fn (string $column): string => "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE($column, ' ', ''), '-', ''), '+', ''), '.', ''), '(', ''), ')', '')";
+    if ($identity['confidence'] === 'phone') {
+        $needle = '%' . substr($identity['phone'], -8);
+        $marketplace = $digits('phone') . ' LIKE ?';
+        $website = $digits('o.customer_phone') . ' LIKE ?';
+        $direct = $digits('o.customer_phone') . ' LIKE ?';
+    } else {
+        $tokens = array_values(array_filter(explode(' ', jg_customer_profiles_normalize_text($target['customer_name'] ?? $target['username'] ?? '')), static fn (string $token): bool => mb_strlen($token) >= 2));
+        if ($tokens === []) return [];
+        usort($tokens, static fn (string $a, string $b): int => mb_strlen($b) <=> mb_strlen($a));
+        $needle = '%' . $tokens[0] . '%';
+        $marketplace = 'LOWER(username) LIKE ?';
+        $website = 'LOWER(o.customer_name) LIKE ?';
+        $direct = 'LOWER(o.customer_name) LIKE ?';
+    }
+    $read = static function (string $sql) use ($pdo, $needle): array {
+        $statement = $pdo->prepare($sql);
+        $statement->execute([$needle]);
+        return $statement->fetchAll(PDO::FETCH_ASSOC);
+    };
+    return array_merge(
+        $read('SELECT platform AS channel, account_key AS account, order_id, order_create_time AS occurred_at,
+                username AS customer_name, username, phone
+         FROM dashboard_order_mirror
+         WHERE deleted_at IS NULL AND order_create_time IS NOT NULL
+           AND UPPER(status) NOT LIKE "%CANCEL%" AND UPPER(status) NOT LIKE "%REFUND%"
+           AND UPPER(status) NOT IN ("UNPAID", "FAILED", "EXPIRED", "REJECTED")
+           AND ' . $marketplace),
+        $read('SELECT o.platform AS channel, o.platform AS account, o.order_id, o.paid_at AS occurred_at,
+                o.customer_name, "" AS username, o.customer_phone AS phone
+         FROM website_orders o
+         WHERE o.paid_at IS NOT NULL AND ' . $website),
+        $read('SELECT o.sales_channel AS channel, o.sales_channel AS account, o.order_id,
+                COALESCE(o.listed_at, o.created_at) AS occurred_at, o.customer_name, "" AS username,
+                o.customer_phone AS phone
+         FROM whatsapp_orders o
+         WHERE o.status IN ("IS_LISTED", "IS_BEING_FULFILLED", "FULFILLED")
+           AND o.archive_hide_charts = 0
+           AND ' . $direct)
+    );
+}
+
+/**
+ * The customer's order number for an order page. Any source that cannot be read makes the
+ * whole answer unknown (null) rather than a count that silently misses orders.
+ *
+ * @return array{order_number:int,orders_total:int,matched_by:string,counted:bool}|null
+ */
+function jg_customer_profiles_order_history(PDO $pdo, array $target): ?array
+{
+    try {
+        return jg_customer_profiles_order_position($target, jg_customer_profiles_identity_rows($pdo, $target));
+    } catch (Throwable $error) {
+        error_log('Customer order history unavailable: ' . $error->getMessage());
+        return null;
+    }
+}
+
+/** International WhatsApp number (digits only, e.g. 6281234567890) or '' when there is none. */
+function jg_customer_profiles_whatsapp_number(mixed $phone): string
+{
+    return jg_customer_profiles_normalize_phone($phone);
+}

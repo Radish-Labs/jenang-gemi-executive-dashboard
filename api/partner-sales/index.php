@@ -5,6 +5,7 @@ require dirname(__DIR__, 2) . '/auth.php';
 require_once dirname(__DIR__, 2) . '/partner-sales-bootstrap.php';
 require_once dirname(__DIR__, 2) . '/partner-billing-bootstrap.php';
 require_once dirname(__DIR__, 2) . '/website-commerce-bootstrap.php';
+require_once dirname(__DIR__, 2) . '/partner-program-summary.php';
 
 jg_admin_require_auth_json();
 header('Content-Type: application/json; charset=utf-8');
@@ -222,6 +223,26 @@ function jg_partner_sales_order_rows(?PDO $partnerPdo, string $code, ?string $fr
 
 try {
     $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+    // GET ?action=program_summary&year=YYYY: totals across every partner for the Partner program page.
+    if ($method === 'GET' && strtolower(trim((string) ($_GET['action'] ?? ''))) === 'program_summary') {
+        $year = (int) ($_GET['year'] ?? 0);
+        $now = new DateTimeImmutable('now', new DateTimeZone('Asia/Jakarta'));
+        if ($year < 2020 || $year > 2100) $year = (int) $now->format('Y');
+        $partnerPdo = jg_partner_db();
+        if (!$partnerPdo instanceof PDO || !jg_partner_sales_table_exists($partnerPdo, 'partner_orders')) {
+            jg_partner_sales_response(['ok' => false, 'error' => 'Partner orders are only readable across partners while the Partner database is available.'], 503);
+        }
+        // Read only: confirming a bill already copies its payments into settlements, so this page
+        // does not re-sync every partner's bills on each load (that grows with every bill).
+        $paymentPdo = analyticsDb();
+        jg_partner_sales_ensure_schema($paymentPdo);
+        $rows = jg_partner_program_order_rows($partnerPdo);
+        jg_partner_sales_response(['ok' => true, 'source' => [
+            'orders' => 'partner_database',
+            'orders_limited' => count($rows) >= 20000,
+            'settlements' => 'analytics.partner_order_payments',
+        ]] + jg_partner_program_summary($rows, jg_partner_program_payments($paymentPdo), jg_partner_program_profiles($partnerPdo), $year, $now));
+    }
     $body = $method === 'GET' ? [] : jg_partner_sales_request_body();
     $code = strtoupper(jg_partner_sales_text($body['partner_code'] ?? $_GET['code'] ?? '', 64));
     if ($code === '') jg_partner_sales_response(['error' => 'Partner code is required.'], 422);

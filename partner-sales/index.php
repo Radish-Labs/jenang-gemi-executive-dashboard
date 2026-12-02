@@ -24,56 +24,41 @@ $adminJsVersion = (string) @filemtime(dirname(__DIR__) . '/partner-admin.js');
     <meta name="robots" content="noindex,nofollow">
 <?php render_admin_initial_theme_script(); ?>
 <?php render_admin_favicons('partner-profile'); ?>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap">
-    <link rel="stylesheet" href="../admin.css?v=<?php echo urlencode($adminCssVersion ?: '1'); ?>">
-    <link rel="stylesheet" href="../partner-access.css?v=<?php echo urlencode($partnerAccessCssVersion ?: '1'); ?>">
+    <?php ed4_head(['partner-access.css'], ['ed4/pages-growth.css']); ?>
 </head>
-<body class="admin-body is-dashboard">
+<body class="admin-body is-dashboard ed-growth g-partner-page">
     <div class="admin-app admin-app-suite" data-partner-sales data-sales-endpoint="../api/partner-sales/" data-disputes-endpoint="../api/partner-billing/" data-partner-code="<?php echo htmlspecialchars($partnerCode, ENT_QUOTES); ?>">
-        <div class="admin-backdrop admin-backdrop-a"></div>
-        <div class="admin-backdrop admin-backdrop-b"></div>
         <div class="admin-shell">
             <?php render_admin_sidebar('partner'); ?>
 
             <div class="admin-shell-main">
                 <header class="admin-topbar">
-                    <div class="admin-topbar-brand">
-                        <h1>Partner Sales</h1>
+                    <div class="admin-topbar-left g-titletab">
+                        <a class="g-back admin-back-icon-link" href="../partner-profiles/" aria-label="Back to partner profiles" title="Back to partner directory"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a>
+                        <div class="admin-topbar-brand g-titlestack"><a class="g-crumb" href="../partner-profiles/" data-sales-partner-code><?php echo htmlspecialchars($partnerCode !== '' ? $partnerCode : 'Partner directory', ENT_QUOTES); ?></a><h1><span data-sales-partner-name>Partner</span> sales</h1></div>
                     </div>
-                    <?php render_admin_topbar_actions(); ?>
+                    <div class="admin-topbar-actions" data-admin-home-chrome>
+                        <div class="g-top-actions">
+                            <button type="button" class="ed-frame-btn partner-sales-disputes-button" data-open-disputes><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v11H8l-4 3v-14Z"></path><path d="M8 9h8M8 13h5"></path></svg><span>See disputes</span></button>
+                            <a class="ed-frame-btn" href="../partner-stock-orders/" data-sales-stock-link hidden>Orders &amp; balance</a>
+                            <a class="ed-frame-btn g-hide-phone" href="../partner-profile/" data-sales-settings-link>Profile</a>
+                            <a class="ed-frame-btn g-hide-phone" href="https://partner.jenanggemi.com" target="_blank" rel="noopener" data-sales-portal-link>Open portal <span aria-hidden="true">↗</span></a>
+                        </div>
+                        <?php render_admin_topbar_action_buttons(); ?>
+                    </div>
                 </header>
 
                 <main class="admin-layout partner-sales-page">
                     <p class="admin-form-error partner-sales-error" data-sales-error hidden></p>
 
-                    <section class="partner-sales-loading" data-sales-loading>
-                        <span></span>
-                        <p>Loading partner sales ledger…</p>
+                    <section class="partner-sales-loading" data-sales-loading aria-label="Loading partner sales">
+                        <div class="ed-kpis"><span class="ed-kpi ed-skel"></span><span class="ed-kpi ed-skel"></span><span class="ed-kpi ed-skel"></span><span class="ed-kpi ed-skel"></span></div>
+                        <span class="g-card g-skel-block ed-skel"></span>
                     </section>
 
                     <div data-sales-content hidden>
-                        <header class="partner-sales-header">
-                            <div class="partner-sales-identity admin-heading-with-back">
-                                <a class="admin-back-icon-link" href="../partner-profiles/" aria-label="Back to partner profiles" title="Back to partner profiles">
-                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"></path></svg>
-                                </a>
-                                <div>
-                                    <span>Partner performance</span>
-                                    <h2 data-sales-partner-name>Partner</h2>
-                                    <p data-sales-partner-code>—</p>
-                                </div>
-                            </div>
-                            <div class="partner-sales-header-actions">
-                                <a class="admin-ghost-btn admin-link-btn" href="../partner-stock-orders/" data-sales-stock-link hidden>Orders &amp; balance</a>
-                                <a class="admin-ghost-btn admin-link-btn" href="../partner-profile/" data-sales-settings-link>Profile settings</a>
-                                <a class="admin-primary-btn admin-link-btn" href="https://partner.jenanggemi.com" target="_blank" rel="noopener" data-sales-portal-link>Open portal</a>
-                            </div>
-                        </header>
-
                         <section class="partner-sales-toolbar" aria-label="Sales period controls">
-                            <div class="partner-sales-periods" data-sales-periods>
+                            <div class="ed-seg partner-sales-periods" data-sales-periods>
                                 <button type="button" data-sales-period="30">30 days</button>
                                 <button type="button" data-sales-period="90">90 days</button>
                                 <button type="button" data-sales-period="ytd">This year</button>
@@ -82,7 +67,7 @@ $adminJsVersion = (string) @filemtime(dirname(__DIR__) . '/partner-admin.js');
                             <div class="partner-sales-date-range">
                                 <label><span>From</span><input type="date" data-sales-from></label>
                                 <label><span>To</span><input type="date" data-sales-to></label>
-                                <button type="button" class="admin-ghost-btn" data-sales-apply>Apply</button>
+                                <button type="button" class="ed-btn is-small" data-sales-apply>Apply</button>
                             </div>
                             <span class="partner-sales-updated" data-sales-updated>Live ledger</span>
                         </section>
@@ -133,12 +118,8 @@ $adminJsVersion = (string) @filemtime(dirname(__DIR__) . '/partner-admin.js');
                             <header class="partner-sales-ledger-head">
                                 <div><span>Order ledger</span><h3>Sales, items and settlement status</h3></div>
                                 <div class="partner-sales-ledger-controls">
-                                    <button type="button" class="admin-ghost-btn partner-sales-disputes-button" data-open-disputes>
-                                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v11H8l-4 3v-14Z"></path><path d="M8 9h8M8 13h5"></path></svg>
-                                        See disputes
-                                    </button>
-                                    <label class="partner-sales-search"><span>Search</span><input type="search" placeholder="Order, customer, channel, SKU" data-sales-search></label>
-                                    <label class="partner-sales-filter"><span>Status</span><select data-sales-status-filter><option value="all">All payments</option><option value="unpaid">Unpaid</option><option value="partial">Partially paid</option><option value="paid">Paid</option><option value="cancelled">Cancelled</option></select></label>
+                                    <label class="g-search partner-sales-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input type="search" placeholder="Order, customer, channel, SKU" aria-label="Search orders" data-sales-search></label>
+                                    <label class="g-filter partner-sales-filter"><span>Payment</span><select data-sales-status-filter aria-label="Payment status"><option value="all">All payments</option><option value="unpaid">Unpaid</option><option value="partial">Partially paid</option><option value="paid">Paid</option><option value="cancelled">Cancelled</option></select></label>
                                 </div>
                             </header>
                             <div class="partner-sales-ledger-table">
@@ -153,9 +134,9 @@ $adminJsVersion = (string) @filemtime(dirname(__DIR__) . '/partner-admin.js');
         </div>
     </div>
 
-    <div class="admin-modal-shell" data-payment-modal hidden>
-        <div class="admin-modal-backdrop" data-close-payment-modal></div>
-        <div class="admin-modal-card partner-payment-modal" role="dialog" aria-modal="true" aria-labelledby="payment-modal-title">
+    <div class="g-modal" data-payment-modal hidden>
+        <div class="g-modal-scrim" data-close-payment-modal></div>
+        <div class="g-modal-card partner-payment-modal" role="dialog" aria-modal="true" aria-labelledby="payment-modal-title">
             <header>
                 <div><span>Record settlement</span><h3 id="payment-modal-title" data-payment-order-title>Order payment</h3></div>
                 <button type="button" class="partner-sales-modal-close" data-close-payment-modal aria-label="Close payment form">
@@ -173,17 +154,17 @@ $adminJsVersion = (string) @filemtime(dirname(__DIR__) . '/partner-admin.js');
                     <label class="partner-payment-notes"><span>Notes</span><textarea name="notes" maxlength="300" rows="3" placeholder="Optional internal note"></textarea></label>
                 </div>
                 <p class="admin-form-error" data-payment-error hidden></p>
-                <footer>
-                    <button type="button" class="admin-ghost-btn" data-close-payment-modal>Cancel</button>
-                    <button type="submit" class="admin-primary-btn">Record payment</button>
+                <footer class="g-dialog-foot">
+                    <button type="button" class="ed-btn is-quiet" data-close-payment-modal>Cancel</button>
+                    <button type="submit" class="ed-btn is-primary">Record payment</button>
                 </footer>
             </form>
         </div>
     </div>
 
-    <div class="admin-modal-shell" data-settlement-detail-modal hidden>
-        <div class="admin-modal-backdrop" data-close-settlement-detail></div>
-        <article class="admin-modal-card partner-settlement-detail-modal" role="dialog" aria-modal="true" aria-labelledby="settlement-detail-title">
+    <div class="g-modal" data-settlement-detail-modal hidden>
+        <div class="g-modal-scrim" data-close-settlement-detail></div>
+        <article class="g-modal-card is-mid partner-settlement-detail-modal" role="dialog" aria-modal="true" aria-labelledby="settlement-detail-title">
             <header>
                 <div><span>Confirmed payment record</span><h3 id="settlement-detail-title">Settlement breakdown</h3></div>
                 <button type="button" class="partner-sales-modal-close" data-close-settlement-detail aria-label="Close settlement breakdown">
@@ -194,9 +175,9 @@ $adminJsVersion = (string) @filemtime(dirname(__DIR__) . '/partner-admin.js');
         </article>
     </div>
 
-    <div class="admin-modal-shell partner-disputes-modal-shell" data-disputes-modal hidden>
-        <div class="admin-modal-backdrop" data-close-disputes></div>
-        <div class="admin-modal-card partner-disputes-modal" role="dialog" aria-modal="true" aria-labelledby="disputes-modal-title">
+    <div class="g-modal partner-disputes-modal-shell" data-disputes-modal hidden>
+        <div class="g-modal-scrim" data-close-disputes></div>
+        <div class="g-modal-card is-mid partner-disputes-modal" role="dialog" aria-modal="true" aria-labelledby="disputes-modal-title">
             <header class="partner-disputes-modal-head">
                 <div>
                     <span>Partner finance archive</span>
@@ -218,7 +199,7 @@ $adminJsVersion = (string) @filemtime(dirname(__DIR__) . '/partner-admin.js');
                     <p>Select one billing week to see every dispute conversation and screenshot from that period.</p>
                     <form data-disputes-window-form>
                         <label><span>Billing week</span><select data-disputes-week required disabled><option value="">Loading weekly windows…</option></select></label>
-                        <button type="submit" class="admin-primary-btn" data-view-disputes disabled>View dispute history</button>
+                        <button type="submit" class="ed-btn is-primary" data-view-disputes disabled>View dispute history</button>
                     </form>
                     <p class="admin-form-error partner-disputes-error" data-disputes-error hidden></p>
                 </section>

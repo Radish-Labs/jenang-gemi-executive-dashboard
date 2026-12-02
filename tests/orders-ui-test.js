@@ -26,11 +26,11 @@ assert(
   'Orders must use recalculated net proceeds without falling back to gross revenue.'
 );
 assert(
-  dashboard.includes('<th>Net Revenue</th>'),
+  /<th[^>]*>Net revenue<\/th>/i.test(dashboard),
   'The Orders revenue column must identify the displayed amount as net revenue.'
 );
 assert(
-  dashboard.includes('<th>Paid</th>')
+  /<th[^>]*>Funds<\/th>/.test(dashboard)
     && dashboard.includes('data-toggle-order-payment="unpaid"')
     && dashboard.includes('data-order-payment-dialog'),
   'Orders must expose payment status, paid/unpaid filtering, and the direct-order payment confirmation dialog.'
@@ -102,8 +102,8 @@ assert(
   'Clicking or keyboard-activating an order row must open the order breakdown in a safe new tab.'
 );
 assert(
-  /const preloadOrderMemory = async[\s\S]*?state\.activeView === 'orders' \|\| !canStartBackgroundPageWork\(\)/.test(admin),
-  'The active Orders view must not start the large background order preload.'
+  !admin.includes('preloadOrderMemory') && /const warmOrders = \(\) => \{\s*if \(ordersWarmStarted \|\| state\.activeView === 'orders'/.test(admin),
+  'No view starts the large background order preload; orders load on demand and only warm up from an Orders link.'
 );
 assert(
   ordersActivation.includes('writeOrdersClientCache();') &&

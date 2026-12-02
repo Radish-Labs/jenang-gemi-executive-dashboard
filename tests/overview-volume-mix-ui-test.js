@@ -14,7 +14,7 @@ assert.match(
 );
 assert.match(
   page,
-  /Syrup volume mix[\s\S]*?550ml, 250ml, 60ml, 50ml[\s\S]*?data-overview-syrup-volume-chart/,
+  /data-ed-volume-pane="syrup" aria-label="Syrup volume mix"[\s\S]*?550ml, 250ml, 60ml, 50ml[\s\S]*?data-overview-syrup-volume-chart/,
   'C14 must disclose all four syrup volumes.'
 );
 assert.match(

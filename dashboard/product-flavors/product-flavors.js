@@ -20,7 +20,12 @@
     head: root.querySelector('[data-sheet-head]'),
     body: root.querySelector('[data-sheet-body]'),
     foot: root.querySelector('[data-sheet-foot]'),
-    empty: root.querySelector('[data-empty-state]')
+    empty: root.querySelector('[data-empty-state]'),
+    chart: root.querySelector('[data-flavor-chart]'),
+    chartCard: root.querySelector('[data-flavor-chart-card]'),
+    chartTitle: root.querySelector('[data-flavor-chart-title]'),
+    chartSub: root.querySelector('[data-flavor-chart-sub]'),
+    chartLegend: root.querySelector('[data-flavor-chart-legend]')
   };
 
   const now = new Date();
@@ -121,6 +126,7 @@
     const volumes = Array.isArray(data?.volumes) ? data.volumes : [];
     const metric = state.metric;
     renderRangeContext();
+    renderChart();
     refs.empty.hidden = periods.length > 0;
     refs.scroll.hidden = periods.length === 0;
     if (!periods.length) {
@@ -137,10 +143,10 @@
     refs.head.innerHTML = `
       <tr>
         <th class="is-period" scope="col">Period</th>
-        <th class="is-flavor" scope="col">Flavor</th>
-        ${volumes.map((volume) => `<th scope="col"><a class="product-flavor-drill-link is-column" href="${escapeHtml(analyticsHref('volume', '', volume.key))}" title="Open analytics for every ${escapeHtml(volume.label)} flavor">${escapeHtml(volume.label)}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></a></th>`).join('')}
-        <th class="is-total" scope="col">${metric === 'revenue' ? 'Total revenue' : 'Total units'}</th>
-        <th class="is-revenue" scope="col">${metric === 'revenue' ? 'Units sold' : 'Seller revenue'}</th>
+        <th class="is-flavor" scope="col">Flavour</th>
+        ${volumes.map((volume) => `<th scope="col" class="is-size"><a class="product-flavor-drill-link is-column" href="${escapeHtml(analyticsHref('volume', '', volume.key))}" title="Open analytics for every ${escapeHtml(volume.label)} flavour">${escapeHtml(volume.label)}</a></th>`).join('')}
+        <th class="is-total is-num" scope="col">${metric === 'revenue' ? 'Total revenue' : 'Total units'}</th>
+        <th class="is-revenue is-num" scope="col">${metric === 'revenue' ? 'Units sold' : 'Seller revenue'}</th>
       </tr>
     `;
 
@@ -151,7 +157,7 @@
         rows.push(`
           <tr>
             ${index === 0 ? `<th class="is-period" scope="rowgroup" rowspan="${flavors.length}">${escapeHtml(period.label || period.key)}</th>` : ''}
-            <th class="is-flavor" scope="row"><a class="product-flavor-drill-link" href="${escapeHtml(analyticsHref('flavor', flavor.key))}" title="Open complete ${escapeHtml(flavor.label || 'Unspecified')} analytics">${escapeHtml(flavor.label || 'Unspecified')}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></a></th>
+            <th class="is-flavor" scope="row"><a class="product-flavor-drill-link" href="${escapeHtml(analyticsHref('flavor', flavor.key))}" title="Open complete ${escapeHtml(flavor.label || 'Unspecified')} analytics">${escapeHtml(flavor.label || 'Unspecified')}</a></th>
             ${volumes.map((volume) => {
               const value = Number(flavor.volumes?.[volume.key]?.[metric] || 0);
               const previousPeriod = periods[periodIndex + 1];
@@ -174,10 +180,10 @@
                 ? 'No previous period available'
                 : `${trend === 'up' ? 'Increase' : trend === 'down' ? 'Decrease' : 'No change'} from ${formatMetric(previousValue)}`;
               const title = `${flavor.label} · ${volume.label} · ${formatMetric(value)} · ${comparison}`;
-              return `<td class="is-value is-${trend}${value === 0 ? ' is-zero' : ''}" style="--cell-fill:${fill.toFixed(1)}%"><a class="product-flavor-cell-link" href="${escapeHtml(analyticsHref('sku', flavor.key, volume.key))}" title="${escapeHtml(title)}"><span>${value === 0 ? '—' : escapeHtml(formatMetric(value))}</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></a></td>`;
+              return `<td class="is-value is-${trend}${value === 0 ? ' is-zero' : ''}" style="--cell-fill:${fill.toFixed(1)}%"><a class="product-flavor-cell-link pp-cell-link" href="${escapeHtml(analyticsHref('sku', flavor.key, volume.key))}" title="${escapeHtml(title)}"><span class="pp-cell-bar" aria-hidden="true"><i></i></span><span class="pp-cell-value">${value === 0 ? '—' : escapeHtml(formatMetric(value))}</span></a></td>`;
             }).join('')}
-            <td class="is-total">${escapeHtml(formatMetric(flavor[metric] || 0))}</td>
-            <td class="is-revenue">${escapeHtml(metric === 'revenue' ? formatInteger(flavor.quantity || 0) : formatCurrency(flavor.revenue || 0))}</td>
+            <td class="is-total is-num">${escapeHtml(formatMetric(flavor[metric] || 0))}</td>
+            <td class="is-revenue is-num">${escapeHtml(metric === 'revenue' ? formatInteger(flavor.quantity || 0) : formatCurrency(flavor.revenue || 0))}</td>
           </tr>
         `);
       });
@@ -186,10 +192,10 @@
           <th class="is-period" colspan="2">${escapeHtml(period.label || period.key)} total</th>
           ${volumes.map((volume) => {
             const total = flavors.reduce((sum, flavor) => sum + Number(flavor.volumes?.[volume.key]?.[metric] || 0), 0);
-            return `<td>${escapeHtml(formatMetric(total))}</td>`;
+            return `<td class="is-num">${escapeHtml(formatMetric(total))}</td>`;
           }).join('')}
-          <td class="is-total">${escapeHtml(formatMetric(period[metric] || 0))}</td>
-          <td class="is-revenue">${escapeHtml(metric === 'revenue' ? formatInteger(period.quantity || 0) : formatCurrency(period.revenue || 0))}</td>
+          <td class="is-total is-num">${escapeHtml(formatMetric(period[metric] || 0))}</td>
+          <td class="is-revenue is-num">${escapeHtml(metric === 'revenue' ? formatInteger(period.quantity || 0) : formatCurrency(period.revenue || 0))}</td>
         </tr>
       `);
     });
@@ -199,12 +205,87 @@
     refs.foot.innerHTML = `
       <tr>
         <th class="is-period" colspan="2">Grand total</th>
-        ${volumes.map((volume) => `<td>${escapeHtml(formatMetric(byVolume[volume.key] || 0))}</td>`).join('')}
-        <td class="is-total">${escapeHtml(formatMetric(data.totals?.[metric] || 0))}</td>
-        <td class="is-revenue">${escapeHtml(metric === 'revenue' ? formatInteger(data.totals?.quantity || 0) : formatCurrency(data.totals?.revenue || 0))}</td>
+        ${volumes.map((volume) => `<td class="is-num">${escapeHtml(formatMetric(byVolume[volume.key] || 0))}</td>`).join('')}
+        <td class="is-total is-num">${escapeHtml(formatMetric(data.totals?.[metric] || 0))}</td>
+        <td class="is-revenue is-num">${escapeHtml(metric === 'revenue' ? formatInteger(data.totals?.quantity || 0) : formatCurrency(data.totals?.revenue || 0))}</td>
       </tr>
     `;
   };
+
+  // Stacked bars per period: the top five flavours in the deep palette by order, the rest in grey.
+  // Hover moves one tooltip; the bars are not redrawn.
+  const chartPalette = ['var(--ed-p1)', 'var(--ed-p2)', 'var(--ed-p3)', 'var(--ed-p4)', 'var(--ed-p5)'];
+  let chartModel = null;
+  const renderChart = () => {
+    if (!refs.chart) return;
+    const periods = [...(state.data?.periods || [])].reverse();
+    const metric = state.metric;
+    refs.chartTitle.textContent = `${metric === 'revenue' ? 'Revenue' : 'Units'} by ${grainLabel()}`;
+    if (!periods.length) {
+      refs.chart.innerHTML = '';
+      refs.chartLegend.innerHTML = '';
+      refs.chartCard.hidden = true;
+      chartModel = null;
+      return;
+    }
+    refs.chartCard.hidden = false;
+    const totals = new Map();
+    periods.forEach((period) => (period.flavors || []).forEach((flavor) => {
+      const key = flavor.key || flavor.label;
+      totals.set(key, { label: flavor.label || 'Unspecified', value: (totals.get(key)?.value || 0) + Number(flavor[metric] || 0) });
+    }));
+    const ranked = [...totals.entries()].sort((a, b) => b[1].value - a[1].value);
+    const top = ranked.slice(0, 5);
+    const hasOthers = ranked.length > 5;
+    const series = [...top.map(([key, entry], index) => ({ key, label: entry.label, color: chartPalette[index] })), ...(hasOthers ? [{ key: '__others', label: 'Others', color: 'var(--ed-p0)' }] : [])];
+    const topKeys = new Set(top.map(([key]) => key));
+    const columns = periods.map((period) => {
+      const values = Object.fromEntries(series.map((item) => [item.key, 0]));
+      (period.flavors || []).forEach((flavor) => {
+        const key = flavor.key || flavor.label;
+        values[topKeys.has(key) ? key : '__others'] = (values[topKeys.has(key) ? key : '__others'] || 0) + Number(flavor[metric] || 0);
+      });
+      return { label: period.label || period.key, values, total: Object.values(values).reduce((sum, value) => sum + value, 0) };
+    });
+    refs.chartSub.textContent = `${hasOthers ? 'Top five flavours and the rest' : 'Every flavour'} · ${dateLabel(state.data.start_date || state.startDate)} – ${dateLabel(state.data.end_date || state.endDate)}`;
+    refs.chartLegend.innerHTML = series.map((item) => `<span><i style="background:${item.color}"></i>${escapeHtml(item.label)}</span>`).join('');
+    const peak = Math.max(1, ...columns.map((column) => column.total));
+    const rawStep = peak / 2;
+    const magnitude = 10 ** Math.floor(Math.log10(rawStep));
+    const step = [1, 2, 2.5, 5, 10].map((factor) => factor * magnitude).find((candidate) => candidate >= rawStep) || rawStep;
+    const maximum = step * 2;
+    const tick = (value) => (metric === 'revenue' ? `Rp ${new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(value)}` : new Intl.NumberFormat('en-US', { notation: value >= 10000 ? 'compact' : 'standard', maximumFractionDigits: 1 }).format(value));
+    const every = Math.max(1, Math.ceil(columns.length / Math.max(3, Math.min(12, Math.floor((refs.chart.clientWidth - 44) / 48)))));
+    chartModel = { columns, series, metric };
+    refs.chart.style.setProperty('--pp-cols', String(columns.length));
+    refs.chart.innerHTML = `
+      <div class="pp-stack-grid" aria-hidden="true">${[maximum, step, 0].map((value) => `<span>${escapeHtml(tick(value))}</span>`).join('')}</div>
+      <div class="pp-stack-bars">${columns.map((column, index) => `<div class="pp-stack-col" data-col="${index}">${series.map((item) => {
+        const value = column.values[item.key] || 0;
+        return value > 0 ? `<i style="height:${((value / maximum) * 100).toFixed(2)}%;background:${item.color}"></i>` : '';
+      }).join('')}${index % every === 0 ? `<span>${escapeHtml(column.label)}</span>` : ''}</div>`).join('')}</div>
+      <div class="pp-chart-tip" data-flavor-chart-tip role="tooltip" hidden></div>`;
+  };
+  refs.chart?.addEventListener('pointermove', (event) => {
+    const column = event.target instanceof Element ? event.target.closest('[data-col]') : null;
+    const tip = refs.chart.querySelector('[data-flavor-chart-tip]');
+    if (!tip || !chartModel) return;
+    if (!column) { tip.hidden = true; return; }
+    const data = chartModel.columns[Number(column.dataset.col)];
+    tip.innerHTML = `<strong>${escapeHtml(data.label)}</strong>${chartModel.series.filter((item) => data.values[item.key] > 0).reverse().map((item) => `<span class="pp-tip-row"><i style="background:${item.color}"></i>${escapeHtml(item.label)}<b>${escapeHtml(formatMetric(data.values[item.key], chartModel.metric))}</b></span>`).join('')}<span class="pp-tip-row is-total">Total<b>${escapeHtml(formatMetric(data.total, chartModel.metric))}</b></span>`;
+    tip.hidden = false;
+    const box = refs.chart.getBoundingClientRect();
+    const colBox = column.getBoundingClientRect();
+    const left = Math.max(4, Math.min(box.width - tip.offsetWidth - 4, colBox.left - box.left + colBox.width / 2 - tip.offsetWidth / 2));
+    tip.style.transform = `translate(${left.toFixed(0)}px, 0)`;
+  });
+  refs.chart?.addEventListener('pointerleave', () => { const tip = refs.chart.querySelector('[data-flavor-chart-tip]'); if (tip) tip.hidden = true; });
+  let chartWidth = 0;
+  window.addEventListener('resize', () => {
+    if (!refs.chart || !state.data || Math.abs(refs.chart.clientWidth - chartWidth) < 40) return;
+    chartWidth = refs.chart.clientWidth;
+    renderChart();
+  });
 
   const readAllTimeRange = async () => {
     const url = new URL(root.dataset.endpoint, window.location.href);

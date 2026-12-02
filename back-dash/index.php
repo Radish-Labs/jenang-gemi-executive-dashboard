@@ -38,235 +38,148 @@ $apiDocs = [
 <?php render_admin_initial_theme_script(); ?>
 <?php render_admin_favicons('back-dash'); ?>
     <link rel="prefetch" href="../api/sales/?year=<?php echo urlencode($dashboardPrefetchYear); ?>" as="fetch">
-    <link rel="stylesheet" href="../admin.css?v=<?php echo urlencode($adminCssVersion ?: '1'); ?>">
+    <?php ed4_head([], ['ed4/pages-growth.css']); ?>
 </head>
-<body class="admin-body is-dashboard">
+<body class="admin-body is-dashboard ed-growth">
     <div class="admin-app admin-app-suite admin-app-lab">
-        <div class="admin-backdrop admin-backdrop-a"></div>
-        <div class="admin-backdrop admin-backdrop-b"></div>
         <div class="admin-shell">
             <?php render_admin_sidebar('back-dash'); ?>
 
             <div class="admin-shell-main">
                 <header class="admin-topbar">
-                    <div class="admin-topbar-brand">
-                        <span class="admin-chip admin-chip-accent">API Ingest Workspace</span>
-                        <h1>Marketplace + Webhook Lab</h1>
-                        <p>Workspace for API ingest experiments, webhook diagnostics, conversion parsing, and other isolated integrations that should not crowd the executive homepage.</p>
+                    <div class="admin-topbar-left g-titletab">
+                        <div class="admin-topbar-brand"><h1>Marketplace connections</h1></div>
                     </div>
-                    <?php render_admin_topbar_actions(); ?>
+                    <div class="admin-topbar-actions" data-admin-home-chrome>
+                        <div class="g-top-actions">
+                            <a class="ed-frame-btn" href="../api-health/">API health</a>
+                        </div>
+                        <?php render_admin_topbar_action_buttons(); ?>
+                    </div>
                 </header>
 
                 <main class="admin-layout">
-            <section class="admin-hero-panel admin-lab-panel">
-                <div class="admin-hero-copy">
-                    <span class="admin-chip">Safe for Experiments</span>
-                    <h2>Use this page for trial integrations, ingest diagnostics, and WhatsApp conversion concepts.</h2>
-                    <p>Nothing here needs to affect the production dashboard unless you decide it is worth keeping. Treat this as the quarantine zone for marketplace API work, webhook tracing, and temporary prototypes.</p>
-                </div>
-                <div class="admin-hero-actions">
-                    <div class="admin-status-pill">
-                        <span class="admin-status-dot"></span>
-                        <span>Main dashboard remains separate</span>
-                    </div>
-                </div>
-            </section>
+                    <section class="g-card g-sync-strip" aria-label="Unattended marketplace sync" data-marketplace-sync-status>
+                        <div class="admin-note-card"><strong>24/7 sync</strong><span>Loading the latest unattended marketplace sync run.</span></div>
+                    </section>
 
-            <section class="admin-main-grid">
-                <article class="admin-panel admin-panel-wide">
-                    <div class="admin-panel-head">
-                        <div>
-                            <span class="admin-panel-kicker">Sandbox Notes</span>
-                            <h3>What this page is for</h3>
-                        </div>
-                    </div>
-                    <div class="admin-note-stack">
-                        <div class="admin-note-card"><strong>WhatsApp tests</strong><span>Try webhook flows, event reconciliation, message ID mapping, or post-checkout verification ideas here first.</span></div>
-                        <div class="admin-note-card"><strong>Safe isolation</strong><span>If the experiment goes nowhere, this page can be left alone or removed later without touching the production dashboard flow.</span></div>
-                        <div class="admin-note-card"><strong>Next step</strong><span>When you are ready, we can add dedicated panels, secret fields, API forms, log viewers, or webhook diagnostics here.</span></div>
-                    </div>
-                </article>
+                    <div class="ed-row ed-row-2">
+                        <section class="g-card">
+                            <div class="g-card-head">
+                                <div><h2>Backfill seller revenue</h2><p>Pull exact revenue for a date range</p></div>
+                                <small data-backfill-status>Ready</small>
+                            </div>
+                            <div class="g-backfill-grid">
+                                <label class="g-field" for="backfill-start-date"><span>Start date</span><input id="backfill-start-date" class="admin-date-input" type="date" data-backfill-start-date></label>
+                                <label class="g-field" for="backfill-end-date"><span>End date</span><input id="backfill-end-date" class="admin-date-input" type="date" data-backfill-end-date></label>
+                            </div>
+                            <div class="admin-note-stack g-notes" data-backfill-output>
+                                <div class="admin-note-card"><strong>Scope</strong><span>Runs API Ingest for Shopee and TikTok over these dates, then refreshes order rows and FIFO cost allocations.</span></div>
+                            </div>
+                            <div class="g-card-actions"><button type="button" class="ed-btn is-primary" data-backfill-run>Run backfill</button></div>
+                        </section>
 
-                <article class="admin-panel admin-panel-wide">
-                    <div class="admin-panel-head">
-                        <div>
-                            <span class="admin-panel-kicker">API Catalog</span>
-                            <h3>Known ingest and proxy APIs</h3>
-                        </div>
-                        <span class="admin-panel-meta">Also tracked by API Health where safe</span>
+                        <section class="g-card">
+                            <div class="g-card-head"><div><h2>WhatsApp webhook</h2><p>Paste these into Meta when connecting the WhatsApp Business number</p></div></div>
+                            <dl class="g-kv">
+                                <div><dt>Callback URL</dt><dd><code><?php echo htmlspecialchars($whatsappWebhookUrl, ENT_QUOTES, 'UTF-8'); ?></code></dd><dd><button type="button" class="ed-btn is-quiet is-small" data-copy-value="<?php echo htmlspecialchars($whatsappWebhookUrl, ENT_QUOTES, 'UTF-8'); ?>">Copy</button></dd></div>
+                                <div><dt>Config file</dt><dd><code><?php echo htmlspecialchars($configPath, ENT_QUOTES, 'UTF-8'); ?></code></dd><dd><button type="button" class="ed-btn is-quiet is-small" data-copy-value="<?php echo htmlspecialchars($configPath, ENT_QUOTES, 'UTF-8'); ?>">Copy</button></dd></div>
+                                <div><dt>Config keys</dt><dd><code>whatsapp_verify_token · whatsapp_app_secret · conversion_webhook_secret</code></dd><dd></dd></div>
+                                <div><dt>Fallback webhook</dt><dd><code><?php echo htmlspecialchars($conversionWebhookUrl, ENT_QUOTES, 'UTF-8'); ?></code></dd><dd><button type="button" class="ed-btn is-quiet is-small" data-copy-value="<?php echo htmlspecialchars($conversionWebhookUrl, ENT_QUOTES, 'UTF-8'); ?>">Copy</button></dd></div>
+                            </dl>
+                        </section>
                     </div>
-                    <div class="admin-table-wrap">
-                        <table class="admin-table">
-                            <thead>
-                                <tr>
-                                    <th>Area</th>
-                                    <th>Method</th>
-                                    <th>Endpoint</th>
-                                    <th>Meaning</th>
-                                    <th>Chart fields</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <?php foreach ($apiDocs as $apiDoc): ?>
+
+                    <section class="g-table-card">
+                        <div class="g-table-head">
+                            <div><h2>Known ingest and proxy APIs</h2><p>Ingest base <code><?php echo htmlspecialchars($ingestBaseUrl, ENT_QUOTES, 'UTF-8'); ?></code> from config · tokens are never shown · also watched by API health</p></div>
+                            <span class="g-grow"></span>
+                            <label class="g-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input type="search" placeholder="Area, path or field" aria-label="Filter APIs" data-api-filter></label>
+                        </div>
+                        <div class="g-table-scroll">
+                            <table class="g-table is-stack g-api-table">
+                                <thead><tr><th scope="col">Area</th><th scope="col">Method</th><th scope="col">Endpoint</th><th scope="col">What it is for</th><th scope="col">Fields used</th></tr></thead>
+                                <tbody data-api-rows>
+                                    <?php foreach ($apiDocs as $apiDoc): ?>
                                     <tr>
                                         <td><strong><?php echo htmlspecialchars($apiDoc[0], ENT_QUOTES, 'UTF-8'); ?></strong></td>
-                                        <td><?php echo htmlspecialchars($apiDoc[1], ENT_QUOTES, 'UTF-8'); ?></td>
-                                        <td><span class="admin-code-block"><?php echo htmlspecialchars($apiDoc[2], ENT_QUOTES, 'UTF-8'); ?></span></td>
+                                        <td class="g-cell-muted g-cell-mono"><?php echo htmlspecialchars($apiDoc[1], ENT_QUOTES, 'UTF-8'); ?></td>
+                                        <td><code class="g-wrap-code"><?php echo htmlspecialchars($apiDoc[2], ENT_QUOTES, 'UTF-8'); ?></code></td>
                                         <td><?php echo htmlspecialchars($apiDoc[3], ENT_QUOTES, 'UTF-8'); ?></td>
-                                        <td><?php echo htmlspecialchars($apiDoc[4], ENT_QUOTES, 'UTF-8'); ?></td>
+                                        <td class="g-cell-fields"><?php echo htmlspecialchars($apiDoc[4], ENT_QUOTES, 'UTF-8'); ?></td>
                                     </tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                        </table>
-                    </div>
-                    <p class="admin-table-note">The ingest service currently returns 404 for OpenAPI, Swagger, and route-list probes, so this catalog is built from the endpoints this dashboard can discover from configuration and code.</p>
-                </article>
+                                    <?php endforeach; ?>
+                                    <tr class="g-empty-row" data-api-empty hidden><td colspan="5"><div class="g-table-empty"><strong>No APIs match</strong><span>Try an area, a path or a field name.</span></div></td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="g-table-foot"><span><?php echo count($apiDocs); ?> endpoints · the ingest service has no OpenAPI listing, so this list comes from config and code</span></div>
+                    </section>
 
-                <article class="admin-panel admin-panel-wide">
-                    <div class="admin-panel-head">
-                        <div>
-                            <span class="admin-panel-kicker">Homepage Calculations</span>
-                            <h3>Exact metric formulas and JSON sources</h3>
+                    <section class="g-table-card">
+                        <div class="g-table-head">
+                            <div><h2>Overview formulas and sources</h2><p>From the sales audit block, so formula changes apply to stored orders without a new backfill</p></div>
+                            <span class="g-grow"></span>
+                            <span class="g-caption" data-calculation-audit-status>Loading audit</span>
                         </div>
-                        <span class="admin-panel-meta" data-calculation-audit-status>Loading audit</span>
-                    </div>
-                    <div class="admin-table-wrap">
-                        <table class="admin-table">
-                            <thead>
-                                <tr>
-                                    <th>Metric</th>
-                                    <th>Current Value</th>
-                                    <th>Definition</th>
-                                    <th>Formula</th>
-                                    <th>JSON / SQL fields</th>
-                                </tr>
-                            </thead>
-                            <tbody data-calculation-audit-metrics>
-                                <tr><td colspan="5" class="admin-empty">Loading calculation metadata from the sales proxy.</td></tr>
-                            </tbody>
-                        </table>
-                    </div>
-                    <div class="admin-note-stack" data-marketplace-sync-status>
-                        <div class="admin-note-card"><strong>24/7 Sync</strong><span>Loading latest unattended marketplace sync run.</span></div>
-                    </div>
-                    <div class="admin-note-stack" data-financial-source-audit>
-                        <div class="admin-note-card"><strong>JSON Field Provenance</strong><span>Loading marketplace revenue source paths.</span></div>
-                    </div>
-                    <div class="admin-note-stack" data-raw-integrity-audit>
-                        <div class="admin-note-card"><strong>Raw Integrity</strong><span>Loading raw JSON recompute deltas.</span></div>
-                    </div>
-                    <div class="admin-note-stack" data-calculation-audit-apis>
-                        <div class="admin-note-card"><strong>Revenue source</strong><span>Seller-received money comes from API Ingest stored order facts and marketplace rollups, not customer-paid gross revenue.</span></div>
-                    </div>
-                    <p class="admin-table-note">This audit block is returned by <span class="admin-code-block">../api/sales/?year=<?php echo htmlspecialchars($dashboardPrefetchYear, ENT_QUOTES, 'UTF-8'); ?>&amp;refresh=1&amp;audit=1</span>, so formula changes apply retroactively to the stored raw marketplace order data and rollups without forcing a one-year marketplace API backfill.</p>
-                </article>
-
-                <article class="admin-panel admin-panel-wide">
-                    <div class="admin-panel-head">
-                        <div>
-                            <span class="admin-panel-kicker">Marketplace Backfill</span>
-                            <h3>Pull exact seller revenue by date range</h3>
+                        <div class="g-table-scroll">
+                            <table class="g-table is-stack g-audit-table">
+                                <thead><tr><th scope="col">Metric</th><th scope="col">Now</th><th scope="col">Meaning</th><th scope="col">Formula</th><th scope="col">Source fields</th></tr></thead>
+                                <tbody data-calculation-audit-metrics>
+                                    <tr class="g-skel-row"><td colspan="5"><span class="ed-skel"></span></td></tr>
+                                    <tr class="g-skel-row"><td colspan="5"><span class="ed-skel"></span></td></tr>
+                                </tbody>
+                            </table>
                         </div>
-                        <span class="admin-panel-meta" data-backfill-status>Ready</span>
-                    </div>
-                    <div class="admin-sandbox-stack">
-                        <div class="admin-sandbox-actions">
-                            <label class="admin-sandbox-label" for="backfill-start-date">Start date</label>
-                            <input id="backfill-start-date" class="admin-date-input" type="date" data-backfill-start-date>
-                            <label class="admin-sandbox-label" for="backfill-end-date">End date</label>
-                            <input id="backfill-end-date" class="admin-date-input" type="date" data-backfill-end-date>
-                            <button type="button" class="admin-primary-btn" data-backfill-run>Run Backfill</button>
-                        </div>
-                        <div class="admin-note-stack" data-backfill-output>
-                            <div class="admin-note-card">
-                                <strong>Scope</strong>
-                                <span>Runs the ingest service for Shopee and TikTok over the selected dates, then refreshes dashboard order rows and FIFO COGS allocations.</span>
+                        <details class="g-details">
+                            <summary>Field provenance, raw integrity and API calls</summary>
+                            <div class="g-details-grid">
+                                <div class="admin-note-stack g-notes" data-financial-source-audit><div class="admin-note-card"><strong>JSON field provenance</strong><span>Loading marketplace revenue source paths.</span></div></div>
+                                <div class="admin-note-stack g-notes" data-raw-integrity-audit><div class="admin-note-card"><strong>Raw integrity</strong><span>Loading raw JSON recompute deltas.</span></div></div>
+                                <div class="admin-note-stack g-notes" data-calculation-audit-apis><div class="admin-note-card"><strong>Revenue source</strong><span>Seller-received money comes from API Ingest stored order facts and marketplace rollups, not customer-paid gross revenue.</span></div></div>
                             </div>
-                        </div>
-                    </div>
-                </article>
+                            <p class="g-caption">Returned by <code>../api/sales/?year=<?php echo htmlspecialchars($dashboardPrefetchYear, ENT_QUOTES, 'UTF-8'); ?>&amp;refresh=1&amp;audit=1</code>.</p>
+                        </details>
+                    </section>
 
-                <article class="admin-panel">
-                    <div class="admin-panel-head">
-                        <div>
-                            <span class="admin-panel-kicker">Meta Setup</span>
-                            <h3>WhatsApp webhook target</h3>
-                        </div>
-                    </div>
-                    <div class="admin-note-stack">
-                        <div class="admin-note-card">
-                            <strong>Callback URL</strong>
-                            <span class="admin-code-block"><?php echo htmlspecialchars($whatsappWebhookUrl, ENT_QUOTES, 'UTF-8'); ?></span>
-                        </div>
-                        <div class="admin-note-card">
-                            <strong>Config file path</strong>
-                            <span class="admin-code-block"><?php echo htmlspecialchars($configPath, ENT_QUOTES, 'UTF-8'); ?></span>
-                        </div>
-                        <div class="admin-note-card">
-                            <strong>Config keys</strong>
-                            <span class="admin-code-block">whatsapp_verify_token • whatsapp_app_secret • conversion_webhook_secret</span>
-                        </div>
-                        <div class="admin-note-card">
-                            <strong>Fallback internal webhook</strong>
-                            <span class="admin-code-block"><?php echo htmlspecialchars($conversionWebhookUrl, ENT_QUOTES, 'UTF-8'); ?></span>
-                        </div>
-                    </div>
-                </article>
+                    <div class="ed-row ed-row-2">
+                        <section class="g-card">
+                            <div class="g-card-head"><div><h2>Order code format</h2><p>Keep the code on the first line so it still matches when customers add text below</p></div></div>
+                            <div class="g-code-parts">
+                                <div><span>Source</span><strong>FB YT TK IG</strong></div>
+                                <div><span>Product</span><strong>JGB JGJ</strong></div>
+                                <div><span>Pack</span><strong>15 30 60</strong></div>
+                                <div><span>Flavour</span><strong>OR KL VA GU</strong></div>
+                            </div>
+                            <dl class="g-kv is-compact">
+                                <div><dt>Pattern</dt><dd><code>(FB|YT|TK|IG)(JGB|JGJ)(15|30|60)(OR|KL|VA|GU)</code></dd></div>
+                                <div><dt>Example</dt><dd><code class="g-strong-code">YTJGB30GU</code></dd></div>
+                            </dl>
+                        </section>
 
-                <article class="admin-panel">
-                    <div class="admin-panel-head">
-                        <div>
-                            <span class="admin-panel-kicker">Message Code</span>
-                            <h3>Expected order format</h3>
-                        </div>
-                    </div>
-                    <div class="admin-note-stack">
-                        <div class="admin-note-card">
-                            <strong>Pattern</strong>
-                            <span class="admin-code-block">(FB|YT|TK|IG)(JGB|JGJ)(15|30|60)(OR|KL|VA|GU)</span>
-                        </div>
-                        <div class="admin-note-card">
-                            <strong>Example</strong>
-                            <span class="admin-code-block">YTJGB30GU</span>
-                        </div>
-                        <div class="admin-note-card">
-                            <strong>Recommendation</strong>
-                            <span>Keep the code on the first line of the WhatsApp message so the webhook can match it reliably even if the customer adds extra text underneath.</span>
-                        </div>
-                    </div>
-                </article>
-
-                <article class="admin-panel admin-panel-wide">
-                    <div class="admin-panel-head">
-                        <div>
-                            <span class="admin-panel-kicker">Parser Playground</span>
-                            <h3>Test a WhatsApp message before you connect Meta</h3>
-                        </div>
-                    </div>
-                    <div class="admin-sandbox-stack">
-                        <label class="admin-sandbox-label" for="message-test-input">Paste the incoming WhatsApp text here</label>
-                        <textarea id="message-test-input" class="admin-sandbox-textarea" spellcheck="false">YTJGB30GU
+                        <section class="g-card">
+                            <div class="g-card-head"><div><h2>Test a WhatsApp message</h2><p>Check the parser before connecting Meta</p></div></div>
+                            <div class="g-parser">
+                                <label class="g-field"><span class="ed-sr">Incoming WhatsApp text</span><textarea id="message-test-input" class="admin-sandbox-textarea" spellcheck="false" rows="6">YTJGB30GU
 
 Halo Admin Jenang Gemi, saya ingin order Jenang Gemi Bubur.
 Rasa yang dipilih: Gula Aren
-Paket yang dipilih: 30 Sachet</textarea>
-                        <div class="admin-sandbox-actions">
-                            <button type="button" class="admin-primary-btn" data-parser-run>Test Parser</button>
-                            <button type="button" class="admin-ghost-btn" data-parser-fill>Load Example</button>
-                        </div>
-                        <div class="admin-note-stack" data-parser-output>
-                            <div class="admin-note-card">
-                                <strong>Status</strong>
-                                <span>Waiting for test input.</span>
+Paket yang dipilih: 30 Sachet</textarea></label>
+                                <div class="admin-note-stack g-notes" data-parser-output>
+                                    <div class="admin-note-card"><strong>Status</strong><span>Waiting for a test message.</span></div>
+                                </div>
                             </div>
-                        </div>
+                            <div class="g-card-actions">
+                                <button type="button" class="ed-btn is-primary" data-parser-run>Test parser</button>
+                                <button type="button" class="ed-btn" data-parser-fill>Load example</button>
+                            </div>
+                        </section>
                     </div>
-                </article>
-            </section>
                 </main>
             </div>
         </div>
     </div>
+    <div class="g-toast" data-copy-toast role="status" aria-live="polite" hidden></div>
     <?php render_admin_notification_drawer(); ?>
     <?php render_admin_chrome_script(); ?>
     <script>
@@ -295,7 +208,7 @@ Paket yang dipilih: 30 Sachet</textarea>
                 '"': '&quot;',
                 "'": '&#039;'
             }[char]));
-            const listFields = (fields) => Array.isArray(fields) ? fields.map((field) => `<span class="admin-code-block">${escapeHtml(field)}</span>`).join(' ') : '';
+            const listFields = (fields) => Array.isArray(fields) ? fields.map((field) => `<code>${escapeHtml(field)}</code>`).join(' ') : '';
 
             window.fetch('../api/sales/?year=<?php echo urlencode($dashboardPrefetchYear); ?>&refresh=1&audit=1', {
                 credentials: 'same-origin',
@@ -503,6 +416,25 @@ Paket yang dipilih: 30 Sachet`;
             };
 
             runButton.addEventListener('click', testParser);
+            document.querySelectorAll('[data-copy-value]').forEach((button) => button.addEventListener('click', async () => {
+                const toast = document.querySelector('[data-copy-toast]');
+                try { await navigator.clipboard.writeText(button.dataset.copyValue || ''); toast.textContent = 'Copied'; toast.classList.remove('is-error'); }
+                catch (_error) { toast.textContent = 'Copy is not available in this browser'; toast.classList.add('is-error'); }
+                toast.hidden = false;
+                clearTimeout(toast.hideTimer);
+                toast.hideTimer = setTimeout(() => { toast.hidden = true; }, 1800);
+            }));
+            const apiFilter = document.querySelector('[data-api-filter]');
+            apiFilter?.addEventListener('input', () => {
+                const term = apiFilter.value.trim().toLowerCase();
+                let shown = 0;
+                document.querySelectorAll('[data-api-rows] > tr:not([data-api-empty])').forEach((row) => {
+                    const match = !term || row.textContent.toLowerCase().includes(term);
+                    row.hidden = !match;
+                    if (match) shown += 1;
+                });
+                document.querySelector('[data-api-empty]').hidden = shown > 0;
+            });
             fillButton.addEventListener('click', () => {
                 textarea.value = exampleMessage;
                 testParser();

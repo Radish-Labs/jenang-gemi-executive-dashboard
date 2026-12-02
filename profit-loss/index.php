@@ -21,10 +21,7 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/accounting.js');
     <meta name="robots" content="noindex,nofollow">
 <?php render_admin_initial_theme_script(); ?>
 <?php render_admin_favicons('accounting'); ?>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap">
-    <link rel="stylesheet" href="../admin.css?v=<?php echo urlencode($adminCssVersion ?: '1'); ?>">
+    <?php ed4_head([], ['ed4/pages-finance.css']); ?>
 </head>
 <body class="admin-body is-dashboard is-executive-dashboard is-accounting">
 <div class="admin-app admin-app-suite" data-accounting-page data-accounting-endpoint="../api/accounting/">
@@ -33,56 +30,49 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/accounting.js');
         <div class="admin-shell-main">
             <header class="admin-topbar admin-accounting-topbar admin-finance-page-head">
                 <div class="admin-topbar-brand">
-                    <span class="admin-admin-mark">Finance operations</span>
                     <h1>Accounting</h1>
-                    <p>Record exceptions, control cash, and correct the books.</p>
+                </div>
+                <div class="fin-topbar-actions" aria-label="Accounting actions">
+                    <button type="button" class="fin-frame-btn" data-accounting-reconcile-open="cash">Count cash</button>
+                    <button type="button" class="fin-frame-btn is-primary" data-accounting-reconcile-open="bank">Reconcile bank</button>
+                    <button type="button" class="fin-frame-icon admin-accounting-icon-action" data-accounting-settings aria-label="Open accounting settings" title="Accounting settings">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.09a2 2 0 0 1 1 1.74v.5a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2Z"/><circle cx="12" cy="12" r="3"/></svg>
+                    </button>
+                    <details class="admin-accounting-export-menu fin-frame-menu">
+                        <summary class="admin-accounting-icon-action" aria-label="Download accounting reports" title="Download reports">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5"/><path d="M5 17.5V21h14v-3.5"/></svg>
+                        </summary>
+                        <div class="ed-menu" role="menu" aria-label="Download reports">
+                            <span>Download reports</span>
+                            <button type="button" role="menuitem" data-accounting-pembukuan-export="xlsx">Excel</button>
+                            <button type="button" role="menuitem" data-accounting-pembukuan-export="pdf">PDF</button>
+                            <button type="button" role="menuitem" data-accounting-pembukuan-export="zip">Complete Package</button>
+                            <button type="button" role="menuitem" data-accounting-export>Manual ledger CSV</button>
+                            <button type="button" role="menuitem" data-accounting-cash-records-export>Automatic cash CSV</button>
+                        </div>
+                    </details>
                 </div>
                 <?php render_admin_topbar_actions('accounting'); ?>
             </header>
 
-            <main class="admin-accounting-view" data-accounting-view>
-                <section class="admin-accounting-command" aria-label="Accounting controls">
-                    <div class="admin-accounting-command-copy">
-                        <p class="admin-accounting-status" data-accounting-status>Accounting updated just now</p>
-                        <div class="admin-accounting-alert-strip" data-accounting-alerts>
-                            <div class="admin-accounting-alert"><strong>No alerts</strong><span>Checks appear after data loads.</span></div>
-                        </div>
+            <main class="admin-accounting-view fin-page fin-accounting" data-accounting-view>
+                <section class="admin-accounting-command" aria-label="Accounting checks">
+                    <div class="admin-accounting-alert-strip" data-accounting-alerts>
+                        <div class="admin-accounting-alert"><strong>No alerts</strong><span>Checks appear after data loads.</span></div>
                     </div>
-                    <div class="admin-accounting-command-actions">
-                        <button type="button" class="admin-accounting-icon-action" data-accounting-settings aria-label="Open accounting settings" title="Accounting settings">
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.09a2 2 0 0 1 1 1.74v.5a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2Z"/><circle cx="12" cy="12" r="3"/></svg>
-                        </button>
-                        <details class="admin-accounting-export-menu">
-                            <summary class="admin-accounting-icon-action" aria-label="Download accounting reports" title="Download reports">
-                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5"/><path d="M5 17.5V21h14v-3.5"/></svg>
-                            </summary>
-                            <div>
-                                <span>Download reports</span>
-                                <button type="button" data-accounting-pembukuan-export="xlsx">Excel</button>
-                                <button type="button" data-accounting-pembukuan-export="pdf">PDF</button>
-                                <button type="button" data-accounting-pembukuan-export="zip">Complete Package</button>
-                                <button type="button" data-accounting-export>Manual ledger CSV</button>
-                                <button type="button" data-accounting-cash-records-export>Automatic cash CSV</button>
-                            </div>
-                        </details>
-                    </div>
+                    <p class="admin-accounting-status" data-accounting-status role="status">Accounting updated just now</p>
                 </section>
 
                 <section class="admin-liquidity-overview" aria-labelledby="liquid-assets-title">
                     <header class="admin-liquidity-head">
                         <div>
-                            <span class="admin-panel-kicker">Treasury at a glance</span>
                             <h2 id="liquid-assets-title" data-accounting-term="liquid_assets">Liquid assets</h2>
                             <strong data-accounting-kpi="liquid-assets">Rp0</strong>
-                            <p>Money available now or expected from marketplaces and unpaid partner bills.</p>
+                            <p>Money we have now plus money already owed to us</p>
                         </div>
                         <div class="admin-liquidity-projected">
                             <span data-accounting-term="projected_after_bills">Projected after bills</span>
                             <strong data-accounting-kpi="projected-after-bills">Rp0</strong>
-                            <div>
-                                <button type="button" data-accounting-reconcile-open="bank">Reconcile bank</button>
-                                <button type="button" data-accounting-reconcile-open="cash">Count cash</button>
-                            </div>
                         </div>
                     </header>
 
@@ -90,53 +80,47 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/accounting.js');
                         <div class="admin-liquidity-bar" data-accounting-liquidity-assets-bar>
                             <span class="admin-liquidity-loading">Loading liquid assets…</span>
                         </div>
-                        <div class="admin-liquidity-legend" aria-label="Chart legend">
-                            <span class="is-available" data-accounting-term="available_now">Available now</span>
-                            <span class="is-expected" data-accounting-term="expected">Expected</span>
-                            <span class="is-outflow" data-accounting-term="going_out">Going out</span>
-                        </div>
+                        <div class="admin-liquidity-brackets" data-accounting-liquidity-brackets aria-hidden="true"></div>
                     </div>
 
-                    <p class="admin-liquidity-help">The red stripes mark money reserved to leave the bank. Hover or focus any color for a breakdown; click to open its overview.</p>
-                </section>
-
-                <section class="admin-accounting-metrics admin-liquidity-metrics" aria-label="Liquid asset overviews">
-                    <button type="button" class="admin-accounting-metric admin-liquidity-metric is-available" data-accounting-cash-history-open="all" aria-haspopup="dialog" aria-controls="accounting-cash-history">
-                        <span class="admin-liquidity-metric-icon" aria-hidden="true">
-                            <svg viewBox="0 0 24 24"><path d="M4 7.5h13.5A2.5 2.5 0 0 1 20 10v8.5H6A3 3 0 0 1 3 15.5V6a2.5 2.5 0 0 1 2.5-2.5H17"/><path d="M15 12h5v4h-5a2 2 0 0 1 0-4Z"/></svg>
-                        </span>
-                        <span class="admin-liquidity-metric-copy">
-                            <span data-accounting-term="available_now">Available now</span>
-                            <strong data-accounting-kpi="available-now">Rp0</strong>
-                            <small>Bank + physical cash <b aria-hidden="true">→</b></small>
-                        </span>
-                    </button>
-                    <button type="button" class="admin-accounting-metric admin-liquidity-metric is-expected" data-accounting-marketplace-open aria-haspopup="dialog" aria-controls="accounting-breakdown">
-                        <span class="admin-liquidity-metric-icon" aria-hidden="true">
-                            <svg viewBox="0 0 24 24"><path d="M4 10h16l-1.5-5h-13L4 10Z"/><path d="M5 10v9h14v-9M9 19v-5h6v5"/><path d="M8 10c0 1.1-.9 2-2 2s-2-.9-2-2m8 0c0 1.1-.9 2-2 2s-2-.9-2-2m8 0c0 1.1-.9 2-2 2s-2-.9-2-2m8 0c0 1.1-.9 2-2 2s-2-.9-2-2"/></svg>
-                        </span>
-                        <span class="admin-liquidity-metric-copy">
-                            <span data-accounting-term="expected">Expected</span>
-                            <strong data-accounting-kpi="expected-total">Rp0</strong>
-                            <small>Wallets + marketplace + unpaid partner bills <b aria-hidden="true">→</b></small>
-                        </span>
-                    </button>
-                    <button type="button" class="admin-accounting-metric admin-liquidity-metric is-outflow" data-accounting-bills-open="scheduled" aria-haspopup="dialog" aria-controls="accounting-breakdown">
-                        <span class="admin-liquidity-metric-icon" aria-hidden="true">
-                            <svg viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14" rx="2"/><path d="M8 3v5M16 3v5M4 10h16M8 14h3M8 17h6"/></svg>
-                        </span>
-                        <span class="admin-liquidity-metric-copy">
-                            <span data-accounting-term="scheduled_outflow">Scheduled outflow</span>
-                            <strong data-accounting-kpi="scheduled-outflow-card">Rp0</strong>
-                            <small>Supplier bills + PO balances <b aria-hidden="true">→</b></small>
-                        </span>
-                    </button>
+                    <div class="admin-accounting-metrics admin-liquidity-metrics" aria-label="Liquid asset overviews">
+                        <button type="button" class="admin-accounting-metric admin-liquidity-metric is-available" data-accounting-cash-history-open="all" aria-haspopup="dialog" aria-controls="accounting-cash-history">
+                            <span class="admin-liquidity-metric-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24"><path d="M4 7.5h13.5A2.5 2.5 0 0 1 20 10v8.5H6A3 3 0 0 1 3 15.5V6a2.5 2.5 0 0 1 2.5-2.5H17"/><path d="M15 12h5v4h-5a2 2 0 0 1 0-4Z"/></svg>
+                            </span>
+                            <span class="admin-liquidity-metric-copy">
+                                <span data-accounting-term="available_now">Available now</span>
+                                <strong data-accounting-kpi="available-now">Rp0</strong>
+                                <small>Bank + physical cash <b aria-hidden="true">→</b></small>
+                            </span>
+                        </button>
+                        <button type="button" class="admin-accounting-metric admin-liquidity-metric is-expected" data-accounting-marketplace-open aria-haspopup="dialog" aria-controls="accounting-breakdown">
+                            <span class="admin-liquidity-metric-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24"><path d="M4 10h16l-1.5-5h-13L4 10Z"/><path d="M5 10v9h14v-9M9 19v-5h6v5"/><path d="M8 10c0 1.1-.9 2-2 2s-2-.9-2-2m8 0c0 1.1-.9 2-2 2s-2-.9-2-2m8 0c0 1.1-.9 2-2 2s-2-.9-2-2m8 0c0 1.1-.9 2-2 2s-2-.9-2-2"/></svg>
+                            </span>
+                            <span class="admin-liquidity-metric-copy">
+                                <span data-accounting-term="expected">Expected</span>
+                                <strong data-accounting-kpi="expected-total">Rp0</strong>
+                                <small>Wallets + marketplace + unpaid partner bills <b aria-hidden="true">→</b></small>
+                            </span>
+                        </button>
+                        <button type="button" class="admin-accounting-metric admin-liquidity-metric is-outflow" data-accounting-bills-open="scheduled" aria-haspopup="dialog" aria-controls="accounting-breakdown">
+                            <span class="admin-liquidity-metric-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14" rx="2"/><path d="M8 3v5M16 3v5M4 10h16M8 14h3M8 17h6"/></svg>
+                            </span>
+                            <span class="admin-liquidity-metric-copy">
+                                <span data-accounting-term="scheduled_outflow">Scheduled outflow</span>
+                                <strong data-accounting-kpi="scheduled-outflow-card">Rp0</strong>
+                                <small>Supplier bills + PO balances <b aria-hidden="true">→</b></small>
+                            </span>
+                        </button>
+                    </div>
                 </section>
 
                 <section class="admin-accounting-workspace">
                     <article class="admin-accounting-panel admin-accounting-entry" id="accounting-entry">
                         <div class="admin-panel-head">
-                            <div><span class="admin-panel-kicker">Accounting</span><h3 data-accounting-term="daily_entry">Daily entry</h3></div>
+                            <div><h3 data-accounting-term="daily_entry">Daily entry</h3><p>One line per money movement or bill</p></div>
                             <span class="admin-panel-meta" data-accounting-form-status>Ready</span>
                         </div>
                         <label class="admin-accounting-mode-picker">
@@ -314,22 +298,23 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/accounting.js');
                             </div>
                         </form>
                     </article>
-                </section>
 
-                <section class="admin-accounting-panel admin-accounting-panel-wide admin-accounting-ledger" id="accounting-ledger">
-                    <div class="admin-panel-head">
-                        <div><span class="admin-panel-kicker">One source of truth</span><h3 data-accounting-term="activity_ledger">Activity ledger</h3></div>
-                        <span class="admin-panel-meta" data-accounting-ledger-meta>Selected month</span>
-                    </div>
-                    <div class="admin-accounting-ledger-filters" aria-label="Ledger filters">
-                        <label><span>Month</span><input type="month" data-accounting-month-select></label>
-                        <label><span>Activity</span><select data-accounting-ledger-impact><option value="all">All activity</option><option value="cash_in">Money in</option><option value="cash_out">Money out</option><option value="obligation">Bills &amp; obligations</option><option value="transfer">Transfers</option></select></label>
-                        <label class="admin-accounting-ledger-search"><span>Search entries</span><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><input type="search" data-accounting-ledger-search placeholder="Vendor, account, reference…" autocomplete="off"></span></label>
-                        <button type="button" class="admin-accounting-filter-clear" data-accounting-ledger-clear>Clear filters</button>
-                    </div>
-                    <div class="admin-accounting-ledger-list" data-accounting-ledger-body>
-                        <p class="admin-empty">Loading ledger.</p>
-                    </div>
+                    <section class="admin-accounting-panel admin-accounting-panel-wide admin-accounting-ledger" id="accounting-ledger">
+                        <div class="admin-panel-head">
+                            <div><h3 data-accounting-term="activity_ledger">Activity ledger</h3></div>
+                            <span class="admin-panel-meta" data-accounting-ledger-meta>Selected month</span>
+                        </div>
+                        <div class="admin-accounting-ledger-filters" aria-label="Ledger filters">
+                            <label><span>Month</span><input type="month" data-accounting-month-select></label>
+                            <label><span>Activity</span><select data-accounting-ledger-impact><option value="all">All activity</option><option value="cash_in">Money in</option><option value="cash_out">Money out</option><option value="obligation">Bills &amp; obligations</option><option value="transfer">Transfers</option></select></label>
+                            <label class="admin-accounting-ledger-search"><span>Search entries</span><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><input type="search" data-accounting-ledger-search placeholder="Vendor, account, reference…" autocomplete="off"></span></label>
+                            <button type="button" class="admin-accounting-filter-clear" data-accounting-ledger-clear>Clear filters</button>
+                        </div>
+                        <div class="admin-accounting-ledger-columns" aria-hidden="true"><span>Date</span><span>What</span><span>Category</span><span>Amount</span></div>
+                        <div class="admin-accounting-ledger-list" data-accounting-ledger-body>
+                            <p class="admin-empty">Loading ledger.</p>
+                        </div>
+                    </section>
                 </section>
 
                 <details class="admin-accounting-review admin-accounting-panel" id="accounting-review">
@@ -647,38 +632,40 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/accounting.js');
                     </section>
                 </div>
 
-                <a class="admin-cash-flow-preview" href="../cash-flow/" data-accounting-cash-flow-link aria-labelledby="accounting-cash-flow-title">
-                    <div class="admin-cash-flow-preview-head">
-                        <div>
-                            <span class="admin-panel-kicker">Actual cash basis</span>
-                            <h2 id="accounting-cash-flow-title">Cash flow</h2>
-                            <p>Income received minus every cost actually paid for the selected month.</p>
+                <div class="fin-acc-bottom">
+                    <a class="admin-cash-flow-preview" href="../cash-flow/" data-accounting-cash-flow-link aria-labelledby="accounting-cash-flow-title">
+                        <div class="admin-cash-flow-preview-head">
+                            <div>
+                                <h2 id="accounting-cash-flow-title">Cash flow</h2>
+                                <p>Income received minus every cost actually paid for the selected month.</p>
+                            </div>
+                            <strong data-accounting-cash-flow-net>Rp0</strong>
                         </div>
-                        <strong data-accounting-cash-flow-net>Rp0</strong>
-                    </div>
-                    <div class="admin-cash-flow-preview-chart" aria-label="Cash flow summary">
-                        <div class="is-income"><span>Income received</span><i><b data-accounting-cash-flow-income-bar></b></i><strong data-accounting-cash-flow-income>Rp0</strong></div>
-                        <div class="is-cost"><span>Costs paid</span><i><b data-accounting-cash-flow-cost-bar></b></i><strong data-accounting-cash-flow-cost>Rp0</strong></div>
-                    </div>
-                    <div class="admin-cash-flow-preview-foot"><span data-accounting-cash-flow-count>Loading confirmed movements…</span><b>Open full breakdown →</b></div>
-                </a>
-
-                <section class="admin-accounting-wallet-destination" aria-labelledby="accounting-wallet-destination-title">
-                    <div class="admin-accounting-wallet-destination-copy">
-                        <span class="admin-accounting-wallet-destination-icon" aria-hidden="true">
-                            <svg viewBox="0 0 24 24"><path d="M4 7.5h15a2 2 0 0 1 2 2V19H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h12"/><path d="M16 12h5v4h-5a2 2 0 0 1 0-4Z"/></svg>
-                        </span>
-                        <div>
-                            <span class="admin-panel-kicker">Marketplace funds</span>
-                            <h2 id="accounting-wallet-destination-title">Wallet operations</h2>
-                            <p>Review ready-to-withdraw balances, release history, and marketplace wallet details.</p>
+                        <div class="admin-cash-flow-preview-chart" aria-label="Cash flow summary">
+                            <div class="is-income"><span>Income received</span><i><b data-accounting-cash-flow-income-bar></b></i><strong data-accounting-cash-flow-income>Rp0</strong></div>
+                            <div class="is-cost"><span>Costs paid</span><i><b data-accounting-cash-flow-cost-bar></b></i><strong data-accounting-cash-flow-cost>Rp0</strong></div>
                         </div>
-                    </div>
-                    <a class="admin-destination-button" href="../dashboard/?view=wallet">
-                        <span>Open Wallet</span>
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                        <div class="admin-cash-flow-preview-days" data-accounting-cash-flow-days aria-hidden="true" hidden></div>
+                        <div class="admin-cash-flow-preview-foot"><span data-accounting-cash-flow-count>Loading confirmed movements…</span><b>Open full breakdown →</b></div>
                     </a>
-                </section>
+
+                    <section class="admin-accounting-wallet-destination" aria-labelledby="accounting-wallet-destination-title">
+                        <div class="admin-accounting-wallet-destination-copy">
+                            <span class="admin-accounting-wallet-destination-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24"><path d="M4 7.5h15a2 2 0 0 1 2 2V19H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h12"/><path d="M16 12h5v4h-5a2 2 0 0 1 0-4Z"/></svg>
+                            </span>
+                            <div>
+                                <h2 id="accounting-wallet-destination-title">Wallet operations</h2>
+                                <p>Review ready-to-withdraw balances, release history, and marketplace wallet details.</p>
+                            </div>
+                        </div>
+                        <div class="admin-accounting-wallet-list" data-accounting-wallet-list hidden></div>
+                        <a class="admin-destination-button" href="../dashboard/?view=wallet">
+                            <span>Open Wallet</span>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                        </a>
+                    </section>
+                </div>
             </main>
         </div>
     </div>

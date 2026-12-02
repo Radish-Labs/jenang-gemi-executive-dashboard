@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/ed4.php';
+
 function render_admin_initial_theme_script(): void
 {
     echo <<<'HTML'
@@ -751,6 +753,16 @@ function render_admin_topbar_action_buttons(string $menuContext = ''): void
     echo '</span>';
     echo '<span class="admin-notification-button-copy"><strong>Notifications</strong><small data-billing-notification-summary>No notifications</small></span>';
     echo '</button>';
+    render_admin_theme_button();
+}
+
+// One colour-mode switch in every top bar: a sun in dark mode, a moon in light mode (CSS picks).
+function render_admin_theme_button(): void
+{
+    echo '<button type="button" class="ed-frame-btn is-icon ed-theme-btn" data-theme-toggle aria-label="Switch colour mode" title="Switch colour mode">';
+    echo '<svg class="ed-theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></svg>';
+    echo '<svg class="ed-theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
+    echo '</button>';
 }
 
 function render_admin_topbar_menu_items(string $menuContext): void
@@ -868,8 +880,27 @@ function admin_topbar_menu_icon(string $icon): string
     return $icons[$icon] ?? $icons['home'];
 }
 
+// Phone tab bar for standalone pages (the dashboard renders its own, which switches views in place).
+// Every page that draws the shell's notification drawer gets it, from the same call.
+function render_admin_mobile_tabbar(): void
+{
+    $tabs = [
+        ['/dashboard/?view=overview', 'Home', '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/><path d="M9.5 20v-6h5v6"/>'],
+        ['/dashboard/?view=orders', 'Orders', '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>'],
+        ['/dashboard/?view=inventory-recap', 'Inventory', '<path d="M16 16h6M19 13l3 3-3 3"/><path d="M21 10V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l2-1.14"/><path d="M3.29 7 12 12l8.71-5M12 22V12"/>'],
+        ['/dashboard/?view=daily', 'Daily', '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="M8 14h3M8 17h6"/>'],
+    ];
+    echo '<nav class="admin-mobile-tabbar" aria-label="Executive Dashboard mobile navigation">';
+    foreach ($tabs as [$href, $label, $icon]) {
+        echo '<a class="admin-mobile-tab" href="' . $href . '"><svg viewBox="0 0 24 24" aria-hidden="true">' . $icon . '</svg><span>' . $label . '</span></a>';
+    }
+    echo '<button type="button" class="admin-mobile-tab" data-mobile-nav-more aria-label="Open all navigation" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg><span>More</span></button>';
+    echo '</nav>';
+}
+
 function render_admin_notification_drawer(): void
 {
+    render_admin_mobile_tabbar();
     echo '<aside class="admin-notification-drawer admin-partner-billing-drawer" data-billing-notification-drawer role="dialog" aria-label="Notifications" aria-hidden="true">';
     echo '<div class="admin-notification-head">';
     echo '<div class="admin-notification-head-main">';

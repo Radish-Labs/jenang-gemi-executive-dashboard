@@ -23,78 +23,63 @@ $adminJsVersion = (string) @filemtime(dirname(__DIR__) . '/partner-admin.js');
     <meta name="robots" content="noindex,nofollow">
 <?php render_admin_initial_theme_script(); ?>
 <?php render_admin_favicons('partner-profiles'); ?>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap">
-    <link rel="stylesheet" href="../admin.css?v=<?php echo urlencode($adminCssVersion ?: '1'); ?>">
-    <link rel="stylesheet" href="../partner-access.css?v=<?php echo urlencode($partnerAccessCssVersion ?: '1'); ?>">
+    <?php ed4_head(['partner-access.css'], ['ed4/pages-growth.css']); ?>
 </head>
-<body class="admin-body is-dashboard">
+<body class="admin-body is-dashboard ed-growth g-partner-page">
     <div class="admin-app admin-app-suite" data-partner-profiles data-partners-endpoint="../api/partners/">
-        <div class="admin-backdrop admin-backdrop-a"></div>
-        <div class="admin-backdrop admin-backdrop-b"></div>
         <div class="admin-shell">
             <?php render_admin_sidebar('partner'); ?>
 
             <div class="admin-shell-main">
                 <header class="admin-topbar">
-                    <div class="admin-topbar-brand">
-                        <h1>Partner Profiles</h1>
+                    <div class="admin-topbar-left g-titletab">
+                        <div class="admin-topbar-brand"><h1>Partner directory</h1></div>
                     </div>
-                    <?php render_admin_topbar_actions(); ?>
+                    <div class="admin-topbar-actions" data-admin-home-chrome>
+                        <div class="g-top-actions">
+                            <a class="ed-frame-btn" href="../partner-program/">Program overview</a>
+                            <button type="button" class="ed-frame-btn is-primary partner-add-button" data-open-partner-modal><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg><span>Add partner</span></button>
+                        </div>
+                        <?php render_admin_topbar_action_buttons(); ?>
+                    </div>
                 </header>
                 <main class="admin-layout partner-profiles-page">
-                    <section class="partner-directory-toolbar">
-                        <div class="partner-directory-title">
-                            <span>Partner Profiles</span>
-                            <strong data-partner-count>0</strong>
+                    <section class="g-table-card partner-directory-shell">
+                        <div class="g-table-head">
+                            <div class="ed-seg g-tabs" role="group" aria-label="Filter by class">
+                                <button type="button" class="is-active" aria-pressed="true" data-partner-class-filter="all">All <b data-partner-class-count="all">0</b></button>
+                                <button type="button" aria-pressed="false" data-partner-class-filter="B">Stock partners <b data-partner-class-count="B">0</b></button>
+                                <button type="button" aria-pressed="false" data-partner-class-filter="A">Dropshippers <b data-partner-class-count="A">0</b></button>
+                            </div>
+                            <span class="g-grow"></span>
+                            <label class="g-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input type="search" placeholder="Name, code, brand, SKU" aria-label="Search partners" data-partner-search></label>
                         </div>
-                        <label class="partner-directory-search">
-                            <span>Search</span>
-                            <input type="search" placeholder="Name, code, brand, SKU" data-partner-search>
-                        </label>
-                        <div class="partner-directory-actions">
-                            <a class="admin-ghost-btn admin-link-btn" href="../partner-program/">Partner Program</a>
-                            <button type="button" class="admin-primary-btn partner-add-button" data-open-partner-modal>
-                                <svg viewBox="0 0 24 24" aria-hidden="true">
-                                    <path d="M2 21a8 8 0 0 1 13.3-6"></path>
-                                    <circle cx="10" cy="8" r="5"></circle>
-                                    <path d="M19 16v6M22 19h-6"></path>
-                                </svg>
-                                <span>Add Partner</span>
-                            </button>
+                        <div class="g-table-scroll">
+                            <table class="g-table is-stack partner-directory-table">
+                                <thead><tr><th scope="col">Partner</th><th scope="col">Code</th><th scope="col">Class</th><th scope="col">Billing</th><th scope="col">Brands</th><th scope="col" class="is-num">Products</th><th scope="col" class="is-num">SKUs</th><th scope="col"><span class="ed-sr">Actions</span></th></tr></thead>
+                                <tbody class="partner-directory-list" data-partner-list><tr class="g-skel-row"><td colspan="8"><span class="ed-skel"></span></td></tr><tr class="g-skel-row"><td colspan="8"><span class="ed-skel"></span></td></tr></tbody>
+                            </table>
                         </div>
-                    </section>
-
-                    <section class="partner-directory-shell">
-                        <div class="partner-directory-list-head">
-                            <span>Partner</span>
-                            <span>Access</span>
-                            <span>Brands</span>
-                            <span></span>
-                        </div>
-                        <div class="partner-directory-list" data-partner-list>
-                            <div class="admin-empty">No partners.</div>
-                        </div>
+                        <div class="g-table-foot"><span data-partner-foot></span><span class="ed-sr" data-partner-count>0</span></div>
                     </section>
                 </main>
             </div>
         </div>
     </div>
 
-    <div class="admin-modal-shell" data-partner-modal hidden>
-        <div class="admin-modal-backdrop" data-close-partner-modal></div>
-        <div class="admin-modal-card admin-modal-card-partner partner-create-modal" role="dialog" aria-modal="true" aria-labelledby="partner-modal-title">
-            <div class="partner-create-header">
+    <div class="g-modal" data-partner-modal hidden>
+        <div class="g-modal-scrim" data-close-partner-modal></div>
+        <div class="g-modal-card is-xl partner-create-modal" role="dialog" aria-modal="true" aria-labelledby="partner-modal-title">
+            <div class="g-dialog-head partner-create-header">
                 <div class="partner-create-title">
-                    <span id="partner-modal-title">Add Partner</span>
-                    <strong data-partner-preview-name>New partner</strong>
+                    <h2 id="partner-modal-title">Add partner · <span data-partner-preview-name>New partner</span></h2>
+                    <p>Pick their brands first, then the products and SKUs they may order, then check prices.</p>
                 </div>
                 <div class="partner-create-status">
-                    <span data-partner-create-stage>Brand</span>
-                    <span data-partner-create-ready>0 SKUs</span>
+                    <span class="ed-pill" data-partner-create-stage>Brand</span>
+                    <span class="ed-pill" data-partner-create-ready>0 SKUs</span>
                 </div>
-                <button type="button" class="admin-ghost-btn" data-close-partner-modal>Close</button>
+                <button type="button" class="g-icon-close" data-close-partner-modal aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
             </div>
             <form class="admin-affiliate-form partner-create-form" data-partner-form>
                 <div class="partner-create-workspace">
@@ -124,7 +109,7 @@ $adminJsVersion = (string) @filemtime(dirname(__DIR__) . '/partner-admin.js');
                                     <span>Password</span>
                                     <div class="admin-inline-input">
                                         <input type="text" name="portal_password" maxlength="160" placeholder="Auto-generated" autocomplete="new-password" required data-partner-password-input>
-                                        <button type="button" class="admin-ghost-btn" data-generate-portal-password>Generate</button>
+                                        <button type="button" class="ed-btn is-small" data-generate-portal-password>Generate</button>
                                     </div>
                                 </label>
                                 <label>
@@ -178,7 +163,7 @@ $adminJsVersion = (string) @filemtime(dirname(__DIR__) . '/partner-admin.js');
                                 <div class="partner-access-empty">Loading brands.</div>
                             </div>
                             <div class="partner-access-actions">
-                                <button type="button" class="admin-primary-btn" data-partner-next-step="products">Continue</button>
+                                <button type="button" class="ed-btn is-primary" data-partner-next-step="products">Continue to products</button>
                             </div>
                         </section>
 
@@ -196,8 +181,8 @@ $adminJsVersion = (string) @filemtime(dirname(__DIR__) . '/partner-admin.js');
                                 <div class="partner-access-empty">Select a brand.</div>
                             </div>
                             <div class="partner-access-actions">
-                                <button type="button" class="admin-back-icon-button" data-partner-prev-step="brands" aria-label="Back to brand selection" title="Back to brand selection">
-                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg>
+                                <button type="button" class="ed-btn is-quiet admin-back-icon-button" data-partner-prev-step="brands" aria-label="Back to brand selection" title="Back to brand selection">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg><span>Brands</span>
                                 </button>
                             </div>
                         </section>
@@ -244,9 +229,9 @@ $adminJsVersion = (string) @filemtime(dirname(__DIR__) . '/partner-admin.js');
 
                 <div class="partner-create-footer">
                     <div class="admin-form-error" data-partner-form-error hidden></div>
-                    <div class="admin-modal-actions">
-                        <button type="button" class="admin-ghost-btn" data-close-partner-modal>Cancel</button>
-                        <button type="submit" class="admin-primary-btn" data-partner-gated-action>Create Partner</button>
+                    <div class="g-dialog-foot">
+                        <button type="button" class="ed-btn is-quiet" data-close-partner-modal>Cancel</button>
+                        <button type="submit" class="ed-btn is-primary" data-partner-gated-action>Create partner</button>
                     </div>
                 </div>
             </form>

@@ -215,40 +215,13 @@ function jg_profit_loss_settings(PDO $pdo, int $year, ?int $month = null): array
     $stmt->execute([':year' => $year]);
     $row = $stmt->fetch() ?: [];
 
-    $allocationTree = jg_profit_loss_default_allocation_tree();
-    $allocationSource = 'default';
-    $allocationUpdatedAt = '';
-    $storedTrees = [];
-    if ($month !== null && $month >= 1 && $month <= 12) {
-        $monthStmt = $pdo->prepare(
-            'SELECT allocation_tree_json, updated_at
-             FROM profit_loss_allocation_settings
-             WHERE year = :year AND month = :month
-             LIMIT 1'
-        );
-        $monthStmt->execute([':year' => $year, ':month' => $month]);
-        $monthRow = $monthStmt->fetch() ?: [];
-        if ($monthRow !== []) {
-            $storedTrees[] = ['month', $monthRow];
-        }
-    }
-    if ($row !== []) {
-        $storedTrees[] = ['year_fallback', $row];
-    }
-    foreach ($storedTrees as [$source, $storedRow]) {
-        $storedTree = json_decode((string) ($storedRow['allocation_tree_json'] ?? ''), true);
-        if (!is_array($storedTree)) {
-            continue;
-        }
-        try {
-            $allocationTree = jg_profit_loss_normalize_allocation_tree($storedTree);
-            $allocationSource = $source;
-            $allocationUpdatedAt = (string) ($storedRow['updated_at'] ?? '');
-            break;
-        } catch (InvalidArgumentException) {
-            // Try the yearly fallback, then safe defaults, when stored JSON is invalid.
-        }
-    }
+    $validMonth = $month !== null && $month >= 1 && $month <= 12;
+    $resolved = jg_profit_loss_resolve_allocation(
+        $validMonth ? jg_profit_loss_allocation_rows_through($pdo, $year, $month) : [],
+        $row,
+        $year,
+        $validMonth ? $month : null
+    );
 
     return [
         'reinvest_pct' => (float) ($row['reinvest_pct'] ?? 20),
@@ -258,12 +231,126 @@ function jg_profit_loss_settings(PDO $pdo, int $year, ?int $month = null): array
         'bng_loan_pct' => (float) ($row['bng_loan_pct'] ?? 50),
         'commissioner_pct' => (float) ($row['commissioner_pct'] ?? 25),
         'advisor_pct' => (float) ($row['advisor_pct'] ?? 25),
-        'allocation_tree' => $allocationTree,
+        'allocation_tree' => $resolved['tree'],
         'allocation_year' => $year,
         'allocation_month' => $month,
-        'allocation_source' => $allocationSource,
-        'updated_at' => $allocationUpdatedAt,
+        'allocation_source' => $resolved['source'],
+        'allocation_source_year' => $resolved['source_year'],
+        'allocation_source_month' => $resolved['source_month'],
+        'updated_at' => $resolved['updated_at'],
     ];
+}
+
+/**
+ * Saved monthly splits on or before a month, newest first (across years).
+ * @return list<array<string,mixed>>
+ */
+function jg_profit_loss_allocation_rows_through(PDO $pdo, int $year, int $month): array
+{
+    $stmt = $pdo->prepare(
+        'SELECT year, month, allocation_tree_json, updated_at
+         FROM profit_loss_allocation_settings
+         WHERE year < :before_year OR (year = :same_year AND month <= :through_month)
+         ORDER BY year DESC, month DESC'
+    );
+    $stmt->execute([':before_year' => $year, ':same_year' => $year, ':through_month' => $month]);
+    return $stmt->fetchAll() ?: [];
+}
+
+/**
+ * Which split a month uses, in this order:
+ *   1. the split saved for that month ('month');
+ *   2. the most recent earlier month's saved split, across years too, e.g. December for
+ *      January ('carried');
+ *   3. the old yearly split in profit_loss_settings ('year_fallback'), for periods before
+ *      any monthly split was saved;
+ *   4. the built-in defaults ('default').
+ * Saving a month writes only that month: later months without their own split carry it
+ * forward and months with their own saved split keep it. A stored tree that fails
+ * validation is skipped. Without a month only the yearly split and defaults apply.
+ *
+ * @param list<array<string,mixed>> $monthRows monthly rows, any order
+ * @param array<string,mixed> $yearRow the profit_loss_settings row for $year, or []
+ * @return array{tree:array,source:string,source_year:?int,source_month:?int,updated_at:string}
+ */
+function jg_profit_loss_resolve_allocation(array $monthRows, array $yearRow, int $year, ?int $month): array
+{
+    $decode = static function (array $stored): ?array {
+        $tree = json_decode((string) ($stored['allocation_tree_json'] ?? ''), true);
+        if (!is_array($tree)) {
+            return null;
+        }
+        try {
+            return jg_profit_loss_normalize_allocation_tree($tree);
+        } catch (InvalidArgumentException) {
+            return null;
+        }
+    };
+
+    if ($month !== null) {
+        usort($monthRows, static fn (array $a, array $b): int => [(int) $b['year'], (int) $b['month']] <=> [(int) $a['year'], (int) $a['month']]);
+        foreach ($monthRows as $stored) {
+            $rowYear = (int) ($stored['year'] ?? 0);
+            $rowMonth = (int) ($stored['month'] ?? 0);
+            if ($rowYear > $year || ($rowYear === $year && $rowMonth > $month)) {
+                continue;
+            }
+            $tree = $decode($stored);
+            if ($tree === null) {
+                continue;
+            }
+            return [
+                'tree' => $tree,
+                'source' => $rowYear === $year && $rowMonth === $month ? 'month' : 'carried',
+                'source_year' => $rowYear,
+                'source_month' => $rowMonth,
+                'updated_at' => (string) ($stored['updated_at'] ?? ''),
+            ];
+        }
+    }
+
+    if ($yearRow !== []) {
+        $tree = $decode($yearRow);
+        if ($tree !== null) {
+            return ['tree' => $tree, 'source' => 'year_fallback', 'source_year' => $year, 'source_month' => null, 'updated_at' => (string) ($yearRow['updated_at'] ?? '')];
+        }
+    }
+
+    return ['tree' => jg_profit_loss_default_allocation_tree(), 'source' => 'default', 'source_year' => null, 'source_month' => null, 'updated_at' => ''];
+}
+
+/**
+ * Where each month of a year gets its split, for the "Split by month" list. Uses the same
+ * resolver as jg_profit_loss_settings(), so the page, the API and Arus agree. Saved months
+ * also carry their tree so the page can say what changed.
+ * @return list<array<string,mixed>>
+ */
+function jg_profit_loss_allocation_months(PDO $pdo, int $year): array
+{
+    $yearStmt = $pdo->prepare('SELECT allocation_tree_json, updated_at FROM profit_loss_settings WHERE year = :year LIMIT 1');
+    $yearStmt->execute([':year' => $year]);
+    $yearRow = $yearStmt->fetch() ?: [];
+    $rows = jg_profit_loss_allocation_rows_through($pdo, $year, 12);
+
+    $months = [];
+    for ($month = 1; $month <= 12; $month++) {
+        $resolved = jg_profit_loss_resolve_allocation($rows, $yearRow, $year, $month);
+        $saved = $resolved['source'] === 'month';
+        // The split that was in effect just before a saved month, so the page can say what changed.
+        $previous = $saved
+            ? jg_profit_loss_resolve_allocation($rows, $month === 1 ? [] : $yearRow, $month === 1 ? $year - 1 : $year, $month === 1 ? 12 : $month - 1)
+            : null;
+        $months[] = [
+            'month' => $month,
+            'source' => $resolved['source'],
+            'source_year' => $resolved['source_year'],
+            'source_month' => $resolved['source_month'],
+            'updated_at' => $resolved['updated_at'],
+            'allocation_tree' => $saved ? $resolved['tree'] : null,
+            'previous_allocation_tree' => $previous !== null && $previous['source'] !== 'default' ? $previous['tree'] : null,
+        ];
+    }
+    return $months;
 }
 
 function jg_profit_loss_default_allocation_tree(): array

@@ -11,7 +11,6 @@
     dimensionLabel: root.querySelector('[data-dimension-label]'),
     status: root.querySelector('[data-load-status]'),
     statusText: root.querySelector('[data-load-status] span'),
-    theme: root.querySelector('[data-theme-toggle]'),
     export: root.querySelector('[data-export]'),
     scopeButtons: Array.from(root.querySelectorAll('[data-scope]')),
     metricButtons: Array.from(root.querySelectorAll('[data-metric]')),
@@ -236,18 +235,20 @@
       ? ((Number(comparison.revenue) - Number(previous.revenue)) / Number(previous.revenue)) * 100 : null;
     const periodLabel = ({ hour: 'hour', day: 'day', month: 'month' })[state.data.grain] || 'month';
     const comparisonLabel = projection ? 'projected month-end' : `latest ${periodLabel}`;
-    const changeNote = (value, label) => value === null
-      ? `<small>No earlier ${periodLabel} to compare</small>`
-      : `<small class="${value > 0 ? 'is-up' : value < 0 ? 'is-down' : ''}">${value > 0 ? '↑' : value < 0 ? '↓' : '→'} ${escapeHtml(percent(value))} ${escapeHtml(label)}</small>`;
     const accountRows = rankedByMetric(state.data.breakdowns?.accounts).slice(0, 4);
-    const accountLeaderboard = accountRows.length
-      ? `<ol class="product-analytics-kpi-ranking">${accountRows.map((row, index) => `<li><i>${index + 1}</i><span><b title="${escapeHtml(row.label)}">${escapeHtml(row.label)}</b><small>${escapeHtml(row.platform_label || '')}</small></span><em>${escapeHtml(compact(row[state.metric]))}</em></li>`).join('')}</ol>`
-      : '<p class="product-analytics-kpi-ranking-empty">No Shopee or TikTok account sales</p>';
+    const tone = (value) => (value === null ? '' : value > 0 ? 'is-up' : value < 0 ? 'is-down' : '');
+    const changeMeta = (value, label) => (value === null
+      ? `<span class="ed-kpi-meta">No earlier ${escapeHtml(periodLabel)} to compare</span>`
+      : `<span class="ed-kpi-meta"><span class="${tone(value)}">${escapeHtml(percent(value))}</span> ${escapeHtml(label)}</span>`);
+    const accountRanking = accountRows.length
+      ? `<ol class="pp-kpi-ranking product-analytics-kpi-ranking">${accountRows.slice(0, 3).map((row, index) => `<li><i>${index + 1}</i><span title="${escapeHtml(row.label)}">${escapeHtml(row.label)}</span><b>${escapeHtml(compact(row[state.metric]))}</b></li>`).join('')}</ol>`
+      : '<span class="ed-kpi-meta product-analytics-kpi-ranking-empty">No Shopee or TikTok account sales</span>';
+    const selectionTitle = state.data.selection?.title || state.product;
     refs.kpis.innerHTML = `
-      <article class="product-analytics-kpi"><span>Total units</span><strong>${escapeHtml(integer(totals.quantity))}</strong>${changeNote(quantityChange, comparisonLabel)}</article>
-      <article class="product-analytics-kpi"><span>Seller revenue</span><strong>${escapeHtml(compact(totals.revenue, 'revenue'))}</strong>${changeNote(revenueChange, comparisonLabel)}</article>
-      <article class="product-analytics-kpi"><span>Revenue / unit</span><strong>${escapeHtml(currency(Number(totals.quantity) > 0 ? Number(totals.revenue) / Number(totals.quantity) : 0))}</strong><small>Average across the selected history</small></article>
-      <article class="product-analytics-kpi is-ranking"><span>Account ranking · ${state.metric === 'revenue' ? 'revenue' : 'units'}</span>${accountLeaderboard}</article>
+      <article class="ed-kpi product-analytics-kpi"><span class="ed-kpi-label">${escapeHtml(selectionTitle)} units</span><strong class="ed-kpi-value">${escapeHtml(integer(totals.quantity))}</strong>${changeMeta(quantityChange, comparisonLabel)}</article>
+      <article class="ed-kpi product-analytics-kpi"><span class="ed-kpi-label">Seller revenue</span><strong class="ed-kpi-value">${escapeHtml(compact(totals.revenue, 'revenue'))}</strong>${changeMeta(revenueChange, comparisonLabel)}</article>
+      <article class="ed-kpi product-analytics-kpi"><span class="ed-kpi-label">Revenue per unit</span><strong class="ed-kpi-value">${escapeHtml(currency(Number(totals.quantity) > 0 ? Number(totals.revenue) / Number(totals.quantity) : 0))}</strong><span class="ed-kpi-meta">Average across the selected dates</span></article>
+      <article class="ed-kpi product-analytics-kpi is-ranking"><span class="ed-kpi-label">Account ranking · ${state.metric === 'revenue' ? 'revenue' : 'units'}</span>${accountRanking}</article>
     `;
   };
 
@@ -263,18 +264,6 @@
 
   const renderComparison = () => {
     const datasets = [state.data, state.comparison];
-    refs.comparison.innerHTML = datasets.map((data, index) => {
-      const totals = data.totals || {};
-      const quantity = Number(totals.quantity || 0);
-      const revenue = Number(totals.revenue || 0);
-      return `<article class="product-analytics-comparison-card ${index ? 'is-comparison' : 'is-primary'}">
-        <h3>${escapeHtml(data.selection.title)}</h3>
-        <dl><div><dt>Total units</dt><dd>${escapeHtml(integer(quantity))}</dd></div>
-        <div><dt>Seller revenue</dt><dd>${escapeHtml(currency(revenue))}</dd></div>
-        <div><dt>Revenue / unit</dt><dd>${quantity > 0 ? escapeHtml(currency(revenue / quantity)) : '—'}</dd></div></dl>
-        ${quantity === 0 && revenue === 0 ? '<p>No sales in this period.</p>' : ''}
-      </article>`;
-    }).join('');
     const first = Number(state.data.totals?.[state.metric] || 0);
     const second = Number(state.comparison.totals?.[state.metric] || 0);
     const difference = Math.abs(first - second);
@@ -282,32 +271,62 @@
     const smaller = Math.min(first, second);
     const note = first === second ? `Both selections have the same ${state.metric === 'revenue' ? 'revenue' : 'unit sales'}.`
       : `${leader} has ${metricValue(difference)} more${smaller > 0 ? ` (${percent(difference / smaller * 100)})` : ''} in this period.`;
-    refs.comparison.insertAdjacentHTML('beforeend', `<p class="product-analytics-comparison-difference">${escapeHtml(note)}</p>`);
+    const cards = datasets.map((data, index) => {
+      const totals = data.totals || {};
+      const quantity = Number(totals.quantity || 0);
+      const revenue = Number(totals.revenue || 0);
+      return `<article class="ed-kpi pp-compare-kpi product-analytics-comparison-card ${index ? 'is-comparison' : 'is-primary'}">
+        <span class="ed-kpi-label"><i class="pp-swatch" style="--pp-c:var(--ed-p${index + 1})" aria-hidden="true"></i>${escapeHtml(data.selection.title)}</span>
+        <strong class="ed-kpi-value">${escapeHtml(state.metric === 'revenue' ? compact(revenue, 'revenue') : integer(quantity))}</strong>
+        <span class="ed-kpi-meta">${quantity === 0 && revenue === 0 ? 'No sales in this period.' : `${escapeHtml(state.metric === 'revenue' ? `${integer(quantity)} units` : currency(revenue))} · ${quantity > 0 ? escapeHtml(currency(revenue / quantity)) : '—'} per unit`}</span>
+      </article>`;
+    });
+    const ratio = second > 0 && first > 0 ? `${(Math.max(first, second) / Math.min(first, second)).toFixed(2)}×` : '—';
+    cards.push(`<article class="ed-kpi pp-compare-kpi is-wide product-analytics-comparison-difference"><span class="ed-kpi-label">${escapeHtml(state.data.selection.title)} vs ${escapeHtml(state.comparison.selection.title)}</span><strong class="ed-kpi-value">${escapeHtml(ratio)}</strong><span class="ed-kpi-meta">${escapeHtml(note)}</span></article>`);
+    refs.comparison.innerHTML = cards.join('');
   };
 
-  const rankPalette = ['#5da9ff', '#b48cff', '#31d47b', '#ffad55', '#ff6470', '#53d5c5', '#e57ddd', '#9bc75b'];
+  // Shares are donuts: the top five in the one deep palette by order, then Others in grey.
+  const donutPalette = ['var(--ed-p1)', 'var(--ed-p2)', 'var(--ed-p3)', 'var(--ed-p4)', 'var(--ed-p5)'];
   const renderRanking = (target, rows, type) => {
     if (!rows?.length) {
-      target.innerHTML = `<div class="product-analytics-ranking-empty">${type === 'partner' ? 'No partner sales match this selection yet.' : 'No breakdown data is available.'}</div>`;
+      target.innerHTML = `<div class="pp-donut-empty product-analytics-ranking-empty">${type === 'partner' ? 'No partner sales match this selection yet.' : 'No breakdown data is available.'}</div>`;
       return;
     }
-    const rankedRows = rankedByMetric(rows);
-    const maximum = Math.max(1, ...rankedRows.map((row) => Number(row[state.metric] || 0)));
-    target.innerHTML = rankedRows.slice(0, 12).map((row, index) => {
-      const value = Number(row[state.metric] || 0);
-      const share = Number(row[`${state.metric}_share`] || 0) * 100;
-      const href = type === 'flavor' ? selectedUrl('flavor', row.key) : type === 'volume' ? selectedUrl('volume', '', row.key) : '';
-      const visibleLabel = type === 'account' ? (row.account_label || row.label) : row.label;
-      const label = href
-        ? `<a href="${escapeHtml(href)}" title="Open ${escapeHtml(row.label)} analytics">${escapeHtml(row.label)}</a>`
-        : `<strong title="${escapeHtml(visibleLabel)}">${type === 'account' ? `<b class="product-analytics-rank-number">${index + 1}</b>` : ''}${escapeHtml(visibleLabel)}</strong>`;
-      const meta = type === 'account' ? `${row.platform_label || 'Marketplace'} · ${percent(share)} share` : `${percent(share)} share`;
-      return `<div class="product-analytics-rank-row${type === 'account' ? ' is-account' : ''}">
-        <div class="product-analytics-rank-label">${label}<small>${escapeHtml(meta)}</small></div>
-        <div class="product-analytics-rank-track" aria-hidden="true"><i style="--rank-fill:${Math.max(2, (value / maximum) * 100).toFixed(1)}%;--rank-color:${rankPalette[index % rankPalette.length]}"></i></div>
-        <div class="product-analytics-rank-value"><strong>${escapeHtml(compact(value))}</strong><small>${state.metric === 'revenue' ? 'revenue' : 'units'}</small></div>
-      </div>`;
+    const rankedRows = rankedByMetric(rows).filter((row) => Number(row[state.metric] || 0) > 0);
+    const total = rankedRows.reduce((sum, row) => sum + Number(row[state.metric] || 0), 0);
+    if (!rankedRows.length || total <= 0) {
+      target.innerHTML = '<div class="pp-donut-empty product-analytics-ranking-empty">No sales in this period.</div>';
+      return;
+    }
+    const top = rankedRows.slice(0, 5).map((row, index) => ({ row, value: Number(row[state.metric] || 0), color: donutPalette[index] }));
+    const rest = rankedRows.slice(5);
+    if (rest.length) top.push({ row: { label: `${rest.length} other${rest.length === 1 ? '' : 's'}`, key: '' }, value: rest.reduce((sum, row) => sum + Number(row[state.metric] || 0), 0), color: 'var(--ed-p0)', other: true });
+    const radius = 42;
+    const circumference = 2 * Math.PI * radius;
+    let offset = 0;
+    const arcs = top.map((slice) => {
+      const length = (slice.value / total) * circumference;
+      const gap = top.length > 1 ? Math.min(2, length / 3) : 0;
+      const arc = `<circle r="${radius}" cx="60" cy="60" fill="none" stroke="${slice.color}" stroke-width="14" stroke-dasharray="${Math.max(0.5, length - gap).toFixed(2)} ${(circumference - Math.max(0.5, length - gap)).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}"><title>${escapeHtml(slice.row.label)}: ${escapeHtml(compact(slice.value))}</title></circle>`;
+      offset += length;
+      return arc;
     }).join('');
+    const lead = top[0];
+    const visibleLabel = (row) => (type === 'account' ? (row.account_label || row.label) : row.label);
+    target.innerHTML = `
+      <div class="pp-donut" role="img" aria-label="${escapeHtml(`${visibleLabel(lead.row)} leads with ${Math.round((lead.value / total) * 100)}%`)}">
+        <svg viewBox="0 0 120 120" aria-hidden="true"><circle r="${radius}" cx="60" cy="60" fill="none" stroke="var(--ed-card2)" stroke-width="14"/><g transform="rotate(-90 60 60)">${arcs}</g></svg>
+        <span><b>${Math.round((lead.value / total) * 100)}%</b><small>${escapeHtml(visibleLabel(lead.row))}</small></span>
+      </div>
+      <ul class="pp-donut-legend">${top.map((slice) => {
+        const row = slice.row;
+        const href = !slice.other && type === 'flavor' ? selectedUrl('flavor', row.key) : !slice.other && type === 'volume' ? selectedUrl('volume', '', row.key) : '';
+        const label = href
+          ? `<a href="${escapeHtml(href)}" title="Open ${escapeHtml(row.label)} analytics">${escapeHtml(visibleLabel(row))}</a>`
+          : `<span title="${escapeHtml(visibleLabel(row))}${type === 'account' && row.platform_label ? ` · ${escapeHtml(row.platform_label)}` : ''}">${escapeHtml(visibleLabel(row))}</span>`;
+        return `<li${slice.other ? ' class="is-other"' : ''}><i style="background:${slice.color}" aria-hidden="true"></i>${label}<em>${escapeHtml(compact(slice.value))}</em><b>${Math.round((slice.value / total) * 100)}%</b></li>`;
+      }).join('')}</ul>`;
   };
 
   const changeCell = (value, percentageValue) => {
@@ -316,7 +335,7 @@
     const tone = numeric > 0 ? 'is-up' : numeric < 0 ? 'is-down' : 'is-flat';
     const arrow = numeric > 0 ? '↑' : numeric < 0 ? '↓' : '→';
     const detail = percentageValue === null || percentageValue === undefined ? compact(Math.abs(numeric)) : percent(percentageValue);
-    return `<span class="product-analytics-change ${tone}">${arrow} ${escapeHtml(detail)}</span>`;
+    return `<span class="pp-change product-analytics-change ${tone}">${arrow} ${escapeHtml(detail)}</span>`;
   };
 
   const comparisonCell = (value, otherValue, metric) => {
@@ -324,7 +343,7 @@
     const formatted = metric === 'revenue' ? currency(value) : integer(value);
     const label = metric === 'revenue' ? 'Higher revenue' : 'Higher unit sales';
     const marker = higher ? `<span class="product-analytics-winner-mark" role="img" aria-label="${label}" title="${label}">✓</span>` : '';
-    return `<td${higher ? ' class="is-comparison-winner"' : ''}>${marker}${escapeHtml(formatted)}</td>`;
+    return `<td class="is-num${higher ? ' is-comparison-winner' : ''}">${marker}${escapeHtml(formatted)}</td>`;
   };
 
   const renderHistory = () => {
@@ -332,11 +351,11 @@
     if (state.comparison) {
       const first = escapeHtml(state.data.selection.title);
       const second = escapeHtml(state.comparison.selection.title);
-      refs.historyHead.innerHTML = `<tr><th scope="col">${period}</th><th scope="col">${first} · units</th><th scope="col">${second} · units</th><th scope="col">${first} · revenue</th><th scope="col">${second} · revenue</th></tr>`;
+      refs.historyHead.innerHTML = `<tr><th scope="col">${period}</th><th scope="col" class="is-num">${first} · units</th><th scope="col" class="is-num">${second} · units</th><th scope="col" class="is-num">${first} · revenue</th><th scope="col" class="is-num">${second} · revenue</th></tr>`;
       refs.history.innerHTML = comparisonHistory().reverse().map(({ first, second }) => `<tr><td>${escapeHtml(first.label)}</td>${comparisonCell(first.quantity, second.quantity, 'quantity')}${comparisonCell(second.quantity, first.quantity, 'quantity')}${comparisonCell(first.revenue, second.revenue, 'revenue')}${comparisonCell(second.revenue, first.revenue, 'revenue')}</tr>`).join('');
       return;
     }
-    refs.historyHead.innerHTML = `<tr><th>${period}</th><th>Units</th><th>Unit change</th><th>Revenue</th><th>Revenue change</th><th>Status</th></tr>`;
+    refs.historyHead.innerHTML = `<tr><th scope="col">${period}</th><th scope="col" class="is-num">Units</th><th scope="col" class="is-num">Unit change</th><th scope="col" class="is-num">Revenue</th><th scope="col" class="is-num">Revenue change</th><th scope="col">Status</th></tr>`;
     const actual = state.data.history || [];
     const combined = actual.map((row) => ({ ...row, predicted: false }));
     let prior = actual.length > 1 ? actual.at(-2) : null;
@@ -354,15 +373,18 @@
       prior = row;
     });
     refs.history.innerHTML = combined.reverse().map((row) => `<tr class="${row.predicted ? 'is-predicted' : ''}">
-      <td>${escapeHtml(row.label || dateLabel(row.start_date))}</td>
-      <td>${escapeHtml(integer(row.quantity))}</td>
-      <td>${changeCell(row.quantity_change, row.quantity_change_percent)}</td>
-      <td>${escapeHtml(currency(row.revenue))}</td>
-      <td>${changeCell(row.revenue_change, row.revenue_change_percent)}</td>
-      <td><span class="product-analytics-status-pill ${row.predicted ? 'is-predicted' : ''}">${row.predicted ? 'Projected month-end' : 'Actual'}</span></td>
+      <td class="pp-nowrap">${escapeHtml(row.label || dateLabel(row.start_date))}</td>
+      <td class="is-num">${escapeHtml(integer(row.quantity))}</td>
+      <td class="is-num">${changeCell(row.quantity_change, row.quantity_change_percent)}</td>
+      <td class="is-num">${escapeHtml(currency(row.revenue))}</td>
+      <td class="is-num">${changeCell(row.revenue_change, row.revenue_change_percent)}</td>
+      <td><span class="ed-pill product-analytics-status-pill ${row.predicted ? 'is-predicted' : 'is-actual'}">${row.predicted ? 'Projected month-end' : 'Actual'}</span></td>
     </tr>`).join('');
   };
 
+  // 4.0 chart look: one ink line for a single selection, the deep palette by order when two are
+  // compared, Geist Mono ticks in --ed-ink3 and grid lines in --ed-grid. Hover only moves the
+  // tooltip; the canvas is redrawn on data, metric, theme and size changes.
   const drawChart = () => {
     const canvas = refs.canvas;
     const bounds = canvas.getBoundingClientRect();
@@ -374,49 +396,56 @@
     context.setTransform(dpr, 0, 0, dpr, 0, 0);
     const width = bounds.width;
     const height = bounds.height;
-    const padding = { top: 24, right: 23, bottom: 42, left: state.metric === 'revenue' ? 65 : width < 600 ? 44 : 62 };
-    const plotWidth = width - padding.left - padding.right;
-    const plotHeight = height - padding.top - padding.bottom;
+    const ink = css('--ed-ink');
+    const tickInk = css('--ed-ink3');
+    const gridInk = css('--ed-grid');
+    const surface = css('--ed-card');
+    const primaryInk = state.comparison ? css('--ed-p1') : ink;
+    const compareInk = css('--ed-p2');
+    const forecastInk = state.comparison ? primaryInk : css('--ed-ink2');
+    context.font = '10.5px "Geist Mono", ui-monospace, monospace';
     const pairs = state.comparison ? comparisonHistory() : [];
     const rows = (state.comparison ? pairs.map((pair) => pair.first) : state.data.history || []).map((row) => ({ ...row, predicted: false }));
     const comparisonValues = pairs.map((pair) => Number(pair.second[state.metric] || 0));
     const projection = !state.comparison && state.data.forecast?.[0] ? { ...state.data.forecast[0], predicted: true } : null;
     const values = rows.map((row) => Number(row[state.metric] || 0));
     const projectionValue = Number(projection?.[state.metric] || 0);
-    const maximum = Math.max(1, ...values, ...comparisonValues, projectionValue) * 1.12;
+    const peak = Math.max(1, ...values, ...comparisonValues, projectionValue) * 1.06;
+    const rawStep = peak / 4;
+    const magnitude = 10 ** Math.floor(Math.log10(rawStep));
+    const step = [1, 2, 2.5, 5, 10].map((factor) => factor * magnitude).find((candidate) => candidate >= rawStep) || rawStep;
+    const maximum = step * 4;
+    const tickLabel = (value) => (state.metric === 'revenue'
+      ? `Rp ${new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(value)}`
+      : new Intl.NumberFormat('en-US', { notation: value >= 10000 ? 'compact' : 'standard', maximumFractionDigits: value >= 10000 ? 1 : 0 }).format(value));
+    const widest = Math.max(...[0, 1, 2, 3, 4].map((tick) => context.measureText(tickLabel((maximum / 4) * tick)).width));
+    const padding = { top: 14, right: 14, bottom: 28, left: Math.ceil(widest) + 12 };
+    const plotWidth = width - padding.left - padding.right;
+    const plotHeight = height - padding.top - padding.bottom;
     const x = (index) => padding.left + (rows.length <= 1 ? plotWidth / 2 : (index / (rows.length - 1)) * plotWidth);
     const y = (value) => padding.top + plotHeight - (Number(value || 0) / maximum) * plotHeight;
     context.clearRect(0, 0, width, height);
-    context.font = '9px Inter, system-ui, sans-serif';
     context.textBaseline = 'middle';
-    context.fillStyle = css('--pa-chart-label');
-    context.strokeStyle = css('--pa-chart-grid');
+    context.fillStyle = tickInk;
+    context.strokeStyle = gridInk;
     context.lineWidth = 1;
     for (let tick = 0; tick <= 4; tick++) {
       const tickValue = (maximum / 4) * tick;
-      const tickY = y(tickValue);
+      const tickY = Math.round(y(tickValue)) + 0.5;
       context.beginPath(); context.moveTo(padding.left, tickY); context.lineTo(width - padding.right, tickY); context.stroke();
-      const tickLabel = state.metric === 'revenue' ? `Rp ${new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(tickValue)}` : compact(tickValue);
-      context.textAlign = 'right'; context.fillText(tickLabel, padding.left - 10, tickY);
+      context.textAlign = 'right'; context.fillText(tickLabel(tickValue), padding.left - 8, tickY);
     }
     const labelEvery = Math.max(1, Math.ceil(rows.length / (width < 600 ? 5 : 9)));
     rows.forEach((row, index) => {
       if (index % labelEvery !== 0 && index !== rows.length - 1) return;
-      context.textAlign = index === 0 ? 'left' : index === rows.length - 1 ? 'right' : 'center';
+      if (index !== rows.length - 1 && rows.length - 1 - index < labelEvery / 2) return;
+      context.textAlign = rows.length === 1 ? 'center' : index === 0 ? 'left' : index === rows.length - 1 ? 'right' : 'center';
       const label = state.data.grain === 'hour' ? new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Jakarta' }).format(new Date(row.start_at))
         : state.data.grain === 'day' ? new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'Asia/Jakarta' }).format(new Date(`${row.start_date}T00:00:00+07:00`)) : dateLabel(row.start_date);
-      context.fillText(label, x(index), height - 17);
+      context.fillText(label, x(index), height - 12);
     });
 
     const actualCount = rows.length;
-    if (actualCount > 1 && !state.comparison) {
-      const gradient = context.createLinearGradient(0, padding.top, 0, height - padding.bottom);
-      gradient.addColorStop(0, `${css('--pa-actual')}35`);
-      gradient.addColorStop(1, `${css('--pa-actual')}00`);
-      context.beginPath(); context.moveTo(x(0), height - padding.bottom);
-      for (let index = 0; index < actualCount; index++) context.lineTo(x(index), y(values[index]));
-      context.lineTo(x(actualCount - 1), height - padding.bottom); context.closePath(); context.fillStyle = gradient; context.fill();
-    }
     const drawLine = (start, end, color, dashed = false, series = values) => {
       if (end <= start) return;
       context.beginPath();
@@ -424,13 +453,13 @@
         const method = index === start ? 'moveTo' : 'lineTo';
         context[method](x(index), y(series[index]));
       }
-      context.strokeStyle = color; context.lineWidth = 2.25; context.lineJoin = 'round'; context.lineCap = 'round';
-      context.setLineDash(dashed ? [6, 6] : []); context.stroke(); context.setLineDash([]);
+      context.strokeStyle = color; context.lineWidth = 2; context.lineJoin = 'round'; context.lineCap = 'round';
+      context.setLineDash(dashed ? [4, 5] : []); context.stroke(); context.setLineDash([]);
     };
-    drawLine(0, Math.max(0, actualCount - 1), css('--pa-actual'));
+    if (state.comparison) drawLine(0, Math.max(0, actualCount - 1), compareInk, false, comparisonValues);
+    drawLine(0, Math.max(0, actualCount - 1), primaryInk);
     state.chartPoints = rows.map((row, index) => ({ row, title: state.data.selection.title, x: x(index), y: y(values[index]) }));
     if (state.comparison) {
-      drawLine(0, Math.max(0, actualCount - 1), css('--pa-compare'), true, comparisonValues);
       pairs.forEach((pair, index) => state.chartPoints.push({ row: pair.second, title: state.comparison.selection.title, comparison: true, x: x(index), y: y(comparisonValues[index]) }));
     }
     if (projection && actualCount > 0) {
@@ -441,16 +470,23 @@
         context.beginPath();
         context.moveTo(x(previousMonthIndex), y(values[previousMonthIndex]));
         context.lineTo(forecastX, forecastY);
-        context.strokeStyle = css('--pa-forecast'); context.lineWidth = 2.25; context.lineCap = 'round';
-        context.setLineDash([6, 6]); context.stroke(); context.setLineDash([]);
+        context.strokeStyle = forecastInk; context.lineWidth = 2; context.lineCap = 'round';
+        context.setLineDash([4, 5]); context.stroke(); context.setLineDash([]);
       }
       state.chartPoints.push({ row: projection, x: forecastX, y: forecastY });
     }
+    const showDots = actualCount <= 40;
     state.chartPoints.forEach((point) => {
+      if (!showDots && !point.row.predicted) return;
       context.beginPath();
-      if (point.comparison) context.rect(point.x - 3, point.y - 3, 6, 6);
-      else context.arc(point.x, point.y, point.row.predicted ? 3 : 2.5, 0, Math.PI * 2);
-      context.fillStyle = point.comparison ? css('--pa-compare') : point.row.predicted ? css('--pa-forecast') : css('--pa-actual'); context.fill();
+      if (point.comparison) context.rect(point.x - 2.5, point.y - 2.5, 5, 5);
+      else context.arc(point.x, point.y, point.row.predicted ? 4 : 2.5, 0, Math.PI * 2);
+      if (point.row.predicted) {
+        context.fillStyle = surface; context.fill();
+        context.strokeStyle = forecastInk; context.lineWidth = 2; context.stroke();
+      } else {
+        context.fillStyle = point.comparison ? compareInk : primaryInk; context.fill();
+      }
     });
   };
 
@@ -472,8 +508,10 @@
     refs.historyNote.textContent = hourly ? 'Sales per hour in Jakarta time (WIB). The current hour is still in progress.' : comparing ? 'Both products use the same dates and sales channels.' : daily ? 'Recorded sales for each day in the selected range.' : 'The current month projection is separated from recorded sales.';
     if (comparing) refs.historyNote.textContent += ' Green ✓ marks the higher units or revenue in each row. Ties stay neutral.';
     refs.legend.innerHTML = comparing
-      ? `<span class="is-actual"><i></i>${escapeHtml(selection.title)}</span><span class="is-comparison"><i></i>${escapeHtml(state.comparison.selection.title)}</span>`
+      ? `<span class="is-actual is-p1"><i></i>${escapeHtml(selection.title)}</span><span class="is-comparison is-p2"><i></i>${escapeHtml(state.comparison.selection.title)}</span>`
       : `<span class="is-actual"><i></i>Actual to date</span>${data.forecast?.length ? '<span class="is-forecast"><i></i>Projected month-end</span>' : ''}`;
+    refs.legend.classList.toggle('is-comparing', comparing);
+    root.querySelectorAll('[data-mix-sub]').forEach((node) => { node.textContent = `${selection.title} ${state.metric === 'revenue' ? 'revenue' : 'units'} · ${longDate(data.start_date)} – ${longDate(data.end_date)}`; });
     refs.canvas.setAttribute('aria-label', `${refs.chartTitle.textContent}: ${selection.title}${comparing ? ` and ${state.comparison.selection.title}` : ''}, ${state.metric === 'revenue' ? 'revenue' : 'units'}. Values are in the table below.`);
     refs.forecastMethod.textContent = hourly ? `Hourly sales · ${longDate(data.start_date)} · Jakarta time (WIB). The current hour is still in progress.` : comparing || daily ? `Recorded sales · ${longDate(data.start_date)} – ${longDate(data.end_date)} · Asia/Jakarta` : `Forecast note: ${data.forecast_method || 'Directional estimate based on recent history.'}`;
     const hasSales = Number(data.totals?.quantity || 0) > 0 || Number(data.totals?.revenue || 0) > 0;
@@ -622,14 +660,8 @@
     await load();
   });
   refs.export.addEventListener('click', exportCsv);
-  refs.theme.addEventListener('click', () => {
-    const next = document.documentElement.dataset.adminTheme === 'light' ? 'dark' : 'light';
-    document.documentElement.dataset.adminTheme = next;
-    document.documentElement.dataset.adminThemeMode = next;
-    try { window.localStorage.setItem('jg-admin-theme', next); } catch (_error) { /* no-op */ }
-    document.cookie = `jg-admin-theme=${next};path=/;max-age=31536000;SameSite=Lax`;
-    window.requestAnimationFrame(drawChart);
-  });
+  // The shared top-bar button switches the theme; the chart repaints in the new colours.
+  new MutationObserver(() => window.requestAnimationFrame(drawChart)).observe(document.documentElement, { attributes: true, attributeFilter: ['data-admin-theme'] });
   refs.back.addEventListener('click', (event) => {
     if (window.history.length <= 1 || !document.referrer.startsWith(window.location.origin)) return;
     event.preventDefault(); window.history.back();
@@ -642,7 +674,7 @@
     const nearest = state.chartPoints.reduce((best, point) => !best || distance(point) < distance(best) ? point : best, null);
     if (!nearest || distance(nearest) > 32) { refs.tooltip.hidden = true; return; }
     const points = state.comparison ? state.chartPoints.filter((point) => point.row.key === nearest.row.key) : [nearest];
-    refs.tooltip.innerHTML = `<strong>${escapeHtml(nearest.row.label || dateLabel(nearest.row.start_date))}</strong>${points.map((point) => `<span>${state.comparison ? `${escapeHtml(point.title)} · ` : ''}${escapeHtml(metricValue(point.row[state.metric]))}${state.comparison ? '' : ` · ${point.row.predicted ? 'Projected month-end' : 'Actual to date'}`}</span>`).join('')}`;
+    refs.tooltip.innerHTML = `<strong>${escapeHtml(nearest.row.label || dateLabel(nearest.row.start_date))}</strong>${points.map((point) => `<span class="pp-tip-row"><i style="background:${point.comparison ? 'var(--ed-p2)' : state.comparison ? 'var(--ed-p1)' : point.row.predicted ? 'var(--ed-ink2)' : 'var(--ed-ink)'}"></i>${state.comparison ? `${escapeHtml(point.title)}` : point.row.predicted ? 'Projected month-end' : 'Actual to date'}<b>${escapeHtml(metricValue(point.row[state.metric]))}</b></span>`).join('')}`;
     refs.tooltip.hidden = false;
     const left = Math.max(8, Math.min(bounds.width - refs.tooltip.offsetWidth - 8, nearest.x + 12));
     const top = Math.max(8, nearest.y - refs.tooltip.offsetHeight - 12);
@@ -653,6 +685,8 @@
   refs.canvas.addEventListener('pointerleave', (event) => { if (event.pointerType !== 'touch') refs.tooltip.hidden = true; });
   refs.canvas.addEventListener('pointercancel', () => { refs.tooltip.hidden = true; });
   document.addEventListener('pointerdown', (event) => { if (event.target !== refs.canvas) refs.tooltip.hidden = true; });
+  // Redraw when the colour mode changes (the shared top bar button switches it).
+  new MutationObserver(() => window.requestAnimationFrame(drawChart)).observe(document.documentElement, { attributes: true, attributeFilter: ['data-admin-theme'] });
   let resizeFrame = 0;
   window.addEventListener('resize', () => { window.cancelAnimationFrame(resizeFrame); resizeFrame = window.requestAnimationFrame(drawChart); });
 

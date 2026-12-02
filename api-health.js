@@ -15,6 +15,12 @@ if (root) {
   const failingNode = document.querySelector('[data-health-failing]');
   const loggedNode = document.querySelector('[data-health-logged]');
   const lastNode = document.querySelector('[data-health-last]');
+  const failingNamesNode = document.querySelector('[data-health-failing-names]');
+  const failingCard = document.querySelector('[data-health-failing-card]');
+  const slowestNode = document.querySelector('[data-health-slowest]');
+  const slowestNameNode = document.querySelector('[data-health-slowest-name]');
+  let healthFilter = 'all';
+  let lastChecks = [];
   const escapeHtml = (value) => String(value ?? '')
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
@@ -51,70 +57,79 @@ if (root) {
     if (!value) return 'None';
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return String(value);
-    return date.toLocaleString('id-ID', {
+    return new Intl.DateTimeFormat('en-GB', {
       timeZone: 'Asia/Jakarta',
       day: '2-digit',
       month: 'short',
       hour: '2-digit',
       minute: '2-digit',
-      second: '2-digit'
-    });
+      hour12: false
+    }).format(date).replace(',', '').replace(':', '.');
   };
 
   const statusLabel = (check) => check.ok
-    ? '<span class="admin-health-badge admin-health-badge-ok">OK</span>'
-    : '<span class="admin-health-badge admin-health-badge-fail">FAIL</span>';
-
+    ? '<span class="ed-pill is-good admin-health-badge admin-health-badge-ok">Passing</span>'
+    : '<span class="ed-pill is-bad admin-health-badge admin-health-badge-fail">Failing</span>';
+  const latencyCell = (check, maxMs) => {
+    const ms = Number(check.duration_ms ?? 0);
+    const share = maxMs > 0 ? Math.max(2, Math.min(100, (ms / maxMs) * 100)) : 0;
+    return `<span class="g-latency${check.ok ? '' : ' is-bad'}"><span class="g-latency-bar"><i style="width:${share}%"></i></span><b>${escapeHtml(ms.toLocaleString('en-US'))} ms</b></span>`;
+  };
   const renderChecks = (checks) => {
     if (!checksBody) return;
-    if (!Array.isArray(checks) || !checks.length) {
-      checksBody.innerHTML = '<tr><td colspan="5" class="admin-empty">No checks returned.</td></tr>';
+    lastChecks = Array.isArray(checks) ? checks : [];
+    const failing = lastChecks.filter((check) => !check.ok).length;
+    const counts = { all: lastChecks.length, failing, passing: lastChecks.length - failing };
+    document.querySelectorAll('[data-health-count]').forEach((node) => { node.textContent = String(counts[node.dataset.healthCount] || 0); });
+    if (!lastChecks.length) {
+      checksBody.innerHTML = '<tr class="g-empty-row"><td colspan="5"><div class="g-table-empty"><strong>No checks returned</strong><span>The health endpoint answered without any probes.</span></div></td></tr>';
       return;
     }
-
-    checksBody.innerHTML = checks.map((check) => `
-      <tr class="${check.ok ? '' : 'is-health-failed'}">
+    const visible = lastChecks.filter((check) => healthFilter === 'all' || (healthFilter === 'failing' ? !check.ok : check.ok));
+    if (!visible.length) {
+      checksBody.innerHTML = `<tr class="g-empty-row"><td colspan="5"><div class="g-table-empty"><strong>${healthFilter === 'failing' ? 'Nothing is failing' : 'Nothing is passing'}</strong><span>${healthFilter === 'failing' ? 'Every configured check answered as expected.' : 'Every configured check is failing.'}</span></div></td></tr>`;
+      return;
+    }
+    const maxMs = Math.max(1, ...lastChecks.map((check) => Number(check.duration_ms || 0)));
+    checksBody.innerHTML = [...visible].sort((a, b) => Number(a.ok) - Number(b.ok)).map((check, index) => `
+      <tr class="${check.ok ? '' : 'is-health-failed'}" style="animation-delay:${Math.min(index, 14) * 16}ms">
         <td>${statusLabel(check)}</td>
-        <td>
+        <td class="g-cell-title">
           <strong>${escapeHtml(check.label || check.id)}</strong>
-          <small>${escapeHtml(check.category || '')}</small>
-          <code>${escapeHtml(check.url || '')}</code>
+          <small class="g-cell-sub">${escapeHtml(check.category || '')}</small>
+          ${check.url ? `<code class="g-cell-url">${escapeHtml(check.url)}</code>` : ''}
         </td>
-        <td>${check.status_code ? escapeHtml(check.status_code) : '-'}</td>
-        <td>${escapeHtml(check.duration_ms ?? 0)}ms</td>
-        <td>
+        <td class="g-cell-mono${check.ok ? '' : ' is-bad-text'}">${check.status_code ? escapeHtml(check.status_code) : '–'}</td>
+        <td>${latencyCell(check, maxMs)}</td>
+        <td class="g-health-details">
           <span>${escapeHtml(check.details || check.error || '')}</span>
-          ${check.error ? `<small>${escapeHtml(check.error)}</small>` : ''}
+          ${check.error && check.details ? `<small>${escapeHtml(check.error)}</small>` : ''}
           ${check.response_excerpt ? `<pre>${escapeHtml(check.response_excerpt)}</pre>` : ''}
         </td>
       </tr>
     `).join('');
   };
-
   const renderFailures = (failures) => {
     if (!failuresNode) return;
     if (!Array.isArray(failures) || !failures.length) {
-      failuresNode.innerHTML = '<p class="admin-empty">No failures logged.</p>';
+      failuresNode.innerHTML = '<div class="g-table-empty"><strong>No failures logged</strong><span>Failed calls appear here with their redacted request and response.</span></div>';
       return;
     }
-
-    failuresNode.innerHTML = failures.map((failure) => `
-      <article class="admin-api-log-item">
-        <div>
-          <span class="admin-health-badge admin-health-badge-fail">FAIL</span>
+    failuresNode.innerHTML = failures.map((failure, index) => `
+      <details class="admin-api-log-item"${index === 0 ? ' open' : ''}>
+        <summary>
+          <span class="g-mono g-log-time">${escapeHtml(formatTime(failure.recorded_at))}</span>
           <strong>${escapeHtml(failure.label || failure.id)}</strong>
-          <small>${escapeHtml(formatTime(failure.recorded_at))}</small>
-        </div>
+          <span class="g-mono is-bad-text">${failure.status_code ? `HTTP ${escapeHtml(failure.status_code)}` : escapeHtml(failure.error ? 'Error' : 'Failed')}</span>
+        </summary>
         <dl>
-          <dt>HTTP</dt><dd>${failure.status_code ? escapeHtml(failure.status_code) : '-'}</dd>
-          <dt>URL</dt><dd><code>${escapeHtml(failure.url || '')}</code></dd>
+          <dt>Request</dt><dd><code>GET ${escapeHtml(failure.url || '')}</code></dd>
           <dt>Details</dt><dd>${escapeHtml(failure.details || failure.error || '')}</dd>
+          ${failure.response_excerpt ? `<dt>Response</dt><dd><pre>${escapeHtml(failure.response_excerpt)}</pre></dd>` : ''}
         </dl>
-        ${failure.response_excerpt ? `<pre>${escapeHtml(failure.response_excerpt)}</pre>` : ''}
-      </article>
+      </details>
     `).join('');
   };
-
   const render = (payload) => {
     const summary = payload.summary || {};
     const failing = Number(summary.failing || 0);
@@ -122,16 +137,30 @@ if (root) {
     if (failingNode) failingNode.textContent = String(failing);
     if (loggedNode) loggedNode.textContent = String(summary.logged_failures || 0);
     if (lastNode) lastNode.textContent = formatTime(summary.last_failure_at || '');
-    if (updatedNode) updatedNode.textContent = `Last checked ${formatTime(payload.generated_at)}`;
-    if (statusNode) statusNode.textContent = failing ? `${failing} failing` : 'Healthy';
-    if (summaryNode) summaryNode.textContent = failing ? `${failing} check${failing === 1 ? '' : 's'} failing` : 'All configured checks are healthy';
+    if (updatedNode) updatedNode.textContent = `Last run ${formatTime(payload.generated_at)} WIB${payload.duration_ms ? ` · took ${(Number(payload.duration_ms) / 1000).toFixed(1)} s` : ''}`;
+    if (statusNode) {
+      statusNode.textContent = failing ? `${failing} failing` : 'Healthy';
+      statusNode.classList.toggle('is-bad', failing > 0);
+      statusNode.classList.toggle('is-good', failing === 0);
+    }
+    if (summaryNode) summaryNode.textContent = failing ? `${failing} check${failing === 1 ? '' : 's'} failing · ingest, Store Ops and dashboard databases` : 'All checks pass · ingest, Store Ops and dashboard databases';
+    const failingChecks = (payload.checks || []).filter((check) => !check.ok);
+    if (failingNamesNode) failingNamesNode.textContent = failingChecks.length ? failingChecks.map((check) => check.label || check.id).join(', ') : 'Everything answers';
+    failingCard?.classList.toggle('is-alert', failingChecks.length > 0);
+    const passing = (payload.checks || []).filter((check) => check.ok);
+    const slowest = passing.reduce((max, check) => (Number(check.duration_ms || 0) > Number(max?.duration_ms || -1) ? check : max), null);
+    if (slowestNode) slowestNode.textContent = slowest ? `${Number(slowest.duration_ms || 0).toLocaleString('en-US')} ms` : '–';
+    if (slowestNameNode) slowestNameNode.textContent = slowest ? [slowest.label || slowest.id, slowest.category].filter(Boolean).join(' · ') : 'No passing checks';
     if (dotNode) dotNode.classList.toggle('is-health-failing', failing > 0);
     renderChecks(payload.checks || []);
     renderFailures(payload.failures || []);
   };
 
   const loadHealth = async ({ force = false } = {}) => {
-    if (refreshButton instanceof HTMLButtonElement) refreshButton.disabled = true;
+    if (refreshButton instanceof HTMLButtonElement) {
+      refreshButton.disabled = true;
+      refreshButton.classList.add('is-loading');
+    }
     let renderedCache = false;
     if (!force) {
       const cached = readHealthCache();
@@ -140,7 +169,10 @@ if (root) {
         renderedCache = true;
       }
     }
-    if (statusNode) statusNode.textContent = 'Checking';
+    if (statusNode) {
+      statusNode.textContent = 'Checking';
+      statusNode.classList.remove('is-good', 'is-bad');
+    }
     try {
       const response = await fetch(`${endpoint}?run=1&_ts=${Date.now()}`, {
         cache: 'no-store',
@@ -155,15 +187,18 @@ if (root) {
       writeHealthCache(payload);
     } catch (error) {
       if (renderedCache) {
-        if (statusNode) statusNode.textContent = 'Health refresh failed';
+        if (statusNode) { statusNode.textContent = 'Refresh failed'; statusNode.classList.add('is-bad'); }
         return;
       }
-      if (statusNode) statusNode.textContent = 'Health check failed';
+      if (statusNode) { statusNode.textContent = 'Checks failed to run'; statusNode.classList.add('is-bad'); }
       if (checksBody) {
-        checksBody.innerHTML = `<tr><td colspan="5" class="admin-empty">${escapeHtml(error instanceof Error ? error.message : 'Unable to run API health checks.')}</td></tr>`;
+        checksBody.innerHTML = `<tr class="g-empty-row"><td colspan="5"><div class="g-table-empty is-error"><strong>The checks could not run</strong><span>${escapeHtml(error instanceof Error ? error.message : 'Unable to run API health checks.')}</span></div></td></tr>`;
       }
     } finally {
-      if (refreshButton instanceof HTMLButtonElement) refreshButton.disabled = false;
+      if (refreshButton instanceof HTMLButtonElement) {
+        refreshButton.disabled = false;
+        refreshButton.classList.remove('is-loading');
+      }
     }
   };
 
@@ -174,5 +209,13 @@ if (root) {
   });
 
   refreshButton?.addEventListener('click', () => loadHealth({ force: true }));
+  document.querySelectorAll('[data-health-filter]').forEach((button) => button.addEventListener('click', () => {
+    healthFilter = button.dataset.healthFilter || 'all';
+    document.querySelectorAll('[data-health-filter]').forEach((item) => {
+      item.classList.toggle('is-active', item === button);
+      item.setAttribute('aria-pressed', String(item === button));
+    });
+    renderChecks(lastChecks);
+  }));
   loadHealth();
 }

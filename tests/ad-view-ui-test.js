@@ -68,9 +68,10 @@ assert(!js.includes('Number.isFinite(row.startPosition)'), 'Quarter-hour resets 
 const adChartStart = js.indexOf('const drawAdViewMetricChart');
 const adChartEnd = js.indexOf('const renderAdViewKpis', adChartStart);
 assert(adChartStart >= 0 && adChartEnd > adChartStart, 'The Ad View chart renderer must exist.');
-assert(js.slice(adChartStart, adChartEnd).includes('refreshedActiveHover?.metricPoints?.length'), 'The Ad View chart must draw markers only for the hovered interval.');
-assert(js.slice(adChartStart, adChartEnd).includes('point.hoverKey === activeHover.hoverKey'), 'Hover markers must be refreshed from the latest chart rows.');
-assert(js.slice(adChartStart, adChartEnd).includes('ctx.arc(refreshedActiveHover.x, point.y'), 'The hovered interval must be marked directly on each current curve.');
+assert(js.slice(adChartStart, adChartEnd).includes('metricPoints:'), 'Each Ad View hover interval must carry its own metric markers.');
+assert(js.includes('const marks = point.metricPoints || point.columnPoints'), 'Hover markers are drawn on the chart overlay for the hovered interval only.');
+assert(js.slice(adChartStart, adChartEnd).includes("chartRendererState.set(canvas, () => drawAdViewMetricChart(canvas, rows, selectedMetrics))"), 'Hover markers come from the latest chart rows: every redraw stores fresh hover points.');
+assert(js.includes('ctx.arc(point.x, mark.y, 4.5, 0, Math.PI * 2)'), 'The hovered interval must be marked directly on each current curve.');
 assert(!js.includes('tooltipLabel: `${state.adView.startDate}'), 'Quarter-hour tooltips must not repeat the already-selected date.');
 assert(js.includes("result.cac = result.broad_items > 0 ? result.expense / result.broad_items : 0"), 'CAC must use attributed units sold.');
 assert(js.includes('Ad cost ÷ attributed units sold'), 'The CAC card must explain its unit-based calculation.');

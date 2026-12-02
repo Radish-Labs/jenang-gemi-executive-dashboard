@@ -192,6 +192,8 @@ if (root) {
     pulseCash: root.querySelector('[data-accounting-pulse-cash]'),
     reconciliationCopy: root.querySelector('[data-accounting-reconciliation-copy]'),
     liquidityAssetsBar: root.querySelector('[data-accounting-liquidity-assets-bar]'),
+    liquidityBrackets: root.querySelector('[data-accounting-liquidity-brackets]'),
+    walletList: root.querySelector('[data-accounting-wallet-list]'),
     marketplaceOpen: root.querySelector('[data-accounting-marketplace-open]'),
     partnerBillsOpenButtons: root.querySelectorAll('[data-accounting-partner-bills-open]'),
     billsOpenButtons: root.querySelectorAll('[data-accounting-bills-open]'),
@@ -275,6 +277,7 @@ if (root) {
     cashFlowIncomeBar: root.querySelector('[data-accounting-cash-flow-income-bar]'),
     cashFlowCostBar: root.querySelector('[data-accounting-cash-flow-cost-bar]'),
     cashFlowCount: root.querySelector('[data-accounting-cash-flow-count]'),
+    cashFlowDays: root.querySelector('[data-accounting-cash-flow-days]'),
     insightTabs: root.querySelectorAll('[data-accounting-insight-tab]'),
     insights: root.querySelector('[data-accounting-insights]'),
     drawer: root.querySelector('[data-accounting-drawer]'),
@@ -1026,14 +1029,14 @@ if (root) {
     const selectedToAccount = refs.toAccountSelect?.value || '';
     if (refs.accountSelect) {
       refs.accountSelect.innerHTML = [
-        option('', sourceRole === 'pay' ? 'Choose payment account' : 'Choose receiving account'),
+        option('', 'Choose account'),
         ...sourceAccounts.map((account) => option(account.id, account.name))
       ].join('');
       refs.accountSelect.value = sourceAccounts.some((account) => String(account.id) === selectedAccount) ? selectedAccount : '';
     }
     if (refs.toAccountSelect) {
       refs.toAccountSelect.innerHTML = [
-        option('', 'Choose receiving account'),
+        option('', 'Choose account'),
         ...destinationAccounts.map((account) => option(account.id, account.name))
       ].join('');
       refs.toAccountSelect.value = destinationAccounts.some((account) => String(account.id) === selectedToAccount) ? selectedToAccount : '';
@@ -1396,15 +1399,24 @@ if (root) {
         : 'Deposits, payments, and transfers determine the bank balance. Reconcile it against your statement when needed.';
     }
     renderLiquidityOverview(summary);
+    renderWalletList(summary);
   };
 
-  const liquidityTooltip = (title, rows, total) => `
+  const liquidityTooltip = (title, rows, total, key = '', share = '') => `
     <span class="admin-liquidity-tooltip" role="tooltip">
-      <strong>${escapeHtml(title)}</strong>
+      <strong><i class="admin-liquidity-tooltip-swatch is-${escapeHtml(key)}" aria-hidden="true"></i>${escapeHtml(title)}</strong>
       ${rows.map(([label, amount]) => `<span><small>${escapeHtml(label)}</small><b>${formatCurrency(amount)}</b></span>`).join('')}
-      <span class="admin-liquidity-tooltip-total"><small>Total</small><b>${formatCurrency(total)}</b></span>
+      <span class="admin-liquidity-tooltip-total"><small>Total${share ? ` · ${escapeHtml(share)}` : ''}</small><b>${formatCurrency(total)}</b></span>
     </span>
   `;
+  const compactRupiah = (value) => {
+    const amount = Math.abs(Number(value) || 0);
+    if (amount >= 1e9) return `Rp ${(amount / 1e9).toFixed(amount >= 1e10 ? 1 : 2)}B`;
+    if (amount >= 1e6) return `Rp ${(amount / 1e6).toFixed(1)}M`;
+    if (amount >= 1e3) return `Rp ${Math.round(amount / 1e3)}K`;
+    return formatCurrency(amount);
+  };
+  const termLabel = (key, fallback) => String(state.preferences?.terms?.[key] || fallback);
 
   const renderLiquidityOverview = (summary) => {
     const liquidity = summary?.liquid_assets || {};
@@ -1438,21 +1450,60 @@ if (root) {
     const reservedShare = total > 0 ? (reservedOutflow / total) * 100 : 0;
     const bankShare = total > 0 ? (Math.max(0, Number(segments.bank || 0)) / total) * 100 : 0;
     const bankRight = Math.max(0, 100 - bankShare);
+    const shareOf = (amount) => (total > 0 ? `${((amount / total) * 100).toFixed(1)}% of liquid assets` : '');
+    // The red label sits above the hatch; near the right edge it hangs from the hatch's end instead.
+    const overlayLeft = Math.max(0, bankShare - Math.min(bankShare, reservedShare));
+    const goingOut = termLabel('going_out', 'Going out');
     if (refs.liquidityAssetsBar) {
       refs.liquidityAssetsBar.innerHTML = positiveAssets.length
         ? `<div class="admin-liquidity-sources">${positiveAssets.map((segment) => `
           <button type="button" class="admin-liquidity-segment is-${segment.key}" data-accounting-liquidity-segment="${segment.key}" style="flex-grow:${Math.max(1, segment.amount)}" aria-label="${escapeHtml(segment.label)} ${escapeHtml(formatCurrency(segment.amount))}">
             <span class="admin-visually-hidden">${escapeHtml(segment.label)}</span>
-            ${liquidityTooltip(segment.label, segment.rows.length ? segment.rows : [[segment.label, segment.amount]], segment.amount)}
+            ${liquidityTooltip(segment.label, segment.rows.length ? segment.rows : [[segment.label, segment.amount]], segment.amount, segment.key, shareOf(segment.amount))}
           </button>
         `).join('')}</div>${reservedOutflow > 0 ? `
-          <button type="button" class="admin-liquidity-commitment-overlay" data-accounting-liquidity-segment="outflow" style="right:${bankRight}%;width:min(${bankShare}%, max(${reservedShare}%, 10px))" aria-label="Going out from bank ${escapeHtml(formatCurrency(scheduledOutflow))}">
+          <button type="button" class="admin-liquidity-commitment-overlay${overlayLeft > 62 ? ' is-label-end' : ''}" data-accounting-liquidity-segment="outflow" style="right:${bankRight}%;width:min(${bankShare}%, max(${reservedShare}%, 10px))" aria-label="${escapeHtml(goingOut)} from bank ${escapeHtml(formatCurrency(scheduledOutflow))}">
+            <span class="admin-liquidity-outflow-label" aria-hidden="true"><svg viewBox="0 0 13 13"><rect x="1" y="1" width="11" height="11" rx="2.5"/><path d="M1.5 8.5 8.5 1.5M4.5 11.5l7-7"/></svg>${escapeHtml(goingOut)} · ${escapeHtml(compactRupiah(scheduledOutflow))}</span>
             <span class="admin-visually-hidden">Going out</span>
-            ${liquidityTooltip('Going out from bank', outflowRows, scheduledOutflow)}
+            ${liquidityTooltip('Going out from bank', outflowRows, scheduledOutflow, 'outflow', 'already promised to bills')}
           </button>
         ` : ''}`
         : '<span class="admin-liquidity-loading">No liquid assets recorded yet.</span>';
     }
+    if (refs.liquidityBrackets) {
+      const available = positiveAssets.filter((segment) => ['bank', 'cash'].includes(segment.key));
+      const expected = positiveAssets.filter((segment) => !['bank', 'cash'].includes(segment.key));
+      const bracket = (key, label, parts, list) => {
+        const amount = list.reduce((sum, segment) => sum + segment.amount, 0);
+        if (amount <= 0) return '';
+        return `<div class="admin-liquidity-bracket is-${key}" style="flex-grow:${Math.max(1, amount)}">
+          <i></i>
+          <p><b>${escapeHtml(label)}</b><span>${escapeHtml(compactRupiah(amount))}</span><small>${escapeHtml(parts)}</small></p>
+        </div>`;
+      };
+      refs.liquidityBrackets.innerHTML = positiveAssets.length
+        ? bracket('available', termLabel('available_now', 'Available now'), 'Bank and physical cash', available)
+          + bracket('expected', termLabel('expected', 'Expected'), 'Wallets, marketplace, unpaid bills', expected)
+        : '';
+    }
+  };
+
+  const renderWalletList = (summary) => {
+    if (!refs.walletList) return;
+    const wallets = (Array.isArray(summary?.wallet_breakdown) ? summary.wallet_breakdown : [])
+      .filter((wallet) => wallet.current_balance !== null && wallet.current_balance !== undefined);
+    refs.walletList.hidden = !wallets.length;
+    refs.walletList.innerHTML = wallets.length ? `
+      <div class="admin-accounting-wallet-row is-head"><span>Wallet</span><span>Ready</span><span>Still held</span></div>
+      ${wallets.map((wallet, index) => {
+        const ready = Math.max(0, Number(wallet.current_balance || 0));
+        const label = wallet.label || wallet.account_key || 'Wallet';
+        return `<div class="admin-accounting-wallet-row">
+        <span><i style="--fin-wallet:var(--ed-p${(index % 6) + 1})" aria-hidden="true"></i>${escapeHtml(label)}</span>
+        <b>${formatCurrency(ready)}</b>
+        <small>${formatCurrency(wallet.outstanding_amount || 0)}</small>
+      </div>`;
+      }).join('')}` : '';
   };
 
   let liquidityTooltipPortal = null;
@@ -1509,6 +1560,14 @@ if (root) {
       year: 'numeric',
       timeZone: 'UTC'
     }).format(date);
+  };
+
+  // The ledger shows one month at a time, so its rows need only the day and month.
+  const formatLedgerDate = (value) => {
+    const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!match) return formatHistoryDate(value);
+    return new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', timeZone: 'UTC' })
+      .format(new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))));
   };
 
   const populateCashHistoryAccounts = () => {
@@ -2447,7 +2506,7 @@ if (root) {
       const details = [row.subtitle, row.account].filter(Boolean).join(' · ');
       return `
         <div class="admin-accounting-ledger-row${isBillRecord ? ' is-bill-record' : ''}${isPaidBill ? ' is-paid-bill' : ''}${isBillPayment ? ' is-bill-payment' : ''}${state.highlightedLedgerId === ledgerId ? ' is-highlighted' : ''}" data-accounting-ledger-row="${escapeHtml(ledgerId)}" tabindex="-1">
-          <time>${escapeHtml(formatHistoryDate(row.date || ''))}</time>
+          <time datetime="${escapeHtml(row.date || '')}" title="${escapeHtml(formatHistoryDate(row.date || ''))}">${escapeHtml(formatLedgerDate(row.date || ''))}</time>
           <span class="admin-accounting-ledger-mark is-${escapeHtml(row.impact || 'entry')}" aria-hidden="true"></span>
           <${canOpen ? 'button' : 'span'} class="admin-accounting-ledger-copy" ${canOpen ? `type="button" data-accounting-ledger-open="${escapeHtml(row.kind)}:${escapeHtml(String(row.source_id || ''))}"` : ''}>
             <strong>${isBillRecord ? '<span class="admin-accounting-ledger-kind is-bill">Bill</span>' : (isBillPayment ? '<span class="admin-accounting-ledger-kind is-payment">Payment</span>' : '')}${escapeHtml(row.title || 'Accounting entry')}</strong>
@@ -2457,7 +2516,7 @@ if (root) {
             <b>Category</b>
             <span>${escapeHtml(row.category || '—')}</span>
           </span>
-          <span class="admin-accounting-ledger-field admin-accounting-ledger-note">
+          <span class="admin-accounting-ledger-field admin-accounting-ledger-note${row.note ? '' : ' is-empty'}">
             <b>Note</b>
             <span>${escapeHtml(row.note || '—')}</span>
           </span>
@@ -2515,6 +2574,18 @@ if (root) {
     if (refs.cashFlowIncomeBar) refs.cashFlowIncomeBar.style.width = `${income ? Math.max(3, (income / max) * 100) : 0}%`;
     if (refs.cashFlowCostBar) refs.cashFlowCostBar.style.width = `${cost ? Math.max(3, (cost / max) * 100) : 0}%`;
     if (refs.cashFlowCount) refs.cashFlowCount.textContent = `${Number(totals.transaction_count || 0).toLocaleString('id-ID')} confirmed movements · scheduled items excluded`;
+    if (refs.cashFlowDays) {
+      // Money in against money out for each day of the month, income in colour and cost in grey.
+      const daily = Array.isArray(state.cashFlow?.daily) ? state.cashFlow.daily : [];
+      const dayMax = Math.max(1, ...daily.flatMap((day) => [Number(day.income || 0), Number(day.cost || 0)]));
+      refs.cashFlowDays.style.setProperty('--fin-days', String(Math.max(1, daily.length)));
+      refs.cashFlowDays.innerHTML = daily.map((day) => {
+        const income = Number(day.income || 0);
+        const cost = Number(day.cost || 0);
+        return `<span title="${escapeHtml(`${formatHistoryDate(day.date)} · in ${formatCurrency(income)} · out ${formatCurrency(cost)}`)}"><i class="is-income" style="height:${income ? Math.max(3, (income / dayMax) * 100) : 0}%"></i><i class="is-cost" style="height:${cost ? Math.max(3, (cost / dayMax) * 100) : 0}%"></i></span>`;
+      }).join('');
+      refs.cashFlowDays.hidden = !daily.length;
+    }
   };
 
   const renderInsights = (summary) => {
@@ -3553,8 +3624,32 @@ if (root) {
   });
 
   resetForm();
+  // "Use in a new entry" from the Category guide: ?entry_category=<id> opens Daily entry with that
+  // category chosen and the direction that matches it (money in, money out or a transfer).
+  const applyEntryCategory = (params) => {
+    const requestedId = params.get('entry_category') || '';
+    if (!requestedId) return;
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete('entry_category');
+    window.history.replaceState(window.history.state, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+    const category = billableCategories().find((item) => String(item.id) === requestedId);
+    if (!category) {
+      showToast('That category cannot be used for new entries. Choose another one.', true);
+      return;
+    }
+    const isTransfer = String(internalTransferCategory()?.id || '') === String(category.id);
+    setMode(isTransfer ? 'transfer' : (category.flow === 'income' ? 'manual_income' : 'expense_paid'));
+    if (refs.categoryValue) refs.categoryValue.value = String(category.id);
+    renderCategoryOptions();
+    const entry = root.querySelector('#accounting-entry');
+    entry?.scrollIntoView({ behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    refs.amountInput?.focus({ preventScroll: true });
+    if (refs.formStatus) refs.formStatus.textContent = `${category.name || 'Category'} chosen`;
+  };
+
   loadSafely(false).then(() => {
     const params = new URLSearchParams(window.location.search);
+    applyEntryCategory(params);
     if (params.get('settings') !== 'categories') return;
     const requestedId = params.get('category_id') || '';
     const requestedCategory = state.categories.find((category) => String(category.id) === requestedId && category.parent_id !== null);

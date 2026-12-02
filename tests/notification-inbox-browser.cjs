@@ -33,7 +33,8 @@ let events = [
  await page.locator('[data-billing-notification-toggle]').click();await page.waitForTimeout(500);
  assert.equal(await drawer.locator('.admin-billing-notification-row').count(),4);
  assert.equal(await drawer.locator('.is-new').count(),2);
- const box=await drawer.boundingBox();assert(box.x+box.width===1440&&box.y===0&&box.height===1000,'Right-edge full-height inbox');
+ // 4.0: the inbox floats inside the window's 10px frame, full height, against the right edge.
+ const box=await drawer.boundingBox();assert(Math.round(box.x+box.width)===1430&&Math.round(box.y)===10&&Math.round(box.height)===980,'Right-edge full-height inbox');
  for(const theme of ['dark','light']){
   await page.evaluate(t=>document.documentElement.dataset.adminTheme=t,theme);await page.waitForTimeout(500);
   await page.screenshot({path:path.join(__dirname,`../verification/ui/notifications-${theme}.png`)});
@@ -75,7 +76,8 @@ let events = [
    })};
   });
   assert(layout.scrolls,'Long inbox scrolls');assert.equal(layout.rows.length,30);
-  assert(layout.rows.every(row=>row.height>=88&&row.fits),'Every notification retains padding and full content height');
+  // 4.0 rows are compact (66px minimum) but always keep 10px or more around their full text.
+  assert(layout.rows.every(row=>row.height>=64&&row.fits),'Every notification retains padding and full content height');
   await drawer.locator('[data-billing-event-id="payment:129"]').scrollIntoViewIfNeeded();
   assert(await drawer.locator('[data-billing-event-id="payment:129"]').isVisible(),'Oldest entry reachable');
   await drawer.locator('.admin-partner-billing-list').evaluate(el=>el.scrollTop=0);

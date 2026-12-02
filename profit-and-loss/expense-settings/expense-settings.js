@@ -12,7 +12,9 @@ if (root) {
     fees: 'Bank / payment fees',
     exclude: 'Excluded from Net Profit'
   };
-  const state = { categories: [], dirty: false };
+  const currentYear = Number(new Intl.DateTimeFormat('en', { timeZone: 'Asia/Jakarta', year: 'numeric' }).format(new Date()));
+  // Posted Accounting totals per category for the reporting year ("This year" column).
+  const state = { categories: [], dirty: false, year: currentYear, yearTotals: new Map(), yearStatus: 'loading', yearRequest: 0 };
   const refs = {
     status: root.querySelector('[data-expense-status]'),
     total: root.querySelector('[data-expense-total]'),
@@ -23,7 +25,16 @@ if (root) {
     inclusionFilter: root.querySelector('[data-expense-inclusion-filter]'),
     bucketFilter: root.querySelector('[data-expense-bucket-filter]'),
     visibleCount: root.querySelector('[data-expense-visible-count]'),
-    rows: root.querySelector('[data-expense-rows]')
+    rows: root.querySelector('[data-expense-rows]'),
+    year: root.querySelector('[data-expense-year]'),
+    yearHeading: root.querySelector('[data-expense-year-heading]')
+  };
+  const money = (value) => `Rp${Math.round(Number(value) || 0).toLocaleString('id-ID')}`;
+  const compactMoney = (value) => {
+    const amount = Math.abs(Number(value) || 0);
+    if (amount >= 1e9) return `Rp ${(amount / 1e9).toLocaleString('en-US', { maximumFractionDigits: 2 })}B`;
+    if (amount >= 1e6) return `Rp ${(amount / 1e6).toLocaleString('en-US', { maximumFractionDigits: 1 })}M`;
+    return money(amount);
   };
 
   const requestJson = async (url, options = {}) => {
@@ -118,6 +129,8 @@ if (root) {
     toggle.className = 'pnl-expense-page-toggle';
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
+    checkbox.setAttribute('role', 'switch');
+    checkbox.setAttribute('aria-label', `Include ${display.title} in net profit`);
     checkbox.checked = Boolean(category.include_in_net_profit);
     checkbox.dataset.categoryInclude = String(category.category_id);
     const toggleText = makeText('span', '', checkbox.checked ? 'Yes' : 'No');
@@ -134,7 +147,27 @@ if (root) {
       select.append(option);
     });
 
-    row.append(identity, group, toggle, select);
+    const year = document.createElement('div');
+    year.className = 'pnl-expense-page-year';
+    year.dataset.yearLabel = state.year === currentYear ? 'This year' : String(state.year);
+    if (state.yearStatus === 'ready') {
+      const total = state.yearTotals.get(Number(category.category_id)) || { amount: 0, entry_count: 0, pnl_amount: 0 };
+      const amount = makeText('strong', '', compactMoney(total.amount));
+      amount.title = `${money(total.amount)} posted in ${state.year}`;
+      const count = Number(total.entry_count || 0);
+      year.append(amount, makeText('small', '', count ? `${count.toLocaleString('id-ID')} ${count === 1 ? 'entry' : 'entries'}` : 'No entries'));
+      if (category.include_in_net_profit && Number(total.pnl_amount || 0) !== Number(total.amount || 0)) {
+        year.append(makeText('small', 'is-note', `P&L counts ${compactMoney(total.pnl_amount)}`));
+      }
+    } else if (state.yearStatus === 'error') {
+      year.append(makeText('small', 'is-error', 'Unavailable'));
+    } else {
+      const placeholder = makeText('span', 'ed-skel', '');
+      placeholder.setAttribute('aria-hidden', 'true');
+      year.append(placeholder);
+    }
+
+    row.append(identity, group, toggle, select, year);
     return row;
   };
   const renderRows = () => {
@@ -158,6 +191,29 @@ if (root) {
     state.dirty = true;
     updateSummary();
     setStatus('Unsaved changes');
+  };
+  const loadYearTotals = async () => {
+    const requestId = ++state.yearRequest;
+    const year = state.year;
+    state.yearStatus = 'loading';
+    if (refs.yearHeading) refs.yearHeading.textContent = year === currentYear ? 'This year' : String(year);
+    renderRows();
+    try {
+      const payload = await requestJson(`${endpoint}?action=category_year_totals&year=${encodeURIComponent(String(year))}`);
+      if (requestId !== state.yearRequest) return;
+      const totals = Array.isArray(payload?.data?.totals) ? payload.data.totals : [];
+      state.yearTotals = new Map(totals.map((row) => [Number(row.category_id), {
+        amount: Number(row.amount || 0),
+        entry_count: Number(row.entry_count || 0),
+        pnl_amount: Number(row.pnl_amount || 0)
+      }]));
+      state.yearStatus = 'ready';
+    } catch (_error) {
+      if (requestId !== state.yearRequest) return;
+      state.yearTotals = new Map();
+      state.yearStatus = 'error';
+    }
+    renderRows();
   };
   const load = async () => {
     setStatus('Loading Accounting categories…');
@@ -208,6 +264,15 @@ if (root) {
     option.textContent = label;
     refs.bucketFilter?.append(option);
   });
+  if (refs.year) {
+    refs.year.innerHTML = Array.from({ length: Math.max(1, currentYear - 2025 + 1) }, (_, index) => currentYear - index)
+      .map((year) => `<option value="${year}">${year}</option>`).join('');
+    refs.year.value = String(state.year);
+    refs.year.addEventListener('change', () => {
+      state.year = Number(refs.year.value) || currentYear;
+      loadYearTotals();
+    });
+  }
   refs.search?.addEventListener('input', renderRows);
   refs.inclusionFilter?.addEventListener('change', renderRows);
   refs.bucketFilter?.addEventListener('change', renderRows);
@@ -251,4 +316,5 @@ if (root) {
   });
 
   load();
+  loadYearTotals();
 }

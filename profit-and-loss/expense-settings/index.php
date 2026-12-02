@@ -23,11 +23,7 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/expense-settings.js');
     <meta name="robots" content="noindex,nofollow">
 <?php render_admin_initial_theme_script(); ?>
 <?php render_admin_favicons('profit-loss'); ?>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;family=Space+Grotesk:wght@500;700&amp;display=swap">
-    <link rel="stylesheet" href="/admin.css?v=<?php echo urlencode($adminCssVersion ?: '1'); ?>">
-    <link rel="stylesheet" href="/profit-and-loss/expense-settings/expense-settings.css?v=<?php echo urlencode($pageCssVersion ?: '1'); ?>">
+    <?php ed4_head(['expense-settings.css'], ['ed4/pages-finance.css']); ?>
 </head>
 <body class="admin-body is-dashboard is-executive-dashboard is-profit-and-loss">
 <div class="admin-app admin-app-suite" data-pnl-expense-page data-accounting-endpoint="/api/accounting/">
@@ -36,55 +32,56 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/expense-settings.js');
         <div class="admin-shell-main">
             <header class="admin-topbar admin-finance-page-head">
                 <div class="admin-topbar-brand">
-                    <span class="admin-admin-mark">Profit &amp; Loss controls</span>
-                    <h1>Expense settings</h1>
-                    <p>Choose which Accounting operating expenses reduce Net Profit. Product and packing purchases stay reconciliation-only because Gross Profit uses sold-product COGS and fixed packing.</p>
+                    <h1>Expense categories</h1>
                 </div>
+                <nav class="pnl-expense-page-nav fin-topbar-actions" aria-label="Profit and loss navigation">
+                    <a class="fin-frame-btn" href="/profit-and-loss/">Profit &amp; loss</a>
+                </nav>
                 <?php render_admin_topbar_actions('profit-loss'); ?>
             </header>
 
-            <main class="pnl-expense-page">
-                <nav class="pnl-expense-page-nav" aria-label="Profit and loss navigation">
-                    <a href="/profit-and-loss/">← Back to Profit &amp; Loss</a>
-                    <p data-expense-status>Loading Accounting categories…</p>
-                </nav>
-
-                <section class="pnl-expense-page-summary" aria-label="Category setting totals">
-                    <article><span>Accounting categories</span><strong data-expense-total>0</strong></article>
-                    <article class="is-included"><span>Included in Net Profit</span><strong data-expense-included>0</strong></article>
-                    <article><span>Excluded</span><strong data-expense-excluded>0</strong></article>
-                    <button type="button" data-expense-save disabled>Save changes</button>
-                </section>
-
-                <section class="pnl-expense-page-controls" aria-label="Find and filter categories">
-                    <label class="pnl-expense-page-search">
-                        <span>Find a category</span>
-                        <input type="search" autocomplete="off" placeholder="Search name, English title, parent, or account code…" data-expense-search>
-                    </label>
-                    <label>
-                        <span>Included?</span>
-                        <select data-expense-inclusion-filter>
-                            <option value="all">All categories</option>
-                            <option value="included">Yes — included</option>
-                            <option value="excluded">No — excluded</option>
-                        </select>
-                    </label>
-                    <label>
-                        <span>P&amp;L treatment</span>
-                        <select data-expense-bucket-filter>
-                            <option value="all">All treatments</option>
-                        </select>
-                    </label>
-                    <strong data-expense-visible-count>0 shown</strong>
-                </section>
-
+            <main class="pnl-expense-page fin-page fin-expense">
                 <section class="pnl-expense-page-list" aria-labelledby="expense-category-list-title">
-                    <header>
-                        <div><span>Accounting source</span><h2 id="expense-category-list-title">Category treatment</h2></div>
-                        <p>Green Yes reduces Net Profit when the category uses an operating-expense treatment. Product and packing purchase treatments are reconciliation-only.</p>
+                    <header class="fin-expense-head">
+                        <div>
+                            <h2 id="expense-category-list-title">How each category counts in Profit &amp; loss</h2>
+                            <p>Changes apply to every month, past and future. Product and packing purchases stay reconciliation-only because Gross Profit uses sold-product COGS and fixed packing.</p>
+                        </div>
+                        <div class="pnl-expense-page-controls" role="search" aria-label="Find and filter categories">
+                            <label class="pnl-expense-page-search">
+                                <span class="fin-sr">Find a category</span>
+                                <input type="search" autocomplete="off" placeholder="Name, parent or account code" data-expense-search>
+                            </label>
+                            <label class="fin-select-label">
+                                <span>Included</span>
+                                <select data-expense-inclusion-filter>
+                                    <option value="all">All</option>
+                                    <option value="included">Yes — included</option>
+                                    <option value="excluded">No — excluded</option>
+                                </select>
+                            </label>
+                            <label class="fin-select-label">
+                                <span>Treatment</span>
+                                <select data-expense-bucket-filter>
+                                    <option value="all">All</option>
+                                </select>
+                            </label>
+                            <label class="fin-select-label">
+                                <span>Year</span>
+                                <select data-expense-year aria-label="Year for the posted totals"></select>
+                            </label>
+                        </div>
                     </header>
-                    <div class="pnl-expense-page-columns" aria-hidden="true"><span>Category</span><span>Accounting group</span><span>Include?</span><span>P&amp;L treatment</span></div>
-                    <div data-expense-rows><p class="pnl-expense-page-empty">Loading categories…</p></div>
+
+                    <div class="pnl-expense-page-summary" aria-label="Category setting totals">
+                        <p><span><strong data-expense-total>0</strong> categories</span><span class="is-included"><strong data-expense-included>0</strong> included in net profit</span><span><strong data-expense-excluded>0</strong> excluded</span></p>
+                        <p class="pnl-expense-status" data-expense-status role="status">Loading Accounting categories…</p>
+                        <button type="button" class="admin-primary-btn" data-expense-save disabled>Save changes</button>
+                    </div>
+
+                    <div class="pnl-expense-page-columns" aria-hidden="true"><span>Category</span><span>Accounting group</span><span>Included</span><span>Treatment</span><span data-expense-year-heading>This year</span></div>
+                    <div class="pnl-expense-page-rows" data-expense-rows><p class="pnl-expense-page-empty">Loading categories…</p></div>
+                    <footer class="pnl-expense-page-foot"><strong data-expense-visible-count>0 shown</strong><span>A category that is not included never reduces net profit, whatever its treatment. Totals add the posted entries of the year in the category’s own direction.</span><a href="/accounting-category/">Category guide</a></footer>
                 </section>
             </main>
         </div>

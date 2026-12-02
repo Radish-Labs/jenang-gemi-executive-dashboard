@@ -2,6 +2,8 @@
 declare(strict_types=1);
 /** Canonical passive wallet reporting. No schema preparation, sync or HTTP dispatch. */
 require_once __DIR__ . '/order-reporting-primitives.php';
+// Marketplaces usually release an order's money within two weeks; older unreleased orders need a look.
+if (!defined('JG_WALLET_RELEASE_OVERDUE_DAYS')) define('JG_WALLET_RELEASE_OVERDUE_DAYS', 14);
 function jg_wallet_summary(PDO $pdo, bool $strict = false, ?DateTimeImmutable $now = null, bool $includeLogs = true, ?array $allowedAccounts = null): array
 {
     $accounts = [];
@@ -898,4 +900,178 @@ function jg_wallet_tiktok_transaction_effective_amount(array $row, bool $strict 
         'WITHDRAW' => -abs($amount),
         default => null,
     };
+}
+
+
+/**
+ * Money released into each marketplace wallet per week (Monday to Sunday, WIB) for the last $weeks
+ * weeks, from the same sources as "Released this month": Shopee from its wallet-ledger credits
+ * (ESCROW_VERIFIED_ADD), TikTok / Tokopedia from orders whose funds were released. Also this month
+ * to date against the same stretch of last month, and the oldest order still waiting for its money.
+ *
+ * @return array<string, mixed>
+ */
+function jg_wallet_release_history(PDO $pdo, int $weeks = 12, ?DateTimeImmutable $now = null, int $overdueDays = JG_WALLET_RELEASE_OVERDUE_DAYS): array
+{
+    $weeks = max(1, min(26, $weeks));
+    $timezone = new DateTimeZone('Asia/Jakarta');
+    $localNow = ($now ?? new DateTimeImmutable('now'))->setTimezone($timezone);
+    $today = $localNow->setTime(0, 0, 0, 0);
+    $thisWeek = $today->modify('-' . ((int) $today->format('N') - 1) . ' days');
+    $firstWeek = $thisWeek->modify('-' . ($weeks - 1) . ' weeks');
+    $monthStart = $today->modify('first day of this month');
+    $previousMonthStart = $monthStart->modify('first day of last month');
+    $elapsedSeconds = max(0, $localNow->getTimestamp() - $monthStart->getTimestamp());
+    $previousPaceEnd = min($previousMonthStart->getTimestamp() + $elapsedSeconds, $monthStart->getTimestamp());
+    $since = $firstWeek < $previousMonthStart ? $firstWeek : $previousMonthStart;
+
+    $accounts = [];
+    foreach (jg_wallet_known_accounts() as $account) {
+        $key = jg_wallet_account_key((string) $account['platform'], (string) $account['account_key']);
+        $accounts[$key] = [
+            'platform' => (string) $account['platform'],
+            'account_key' => (string) $account['account_key'],
+            'label' => jg_wallet_account_label((string) ($account['company'] ?? ''), (string) $account['platform'], (string) $account['account_key']),
+            'values' => array_fill(0, $weeks, 0),
+            'month_to_date' => 0,
+            'previous_month_pace' => 0,
+        ];
+    }
+
+    $events = [];
+    $sinceSql = jg_orders_sql_datetime($since) ?? '';
+    $untilSql = jg_orders_sql_datetime($localNow) ?? '';
+
+    $ledger = $pdo->prepare(
+        'SELECT platform, account_key, transaction_type, money_flow, amount, transaction_at
+         FROM dashboard_wallet_platform_transactions
+         WHERE platform = "shopee" AND transaction_at >= :since AND transaction_at <= :until'
+    );
+    $ledger->execute([':since' => $sinceSql, ':until' => $untilSql]);
+    foreach ($ledger->fetchAll() as $row) {
+        if (!is_array($row) || !jg_wallet_is_shopee_release_credit($row)) continue;
+        $at = jg_orders_order_datetime($row['transaction_at'] ?? null);
+        if ($at === null) continue;
+        $events[] = [jg_wallet_account_key((string) $row['platform'], (string) $row['account_key']), $at, max(0, (int) round((float) $row['amount']))];
+    }
+
+    $released = $pdo->prepare(
+        'SELECT platform,
+                account_key,
+                CASE WHEN order_id = "" THEN order_item_hash ELSE order_id END AS order_key,
+                MAX(order_net_revenue) AS order_amount,
+                MAX(funds_released) AS funds_released,
+                MAX(funds_released_amount) AS funds_released_amount,
+                MAX(funds_released_at) AS funds_released_at,
+                MAX(status) AS order_status,
+                MAX(funds_release_status) AS funds_release_status,
+                MAX(funds_release_source) AS funds_release_source
+         FROM dashboard_order_mirror
+         WHERE deleted_at IS NULL
+           AND platform = "tiktok"
+           AND funds_released_at >= :since AND funds_released_at <= :until
+         GROUP BY platform, account_key, order_key'
+    );
+    $released->execute([':since' => $sinceSql, ':until' => $untilSql]);
+    foreach ($released->fetchAll() as $order) {
+        if (!is_array($order) || jg_wallet_order_bucket($order) !== 'released') continue;
+        $at = jg_orders_order_datetime($order['funds_released_at'] ?? null);
+        if ($at === null) continue;
+        $events[] = [jg_wallet_account_key((string) $order['platform'], (string) $order['account_key']), $at, jg_wallet_released_amount($order, jg_wallet_order_amount($order))];
+    }
+
+    foreach ($events as [$key, $at, $amount]) {
+        if (!isset($accounts[$key])) continue;
+        $local = $at->setTimezone($timezone);
+        $stamp = $local->getTimestamp();
+        if ($local >= $firstWeek) {
+            $index = intdiv((int) $firstWeek->diff($local->setTime(0, 0, 0, 0))->days, 7);
+            if ($index >= 0 && $index < $weeks) $accounts[$key]['values'][$index] += $amount;
+        }
+        if ($stamp >= $monthStart->getTimestamp()) $accounts[$key]['month_to_date'] += $amount;
+        elseif ($stamp >= $previousMonthStart->getTimestamp() && $stamp < $previousPaceEnd) $accounts[$key]['previous_month_pace'] += $amount;
+    }
+
+    $weekList = [];
+    for ($i = 0; $i < $weeks; $i++) {
+        $start = $firstWeek->modify('+' . $i . ' weeks');
+        $weekList[] = ['start_date' => $start->format('Y-m-d'), 'label' => $start->format('j M'), 'iso_week' => 'W' . $start->format('W')];
+    }
+
+    $monthToDate = array_sum(array_column($accounts, 'month_to_date'));
+    $previousPace = array_sum(array_column($accounts, 'previous_month_pace'));
+
+    return [
+        'ok' => true,
+        'generated_at' => gmdate(DATE_ATOM),
+        'timezone' => 'Asia/Jakarta',
+        'weeks' => $weekList,
+        'accounts' => array_values($accounts),
+        'month' => [
+            'label' => $monthStart->format('F Y'),
+            'released_to_date' => $monthToDate,
+            'previous_label' => $previousMonthStart->format('F'),
+            'previous_same_point' => $previousPace,
+            'change_percent' => $previousPace > 0 ? round(($monthToDate - $previousPace) / $previousPace * 100, 1) : null,
+        ],
+        'oldest_unreleased' => jg_wallet_oldest_unreleased($pdo, $localNow, $overdueDays),
+    ];
+}
+
+
+/**
+ * The oldest marketplace order whose money has not been released yet, and how many orders have
+ * waited longer than $overdueDays (canceled and returned orders never settle, so they are left out).
+ *
+ * @return array<string, mixed>
+ */
+function jg_wallet_oldest_unreleased(PDO $pdo, DateTimeImmutable $now, int $overdueDays = JG_WALLET_RELEASE_OVERDUE_DAYS): array
+{
+    $stmt = $pdo->query(
+        'SELECT platform,
+                account_key,
+                CASE WHEN order_id = "" THEN order_item_hash ELSE order_id END AS order_key,
+                MAX(order_id) AS order_id,
+                MAX(order_net_revenue) AS order_amount,
+                MAX(funds_released) AS funds_released,
+                MAX(order_create_time) AS order_create_time,
+                MAX(status) AS order_status,
+                MAX(funds_release_status) AS funds_release_status,
+                MAX(funds_release_source) AS funds_release_source
+         FROM dashboard_order_mirror
+         WHERE deleted_at IS NULL
+           AND platform IN ("shopee", "tiktok")
+         GROUP BY platform, account_key, order_key'
+    );
+    $oldest = null;
+    $overdue = ['orders' => 0, 'amount' => 0, 'by_platform' => []];
+    $cutoff = $now->getTimestamp() - $overdueDays * 86400;
+    foreach (($stmt ? $stmt->fetchAll() : []) as $order) {
+        if (!is_array($order) || jg_wallet_order_bucket($order) !== 'outstanding') continue;
+        $createdAt = jg_orders_order_datetime($order['order_create_time'] ?? null);
+        if ($createdAt === null) continue;
+        $stamp = $createdAt->getTimestamp();
+        if ($oldest === null || $stamp < $oldest['stamp']) {
+            $oldest = ['stamp' => $stamp, 'order' => $order, 'created_at' => $createdAt];
+        }
+        if ($stamp <= $cutoff) {
+            $platform = (string) ($order['platform'] ?? '');
+            $overdue['orders'] += 1;
+            $overdue['amount'] += jg_wallet_order_amount($order);
+            $overdue['by_platform'][$platform] = ($overdue['by_platform'][$platform] ?? 0) + 1;
+        }
+    }
+    if ($oldest === null) {
+        return ['days' => null, 'overdue_days' => $overdueDays, 'overdue' => $overdue];
+    }
+    $order = $oldest['order'];
+    return [
+        'days' => (int) floor(max(0, $now->getTimestamp() - $oldest['stamp']) / 86400),
+        'order_id' => (string) ($order['order_id'] ?? ''),
+        'platform' => (string) ($order['platform'] ?? ''),
+        'account_key' => (string) ($order['account_key'] ?? ''),
+        'order_created_at' => $oldest['created_at']->format(DATE_ATOM),
+        'overdue_days' => $overdueDays,
+        'overdue' => $overdue,
+    ];
 }

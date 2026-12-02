@@ -1,14 +1,21 @@
 import { initZeroCatalogEditor } from './zero-catalog-editor.js?v=1';
-const SOURCE_COLORS = {
-  youtube: '#ff5252',
-  facebook: '#ffd400',
-  instagram: '#9dff00',
-  tiktok: '#22d3ee',
-  google: '#22d3ee',
-  direct: '#9dff00',
-  internal: '#ffd400',
-  unknown: '#7a879a'
+// Intl.DateTimeFormat objects are costly to build (a new one per order row took seconds on phones),
+// so each locale and option set is built once and reused.
+const dateFormatCache = new Map();
+const cachedDateFormat = (locale, options = {}) => {
+  const key = `${locale}|${JSON.stringify(options)}`;
+  let formatter = dateFormatCache.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, options);
+    dateFormatCache.set(key, formatter);
+  }
+  return formatter;
 };
+// Traffic sources take colours from the one chart palette (--ed-p1..p6, --ed-p0 for unknown),
+// read when a chart draws so they follow the theme.
+const paletteSlot = (index) => () => getThemePalette().categorical[index];
+const SOURCE_COLOR_SLOTS = { tiktok: paletteSlot(0), instagram: paletteSlot(1), google: paletteSlot(2), youtube: paletteSlot(3), facebook: paletteSlot(4), direct: paletteSlot(5), internal: () => getThemePalette().ink2, unknown: () => getThemePalette().others };
+const SOURCE_COLORS = new Proxy({}, { get: (_target, key) => (SOURCE_COLOR_SLOTS[key] ? SOURCE_COLOR_SLOTS[key]() : undefined) });
 
 const SOURCE_LABELS = {
   youtube: 'YouTube',
@@ -109,40 +116,31 @@ const OVERVIEW_PLATFORM_COLORS_LIGHT = {
 
 const isLightAdminTheme = () => (document.documentElement.dataset.adminTheme || '') === 'light';
 
+// One categorical palette for every chart, applied by order; anything past the sixth is grey.
 const getOverviewProductColor = (index) => {
-  const colors = isLightAdminTheme() ? OVERVIEW_PRODUCT_COLORS_LIGHT : OVERVIEW_PRODUCT_COLORS;
-  return colors[index % colors.length];
+  const palette = getThemePalette();
+  return palette.categorical[index] || palette.others;
 };
 
 const getOverviewFlavorColor = (index) => {
-  if (!isLightAdminTheme()) return getOverviewProductColor(index);
-  return OVERVIEW_FLAVOR_COLORS_LIGHT[index % OVERVIEW_FLAVOR_COLORS_LIGHT.length];
+  return getOverviewProductColor(index);
 };
 
+// Accounts (and order ID accents) cycle through the six palette colours.
 const getOverviewAccountColor = (index) => {
-  const colors = isLightAdminTheme() ? OVERVIEW_ACCOUNT_COLORS_LIGHT : OVERVIEW_ACCOUNT_COLORS;
-  return colors[index % colors.length];
+  const palette = getThemePalette();
+  return palette.categorical[Math.abs(Number(index) || 0) % palette.categorical.length];
 };
 
-const getOverviewPlatformColor = (key, index = 0) => (
-  isLightAdminTheme()
-    ? (OVERVIEW_PLATFORM_COLORS_LIGHT[key] || getOverviewProductColor(index))
-    : (OVERVIEW_PLATFORM_COLORS[key] || getOverviewProductColor(index))
-);
+const OVERVIEW_PLATFORM_ORDER = ['shopee', 'tiktok', 'tokopedia', 'zero_website', 'jenang_gemi_website'];
+const getOverviewPlatformColor = (key, index = 0) => {
+  const known = OVERVIEW_PLATFORM_ORDER.indexOf(key);
+  return key === 'unknown' ? getThemePalette().others : getOverviewProductColor(known >= 0 ? known : index);
+};
 
-const getOverviewMetricColor = (metric) => {
-  if (isLightAdminTheme()) {
-    if (metric === 'gross_profit') return '#16a34a';
-    if (metric === 'orders') return '#2563eb';
-    if (metric === 'item_count') return '#7c3aed';
-    if (metric === 'average_order_value') return '#db2777';
-    return '#ea580c';
-  }
-  if (metric === 'gross_profit') return '#9dff00';
-  if (metric === 'orders') return '#22d3ee';
-  if (metric === 'item_count') return '#8b5cf6';
-  if (metric === 'average_order_value') return '#ff4ecd';
-  return '#67f8d4';
+// A single metric is drawn in ink; colour is kept for comparing categories.
+const getOverviewMetricColor = () => {
+  return getThemePalette().ink;
 };
 
 const hexToRgbParts = (hex) => {
@@ -263,15 +261,16 @@ const accountSeriesFromMonthlyRows = (monthRows, fallbackAccounts) => {
   return Array.from(keyed.values());
 };
 
+// Landing-page series: the total in ink, each product in its palette colour (the same as on Affiliates).
 const HOME_TREND_SERIES = {
-  total: { label: 'Total', color: '#12cfff' },
-  bubur: { label: 'Bubur', color: '#9dff00' },
-  jamu: { label: 'Jamu', color: '#ffb12b' }
+  total: { label: 'Total', get color() { return getThemePalette().ink; } },
+  bubur: { label: 'Bubur', get color() { return getThemePalette().categorical[0]; } },
+  jamu: { label: 'Jamu', get color() { return getThemePalette().categorical[1]; } }
 };
 
 const PRODUCT_CART_SERIES = {
-  bubur: { label: 'Bubur', color: '#9dff00' },
-  jamu: { label: 'Jamu', color: '#ffb12b' }
+  bubur: { label: 'Bubur', get color() { return getThemePalette().categorical[0]; } },
+  jamu: { label: 'Jamu', get color() { return getThemePalette().categorical[1]; } }
 };
 
 const WEBSITE_METRIC_LABELS = {
@@ -308,14 +307,11 @@ const AD_VIEW_METRIC_LABELS = {
   net_roas: 'Net ROAS'
 };
 
-const AD_VIEW_METRIC_COLORS = {
-  impressions: '#5b8cff',
-  clicks: '#a855f7',
-  broad_orders: '#ff9f43',
-  broad_items: '#00bcd4',
-  expense: '#ff5c7a',
-  net_revenue: '#00c987',
-  net_roas: '#f2c94c'
+// Metrics on the ad chart take colours in the order they were picked, like Shopee: first, second, third, fourth.
+const AD_VIEW_SLOT_ORDER = [0, 2, 3, 1];
+const adViewMetricColor = (metric, selectedMetrics = []) => {
+  const slot = Math.max(0, selectedMetrics.indexOf(metric));
+  return getThemePalette().categorical[AD_VIEW_SLOT_ORDER[slot % AD_VIEW_SLOT_ORDER.length]];
 };
 
 const AD_VIEW_COUNT_METRICS = new Set([
@@ -697,11 +693,23 @@ const getRegionalDateLocale = () => {
 
 const getTimezoneLabel = (timezone = regionalDefaults.timezone) => TIMEZONE_LABELS[timezone] || timezone;
 
-const formatRegionalNumber = (value, options = {}) => Number(value || 0).toLocaleString(regionalDefaults.numberLocale, options);
+// Number formatting goes through one cached Intl.NumberFormat per locale and option set;
+// toLocaleString builds a new formatter on every call, which adds up over thousands of rows.
+const numberFormatCache = new Map();
+const formatRegionalNumber = (value, options = {}) => {
+  const locale = regionalDefaults.numberLocale;
+  const key = `${locale}|${JSON.stringify(options)}`;
+  let formatter = numberFormatCache.get(key);
+  if (!formatter) {
+    try { formatter = new Intl.NumberFormat(locale, options); } catch (_error) { formatter = new Intl.NumberFormat(undefined, options); }
+    numberFormatCache.set(key, formatter);
+  }
+  return formatter.format(Number(value || 0));
+};
 const formatRegionalInteger = (value) => formatRegionalNumber(Math.round(Number(value) || 0));
 
 const getMonthKeyForTimezone = (date = new Date(), timezone = DASHBOARD_TIMEZONE) => {
-  const parts = new Intl.DateTimeFormat('en-CA', {
+  const parts = cachedDateFormat('en-CA', {
     timeZone: timezone,
     year: 'numeric',
     month: '2-digit'
@@ -738,17 +746,19 @@ const filterElapsedMonthlyRows = (rows, date = new Date()) => {
 };
 
 const getDateKeyForTimezone = (date = new Date(), timezone = DASHBOARD_TIMEZONE) => {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: timezone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit'
-  }).formatToParts(date).reduce((result, part) => {
+  let formatter = dateKeyFormatters.get(timezone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' });
+    dateKeyFormatters.set(timezone, formatter);
+  }
+  const parts = formatter.formatToParts(date).reduce((result, part) => {
     result[part.type] = part.value;
     return result;
   }, {});
   return `${parts.year}-${parts.month}-${parts.day}`;
 };
+// one formatter per timezone (kept beside the function, which tests also run on its own)
+const dateKeyFormatters = new Map();
 
 const getElapsedDayCountForMonth = (monthKey, date = new Date(), timezone = DASHBOARD_TIMEZONE) => {
   const match = String(monthKey || '').match(/^(\d{4})-(\d{2})$/);
@@ -845,7 +855,7 @@ const normalizeTextToken = (value) => String(value || '')
 const escapeRegExp = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const formatRegionalDateKey = (date, timezone) => {
-  const parts = new Intl.DateTimeFormat('en', {
+  const parts = cachedDateFormat('en', {
     timeZone: timezone,
     year: 'numeric',
     month: '2-digit',
@@ -866,12 +876,12 @@ const formatDashboardTime = (value, timezone, options = {}) => {
     const segments = [];
     if (wantsDate) {
       const weekday = options.weekday
-        ? `${new Intl.DateTimeFormat('en-GB', { timeZone: resolvedTimezone, weekday: options.weekday }).format(date)}, `
+        ? `${cachedDateFormat('en-GB', { timeZone: resolvedTimezone, weekday: options.weekday }).format(date)}, `
         : '';
       segments.push(`${weekday}${formatRegionalDateKey(date, resolvedTimezone)}`);
     }
     if (wantsTime) {
-      segments.push(new Intl.DateTimeFormat('en-GB', {
+      segments.push(cachedDateFormat('en-GB', {
         timeZone: resolvedTimezone,
         hour: options.hour || '2-digit',
         minute: options.minute || '2-digit',
@@ -881,10 +891,10 @@ const formatDashboardTime = (value, timezone, options = {}) => {
     }
     if (segments.length) return segments.join(' ');
   }
-  return date.toLocaleString(getRegionalDateLocale(), {
+  return cachedDateFormat(getRegionalDateLocale(), {
     timeZone: resolvedTimezone,
     ...options
-  });
+  }).format(date);
 };
 
 const formatCompactNumber = (value) => {
@@ -1053,25 +1063,101 @@ const INDONESIA_LOCALITY_ALIAS_ENTRIES = Object.entries(INDONESIA_LOCALITY_ALIAS
 const shouldHideSourceMetric = (value) => HIDDEN_HOME_SOURCES.has(normalizeSourceKey(value));
 
 const canvasSizeState = new WeakMap();
+const chartOverlayState = new WeakMap();
+const chartGeometryState = new WeakMap();
+const chartLiveCanvases = new Set();
 let themePaletteCache = null;
+let chartRectEpoch = 0;
+
+// Every chart is drawn once per data change. Hover marks go on a transparent overlay canvas laid
+// over the chart, so moving the pointer never redraws the chart itself, and no layout is read
+// while the pointer moves (sizes are measured when the pointer enters, or after a scroll/resize).
+const chartResizeObserver = typeof ResizeObserver === 'function'
+  ? new ResizeObserver((entries) => {
+    entries.forEach(({ target }) => {
+      const size = canvasSizeState.get(target);
+      if (size && Math.round(target.clientWidth) === size.width && Math.round(target.clientHeight) === size.height) return;
+      scheduleChartRedraw(target);
+    });
+  })
+  : null;
+const chartRedrawQueue = new Set();
+let chartRedrawFrame = 0;
+const scheduleChartRedraw = (canvas) => {
+  chartRedrawQueue.add(canvas);
+  if (chartRedrawFrame) return;
+  chartRedrawFrame = window.requestAnimationFrame(() => {
+    chartRedrawFrame = 0;
+    const queued = Array.from(chartRedrawQueue);
+    chartRedrawQueue.clear();
+    queued.forEach((target) => {
+      const render = chartRendererState.get(target);
+      if (render && target.isConnected && target.clientWidth > 0) {
+        try { render(); } catch (error) { console.error('Dashboard chart redraw failed', error); }
+      }
+    });
+  });
+};
+const redrawAllCharts = () => {
+  chartLiveCanvases.forEach((canvas) => {
+    if (!canvas.isConnected) { chartLiveCanvases.delete(canvas); return; }
+    scheduleChartRedraw(canvas);
+  });
+};
+window.addEventListener('scroll', () => { chartRectEpoch += 1; }, { passive: true, capture: true });
+window.addEventListener('resize', () => { chartRectEpoch += 1; }, { passive: true });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(redrawAllCharts).catch(() => {});
+
+const ensureChartOverlay = (canvas) => {
+  const existing = chartOverlayState.get(canvas);
+  if (existing?.isConnected) return existing;
+  const parent = canvas.parentElement;
+  if (!parent) return null;
+  if (window.getComputedStyle(parent).position === 'static') parent.style.position = 'relative';
+  const overlay = document.createElement('canvas');
+  overlay.className = 'ed-chart-overlay';
+  overlay.setAttribute('aria-hidden', 'true');
+  overlay.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:1';
+  parent.appendChild(overlay);
+  chartOverlayState.set(canvas, overlay);
+  return overlay;
+};
 
 const prepareCanvas = (canvas) => {
   if (!(canvas instanceof HTMLCanvasElement)) return null;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
-  const ratio = window.devicePixelRatio || 1;
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
   const width = Math.max(1, Math.round(canvas.clientWidth || canvas.width || 1));
   const height = Math.max(1, Math.round(canvas.clientHeight || canvas.height || 1));
   const pixelWidth = Math.max(1, Math.round(width * ratio));
   const pixelHeight = Math.max(1, Math.round(height * ratio));
   const previousSize = canvasSizeState.get(canvas);
-  if (!previousSize || previousSize.pixelWidth !== pixelWidth || previousSize.pixelHeight !== pixelHeight || previousSize.ratio !== ratio) {
+  const overlay = ensureChartOverlay(canvas);
+  if (!previousSize || previousSize.pixelWidth !== pixelWidth || previousSize.pixelHeight !== pixelHeight || previousSize.ratio !== ratio || !overlay || overlay.width !== pixelWidth) {
     canvas.width = pixelWidth;
     canvas.height = pixelHeight;
-    canvasSizeState.set(canvas, { pixelWidth, pixelHeight, ratio });
+    if (overlay) {
+      overlay.width = pixelWidth;
+      overlay.height = pixelHeight;
+      overlay.style.width = `${width}px`;
+      overlay.style.height = `${height}px`;
+    }
   }
+  if (overlay) overlay.style.transform = `translate(${canvas.offsetLeft}px, ${canvas.offsetTop}px)`;
+  canvasSizeState.set(canvas, { pixelWidth, pixelHeight, ratio, width, height, offsetLeft: canvas.offsetLeft, offsetTop: canvas.offsetTop });
+  if (chartResizeObserver && !chartLiveCanvases.has(canvas)) chartResizeObserver.observe(canvas);
+  chartLiveCanvases.add(canvas);
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, width, height);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  if (overlay) {
+    const octx = overlay.getContext('2d');
+    if (octx) { octx.setTransform(ratio, 0, 0, ratio, 0, 0); octx.clearRect(0, 0, width, height); }
+  }
+  chartActivePointState.delete(canvas);
+  chartGeometryState.delete(canvas);
   return { ctx, width, height };
 };
 
@@ -1080,13 +1166,25 @@ const getThemePalette = () => {
   if (themePaletteCache?.key === themeKey) {
     return themePaletteCache.palette;
   }
-  const styles = window.getComputedStyle(document.body);
+  const styles = window.getComputedStyle(document.documentElement);
+  const read = (name, fallback) => styles.getPropertyValue(name).trim() || fallback;
+  const light = themeKey === 'light';
   const palette = {
-    text: styles.getPropertyValue('--admin-text').trim() || '#0c1117',
-    muted: styles.getPropertyValue('--admin-muted').trim() || 'rgba(55, 65, 81, 0.68)',
-    border: styles.getPropertyValue('--admin-border').trim() || 'rgba(17, 24, 39, 0.08)',
-    surface: styles.getPropertyValue('--admin-surface').trim() || '#ffffff',
-    surfaceSoft: styles.getPropertyValue('--admin-surface-soft').trim() || '#f6f8f4'
+    text: read('--ed-ink', light ? '#161616' : '#ededed'),
+    ink: read('--ed-ink', light ? '#161616' : '#ededed'),
+    ink2: read('--ed-ink2', light ? '#525252' : '#a8a8a8'),
+    muted: read('--ed-ink3', light ? '#6b6b6b' : '#8c8c8c'),
+    border: read('--ed-line', light ? 'rgba(0,0,0,.08)' : 'rgba(255,255,255,.08)'),
+    grid: read('--ed-grid', light ? 'rgba(0,0,0,.07)' : 'rgba(255,255,255,.06)'),
+    surface: read('--ed-card', light ? '#ffffff' : '#1a1a1a'),
+    surfaceSoft: read('--ed-card2', light ? '#f6f6f6' : '#222222'),
+    raise: read('--ed-raise', light ? '#e9e9e9' : '#2b2b2b'),
+    ghost: light ? '#c4c4c4' : '#4a4a4a',
+    series: light ? ['#161616', '#4f4f4f', '#858585', '#b5b5b5', '#d9d9d9'] : ['#ededed', '#b8b8b8', '#868686', '#5f5f5f', '#424242'],
+    categorical: [read('--ed-p1', '#1fb6d9'), read('--ed-p2', '#7cc215'), read('--ed-p3', '#f59e0b'), read('--ed-p4', '#e8456b'), read('--ed-p5', '#3b82f6'), read('--ed-p6', '#c9952a')],
+    others: read('--ed-p0', light ? '#a0a0a0' : '#5c5c5c'),
+    font: '"Geist", Inter, system-ui, sans-serif',
+    mono: '"Geist Mono", ui-monospace, monospace'
   };
   themePaletteCache = { key: themeKey, palette };
   return palette;
@@ -1094,41 +1192,59 @@ const getThemePalette = () => {
 
 const invalidateThemePalette = () => {
   themePaletteCache = null;
+  redrawAllCharts();
+};
+
+// Chart text follows the page's root size (it grows on wide windows, like the rest of the text).
+let chartFontScaleCache = { width: -1, scale: 1 };
+const chartFontScale = () => {
+  if (chartFontScaleCache.width !== window.innerWidth) {
+    const root = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    chartFontScaleCache = { width: window.innerWidth, scale: Math.min(1.125, Math.max(1, root / 16)) };
+  }
+  return chartFontScaleCache.scale;
+};
+const chartFont = (size, weight = 500, mono = false) => `${weight} ${+(size * chartFontScale()).toFixed(2)}px ${mono ? getThemePalette().mono : getThemePalette().font}`;
+
+// Round the axis maximum up to a value whose ticks read cleanly (1, 2, 2.5, 5 × 10^n per step).
+const niceChartMax = (value, steps = 4) => {
+  // Whole-number data never gets half steps (0, 0.5, 1 would print as 0, 1, 1); only data that
+  // stays below 1 throughout, such as a rate, keeps fractional ticks.
+  const top = Number(value) || 0;
+  const raw = Math.max(top, 1) / steps;
+  const power = Math.pow(10, Math.floor(Math.log10(raw)));
+  const candidates = [1, 2, 2.5, 5, 10].map((factor) => factor * power).filter((candidate) => (top > 0 && top < 1) || candidate >= 1);
+  const step = candidates.find((candidate) => candidate >= raw) || Math.max(1, raw);
+  return step * steps;
 };
 
 const drawValueBadge = (ctx, x, y, text, palette) => {
-  ctx.font = '700 12px "Space Grotesk", sans-serif';
+  ctx.font = chartFont(11, 500, true);
   const metrics = ctx.measureText(text);
-  const badgeWidth = Math.ceil(metrics.width) + 14;
-  const badgeHeight = 22;
+  const badgeWidth = Math.ceil(metrics.width) + 12;
+  const badgeHeight = 20;
   const badgeX = x - (badgeWidth / 2);
   const badgeY = y - 24;
-
-  ctx.fillStyle = palette.surface;
+  ctx.fillStyle = palette.surfaceSoft;
   ctx.beginPath();
-  roundedRect(ctx, badgeX, badgeY, badgeWidth, badgeHeight, 999);
+  roundedRect(ctx, badgeX, badgeY, badgeWidth, badgeHeight, 7);
   ctx.fill();
-
-  ctx.strokeStyle = palette.border;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  roundedRect(ctx, badgeX, badgeY, badgeWidth, badgeHeight, 999);
-  ctx.stroke();
-
-  ctx.fillStyle = palette.text;
+  ctx.fillStyle = palette.ink;
   ctx.textAlign = 'center';
-  ctx.fillText(text, x, badgeY + 15);
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText(text, x, badgeY + 14);
 };
 
-const drawHoverGuide = (ctx, activeHover, padding, chartHeight, color = 'rgba(157, 255, 0, 0.72)') => {
+const drawHoverGuide = (ctx, activeHover, padding, chartHeight, color) => {
   if (!activeHover || !Number.isFinite(activeHover.x)) return;
+  const palette = getThemePalette();
   ctx.save();
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 1.5;
-  ctx.setLineDash([5, 6]);
+  ctx.strokeStyle = color || palette.ink3 || palette.muted;
+  ctx.globalAlpha = 0.5;
+  ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(activeHover.x, padding.top);
-  ctx.lineTo(activeHover.x, padding.top + chartHeight);
+  ctx.moveTo(Math.round(activeHover.x) + 0.5, padding.top);
+  ctx.lineTo(Math.round(activeHover.x) + 0.5, padding.top + chartHeight);
   ctx.stroke();
   ctx.restore();
 };
@@ -1137,21 +1253,39 @@ const drawGrid = (ctx, width, height, padding, maxValue, metric, unitsMap, palet
   const formatTick = typeof options.valueLabel === 'function'
     ? (value) => options.valueLabel(null, value)
     : (value) => formatMetricValue(metric, value, unitsMap);
-  ctx.strokeStyle = palette.border;
+  const steps = options.tickSteps || 4;
+  const plotHeight = height - padding.top - padding.bottom;
   ctx.lineWidth = 1;
-  for (let i = 0; i < 4; i += 1) {
-    const y = padding.top + ((height - padding.top - padding.bottom) / 3) * i;
+  ctx.font = chartFont(10.5, 400, true);
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i <= steps; i += 1) {
+    const y = Math.round(padding.top + (plotHeight / steps) * i) + 0.5;
+    ctx.strokeStyle = palette.grid || palette.border;
     ctx.beginPath();
     ctx.moveTo(padding.left, y);
     ctx.lineTo(width - padding.right, y);
     ctx.stroke();
-
-    const tickValue = Math.round(maxValue - ((maxValue / 3) * i));
+    if (options.showYAxisLabels === false) continue;
+    const tickValue = maxValue - ((maxValue / steps) * i);
     ctx.fillStyle = palette.muted;
-    ctx.font = '600 11px "Plus Jakarta Sans", sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText(formatTick(Math.max(0, tickValue)), 8, y - (i === 0 ? -12 : 4));
+    ctx.fillText(formatTick(Math.max(0, tickValue)), padding.left - 10, y);
   }
+  ctx.textBaseline = 'alphabetic';
+};
+
+// Room for the y-axis labels: the widest tick label plus a gap, never less than the default.
+const fitAxisPadding = (ctx, padding, maxValue, metric, unitsMap, options = {}, fallback = 64) => {
+  if (options.padding && options.padding.left !== undefined) return padding;
+  if (options.showYAxisLabels === false || options.showGrid === false) return padding;
+  const steps = options.tickSteps || 4;
+  const format = typeof options.valueLabel === 'function' ? (value) => options.valueLabel(null, value) : (value) => formatMetricValue(metric, value, unitsMap);
+  ctx.save();
+  ctx.font = chartFont(10.5, 400, true);
+  let widest = 0;
+  for (let i = 0; i <= steps; i += 1) widest = Math.max(widest, ctx.measureText(String(format(Math.max(0, maxValue - (maxValue / steps) * i)))).width);
+  ctx.restore();
+  return { ...padding, left: Math.max(fallback, Math.ceil(widest) + 18) };
 };
 
 const roundedRect = (ctx, x, y, width, height, radius) => {
@@ -1159,8 +1293,7 @@ const roundedRect = (ctx, x, y, width, height, radius) => {
     ctx.roundRect(x, y, width, height, radius);
     return;
   }
-
-  const safeRadius = Math.min(Math.max(Number(radius) || 0, 0), Math.abs(width) / 2, Math.abs(height) / 2);
+  const safeRadius = Math.min(Math.max(Number(Array.isArray(radius) ? radius[0] : radius) || 0, 0), Math.abs(width) / 2, Math.abs(height) / 2);
   ctx.moveTo(x + safeRadius, y);
   ctx.lineTo(x + width - safeRadius, y);
   ctx.quadraticCurveTo(x + width, y, x + width, y + safeRadius);
@@ -1171,6 +1304,13 @@ const roundedRect = (ctx, x, y, width, height, radius) => {
   ctx.lineTo(x, y + safeRadius);
   ctx.quadraticCurveTo(x, y, x + safeRadius, y);
 };
+
+
+
+
+
+
+
 
 const chartHoverState = new WeakMap();
 const chartTooltipState = new WeakMap();
@@ -1278,6 +1418,7 @@ const hideSurfaceTooltip = (key) => {
   const tooltip = chartTooltipState.get(key);
   if (!tooltip) return;
   tooltip.classList.remove('is-visible');
+  tooltip.__edKey = '';
 };
 
 const hideChartTooltip = (canvas) => hideSurfaceTooltip(canvas);
@@ -1286,12 +1427,158 @@ const drawChartMessage = (canvas, message) => {
   const prepared = prepareCanvas(canvas);
   if (!prepared) return;
   const { ctx, width, height } = prepared;
-  ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--admin-muted') || '#9ca3af';
-  ctx.font = '700 14px "Plus Jakarta Sans", sans-serif';
+  const palette = getThemePalette();
+  ctx.fillStyle = palette.muted;
+  ctx.font = chartFont(12.5, 400);
   ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
   ctx.fillText(message, width / 2, height / 2);
+  ctx.textBaseline = 'alphabetic';
   chartHoverState.set(canvas, []);
 };
+
+
+const chartPointKey = (point) => (point ? (point.hoverKey || `${point.x}:${point.y}:${point.label}`) : '');
+
+const fillChartTooltip = (tooltip, point) => {
+  const titleNode = tooltip.querySelector('strong');
+  const valueNode = tooltip.querySelector('.admin-chart-tooltip-body');
+  if (titleNode) titleNode.textContent = point.tooltipTitle || point.label || '';
+  if (valueNode) {
+    if (point.tooltipLinesHtml) valueNode.innerHTML = point.tooltipLinesHtml;
+    else valueNode.textContent = point.tooltipValue || formatMetricValue(point.metric || 'views', point.value || 0, point.unitsMap || HOME_METRIC_UNITS);
+  }
+};
+
+// Places the tooltip beside the hovered point using transform only. Its size is read once, when
+// its content changes, and the surface size is read when the pointer enters.
+const placeSurfaceTooltip = (tooltip, anchorX, anchorY, surfaceWidth, surfaceHeight) => {
+  const width = tooltip.__edWidth || 220;
+  const height = tooltip.__edHeight || 80;
+  const left = anchorX > surfaceWidth * 0.62 ? anchorX - width - 14 : anchorX + 14;
+  const x = Math.max(8, Math.min(left, surfaceWidth - width - 8));
+  const y = Math.max(8, Math.min(anchorY - height / 2, surfaceHeight - height - 8));
+  tooltip.style.left = '0px';
+  tooltip.style.top = '0px';
+  tooltip.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0)`;
+};
+
+
+
+const resolveHoveredChartPointAt = (canvas, x, y) => {
+  const points = chartHoverState.get(canvas) || [];
+  if (!points.length) return null;
+  let closest = null;
+  let closestDistance = Number.POSITIVE_INFINITY;
+  for (const point of points) {
+    if (typeof point.hitTest === 'function') {
+      if (point.hitTest(x, y)) return point;
+      continue;
+    }
+    if (point.hitbox) {
+      const { left, top, right, bottom } = point.hitbox;
+      if (x >= left && x <= right && y >= top && y <= bottom) return point;
+    }
+    if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) continue;
+    const distance = Math.hypot(point.x - x, point.y - y);
+    if (distance < closestDistance) {
+      closest = point;
+      closestDistance = distance;
+    }
+  }
+  return closestDistance > 28 ? null : closest;
+};
+
+
+// Hover marks, drawn on the overlay canvas only.
+const drawChartOverlay = (canvas, point) => {
+  const overlay = chartOverlayState.get(canvas);
+  const size = canvasSizeState.get(canvas);
+  if (!overlay || !size) return;
+  const ctx = overlay.getContext('2d');
+  if (!ctx) return;
+  ctx.setTransform(size.ratio, 0, 0, size.ratio, 0, 0);
+  ctx.clearRect(0, 0, size.width, size.height);
+  if (!point) return;
+  const palette = getThemePalette();
+  const geometry = chartGeometryState.get(canvas) || {};
+  const top = geometry.top ?? point.hitbox?.top ?? 0;
+  const bottom = geometry.bottom ?? point.hitbox?.bottom ?? size.height;
+  const left = geometry.left ?? 0;
+  const right = geometry.right ?? size.width;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (point.arc) {
+    const { cx, cy, radius, thickness, start, end, color } = point.arc;
+    ctx.globalAlpha = 0.62;
+    ctx.fillStyle = palette.surface;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius + thickness / 2 + 2, 0, Math.PI * 2);
+    ctx.arc(cx, cy, Math.max(0, radius - thickness / 2 - 2), 0, Math.PI * 2, true);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = thickness + 4;
+    ctx.lineCap = 'butt';
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, start, end);
+    ctx.stroke();
+    if (point.arc.centerValue) {
+      ctx.fillStyle = palette.surface;
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.max(0, radius - thickness / 2 - 3), 0, Math.PI * 2);
+      ctx.fill();
+      drawDonutCenter(ctx, cx, cy, radius - thickness / 2, point.arc.centerValue, point.arc.centerLabel, palette);
+    }
+    return;
+  }
+
+  if (point.column) {
+    // dim every other column, leaving the hovered one at full strength
+    const { left: colLeft, right: colRight } = point.column;
+    ctx.fillStyle = palette.surface;
+    ctx.globalAlpha = 0.45;
+    ctx.fillRect(left, top - 2, Math.max(0, colLeft - left), bottom - top + 4);
+    ctx.fillRect(colRight, top - 2, Math.max(0, right - colRight), bottom - top + 4);
+    ctx.globalAlpha = 1;
+    return;
+  }
+
+  const marks = point.metricPoints || point.columnPoints || (Number.isFinite(point.y) && point.lineColor ? [{ y: point.y, color: point.lineColor }] : null);
+  if (marks && Number.isFinite(point.x)) {
+    const x = Math.round(point.x) + 0.5;
+    ctx.strokeStyle = palette.muted;
+    ctx.globalAlpha = 0.45;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x, top);
+    ctx.lineTo(x, bottom);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    marks.forEach((mark) => {
+      if (!Number.isFinite(mark.y)) return;
+      ctx.fillStyle = palette.surface;
+      ctx.strokeStyle = mark.color || palette.ink;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(point.x, mark.y, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    });
+    return;
+  }
+
+  if (point.hitbox) {
+    const { left: hl, right: hr } = point.hitbox;
+    ctx.fillStyle = palette.surface;
+    ctx.globalAlpha = 0.45;
+    ctx.fillRect(left, top - 2, Math.max(0, hl - left), bottom - top + 4);
+    ctx.fillRect(hr, top - 2, Math.max(0, right - hr), bottom - top + 4);
+    ctx.globalAlpha = 1;
+  }
+};
+
 
 const drawChartSafely = (canvas, renderer, message = 'Chart unavailable') => {
   if (!(canvas instanceof HTMLCanvasElement)) return;
@@ -1410,60 +1697,73 @@ const bindChartHover = (canvas) => {
   });
 };
 
+const drawXAxisLabel = (ctx, text, x, height, palette, font) => {
+  ctx.fillStyle = palette.muted;
+  ctx.font = font || chartFont(11, 400);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText(text, x, height - 8);
+};
+
+// Show every n-th x label so neighbours never touch: at least `minimum`, more when the widest label
+// is wider than the space between two labels (narrow cards, wide windows with larger text).
+const xLabelStride = (ctx, labels, spacing, font, minimum = 1) => {
+  ctx.save();
+  ctx.font = font || chartFont(11, 400);
+  const widest = labels.reduce((max, label) => Math.max(max, ctx.measureText(String(label ?? '')).width), 0);
+  ctx.restore();
+  const fit = Math.max(1, spacing > 0 ? Math.ceil((widest + 10) / spacing) : 1);
+  const every = Math.max(fit, minimum);
+  // The last label (usually the latest period) shows too, unless it would touch the one before it.
+  return { every, show: (index, count) => index % every === 0 || (index === count - 1 && (count - 1) % every >= fit) };
+};
+
 const drawBarChart = (canvas, items, config) => {
+  if (!(canvas instanceof HTMLCanvasElement)) return;
+  chartRendererState.set(canvas, () => drawBarChart(canvas, items, config));
   const prepared = prepareCanvas(canvas);
   if (!prepared) return;
   const { ctx, width, height } = prepared;
   const chartItems = items.slice(0, config.limit || items.length);
-  const maxValue = Math.max(...chartItems.map((item) => Number(config.value(item) || 0)), 1);
-  const padding = { top: 20, right: 20, bottom: 48, left: 92, ...(config.padding || {}) };
+  const palette = getThemePalette();
+  const showGrid = config.showGrid !== false;
+  const rawMax = Math.max(...chartItems.map((item) => Number(config.value(item) || 0)), 1);
+  const maxValue = showGrid ? niceChartMax(rawMax * 1.04, 4) : rawMax * 1.08;
+  const padding = fitAxisPadding(ctx, { top: 14, right: 12, bottom: config.showXAxisLabels === false ? 8 : 28, left: showGrid ? 64 : 8, ...(config.padding || {}) }, maxValue, config.metric, config.unitsMap, config);
   const chartWidth = width - padding.left - padding.right;
   const chartHeight = height - padding.top - padding.bottom;
   const itemCount = Math.max(chartItems.length, 1);
-  const barWidth = (chartWidth / itemCount) * 0.58;
-  const gap = (chartWidth / itemCount) * 0.42;
-  const palette = getThemePalette();
+  const slot = chartWidth / itemCount;
+  const gapRatio = itemCount > 20 ? 0.18 : 0.36;
+  const barWidth = slot * (1 - gapRatio);
+  const barLabels = xLabelStride(ctx, config.showXAxisLabels === false ? [] : chartItems.map((item) => config.label(item)), slot, config.labelFont, itemCount > 16 ? Math.ceil(itemCount / 8) : 1);
   const hoverPoints = [];
-
   bindChartHover(canvas);
-
-  if (config.showGrid !== false) {
-    drawGrid(ctx, width, height, padding, maxValue, config.metric, config.unitsMap, palette, config);
-  }
+  if (showGrid) drawGrid(ctx, width, height, padding, maxValue, config.metric, config.unitsMap, palette, config);
+  chartGeometryState.set(canvas, { top: padding.top, bottom: padding.top + chartHeight, left: padding.left, right: width - padding.right });
 
   chartItems.forEach((item, index) => {
     const value = Number(config.value(item) || 0);
-    const barHeight = (value / maxValue) * (chartHeight - 10);
-    const x = padding.left + index * (barWidth + gap) + gap / 2;
+    const barHeight = Math.max(value > 0 ? 2 : 0, (value / maxValue) * chartHeight);
+    const x = padding.left + index * slot + (slot - barWidth) / 2;
     const y = padding.top + chartHeight - barHeight;
-
-    ctx.fillStyle = palette.surfaceSoft;
-    ctx.beginPath();
-    roundedRect(ctx, x, padding.top + 8, barWidth, chartHeight - 8, 10);
-    ctx.fill();
-
-    ctx.fillStyle = config.color(item);
-    ctx.beginPath();
-    roundedRect(ctx, x, y, barWidth, barHeight, 10);
-    ctx.fill();
-
-    if (config.showValueBadges !== false) {
-      const valueLabel = typeof config.valueLabel === 'function'
-        ? config.valueLabel(item, value)
-        : formatMetricValue(config.metric, value, config.unitsMap);
+    if (barHeight > 0) {
+      ctx.fillStyle = config.color ? config.color(item) : palette.ink;
+      ctx.beginPath();
+      roundedRect(ctx, x, y, barWidth, barHeight, [Math.min(3, barWidth / 2), Math.min(3, barWidth / 2), 2, 2]);
+      ctx.fill();
+    }
+    if (config.showValueBadges === true) {
+      const valueLabel = typeof config.valueLabel === 'function' ? config.valueLabel(item, value) : formatMetricValue(config.metric, value, config.unitsMap);
       drawValueBadge(ctx, x + (barWidth / 2), y, valueLabel, palette);
     }
-
     if (config.showXAxisLabels !== false) {
-      ctx.fillStyle = palette.muted;
-      ctx.font = '600 11px "Plus Jakarta Sans", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(config.label(item), x + (barWidth / 2), height - 16);
+      if (barLabels.show(index, chartItems.length)) drawXAxisLabel(ctx, String(config.label(item)), x + (barWidth / 2), height, palette, config.labelFont);
     }
-
     hoverPoints.push({
       x: x + (barWidth / 2),
       y,
+      tooltipY: Math.min(y, padding.top + chartHeight * 0.5),
       value,
       metric: config.metric,
       unitsMap: config.unitsMap,
@@ -1471,193 +1771,426 @@ const drawBarChart = (canvas, items, config) => {
       hoverKey: `${config.metric || 'bar'}:${index}`,
       tooltipTitle: config.tooltipTitle ? config.tooltipTitle(item) : config.label(item),
       tooltipValue: config.tooltipValue ? config.tooltipValue(item, value) : formatMetricValue(config.metric, value, config.unitsMap),
-      hitbox: {
-        left: x,
-        top: padding.top,
-        right: x + barWidth,
-        bottom: padding.top + chartHeight
-      }
+      column: { left: padding.left + index * slot, right: padding.left + (index + 1) * slot },
+      hitbox: { left: padding.left + index * slot, top: padding.top, right: padding.left + (index + 1) * slot, bottom: padding.top + chartHeight }
     });
   });
-
   chartHoverState.set(canvas, hoverPoints);
 };
 
+// Where each point of a line chart sits. A month carrying a `projection` is drawn only as the
+// dotted on-pace segment, which starts from the last full month's actual point.
+const lineChartGeometry = (items, metric, { width, height, padding, maxValue }) => {
+  const chartWidth = width - padding.left - padding.right;
+  const chartHeight = height - padding.top - padding.bottom;
+  const xAt = (index) => padding.left + (items.length > 1 ? chartWidth * index / (items.length - 1) : chartWidth / 2);
+  const yAt = (value) => padding.top + chartHeight - ((Number(value) || 0) / maxValue) * chartHeight;
+  const actual = [];
+  let projection = null;
+  items.forEach((item, index) => {
+    const projected = Number(item?.projection?.[metric]);
+    const hasProjection = Number.isFinite(projected) && item?.projection;
+    const raw = item?.future ? null : item?.[metric];
+    if (hasProjection) {
+      let from = null;
+      for (let back = index - 1; back >= 0; back -= 1) {
+        const previous = items[back];
+        const previousValue = previous?.future ? null : previous?.[metric];
+        if (previousValue !== null && previousValue !== undefined && !previous?.projection) { from = { index: back, x: xAt(back), y: yAt(previousValue), value: Number(previousValue) }; break; }
+      }
+      projection = { index, x: xAt(index), y: yAt(projected), value: projected, from, actual: raw === null || raw === undefined ? null : Number(raw) };
+      return;
+    }
+    if (raw === null || raw === undefined) { actual.push(null); return; }
+    actual.push({ index, x: xAt(index), y: yAt(raw), value: Number(raw) });
+  });
+  return { actual, projection, xAt, yAt, chartWidth, chartHeight };
+};
+
+const strokeSegments = (ctx, points) => {
+  let open = false;
+  ctx.beginPath();
+  points.forEach((point) => {
+    if (!point) { open = false; return; }
+    if (!open) { ctx.moveTo(point.x, point.y); open = true; } else { ctx.lineTo(point.x, point.y); }
+  });
+  ctx.stroke();
+};
+
 const drawLineChart = (canvas, items, metric, unitsMap, options = {}) => {
+  if (!(canvas instanceof HTMLCanvasElement)) return;
   chartRendererState.set(canvas, () => drawLineChart(canvas, items, metric, unitsMap, options));
   const prepared = prepareCanvas(canvas);
   if (!prepared) return;
   const { ctx, width, height } = prepared;
-  const padding = { top: 20, right: 18, bottom: 48, left: 92, ...(options.padding || {}) };
-  const chartWidth = width - padding.left - padding.right;
-  const chartHeight = height - padding.top - padding.bottom;
-  const chartValue = (item) => {
-    if (item?.future) return null;
-    const value = item?.[metric];
-    if (value === null || value === undefined) return null;
-    return Number(value || 0);
-  };
-  const projectionValue = (item) => {
-    const value = Number(item?.projection?.[metric]);
-    return Number.isFinite(value) ? value : null;
-  };
-  const values = items.flatMap((item) => [chartValue(item), projectionValue(item)]).filter((value) => Number.isFinite(value));
-  const maxValue = Math.max(Number(options.maxValue) || 0, ...values, 1);
   const palette = getThemePalette();
-  const points = [];
-  const activeHover = chartActivePointState.get(canvas) || null;
-
+  const values = items.flatMap((item) => [item?.future ? null : item?.[metric], item?.projection?.[metric]]).map(Number).filter((value) => Number.isFinite(value));
+  // A caller's maxValue (100 for a share) is the scale's top while the data stays under it.
+  const dataTop = Math.max(...values, 1);
+  const ceiling = Number(options.maxValue) || 0;
+  const maxValue = ceiling && dataTop <= ceiling ? niceChartMax(ceiling, 4) : niceChartMax(Math.max(ceiling, dataTop) * 1.04, 4);
+  const padding = fitAxisPadding(ctx, { top: 14, right: 16, bottom: options.showXAxisLabels === false ? 10 : 28, left: 64, ...(options.padding || {}) }, maxValue, metric, unitsMap, options);
   bindChartHover(canvas);
-
-  drawGrid(ctx, width, height, padding, maxValue, metric, unitsMap, palette);
-
-  if (!items.length) {
-    chartHoverState.set(canvas, []);
-    return;
-  }
-
-  const lineColor = options.lineColor || SOURCE_COLORS.instagram;
-  // Keep the original plotted series and hover behavior on a plain surface.
-  const fillGradient = 'transparent';
-  const linePoints = [];
+  drawGrid(ctx, width, height, padding, maxValue, metric, unitsMap, palette, options);
+  if (!items.length) { chartHoverState.set(canvas, []); return; }
+  const lineColor = options.lineColor || palette.ink;
+  const geometry = lineChartGeometry(items, metric, { width, height, padding, maxValue });
+  chartGeometryState.set(canvas, { top: padding.top, bottom: padding.top + geometry.chartHeight, left: padding.left, right: width - padding.right });
 
   ctx.strokeStyle = lineColor;
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  let hasOpenLine = false;
+  ctx.lineWidth = 2;
+  strokeSegments(ctx, geometry.actual);
 
-  items.forEach((item, index) => {
-    const x = padding.left + (chartWidth * index / Math.max(items.length - 1, 1));
-    const value = chartValue(item);
-    if (value === null) {
-      hasOpenLine = false;
-      return;
+  const { projection } = geometry;
+  if (projection) {
+    if (projection.from) {
+      ctx.save();
+      ctx.setLineDash([2, 5]);
+      ctx.beginPath();
+      ctx.moveTo(projection.from.x, projection.from.y);
+      ctx.lineTo(projection.x, projection.y);
+      ctx.stroke();
+      ctx.restore();
     }
-    const y = padding.top + chartHeight - ((value / maxValue) * (chartHeight - 6));
+    ctx.fillStyle = palette.surface;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(projection.x, projection.y, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  // a lone actual point (one month of data) still needs a mark
+  if (geometry.actual.filter(Boolean).length === 1 && !projection) {
+    const only = geometry.actual.find(Boolean);
+    ctx.fillStyle = lineColor;
+    ctx.beginPath();
+    ctx.arc(only.x, only.y, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const xLabels = xLabelStride(ctx, items.map((item) => item.label || ''), geometry.chartWidth / Math.max(items.length - 1, 1), options.labelFont, items.length <= 12 ? 1 : Math.ceil(items.length / (options.maxLabels || 7)));
+  const points = [];
+  const slotHalf = geometry.chartWidth / Math.max(items.length - 1, 1) / 2;
+  items.forEach((item, index) => {
+    const x = geometry.xAt(index);
+    if (options.showXAxisLabels !== false && xLabels.show(index, items.length)) drawXAxisLabel(ctx, item.label || '', x, height, palette, options.labelFont);
+    const real = geometry.actual.find((point) => point && point.index === index);
+    const isProjected = projection && projection.index === index;
+    if (!real && !isProjected) return;
+    const y = isProjected ? projection.y : real.y;
+    const value = isProjected ? projection.value : real.value;
+    const paceRow = isProjected
+      ? `<div class="admin-chart-tooltip-row is-pace"><span>On pace for</span><strong>${escapeHtml(formatFullMetricValue(metric, projection.value, unitsMap))}</strong></div>`
+      : '';
     points.push({
       x,
       y,
       value,
       metric,
       unitsMap,
+      lineColor,
       label: item.label || '',
       hoverKey: `${metric}:${index}`,
       tooltipTitle: item.tooltipTitle || item.label || '',
       tooltipValue: formatMetricValue(metric, value, unitsMap),
-      tooltipLinesHtml: item.tooltipLinesHtml || null,
-      hitbox: {
-        left: index === 0 ? padding.left : x - (chartWidth / Math.max(items.length - 1, 1) / 2),
-        right: index === items.length - 1 ? width - padding.right : x + (chartWidth / Math.max(items.length - 1, 1) / 2),
-        top: padding.top,
-        bottom: padding.top + chartHeight
-      }
+      tooltipLinesHtml: item.tooltipLinesHtml ? `${paceRow}${item.tooltipLinesHtml}` : (paceRow || null),
+      hitbox: { left: index === 0 ? padding.left : x - slotHalf, right: index === items.length - 1 ? width - padding.right : x + slotHalf, top: padding.top, bottom: padding.top + geometry.chartHeight }
     });
-    linePoints.push({ x, y });
-    if (!hasOpenLine) {
-      ctx.moveTo(x, y);
-      hasOpenLine = true;
-    } else {
-      ctx.lineTo(x, y);
-    }
   });
-  ctx.stroke();
-
-  if (linePoints.length) {
-    ctx.beginPath();
-    linePoints.forEach((point, index) => {
-      if (index === 0) {
-        ctx.moveTo(point.x, point.y);
-      } else {
-        ctx.lineTo(point.x, point.y);
-      }
-    });
-    ctx.lineTo(linePoints[linePoints.length - 1].x, padding.top + chartHeight);
-    ctx.lineTo(linePoints[0].x, padding.top + chartHeight);
-    ctx.closePath();
-    ctx.fillStyle = fillGradient;
-    ctx.fill();
-    ctx.strokeStyle = lineColor;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    linePoints.forEach((point, index) => {
-      if (index === 0) {
-        ctx.moveTo(point.x, point.y);
-      } else {
-        ctx.lineTo(point.x, point.y);
-      }
-    });
-    ctx.stroke();
-  }
-
-  const projectedIndex = items.findIndex((item) => projectionValue(item) !== null);
-  if (projectedIndex > 0) {
-    const previousValue = chartValue(items[projectedIndex - 1]);
-    const projectedValue = projectionValue(items[projectedIndex]);
-    if (previousValue !== null && projectedValue !== null) {
-      const previousX = padding.left + (chartWidth * (projectedIndex - 1) / Math.max(items.length - 1, 1));
-      const projectedX = padding.left + (chartWidth * projectedIndex / Math.max(items.length - 1, 1));
-      const previousY = padding.top + chartHeight - ((previousValue / maxValue) * (chartHeight - 6));
-      const projectedY = padding.top + chartHeight - ((projectedValue / maxValue) * (chartHeight - 6));
-      ctx.save();
-      ctx.strokeStyle = lineColor;
-      ctx.lineWidth = 3;
-      ctx.setLineDash([5, 6]);
-      ctx.beginPath();
-      ctx.moveTo(previousX, previousY);
-      ctx.lineTo(projectedX, projectedY);
-      ctx.stroke();
-      ctx.restore();
-    }
-  }
-
-  drawHoverGuide(ctx, activeHover, padding, chartHeight);
-
-  items.forEach((item, index) => {
-    const x = padding.left + (chartWidth * index / Math.max(items.length - 1, 1));
-    const value = chartValue(item);
-    if (value === null) {
-      if (options.showXAxisLabels !== false && (index === 0 || index === items.length - 1 || items.length <= 8 || index % Math.ceil(items.length / (options.maxLabels || 6)) === 0)) {
-        ctx.fillStyle = palette.muted;
-        ctx.font = options.labelFont || '600 11px "Plus Jakarta Sans", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(item.label || '', x, height - 16);
-      }
-      return;
-    }
-    const y = padding.top + chartHeight - ((value / maxValue) * (chartHeight - 6));
-    const isActive = activeHover && Math.abs(activeHover.x - x) < 1;
-    ctx.fillStyle = isActive ? palette.surface : lineColor;
-    ctx.beginPath();
-    ctx.arc(x, y, isActive ? 6 : 4, 0, Math.PI * 2);
-    ctx.fill();
-    if (isActive) {
-      ctx.strokeStyle = lineColor;
-      ctx.lineWidth = 3;
-      ctx.stroke();
-    }
-
-    const projectedValue = projectionValue(item);
-    if (projectedValue !== null) {
-      const projectedY = padding.top + chartHeight - ((projectedValue / maxValue) * (chartHeight - 6));
-      ctx.fillStyle = palette.surface;
-      ctx.strokeStyle = lineColor;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(x, projectedY, 5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
-
-    if (options.showXAxisLabels !== false && (index === 0 || index === items.length - 1 || items.length <= 8 || index % Math.ceil(items.length / (options.maxLabels || 6)) === 0)) {
-      ctx.fillStyle = palette.muted;
-      ctx.font = options.labelFont || '600 11px "Plus Jakarta Sans", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(item.label || '', x, height - 16);
-    }
-  });
-
   chartHoverState.set(canvas, points);
 };
+
+const drawMultiLineChart = (canvas, items, metric, unitsMap, seriesConfig) => {
+  if (!(canvas instanceof HTMLCanvasElement)) return;
+  chartRendererState.set(canvas, () => drawMultiLineChart(canvas, items, metric, unitsMap, seriesConfig));
+  const prepared = prepareCanvas(canvas);
+  if (!prepared) return;
+  const { ctx, width, height } = prepared;
+  const palette = getThemePalette();
+  const visibleSeries = seriesConfig.filter((series) => series.visible);
+  const maxValue = niceChartMax(Math.max(1, ...visibleSeries.flatMap((series) => items.map((item) => Number(item[series.key]?.[metric] || 0)))) * 1.04, 4);
+  const padding = fitAxisPadding(ctx, { top: 14, right: 16, bottom: 28, left: 64 }, maxValue, metric, unitsMap);
+  const chartWidth = width - padding.left - padding.right;
+  const chartHeight = height - padding.top - padding.bottom;
+  bindChartHover(canvas);
+  drawGrid(ctx, width, height, padding, maxValue, metric, unitsMap, palette);
+  chartGeometryState.set(canvas, { top: padding.top, bottom: padding.top + chartHeight, left: padding.left, right: width - padding.right });
+  if (!items.length || !visibleSeries.length) { chartHoverState.set(canvas, []); return; }
+  const xAt = (index) => padding.left + (items.length > 1 ? chartWidth * index / (items.length - 1) : chartWidth / 2);
+  const yAt = (value) => padding.top + chartHeight - (Number(value || 0) / maxValue) * chartHeight;
+  visibleSeries.forEach((series) => {
+    ctx.strokeStyle = series.color;
+    ctx.lineWidth = series.key === 'total' ? 2.5 : 2;
+    strokeSegments(ctx, items.map((item, index) => ({ x: xAt(index), y: yAt(item[series.key]?.[metric]) })));
+  });
+  const xLabels = xLabelStride(ctx, items.map((item) => item.label || ''), chartWidth / Math.max(items.length - 1, 1), null, items.length <= 12 ? 1 : Math.ceil(items.length / 7));
+  const slotHalf = chartWidth / Math.max(items.length - 1, 1) / 2;
+  const hoverColumns = items.map((item, index) => {
+    const x = xAt(index);
+    if (xLabels.show(index, items.length)) drawXAxisLabel(ctx, item.label || '', x, height, palette);
+    const columnSeries = visibleSeries.map((entry) => ({ key: entry.key, label: entry.label, color: entry.color, value: Number(item[entry.key]?.[metric] || 0) }));
+    return {
+      x,
+      y: padding.top + chartHeight / 2,
+      label: item.label || '',
+      metric,
+      unitsMap,
+      hoverKey: `${metric}:${index}`,
+      tooltipTitle: item.label || '',
+      tooltipLinesHtml: buildTrendTooltipLines(metric, unitsMap, columnSeries),
+      columnPoints: columnSeries.map((entry) => ({ y: yAt(entry.value), color: entry.color })),
+      hitbox: { left: index === 0 ? padding.left : x - slotHalf, right: index === items.length - 1 ? width - padding.right : x + slotHalf, top: padding.top, bottom: padding.top + chartHeight }
+    };
+  });
+  chartHoverState.set(canvas, hoverColumns);
+};
+
+const drawChartLegend = (ctx, series, x, y, maxWidth, palette, side = false) => {
+  ctx.font = chartFont(12, 400);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  let cursorX = x;
+  let cursorY = y;
+  series.forEach((item) => {
+    const label = String(item.label || item.key || '').slice(0, 26);
+    const itemWidth = side ? maxWidth : ctx.measureText(label).width + 30;
+    if (!side && cursorX > x && cursorX + itemWidth > x + maxWidth) { cursorX = x; cursorY += 18; }
+    ctx.fillStyle = item.color;
+    ctx.beginPath();
+    roundedRect(ctx, cursorX, cursorY - 5, 10, 10, 3);
+    ctx.fill();
+    ctx.fillStyle = palette.ink2;
+    ctx.fillText(label, cursorX + 16, cursorY);
+    if (side) cursorY += 18; else cursorX += itemWidth;
+  });
+  ctx.textBaseline = 'alphabetic';
+  return cursorY;
+};
+
+const drawStackedBarChart = (canvas, items, config) => {
+  if (!(canvas instanceof HTMLCanvasElement)) return;
+  chartRendererState.set(canvas, () => drawStackedBarChart(canvas, items, config));
+  const prepared = prepareCanvas(canvas);
+  if (!prepared) return;
+  const { ctx, width, height } = prepared;
+  bindChartHover(canvas);
+  const metric = config.metric || 'quantity';
+  const groupKey = config.groupKey || 'platforms';
+  const unitsMap = config.unitsMap || OVERVIEW_METRIC_UNITS;
+  const sourceItems = Array.isArray(items) ? items : [];
+  const palette = getThemePalette();
+  const chartItems = sourceItems
+    .filter((item) => config.includeEmptyItems === true || Number(item?.[metric] || 0) > 0 || Object.values(item?.[groupKey] || {}).some((row) => Number(row?.[metric] || 0) > 0))
+    .sort((left, right) => {
+      if (config.sortItems === false) return 0;
+      const sum = (row) => { const parts = Object.values(row?.[groupKey] || {}); return parts.length ? parts.reduce((total, part) => total + Number(part?.[metric] || 0), 0) : Number(row?.[metric] || 0); };
+      return sum(right) - sum(left);
+    })
+    .slice(0, config.limit || 8);
+  const series = (Array.isArray(config.series) ? config.series : []).filter((seriesItem) => chartItems.some((item) => Number(item[groupKey]?.[seriesItem.key]?.[metric] || 0) > 0));
+  const totals = chartItems.map((item) => series.reduce((sum, seriesItem) => sum + Number(item[groupKey]?.[seriesItem.key]?.[metric] || 0), 0));
+  const showGrid = config.showGrid !== false;
+  let legendBottom = 0;
+  const legendSide = config.showLegend && config.legendPosition === 'side';
+  const padding = { top: 14, right: legendSide ? 150 : 12, bottom: config.showXAxisLabels === false ? 8 : 28, left: showGrid ? 64 : 8, ...(config.padding || {}) };
+  if (config.showLegend && !legendSide) {
+    legendBottom = drawChartLegend(ctx, series, padding.left, 10, width - padding.left - padding.right, palette);
+    padding.top = Math.max(padding.top, legendBottom + 16);
+  }
+  if (!chartItems.length || !series.length || Math.max(...totals, 0) <= 0) {
+    ctx.fillStyle = palette.muted;
+    ctx.font = chartFont(12.5, 400);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(config.emptyMessage || 'No chart data yet', width / 2, height / 2);
+    ctx.textBaseline = 'alphabetic';
+    chartHoverState.set(canvas, []);
+    return;
+  }
+  const maxValue = showGrid ? niceChartMax(Math.max(...totals, 1) * 1.04, 4) : Math.max(...totals, 1) * 1.06;
+  if (showGrid) padding.left = fitAxisPadding(ctx, padding, maxValue, metric, unitsMap, config).left;
+  if (showGrid) drawGrid(ctx, width, height, padding, maxValue, metric, unitsMap, palette, config);
+  if (legendSide) drawChartLegend(ctx, series, width - padding.right + 18, padding.top + 6, padding.right - 24, palette, true);
+  const chartWidth = width - padding.left - padding.right;
+  const chartHeight = height - padding.top - padding.bottom;
+  chartGeometryState.set(canvas, { top: padding.top, bottom: padding.top + chartHeight, left: padding.left, right: width - padding.right });
+  const slot = chartWidth / Math.max(chartItems.length, 1);
+  const barWidth = slot * (config.barWidthRatio || (chartItems.length > 20 ? 0.82 : 0.64));
+  const hoverPoints = [];
+  const stackLabelText = (item) => String(config.label ? config.label(item) : item.label || '-').slice(0, config.labelLength || 18);
+  const stackLabels = xLabelStride(ctx, config.showXAxisLabels === false ? [] : chartItems.map(stackLabelText), slot, config.labelFont, chartItems.length > 16 ? Math.ceil(chartItems.length / 8) : 1);
+  chartItems.forEach((item, index) => {
+    const x = padding.left + slot * index + (slot - barWidth) / 2;
+    let yCursor = padding.top + chartHeight;
+    const parts = series.map((seriesItem) => ({ seriesItem, value: Number(item[groupKey]?.[seriesItem.key]?.[metric] || 0) })).filter((part) => part.value > 0);
+    parts.forEach((part, partIndex) => {
+      const segmentHeight = (part.value / maxValue) * chartHeight;
+      if (segmentHeight <= 0) return;
+      yCursor -= segmentHeight;
+      const isTop = partIndex === parts.length - 1;
+      const drawHeight = Math.max(1, segmentHeight - (isTop ? 0 : 1.5));
+      ctx.fillStyle = part.seriesItem.color;
+      ctx.beginPath();
+      roundedRect(ctx, x, yCursor, barWidth, drawHeight, isTop ? [Math.min(3, barWidth / 2), Math.min(3, barWidth / 2), 2, 2] : 2);
+      ctx.fill();
+    });
+    if (config.showXAxisLabels !== false && stackLabels.show(index, chartItems.length)) {
+      drawXAxisLabel(ctx, stackLabelText(item), x + barWidth / 2, height, palette, config.labelFont);
+    }
+    const total = totals[index];
+    const rows = parts.slice().reverse().map((part) => `
+      <div class="admin-chart-tooltip-row"><span class="admin-chart-tooltip-dot" style="background:${part.seriesItem.color}"></span><span>${escapeHtml(part.seriesItem.label)}</span><strong>${escapeHtml(formatFullMetricValue(metric, part.value, unitsMap))}</strong></div>`).join('');
+    hoverPoints.push({
+      x: x + barWidth / 2,
+      y: yCursor,
+      tooltipY: padding.top + chartHeight * 0.4,
+      label: config.tooltipTitle ? config.tooltipTitle(item) : item.label,
+      value: total,
+      metric,
+      unitsMap,
+      hoverKey: `${metric}:${index}`,
+      tooltipTitle: config.tooltipTitle ? config.tooltipTitle(item) : (item.label || '-'),
+      tooltipLinesHtml: `${rows}<div class="admin-chart-tooltip-row is-total"><span>Total</span><strong>${escapeHtml(formatFullMetricValue(metric, total, unitsMap))}</strong></div>`,
+      column: { left: padding.left + slot * index, right: padding.left + slot * (index + 1) },
+      hitbox: { left: padding.left + slot * index, right: padding.left + slot * (index + 1), top: padding.top, bottom: padding.top + chartHeight }
+    });
+  });
+  chartHoverState.set(canvas, hoverPoints);
+};
+
+const drawDonutCenter = (ctx, cx, cy, innerRadius, value, label, palette) => {
+  const maxWidth = innerRadius * 1.6;
+  let size = Math.max(13, Math.min(22, innerRadius * 0.42));
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = chartFont(size, 650);
+  while (size > 11 && ctx.measureText(value).width > maxWidth) { size -= 1; ctx.font = chartFont(size, 650); }
+  ctx.fillStyle = palette.ink;
+  ctx.fillText(value, cx, cy - (label ? size * 0.38 : 0));
+  if (label) {
+    ctx.font = chartFont(Math.max(10.5, Math.min(12, innerRadius * 0.22)), 400);
+    ctx.fillStyle = palette.muted;
+    let text = String(label);
+    while (text.length > 3 && ctx.measureText(text).width > maxWidth) text = `${text.slice(0, -2)}…`;
+    ctx.fillText(text, cx, cy + size * 0.62);
+  }
+  ctx.textBaseline = 'alphabetic';
+};
+
+// Shares are drawn as donuts: one ring, a thin gap between slices, the leading slice named in the middle.
+const drawPieChart = (canvas, items, config) => {
+  if (!(canvas instanceof HTMLCanvasElement)) return;
+  chartRendererState.set(canvas, () => drawPieChart(canvas, items, config));
+  const prepared = prepareCanvas(canvas);
+  if (!prepared) return;
+  const { ctx, width, height } = prepared;
+  bindChartHover(canvas);
+  const palette = getThemePalette();
+  const metric = config.metric || 'quantity';
+  const unitsMap = config.unitsMap || OVERVIEW_METRIC_UNITS;
+  const visibleItems = items.slice(0, config.limit || 8);
+  const rows = visibleItems.filter((item) => Number(item[metric] || 0) > 0);
+  const total = rows.reduce((sum, item) => sum + Number(item[metric] || 0), 0);
+  const colorForIndex = typeof config.colorForIndex === 'function' ? config.colorForIndex : getOverviewProductColor;
+  const showLegend = config.showLegend !== false && width >= 300;
+  const ringBox = showLegend ? Math.min(height, width * 0.46) : Math.min(width, height);
+  const cx = showLegend ? ringBox / 2 + 4 : width / 2;
+  const cy = height / 2;
+  const radius = Math.max(16, ringBox / 2 - 10);
+  const thickness = Math.max(10, Math.min(22, radius * 0.3));
+  const ringRadius = radius - thickness / 2;
+
+  if (!rows.length || total <= 0) {
+    ctx.strokeStyle = palette.surfaceSoft;
+    ctx.lineWidth = thickness;
+    ctx.beginPath();
+    ctx.arc(cx, cy, ringRadius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = palette.muted;
+    ctx.font = chartFont(12, 400);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(config.emptyMessage || 'No sales yet', showLegend ? cx : width / 2, cy);
+    ctx.textBaseline = 'alphabetic';
+    chartHoverState.set(canvas, []);
+    return;
+  }
+
+  const gap = rows.length > 1 ? Math.min(0.035, 1.6 / ringRadius) : 0;
+  let start = -Math.PI / 2;
+  const hoverPoints = [];
+  ctx.lineCap = 'butt';
+  rows.forEach((item, index) => {
+    const value = Number(item[metric] || 0);
+    const angle = (value / total) * Math.PI * 2;
+    const end = start + angle;
+    const color = colorForIndex(index, item);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = thickness;
+    ctx.beginPath();
+    ctx.arc(cx, cy, ringRadius, start + gap / 2, Math.max(start + gap / 2 + 0.001, end - gap / 2));
+    ctx.stroke();
+    const share = Math.round((value / total) * 1000) / 10;
+    const startAngle = start;
+    const endAngle = end;
+    const mid = start + angle / 2;
+    hoverPoints.push({
+      x: cx + Math.cos(mid) * ringRadius,
+      y: cy + Math.sin(mid) * ringRadius,
+      label: item.label || 'Item',
+      value,
+      metric,
+      unitsMap,
+      hoverKey: `${metric}:${index}`,
+      tooltipValue: `${formatMetricValue(metric, value, unitsMap)} · ${share}%`,
+      arc: { cx, cy, radius: ringRadius, thickness, start: start + gap / 2, end: Math.max(start + gap / 2 + 0.001, end - gap / 2), color, centerValue: `${share}%`, centerLabel: item.label || '' },
+      hitTest: (x, y) => {
+        const distance = Math.hypot(x - cx, y - cy);
+        if (distance < ringRadius - thickness / 2 - 4 || distance > ringRadius + thickness / 2 + 4) return false;
+        let pointer = Math.atan2(y - cy, x - cx);
+        if (pointer < -Math.PI / 2) pointer += Math.PI * 2;
+        return pointer >= startAngle && pointer <= endAngle;
+      }
+    });
+    start = end;
+  });
+  const lead = rows[0];
+  drawDonutCenter(ctx, cx, cy, ringRadius - thickness / 2, `${Math.round((Number(lead[metric] || 0) / total) * 1000) / 10}%`, lead.label || '', palette);
+
+  if (showLegend) {
+    const legendX = cx + radius + 22;
+    const rowHeight = 22;
+    const maxRows = Math.max(1, Math.floor((height - 8) / rowHeight));
+    const shown = visibleItems.slice(0, maxRows);
+    const startY = cy - ((shown.length - 1) * rowHeight) / 2;
+    ctx.textBaseline = 'middle';
+    shown.forEach((item, index) => {
+      const y = startY + index * rowHeight;
+      ctx.fillStyle = colorForIndex(index, item);
+      ctx.beginPath();
+      roundedRect(ctx, legendX, y - 5, 10, 10, 3);
+      ctx.fill();
+      ctx.textAlign = 'left';
+      ctx.font = chartFont(12.5, 400);
+      ctx.fillStyle = palette.ink2;
+      const valueText = formatMetricValue(metric, item[metric] || 0, unitsMap);
+      ctx.font = chartFont(11.5, 500, true);
+      const valueWidth = ctx.measureText(valueText).width;
+      ctx.font = chartFont(12.5, 400);
+      let label = String(item.label || 'Item');
+      const room = width - legendX - 16 - valueWidth - 14;
+      while (label.length > 3 && ctx.measureText(label).width > room) label = `${label.slice(0, -2)}…`;
+      ctx.fillText(label, legendX + 16, y);
+      ctx.textAlign = 'right';
+      ctx.font = chartFont(11.5, 500, true);
+      ctx.fillStyle = palette.ink;
+      ctx.fillText(valueText, width - 4, y);
+    });
+    ctx.textBaseline = 'alphabetic';
+  }
+  chartHoverState.set(canvas, hoverPoints);
+};
+
 
 const buildTrendTooltipLines = (metric, unitsMap, seriesValues) => seriesValues.map((seriesItem) => `
   <div class="admin-chart-tooltip-row">
@@ -1934,214 +2467,7 @@ const overviewVolumeBreakdownGroupRows = (volumeBreakdown, groupKey) => {
   }));
 };
 
-const drawMultiLineChart = (canvas, items, metric, unitsMap, seriesConfig) => {
-  chartRendererState.set(canvas, () => drawMultiLineChart(canvas, items, metric, unitsMap, seriesConfig));
-  const prepared = prepareCanvas(canvas);
-  if (!prepared) return;
-  const { ctx, width, height } = prepared;
-  const padding = { top: 20, right: 18, bottom: 48, left: 92 };
-  const chartWidth = width - padding.left - padding.right;
-  const chartHeight = height - padding.top - padding.bottom;
-  const palette = getThemePalette();
-  const visibleSeries = seriesConfig.filter((series) => series.visible);
-  const maxValue = Math.max(
-    1,
-    ...visibleSeries.flatMap((series) => items.map((item) => Number(item[series.key]?.[metric] || 0)))
-  );
-  const hoverColumns = [];
-  const activeHover = chartActivePointState.get(canvas) || null;
 
-  bindChartHover(canvas);
-  drawGrid(ctx, width, height, padding, maxValue, metric, unitsMap, palette);
-
-  if (!items.length || !visibleSeries.length) {
-    chartHoverState.set(canvas, []);
-    return;
-  }
-
-  visibleSeries.forEach((series) => {
-    ctx.strokeStyle = series.color;
-    ctx.lineWidth = series.key === 'total' ? 3.5 : 3;
-    ctx.beginPath();
-
-    items.forEach((item, index) => {
-      const x = padding.left + (chartWidth * index / Math.max(items.length - 1, 1));
-      const value = Number(item[series.key]?.[metric] || 0);
-      const y = padding.top + chartHeight - ((value / maxValue) * (chartHeight - 6));
-      if (index === 0) {
-        ctx.moveTo(x, y);
-      } else {
-        ctx.lineTo(x, y);
-      }
-    });
-    ctx.stroke();
-
-    items.forEach((item, index) => {
-      const x = padding.left + (chartWidth * index / Math.max(items.length - 1, 1));
-      const value = Number(item[series.key]?.[metric] || 0);
-      const y = padding.top + chartHeight - ((value / maxValue) * (chartHeight - 6));
-      ctx.fillStyle = series.color;
-      ctx.beginPath();
-      ctx.arc(x, y, series.key === 'total' ? 4 : 3.5, 0, Math.PI * 2);
-      ctx.fill();
-
-      if (!hoverColumns[index]) {
-        const columnSeries = visibleSeries.map((entry) => ({
-          key: entry.key,
-          label: entry.label,
-          color: entry.color,
-          value: Number(item[entry.key]?.[metric] || 0)
-        }));
-        hoverColumns[index] = {
-          x,
-          y,
-          label: item.label || '',
-          metric,
-          unitsMap,
-          hoverKey: `${metric}:${index}`,
-          tooltipTitle: item.label || '',
-          tooltipLinesHtml: buildTrendTooltipLines(metric, unitsMap, columnSeries),
-          hitbox: {
-            left: index === 0 ? padding.left : x - (chartWidth / Math.max(items.length - 1, 1) / 2),
-            right: index === items.length - 1 ? width - padding.right : x + (chartWidth / Math.max(items.length - 1, 1) / 2),
-            top: padding.top,
-            bottom: padding.top + chartHeight
-          }
-        };
-      }
-
-      if (index === 0 || index === items.length - 1 || items.length <= 8 || index % Math.ceil(items.length / 6) === 0) {
-        ctx.fillStyle = palette.muted;
-        ctx.font = '600 11px "Plus Jakarta Sans", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(item.label || '', x, height - 16);
-      }
-    });
-  });
-
-  if (activeHover && Number.isFinite(activeHover.x)) {
-    drawHoverGuide(ctx, activeHover, padding, chartHeight, HOME_TREND_SERIES.total.color);
-  }
-
-  chartHoverState.set(canvas, hoverColumns.filter(Boolean));
-};
-
-const drawStackedBarChart = (canvas, items, config) => {
-  const prepared = prepareCanvas(canvas);
-  if (!prepared) return;
-  const { ctx, width, height } = prepared;
-  bindChartHover(canvas);
-  chartRendererState.set(canvas, () => drawStackedBarChart(canvas, items, config));
-
-  const metric = config.metric || 'quantity';
-  const groupKey = config.groupKey || 'platforms';
-  const sourceItems = Array.isArray(items) ? items : [];
-  const padding = { top: 22, right: 18, bottom: 66, left: 58, ...(config.padding || {}) };
-  const palette = getThemePalette();
-  const chartItems = sourceItems
-    .filter((item) => config.includeEmptyItems === true || Number(item?.[metric] || 0) > 0 || Object.values(item?.[groupKey] || {}).some((row) => Number(row?.[metric] || 0) > 0))
-    .sort((left, right) => {
-      if (config.sortItems === false) return 0;
-      const leftRows = Object.values(left?.[groupKey] || {});
-      const rightRows = Object.values(right?.[groupKey] || {});
-      const leftTotal = leftRows.length ? leftRows.reduce((sum, row) => sum + Number(row?.[metric] || 0), 0) : Number(left?.[metric] || 0);
-      const rightTotal = rightRows.length ? rightRows.reduce((sum, row) => sum + Number(row?.[metric] || 0), 0) : Number(right?.[metric] || 0);
-      return rightTotal - leftTotal;
-    })
-    .slice(0, config.limit || 8);
-  const series = (Array.isArray(config.series) ? config.series : []).filter((seriesItem) => (
-    chartItems.some((item) => Number(item[groupKey]?.[seriesItem.key]?.[metric] || 0) > 0)
-  ));
-  const totals = chartItems.map((item) => series.reduce((sum, seriesItem) => sum + Number(item[groupKey]?.[seriesItem.key]?.[metric] || 0), 0));
-  const maxValue = Math.max(...totals, 1);
-  if (config.showGrid !== false) {
-    drawGrid(ctx, width, height, padding, maxValue, metric, config.unitsMap || OVERVIEW_METRIC_UNITS, palette);
-  }
-
-  const chartWidth = width - padding.left - padding.right;
-  const chartHeight = height - padding.top - padding.bottom;
-  const slotWidth = chartWidth / Math.max(chartItems.length, 1);
-  const barWidth = slotWidth * (config.barWidthRatio || 0.58);
-  const hoverPoints = [];
-
-  if (!chartItems.length || !series.length || maxValue <= 0) {
-    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--admin-muted') || '#9ca3af';
-    ctx.font = '700 14px "Plus Jakarta Sans", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(config.emptyMessage || 'No chart data yet', width / 2, height / 2);
-    chartHoverState.set(canvas, []);
-    return;
-  }
-
-  if (config.showLegend) {
-    const sideLegend = config.legendPosition === 'side';
-    const legendYStart = sideLegend ? padding.top + 2 : 18;
-    const legendGap = 18;
-    const legendStartX = sideLegend ? width - padding.right + 18 : padding.left;
-    const maxLegendWidth = sideLegend ? Math.max(90, padding.right - 28) : Math.max(160, width - padding.left - padding.right);
-    let legendX = legendStartX;
-    let legendY = legendYStart;
-    ctx.font = '800 11px "Plus Jakarta Sans", sans-serif';
-    ctx.textAlign = 'left';
-    series.forEach((seriesItem) => {
-      const label = String(seriesItem.label || seriesItem.key || '').slice(0, 24);
-      const labelWidth = sideLegend ? maxLegendWidth : ctx.measureText(label).width + 30;
-      if (!sideLegend && legendX > legendStartX && legendX + labelWidth > legendStartX + maxLegendWidth) {
-        legendX = legendStartX;
-        legendY += legendGap;
-      }
-      ctx.fillStyle = seriesItem.color;
-      ctx.beginPath();
-      roundedRect(ctx, legendX, legendY - 10, 12, 12, 3);
-      ctx.fill();
-      ctx.fillStyle = palette.text || getComputedStyle(document.documentElement).getPropertyValue('--admin-text') || '#f3f6f8';
-      ctx.fillText(label, legendX + 18, legendY);
-      if (sideLegend) {
-        legendY += legendGap;
-      } else {
-        legendX += labelWidth;
-      }
-    });
-  }
-
-  chartItems.forEach((item, index) => {
-    const x = padding.left + slotWidth * index + (slotWidth - barWidth) / 2;
-    let yCursor = padding.top + chartHeight;
-    series.forEach((seriesItem) => {
-      const value = Number(item[groupKey]?.[seriesItem.key]?.[metric] || 0);
-      const segmentHeight = (value / maxValue) * (chartHeight - 8);
-      if (segmentHeight <= 0) return;
-      yCursor -= segmentHeight;
-      ctx.fillStyle = seriesItem.color;
-      ctx.fillRect(x, yCursor, barWidth, segmentHeight);
-      hoverPoints.push({
-        x: x + barWidth / 2,
-        y: yCursor + (segmentHeight / 2),
-        label: config.tooltipTitle ? config.tooltipTitle(item) : item.label,
-        value,
-        metric,
-        unitsMap: config.unitsMap || OVERVIEW_METRIC_UNITS,
-        hoverKey: `${metric}:${index}:${seriesItem.key}`,
-        tooltipTitle: `${item.label || '-'} • ${seriesItem.label}`,
-        tooltipValue: formatFullMetricValue(metric, value, config.unitsMap || OVERVIEW_METRIC_UNITS),
-        hitbox: {
-          left: x,
-          right: x + barWidth,
-          top: yCursor,
-          bottom: yCursor + segmentHeight
-        }
-      });
-    });
-    if (config.showXAxisLabels !== false) {
-      ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--admin-muted') || '#9ca3af';
-      ctx.font = config.labelFont || '600 10px "Plus Jakarta Sans", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(String(config.label ? config.label(item) : item.label || '-').slice(0, config.labelLength || 18), x + barWidth / 2, height - 16);
-    }
-  });
-
-  chartHoverState.set(canvas, hoverPoints);
-};
 
 const initSlidingChartToggles = (root) => {
   root.querySelectorAll('[data-sliding-chart-toggle]').forEach((toggle) => {
@@ -2219,104 +2545,6 @@ const initSlidingChartToggles = (root) => {
   });
 };
 
-const drawPieChart = (canvas, items, config) => {
-  const prepared = prepareCanvas(canvas);
-  if (!prepared) return;
-  const { ctx, width, height } = prepared;
-  bindChartHover(canvas);
-  chartRendererState.set(canvas, () => drawPieChart(canvas, items, config));
-
-  const metric = config.metric || 'quantity';
-  const visibleItems = items.slice(0, config.limit || 8);
-  const rows = visibleItems.filter((item) => Number(item[metric] || 0) > 0);
-  const total = rows.reduce((sum, item) => sum + Number(item[metric] || 0), 0);
-  const colorForIndex = typeof config.colorForIndex === 'function' ? config.colorForIndex : getOverviewProductColor;
-  const showLegend = config.showLegend !== false;
-  const drawLegend = () => {
-    const textColor = getComputedStyle(document.documentElement).getPropertyValue('--admin-text') || '#f3f6f8';
-    const mutedColor = getComputedStyle(document.documentElement).getPropertyValue('--admin-muted') || '#9ca3af';
-    const rowHeight = 28;
-    const maxRows = Math.max(1, Math.floor((height - 32) / rowHeight));
-    const columns = Math.max(1, Math.ceil(visibleItems.length / maxRows));
-    const legendStartX = width < 760 ? width * 0.58 : width * 0.6;
-    const columnWidth = Math.max(150, (width - legendStartX - 16) / columns);
-    ctx.textAlign = 'left';
-    ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
-    visibleItems.forEach((item, index) => {
-      const column = Math.floor(index / maxRows);
-      const row = index % maxRows;
-      const x = legendStartX + column * columnWidth;
-      const y = 28 + row * rowHeight;
-      ctx.fillStyle = colorForIndex(index);
-      ctx.fillRect(x, y - 12, 14, 14);
-      ctx.fillStyle = textColor;
-      ctx.fillText(String(item.label || 'Flavor').slice(0, columns > 2 ? 12 : 16), x + 22, y - 2);
-      ctx.fillStyle = mutedColor;
-      ctx.fillText(formatMetricValue(metric, item[metric] || 0, config.unitsMap || OVERVIEW_METRIC_UNITS), x + 22, y + 11);
-    });
-  };
-  if (!rows.length || total <= 0) {
-    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--admin-muted') || '#9ca3af';
-    ctx.font = '700 14px "Plus Jakarta Sans", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(config.emptyMessage || 'No flavor sales yet', width * (showLegend ? 0.31 : 0.5), height / 2);
-    if (showLegend) drawLegend();
-    chartHoverState.set(canvas, []);
-    return;
-  }
-
-  const cx = showLegend ? (width < 640 ? width * 0.32 : width * 0.31) : width * 0.5;
-  const cy = height * 0.5;
-  const radius = Math.min(width * (showLegend ? 0.3 : 0.38), height * 0.4);
-  let start = -Math.PI / 2;
-  const hoverPoints = [];
-  rows.forEach((item, index) => {
-    const value = Number(item[metric] || 0);
-    const angle = (value / total) * Math.PI * 2;
-    const end = start + angle;
-    const startAngle = start;
-    const endAngle = end;
-    ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.arc(cx, cy, radius, start, end);
-    ctx.closePath();
-    ctx.fillStyle = colorForIndex(index);
-    ctx.fill();
-    if (isLightAdminTheme()) {
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.86)';
-      ctx.stroke();
-    }
-    const mid = start + angle / 2;
-    hoverPoints.push({
-      x: cx + Math.cos(mid) * radius * 0.72,
-      y: cy + Math.sin(mid) * radius * 0.72,
-      left: cx - radius,
-      right: cx + radius,
-      top: cy - radius,
-      bottom: cy + radius,
-      label: item.label || 'Flavor',
-      value,
-      metric,
-      unitsMap: config.unitsMap || OVERVIEW_METRIC_UNITS,
-      hoverKey: `${metric}:${index}`,
-      tooltipValue: `${formatMetricValue(metric, value, config.unitsMap || OVERVIEW_METRIC_UNITS)} • ${Math.round((value / total) * 100)}%`,
-      hitTest: (x, y) => {
-        const dx = x - cx;
-        const dy = y - cy;
-        if (Math.hypot(dx, dy) > radius) return false;
-        let pointerAngle = Math.atan2(dy, dx);
-        if (pointerAngle < -Math.PI / 2) pointerAngle += Math.PI * 2;
-        return pointerAngle >= startAngle && pointerAngle <= endAngle;
-      }
-    });
-    start = end;
-  });
-
-  if (showLegend) drawLegend();
-
-  chartHoverState.set(canvas, hoverPoints);
-};
 
 document.addEventListener('DOMContentLoaded', () => {
   const root = document.querySelector('[data-admin-dashboard]');
@@ -2607,6 +2835,9 @@ document.addEventListener('DOMContentLoaded', () => {
 	    wallet: {
 	      data: null,
 	      loadedAt: 0,
+	      releaseHistory: null,
+	      releaseHistoryAt: 0,
+	      releaseHistoryLoading: false,
 	      mode: 'wallet',
 	      loading: false,
 	      apiLoading: false,
@@ -2911,7 +3142,22 @@ purchaseMode: new URLSearchParams(window.location.search).get('purchase') === 'o
     flavorMetricButtons: document.querySelectorAll('[data-overview-flavor-metric]'),
     legendContainers: new Map(Array.from(document.querySelectorAll('[data-overview-chart-legend]')).map((element) => [element.dataset.overviewChartLegend, element]))
   };
-	  const customerProfilesEndpoint = root.dataset.customerProfilesEndpoint || '../api/customer-profiles/?summary=1';
+	  // Volume mix shows one product at a time; the hidden donut redraws when it is shown.
+  document.querySelectorAll('[data-ed-volume-seg] [data-ed-volume]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const pick = button.dataset.edVolume;
+      document.querySelectorAll('[data-ed-volume-seg] [data-ed-volume]').forEach((other) => other.setAttribute('aria-pressed', String(other === button)));
+      document.querySelectorAll('[data-ed-volume-pane]').forEach((pane) => { pane.hidden = pane.dataset.edVolumePane !== pick; });
+    });
+  });
+  // The revenue card opens the sales recap, the same as the top bar button.
+  document.querySelectorAll('[data-sales-recap-toggle-proxy]').forEach((link) => {
+    link.addEventListener('click', (event) => {
+      event.preventDefault();
+      overviewRefs.salesRecapToggle?.click();
+    });
+  });
+  const customerProfilesEndpoint = root.dataset.customerProfilesEndpoint || '../api/customer-profiles/?summary=1';
 	  const ordersEndpoint = root.dataset.ordersEndpoint || '../api/orders/';
 	  const directOrdersPaymentEndpoint = '../api/whatsapp-orders/';
 	  const ordersRefs = {
@@ -2960,6 +3206,13 @@ purchaseMode: new URLSearchParams(window.location.search).get('purchase') === 'o
 	    balance: document.querySelector('[data-wallet-total-balance]'),
 	    outstanding: document.querySelector('[data-wallet-total-outstanding]'),
 	    released: document.querySelector('[data-wallet-total-released]'),
+	    releasedChange: document.querySelector('[data-wallet-released-change]'),
+	    releasedMeta: document.querySelector('[data-wallet-released-meta]'),
+	    oldest: document.querySelector('[data-wallet-oldest]'),
+	    oldestMeta: document.querySelector('[data-wallet-oldest-meta]'),
+	    oldestCard: document.querySelector('[data-wallet-oldest-card]'),
+	    releaseChart: document.querySelector('[data-wallet-release-chart]'),
+	    releaseMeta: document.querySelector('[data-wallet-release-meta]'),
 	    modeButtons: document.querySelectorAll('[data-wallet-mode]'),
 	    refresh: document.querySelector('[data-wallet-refresh]'),
 	    backtrack: document.querySelector('[data-wallet-backtrack]'),
@@ -3573,11 +3826,8 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     writeThemeCookie(theme);
   };
 
-  const getNextTheme = () => {
-    const currentPreference = normalizeThemePreference(document.documentElement.dataset.adminThemeMode || readStoredTheme());
-    const currentIndex = themeOptions.indexOf(currentPreference);
-    return themeOptions[(currentIndex + 1) % themeOptions.length];
-  };
+  // The top-bar switch flips what is on screen (dark <-> light); "System" is chosen in Preferences.
+  const getNextTheme = () => (document.documentElement.dataset.adminTheme === 'light' ? 'dark' : 'light');
 
   const syncThemeControls = (preference) => {
     document.querySelectorAll('[data-theme-option]').forEach((button) => {
@@ -4179,9 +4429,9 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     });
     if (contextRefs.periods) {
       contextRefs.periods.innerHTML = periods.map((period) => `
-        <button type="button" class="admin-context-period${period.key === state.context.periodKey ? ' is-active' : ''}${contextRecordComplete(period.key) ? ' is-complete' : ''}" data-context-period="${period.key}">
-          <span>${escapeHtml(period.short)}</span>
-          <i aria-hidden="true"></i>
+        <button type="button" class="admin-context-period${period.key === state.context.periodKey ? ' is-active' : ''}${contextRecordComplete(period.key) ? ' is-complete' : ''}" data-context-period="${period.key}"${period.key === state.context.periodKey ? ' aria-current="true"' : ''}>
+          <span>${escapeHtml(period.title || period.short)}</span>
+          <small>${(() => { const record = contextRecordFor(period.key); const filled = ['revenue', 'gross_profit', 'orders_qty', 'items_qty'].filter((key) => record[key] !== null && record[key] !== undefined && record[key] !== '').length; return filled ? `${filled}/4` : '–'; })()}</small>
         </button>
       `).join('');
     }
@@ -4515,9 +4765,15 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
       }
     });
     if (dashboardTitle) {
-      const isAdView = state.activeView === 'ad-view';
-      dashboardTitle.textContent = isAdView ? 'AD VIEW' : 'Executive Dashboard';
-      document.title = isAdView ? 'AD VIEW' : 'Executive Dashboard';
+      // The page title is the view's own name from the navigation map (Business overview, Daily sales…).
+      const viewKey = state.activeView === 'home' ? 'campaigns' : state.activeView;
+      let pageTitle = 'Executive Dashboard';
+      try {
+        const navigationMap = JSON.parse(document.getElementById('ed-navigation-map')?.textContent || '{}');
+        pageTitle = (navigationMap.pages || []).find((page) => page.href === `/dashboard/?view=${viewKey}`)?.title || pageTitle;
+      } catch (_error) {}
+      dashboardTitle.textContent = pageTitle;
+      document.title = `${pageTitle} · Executive Dashboard`;
     }
     syncQuickMenuItems();
     syncFavicons();
@@ -4804,7 +5060,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     return `${ordersEndpoint}?${params.toString()}`;
   };
   const requestOrderLocationSummary = (startDate, endDate, options = {}) => requestJson(buildOrderLocationSummaryUrl(startDate, endDate, options));
-  const dashboardDateKey = (date = new Date(), timezone = state.timezone) => new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(date);
+  const dashboardDateKey = (date = new Date(), timezone = state.timezone) => cachedDateFormat('en-CA', { timeZone: timezone }).format(date);
   const todayDate = () => dashboardDateKey(new Date());
   const offsetDate = (dateValue, offsetDays) => {
     const date = new Date(`${dateValue}T12:00:00Z`);
@@ -5564,13 +5820,34 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     return `rgb(${channel(0)}, ${channel(1)}, ${channel(2)})`;
   };
 
+  // Continuous scale from a deep to a bright blue-cyan; provinces with no orders stay neutral.
   const provinceFillColor = (orders, maxOrders) => {
     const count = Number(orders || 0);
-    if (count <= 0 || maxOrders <= 0) return isLightAdminTheme() ? '#eef2f7' : '#101827';
-    const weight = Math.pow(Math.min(1, count / maxOrders), 0.55);
-    return isLightAdminTheme()
-      ? interpolateRgb([191, 219, 254], [29, 78, 216], weight)
-      : interpolateRgb([22, 78, 130], [56, 189, 248], weight);
+    const light = isLightAdminTheme();
+    if (count <= 0 || maxOrders <= 0) return light ? '#ececec' : '#262626';
+    const weight = Math.pow(Math.min(1, count / maxOrders), 0.5);
+    return light ? interpolateRgb([204, 231, 241], [6, 112, 150], weight) : interpolateRgb([18, 52, 74], [64, 204, 240], weight);
+  };
+
+  // Province outlines are projected once per map file; later renders only change their fills.
+  const provinceOutlineCache = new WeakMap();
+  const provinceOutlines = (geoJson, width, height, margin) => {
+    const cached = provinceOutlineCache.get(geoJson);
+    if (cached) return cached;
+    const features = Array.isArray(geoJson?.features) ? geoJson.features : [];
+    const bounds = provinceMapBounds(features);
+    const lonSpan = Math.max(1, bounds.maxLon - bounds.minLon);
+    const latSpan = Math.max(1, bounds.maxLat - bounds.minLat);
+    const scale = Math.min((width - margin * 2) / lonSpan, (height - margin * 2) / latSpan);
+    const offsetX = (width - lonSpan * scale) / 2;
+    const offsetY = (height - latSpan * scale) / 2;
+    const project = (lon, lat) => ({ x: offsetX + ((lon - bounds.minLon) * scale), y: offsetY + ((bounds.maxLat - lat) * scale) });
+    const outlines = features.map((feature) => ({
+      province: String(feature?.properties?.PROVINSI || feature?.properties?.province || '').trim(),
+      path: provinceFeaturePath(feature, project)
+    })).filter((outline) => outline.path);
+    provinceOutlineCache.set(geoJson, outlines);
+    return outlines;
   };
 
   const renderProvinceHeatmapSvg = (geoJson, aggregate) => {
@@ -5578,37 +5855,16 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     if (!features.length) return '<div class="admin-location-map-empty">Map unavailable</div>';
     const width = 1000;
     const height = 420;
-    const margin = 20;
-    const bounds = provinceMapBounds(features);
-    const lonSpan = Math.max(1, bounds.maxLon - bounds.minLon);
-    const latSpan = Math.max(1, bounds.maxLat - bounds.minLat);
-    const scale = Math.min((width - margin * 2) / lonSpan, (height - margin * 2) / latSpan);
-    const offsetX = (width - lonSpan * scale) / 2;
-    const offsetY = (height - latSpan * scale) / 2;
-    const stroke = isLightAdminTheme() ? 'rgba(15, 23, 42, 0.22)' : 'rgba(255, 255, 255, 0.18)';
-    const project = (lon, lat) => ({
-      x: offsetX + ((lon - bounds.minLon) * scale),
-      y: offsetY + ((bounds.maxLat - lat) * scale)
-    });
-
-    const paths = features.map((feature) => {
-      const province = String(feature?.properties?.PROVINSI || feature?.properties?.province || '').trim();
+    const stroke = isLightAdminTheme() ? 'rgba(0, 0, 0, 0.14)' : 'rgba(255, 255, 255, 0.1)';
+    const ranks = new Map(aggregate.rows.map((row, index) => [row.province, index + 1]));
+    const paths = provinceOutlines(geoJson, width, height, 20).map(({ province, path }) => {
       const orders = Number(aggregate.byProvince.get(province)?.orders || 0);
-      const path = provinceFeaturePath(feature, project);
-      if (!path) return '';
       const share = aggregate.matchedOrders > 0 ? orders / aggregate.matchedOrders : 0;
-      const title = `${province || 'Unknown province'}: ${formatRegionalInteger(orders)} orders`;
-      const shareLabel = `${formatRegionalNumber(Math.round(share * 1000) / 10, { maximumFractionDigits: 1 })}% of mapped orders`;
-      return `
-        <path class="admin-location-province" d="${path}" fill="${provinceFillColor(orders, aggregate.maxOrders)}" stroke="${stroke}" stroke-width="0.8" fill-rule="evenodd" tabindex="0" role="listitem" data-location-province="${escapeHtml(province || 'Unknown province')}" data-location-orders="${escapeHtml(String(orders))}" data-location-share="${escapeHtml(String(share))}" aria-label="${escapeHtml(`${title}, ${shareLabel}`)}"></path>
-      `;
+      const rank = orders > 0 ? ranks.get(province) || 0 : 0;
+      const label = `${province || 'Unknown province'}: ${formatRegionalInteger(orders)} orders, ${formatRegionalNumber(Math.round(share * 1000) / 10, { maximumFractionDigits: 1 })}% of mapped orders`;
+      return `<path class="admin-location-province" d="${path}" fill="${provinceFillColor(orders, aggregate.maxOrders)}" stroke="${stroke}" stroke-width="0.7" fill-rule="evenodd" tabindex="0" role="listitem" data-location-province="${escapeHtml(province || 'Unknown province')}" data-location-orders="${escapeHtml(String(orders))}" data-location-share="${escapeHtml(String(share))}" data-location-rank="${rank}" aria-label="${escapeHtml(label)}"></path>`;
     }).join('');
-
-    return `
-      <svg viewBox="0 0 ${width} ${height}" role="list" aria-label="Indonesia order heat map by province" preserveAspectRatio="xMidYMid meet">
-        <g>${paths}</g>
-      </svg>
-    `;
+    return `<svg viewBox="0 0 ${width} ${height}" role="list" aria-label="Indonesia order heat map by province" preserveAspectRatio="xMidYMid meet"><g>${paths}</g></svg>`;
   };
 
   const locationTooltipPoint = (provincePath) => {
@@ -5629,8 +5885,8 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
           <strong>${Number.isFinite(share) ? `${Math.round(share * 1000) / 10}%` : '0%'}</strong>
         </div>
         <div class="admin-chart-tooltip-row">
-          <span>Basis</span>
-          <strong>Mapped orders</strong>
+          <span>Rank</span>
+          <strong>${Number(provincePath.getAttribute('data-location-rank') || 0) ? `#${provincePath.getAttribute('data-location-rank')}` : '—'}</strong>
         </div>
       `
     };
@@ -5667,10 +5923,13 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
       overviewRefs.locationList.innerHTML = '<p class="admin-empty">No province orders mapped yet.</p>';
       return;
     }
-    overviewRefs.locationList.innerHTML = topRows.map((row) => `
+    const top = Math.max(1, Number(topRows[0]?.orders || 0));
+    overviewRefs.locationList.innerHTML = topRows.map((row, index) => `
       <div class="admin-location-row">
+        <span class="admin-location-rank">${index + 1}</span>
         <strong>${escapeHtml(row.province)}</strong>
-        <span>${formatCompactNumber(row.orders)} orders</span>
+        <span class="admin-location-count">${formatCompactNumber(row.orders)}</span>
+        <i class="admin-location-bar" aria-hidden="true"><b style="width:${Math.max(4, Math.round(Number(row.orders || 0) / top * 100))}%;background:${provinceFillColor(row.orders, top)}"></b></i>
       </div>
     `).join('');
   };
@@ -6126,16 +6385,14 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     return Number.isNaN(date.getTime()) ? null : date;
   };
 
+  const zonedPartsFormatters = new Map();
   const zonedDateTimeParts = (date, timezone) => {
-    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
-      timeZone: timezone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hourCycle: 'h23'
-    }).formatToParts(date).filter((part) => part.type !== 'literal').map((part) => [part.type, part.value]));
+    let formatter = zonedPartsFormatters.get(timezone);
+    if (!formatter) {
+      formatter = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+      zonedPartsFormatters.set(timezone, formatter);
+    }
+    const parts = Object.fromEntries(formatter.formatToParts(date).filter((part) => part.type !== 'literal').map((part) => [part.type, part.value]));
     return {
       date: `${parts.year}-${parts.month}-${parts.day}`,
       hour: Number(parts.hour),
@@ -6185,7 +6442,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     })} ${getTimezoneLabel(state.timezone)}`;
   };
 
-  const localHour = (date) => Number(new Intl.DateTimeFormat('en-GB', {
+  const localHour = (date) => Number(cachedDateFormat('en-GB', {
     timeZone: state.timezone,
     hour: '2-digit',
     hour12: false
@@ -6266,15 +6523,15 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
       }
     } else if (mode === 'day') {
       for (let cursor = new Date(start); cursor <= end; cursor.setDate(cursor.getDate() + 1)) {
-        const key = new Intl.DateTimeFormat('en-CA', { timeZone: state.timezone }).format(cursor);
-        ensureBucket(key, new Intl.DateTimeFormat(getRegionalDateLocale(), { timeZone: state.timezone, day: '2-digit', month: 'short' }).format(cursor));
+        const key = cachedDateFormat('en-CA', { timeZone: state.timezone }).format(cursor);
+        ensureBucket(key, cachedDateFormat(getRegionalDateLocale(), { timeZone: state.timezone, day: '2-digit', month: 'short' }).format(cursor));
       }
     } else {
       const cursor = new Date(start.getFullYear(), start.getMonth(), 1);
       const final = new Date(end.getFullYear(), end.getMonth(), 1);
       while (cursor <= final) {
         const key = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}`;
-        ensureBucket(key, new Intl.DateTimeFormat(getRegionalDateLocale(), { timeZone: state.timezone, month: 'short', year: '2-digit' }).format(cursor));
+        ensureBucket(key, cachedDateFormat(getRegionalDateLocale(), { timeZone: state.timezone, month: 'short', year: '2-digit' }).format(cursor));
         cursor.setMonth(cursor.getMonth() + 1);
       }
     }
@@ -6282,7 +6539,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     orders.forEach((order) => {
       const date = parseOrderTimestamp(order?.order_create_time || order?.timestamp);
       if (!date) return;
-      const localDate = new Intl.DateTimeFormat('en-CA', { timeZone: state.timezone }).format(date);
+      const localDate = cachedDateFormat('en-CA', { timeZone: state.timezone }).format(date);
       if (localDate < startDate || localDate > endDate) return;
       let key = localDate;
       if (mode === 'hour') {
@@ -6381,11 +6638,17 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     overviewRefs.hourlyMetricButtons.forEach((button) => {
       button.classList.toggle('is-active', button.dataset.overviewHourlyMetric === state.overview.hourlyMetric);
     });
-    drawChartSafely(overviewRefs.hourlyCanvas, () => drawLineChart(overviewRefs.hourlyCanvas, currentHourlyRows(), state.overview.hourlyMetric, OVERVIEW_METRIC_UNITS, {
-      padding: { top: 14, right: 16, bottom: 36, left: 68 },
-      labelFont: '600 10px "Plus Jakarta Sans", sans-serif',
-      maxLabels: 8,
-      lineColor: overviewHourlyLineColor(state.overview.hourlyMetric)
+    // One bar per hour of today; hours still to come stay empty.
+    const hourlyMetric = state.overview.hourlyMetric;
+    drawChartSafely(overviewRefs.hourlyCanvas, () => drawBarChart(overviewRefs.hourlyCanvas, currentHourlyRows(), {
+      value: (row) => (row?.future ? 0 : Number(row?.[hourlyMetric] || 0)),
+      label: (row) => String(row?.label || ''),
+      metric: hourlyMetric,
+      unitsMap: OVERVIEW_METRIC_UNITS,
+      tooltipTitle: (row) => `${row?.label || ''} · today`,
+      tooltipValue: (row, value) => formatFullMetricValue(hourlyMetric, value, OVERVIEW_METRIC_UNITS),
+      labelFont: '400 10.5px "Geist Mono", ui-monospace, monospace',
+      limit: 24
     }));
   };
 
@@ -6394,7 +6657,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
   };
 
   const dateKeyToCalendarDate = (dateValue) => new Date(`${dateValue}T12:00:00Z`);
-  const calendarDateKey = (date) => new Intl.DateTimeFormat('en-CA', { timeZone: state.timezone }).format(date);
+  const calendarDateKey = (date) => cachedDateFormat('en-CA', { timeZone: state.timezone }).format(date);
   const monthKeyFromDate = (dateValue) => dateValue.slice(0, 7);
   const firstMonthDay = (monthKey) => `${monthKey}-01`;
   let rangeCalendarMonth = monthKeyFromDate(todayDate());
@@ -6434,7 +6697,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     gridStart.setDate(firstDay.getDate() - startOffset);
     const today = todayDate();
     const bounds = rangeBounds();
-    overviewRefs.rangeMonth.textContent = new Intl.DateTimeFormat(getRegionalDateLocale(), {
+    overviewRefs.rangeMonth.textContent = cachedDateFormat(getRegionalDateLocale(), {
       timeZone: state.timezone,
       month: 'long',
       year: 'numeric'
@@ -6459,7 +6722,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
         selectedEnd ? 'is-selected-end' : '',
         key === today ? 'is-today' : ''
       ].filter(Boolean).join(' ');
-      const dayLabel = new Intl.DateTimeFormat(getRegionalDateLocale(), {
+      const dayLabel = cachedDateFormat(getRegionalDateLocale(), {
         timeZone: state.timezone,
         weekday: 'long',
         day: 'numeric',
@@ -6856,6 +7119,69 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     ` : '';
   };
 
+  // The four KPI cards above the charts: value, one supporting fact, and a sparkline of the
+  // completed months. Revenue is compared with the same completed months of last year only
+  // when last year exists; that payload is fetched once, when the browser is idle.
+  const overviewPriorYear = { year: 0, data: null, loading: false };
+  const kpiSparkPoints = (values) => {
+    const series = values.map((value) => Number(value) || 0);
+    if (series.length < 2) return '';
+    const max = Math.max(...series);
+    const min = Math.min(...series);
+    return series.map((value, index) => `${(index / (series.length - 1) * 86).toFixed(1)},${(27 - ((value - min) / ((max - min) || 1)) * 24).toFixed(1)}`).join(' ');
+  };
+  const renderOverviewKpis = (monthlyRows, totals, years) => {
+    const container = document.querySelector('[data-ed-overview-kpis]');
+    if (!container) return;
+    const { monthKey: currentMonthKey } = getCurrentMonthVelocity();
+    const completed = filterElapsedMonthlyRows(monthlyRows).filter((row) => row.key !== currentMonthKey);
+    const revenue = Number(totals.revenue || totals.net_revenue || totals.sales || 0);
+    const fees = Number(totals.marketplace_fees || 0);
+    const grossProfit = grossProfitFromSummaryRow(totals);
+    const sparks = {
+      revenue: completed.map((row) => row.revenue),
+      gross_profit: completed.map((row) => row.gross_profit),
+      orders: completed.map((row) => row.orders),
+      fees: completed.map((row) => row.marketplace_fees)
+    };
+    Object.entries(sparks).forEach(([key, values]) => {
+      const svg = container.querySelector(`[data-ed-kpi-spark="${key}"]`);
+      if (!svg) return;
+      const points = kpiSparkPoints(values);
+      svg.innerHTML = points ? `<polyline points="${points}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>` : '';
+    });
+    const setMeta = (key, text) => { const node = container.querySelector(`[data-ed-kpi-meta="${key}"]`); if (node) node.textContent = text; };
+    setMeta('gross_profit', revenue > 0 ? `${(grossProfit / revenue * 100).toFixed(1)}% margin` : 'After product cost');
+    setMeta('fees', revenue + fees > 0 ? `${(fees / (revenue + fees) * 100).toFixed(1)}% of gross sales` : 'Platform deductions');
+    const tone = container.querySelector('[data-ed-kpi-tone="revenue"]');
+    const priorYear = Number(state.overview.year) - 1;
+    const prior = overviewPriorYear.year === priorYear ? overviewPriorYear.data : (readOverviewCache(priorYear) || null);
+    const priorMonths = Array.isArray(prior?.months) ? prior.months : [];
+    if (tone && priorMonths.length && completed.length) {
+      const now = completed.reduce((sum, row) => sum + Number(row.revenue || 0), 0);
+      const before = priorMonths.slice(0, completed.length).reduce((sum, month) => sum + Number(month.revenue || month.net_revenue || month.sales || 0), 0);
+      if (before > 0) {
+        const change = (now / before - 1) * 100;
+        tone.textContent = `${change >= 0 ? '+' : '−'}${Math.abs(change).toFixed(1)}%`;
+        tone.dataset.tone = change >= 0 ? 'up' : 'down';
+        setMeta('revenue', `vs ${priorYear}, same months`);
+      }
+    } else if (tone) {
+      tone.textContent = '';
+      setMeta('revenue', 'After marketplace fees');
+    }
+    document.querySelectorAll('[data-ed-overview-year]').forEach((node) => { node.textContent = String(state.overview.year); });
+    if (!prior && (years || []).map(Number).includes(priorYear) && !overviewPriorYear.loading && overviewPriorYear.year !== priorYear) {
+      overviewPriorYear.loading = true;
+      const fetchPrior = () => requestJson(buildSalesUrl(priorYear, {}))
+        .then((payload) => { overviewPriorYear.year = priorYear; overviewPriorYear.data = payload; try { writeOverviewCache(priorYear, payload); } catch (_error) {} if (state.overview.data) renderOverviewKpis(monthlyRows, totals, years); })
+        .catch(() => { overviewPriorYear.year = priorYear; })
+        .finally(() => { overviewPriorYear.loading = false; });
+      if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(fetchPrior, { timeout: 8000 });
+      else window.setTimeout(fetchPrior, 2500);
+    }
+  };
+
   const renderOverview = (data) => {
     state.overview.data = data;
     const totals = data.totals || {};
@@ -6933,6 +7259,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     if (overviewRefs.yearSummary) {
       overviewRefs.yearSummary.textContent = `${years[0]} to ${years[years.length - 1]}`;
     }
+    renderOverviewKpis(monthlyRows, totals, years);
     if (overviewRefs.endpointLabel) overviewRefs.endpointLabel.textContent = salesEndpoint;
     if (overviewRefs.trendTitle) overviewRefs.trendTitle.textContent = customTrend
       ? `${OVERVIEW_METRIC_SHORT_LABELS[state.overview.metric] || 'Metric'} by ${customTrend.mode}`
@@ -6998,10 +7325,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
       unitsMap: OVERVIEW_METRIC_UNITS,
       tooltipTitle: (item) => `${item.label || '-'} Order Volume`,
       tooltipValue: (item, value) => formatFullMetricValue(state.overview.volumeMetric, value, OVERVIEW_METRIC_UNITS),
-      showGrid: false,
-      showXAxisLabels: false,
       showValueBadges: false,
-      padding: { top: 12, right: 16, bottom: 12, left: 16 },
       limit: 12
     }));
     const productSeries = productSeriesFromMonthlyRows(elapsedMonthlyProductRows, state.overview.productMetric).filter(shouldIncludeSkuProductSeries);
@@ -7131,7 +7455,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
           : (totalCustomers > 0 ? customers / totalCustomers * 100 : 0);
         const shareLabel = `${share.toLocaleString('id-ID', { maximumFractionDigits: 1 })}%`;
         return `<div class="admin-customer-lifecycle-row is-${escapeHtml(row.key || '')}">
-          <div class="admin-customer-lifecycle-label"><strong>${escapeHtml(row.label || toTitleCase(row.key))}</strong><span>${escapeHtml(row.order_band || '')} per customer</span></div>
+          <div class="admin-customer-lifecycle-label"><strong>${escapeHtml(row.label || toTitleCase(row.key))}</strong><span>${escapeHtml(row.order_band || '')}</span></div>
           <div class="admin-customer-lifecycle-track" aria-hidden="true"><i style="--lifecycle-share:${share.toFixed(1)}%"></i></div>
           <div class="admin-customer-lifecycle-value"><strong>${escapeHtml(formatRegionalNumber(customers))}</strong><span>${escapeHtml(shareLabel)} · ${escapeHtml(formatRegionalNumber(orders))} orders</span></div>
         </div>`;
@@ -7153,7 +7477,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
   const repeatOrderMonthLabel = (monthKey, includeYear = false) => {
     const match = String(monthKey || '').match(/^(\d{4})-(\d{2})$/);
     if (!match) return monthKey || '-';
-    return new Intl.DateTimeFormat('en-US', {
+    return cachedDateFormat('en-US', {
       month: 'short',
       ...(includeYear ? { year: '2-digit' } : {}),
       timeZone: 'UTC'
@@ -7238,7 +7562,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
         maxValue: 100,
         padding: { top: 14, right: 16, bottom: 38, left: 62 },
         maxLabels: 6,
-        labelFont: '600 10px "Plus Jakarta Sans", sans-serif',
+        labelFont: '400 10.5px "Geist", Inter, system-ui, sans-serif',
         lineColor: '#8b5cf6'
       }
     ), 'No repeat-order history yet');
@@ -7747,6 +8071,22 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     });
   };
 
+  const renderDailyKpis = (dailyData) => {
+    const today = todayDate();
+    const todayRow = (dailyData.days || []).find((day) => day.date === today);
+    const todayNode = document.querySelector('[data-ed-daily-today]');
+    const todayMeta = document.querySelector('[data-ed-daily-today-meta]');
+    if (todayNode) todayNode.textContent = todayRow ? formatCellCurrency(todayRow.revenue || 0) : '—';
+    if (todayMeta) todayMeta.textContent = todayRow ? `${formatRegionalInteger(todayRow.qty || 0)} items so far` : 'Not in this month';
+    const elapsed = (dailyData.days || []).filter((day) => day.date <= today).length;
+    const monthMeta = document.querySelector('[data-ed-daily-month-meta]');
+    if (monthMeta) monthMeta.textContent = `${formatRegionalInteger(elapsed)} of ${formatRegionalInteger((dailyData.days || []).length)} days`;
+    const averageMeta = document.querySelector('[data-ed-daily-average-meta]');
+    if (averageMeta) averageMeta.textContent = `Over ${formatRegionalInteger(dailyData.averageDayCount || elapsed)} calendar days`;
+    if (dailyRefs.summaryRevenue) dailyRefs.summaryRevenue.textContent = formatCellCurrency(dailyData.totals.revenue || 0);
+    if (dailyRefs.summaryAverage) dailyRefs.summaryAverage.textContent = formatCellCurrency(dailyData.totals.avgRevenue || 0);
+  };
+
   const renderDailyTrend = (dailyData) => {
     const metric = DAILY_METRIC_LABELS[state.daily.metric] ? state.daily.metric : 'revenue';
     state.daily.metric = metric;
@@ -7757,26 +8097,27 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     if (dailyRefs.trendMeta) {
       const topDay = dailyData.totals.topDay;
       const topText = topDay && Number(topDay.revenue || topDay.qty || topDay.orders || 0) > 0
-        ? `Top day ${topDay.date} / ${formatCurrency(topDay.revenue || 0)}`
-        : 'No selling day yet';
-      dailyRefs.trendMeta.textContent = `${dailyData.label} / ${formatRegionalInteger(dailyData.totals.activeDayCount)} active days / ${topText}`;
+        ? `best day ${formatDashboardTime(new Date(`${topDay.date}T12:00:00Z`), 'UTC', { day: 'numeric', month: 'short' })}, ${formatCellCurrency(topDay.revenue || 0)}`
+        : 'no selling day yet';
+      dailyRefs.trendMeta.textContent = `${dailyData.label} · ${formatRegionalInteger(dailyData.totals.activeDayCount)} active days · ${topText}`;
     }
     if (dailyRefs.summaryRevenue) dailyRefs.summaryRevenue.textContent = formatCurrency(dailyData.totals.revenue || 0);
     if (dailyRefs.summaryQty) dailyRefs.summaryQty.textContent = formatRegionalInteger(dailyData.totals.qty || 0);
     if (dailyRefs.summaryOrders) dailyRefs.summaryOrders.textContent = formatRegionalInteger(dailyData.totals.orders || dailyData.distinctOrders || 0);
     if (dailyRefs.summaryAverage) dailyRefs.summaryAverage.textContent = formatCurrency(dailyData.totals.avgRevenue || 0);
-    drawChartSafely(dailyRefs.trendCanvas, () => drawLineChart(
-      dailyRefs.trendCanvas,
-      dailyTrendRows(dailyData),
+    // One bar per day of the month; days still to come stay empty.
+    const trendRows = dailyTrendRows(dailyData);
+    drawChartSafely(dailyRefs.trendCanvas, () => drawBarChart(dailyRefs.trendCanvas, trendRows, {
+      value: (row) => (row?.future ? 0 : Number(row?.[metric] || 0)),
+      label: (row) => String(Number(String(row?.date || row?.label || '').slice(-2)) || row?.label || ''),
       metric,
-      DAILY_METRIC_UNITS,
-      {
-        lineColor: dailyMetricColor(metric),
-        fillRgb: hexToRgbParts(dailyMetricColor(metric)),
-        maxLabels: 8,
-        padding: { top: 18, right: 18, bottom: 42, left: 82 }
-      }
-    ), 'No Daily trend yet');
+      unitsMap: DAILY_METRIC_UNITS,
+      tooltipTitle: (row) => row?.tooltipTitle || row?.label || '',
+      tooltipValue: (row, value) => formatFullMetricValue(metric, value, DAILY_METRIC_UNITS),
+      labelFont: '400 10.5px "Geist Mono", ui-monospace, monospace',
+      limit: 31
+    }), 'No Daily trend yet');
+    renderDailyKpis(dailyData);
   };
 
   const positionDailySheet = (month, today) => {
@@ -7803,93 +8144,70 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     });
   };
 
+  // A short column name for an account: "JG Shopee", "ZERO TikTok", or a custom column's own name.
+  const dailyAccountHeading = (account) => {
+    const key = `${account.key || ''} ${account.account || ''}`.toLowerCase();
+    const platform = String(account.platform || '').replace(/_/g, ' ').trim();
+    const brand = key.includes('zero') ? 'ZERO' : (key.includes('jenang') ? 'JG' : '');
+    if (account.manual || account.custom) return { main: account.label || account.account || platform, sub: platform };
+    const main = brand ? `${brand} ${toTitleCase(platform)}` : (toTitleCase(platform) || account.label || '');
+    const sub = !brand && account.account && String(account.account).toLowerCase() !== platform.toLowerCase() ? account.account : '';
+    return { main, sub };
+  };
+  const dailyCellMarkup = (qty, revenue, future) => (future
+    ? '<span class="daily-zero">–</span>'
+    : `<span class="daily-cell-qty${Number(qty || 0) > 0 ? '' : ' daily-zero'}">${formatDailyQty(Number(qty || 0))}</span><span class="daily-cell-rp">${Number(revenue || 0) > 0 ? escapeHtml(formatCellCurrency(revenue)) : ''}</span>`);
+
   const renderDailySheet = (dailyData) => {
     if (!dailyRefs.sheetHead || !dailyRefs.sheetBody || !dailyRefs.sheetFoot) return;
     const scrollTop = dailyRefs.sheetScroll?.scrollTop || 0;
     const scrollLeft = dailyRefs.sheetScroll?.scrollLeft || 0;
     const today = todayDate();
     const accounts = Array.isArray(dailyData.accounts) ? dailyData.accounts : [];
-    const columnCount = 1 + (accounts.length * 2) + 4;
-    const accountHeaders = accounts.map((account) => `
-      <th colspan="2" class="daily-account-header" title="${escapeHtml(account.label)}">
-        <span>${escapeHtml(account.platform)}</span>
-        <small>${escapeHtml(account.account || 'All accounts')}</small>
-      </th>
-    `).join('');
-    const accountSubheads = accounts.map(() => `
-      <th class="daily-subhead daily-qty-head">Qty</th>
-      <th class="daily-subhead">Revenue</th>
-    `).join('');
-
+    const columnCount = 1 + accounts.length + 2;
     dailyRefs.sheetHead.innerHTML = `
       <tr>
-        <th rowspan="2" class="daily-day-header">Day</th>
-        ${accountHeaders}
-        <th colspan="4" class="daily-total-header">Totals & Avg <span class="admin-info-dot" title="Right-side columns summarize each day. The footer shows month totals and calendar-day averages." aria-label="Right-side columns summarize each day. The footer shows month totals and calendar-day averages.">i</span></th>
-      </tr>
-      <tr>
-        ${accountSubheads}
-        <th class="daily-subhead daily-total-subhead daily-qty-head">Total Qty</th>
-        <th class="daily-subhead daily-total-subhead">Total Revenue</th>
-        <th class="daily-subhead daily-total-subhead daily-qty-head">Avg Qty</th>
-        <th class="daily-subhead daily-total-subhead">Avg Revenue</th>
-      </tr>
-    `;
-
+        <th class="daily-day-header" scope="col">Day</th>
+        ${accounts.map((account) => { const heading = dailyAccountHeading(account); return `<th scope="col" class="daily-account-header" title="${escapeHtml(account.label || '')}">${escapeHtml(heading.main)}${heading.sub ? `<small>${escapeHtml(heading.sub)}</small>` : ''}</th>`; }).join('')}
+        <th scope="col" class="daily-total-header">Total qty</th>
+        <th scope="col" class="daily-total-header">Total revenue</th>
+      </tr>`;
     if (!dailyData.days.length) {
       dailyRefs.sheetBody.innerHTML = `<tr><td colspan="${columnCount}" class="admin-empty">No days available.</td></tr>`;
       dailyRefs.sheetFoot.innerHTML = '';
       return;
     }
-
+    const now = new Date();
+    const untilLabel = `until ${String(now.getHours()).padStart(2, '0')}.${String(now.getMinutes()).padStart(2, '0')}`;
     dailyRefs.sheetBody.innerHTML = dailyData.days.map((day) => {
       const isToday = day.date === today;
-      const accountCells = accounts.map((account) => {
+      const future = day.date > today;
+      const cells = accounts.map((account) => {
         const accountDay = day.accounts.get(account.key) || { qty: 0, revenue: 0 };
-        return `
-          <td class="daily-number-cell daily-qty-cell">${dailyQtyMarkup(accountDay.qty)}</td>
-          <td class="daily-number-cell daily-rp-cell">${dailyRpMarkup(accountDay.revenue)}</td>
-        `;
+        return `<td class="daily-number-cell">${dailyCellMarkup(accountDay.qty, accountDay.revenue, future)}</td>`;
       }).join('');
       return `
-        <tr${isToday ? ' class="is-today"' : ''}>
-          <th scope="row" class="daily-day-cell"${isToday ? ' aria-current="date"' : ''}><strong>${escapeHtml(day.label)}</strong><small>${escapeHtml(day.date)}${isToday ? ' · Today' : ''}</small></th>
-          ${accountCells}
-          <td class="daily-number-cell daily-total-cell daily-qty-cell">${dailyQtyMarkup(day.qty)}</td>
-          <td class="daily-number-cell daily-total-cell daily-rp-cell">${dailyRpMarkup(day.revenue)}</td>
-          <td class="daily-number-cell daily-total-cell daily-qty-cell">${dailyQtyMarkup(day.avgQty, { average: true })}</td>
-          <td class="daily-number-cell daily-total-cell daily-rp-cell">${dailyRpMarkup(day.avgRevenue)}</td>
-        </tr>
-      `;
+        <tr class="${isToday ? 'is-today' : ''}${future ? ' is-future' : ''}">
+          <th scope="row" class="daily-day-cell" data-date="${escapeHtml(day.date)}"${isToday ? ' aria-current="date"' : ''}><strong>${escapeHtml(day.label)}</strong>${isToday ? `<small>Today · ${untilLabel}</small>` : ''}</th>
+          ${cells}
+          <td class="daily-number-cell daily-total-cell">${future ? '<span class="daily-zero">–</span>' : `<span class="daily-cell-qty">${formatDailyQty(Number(day.qty || 0))}</span>`}</td>
+          <td class="daily-number-cell daily-total-cell">${future ? '<span class="daily-zero">–</span>' : `<span class="daily-cell-total">${escapeHtml(formatCellCurrency(day.revenue || 0))}</span>`}</td>
+        </tr>`;
     }).join('');
-
-    const totalAccountCells = accounts.map((account) => `
-      <td class="daily-number-cell daily-qty-cell">${dailyQtyMarkup(account.qty)}</td>
-      <td class="daily-number-cell daily-rp-cell">${dailyRpMarkup(account.revenue)}</td>
-    `).join('');
-    const averageAccountCells = accounts.map((account) => `
-      <td class="daily-number-cell daily-qty-cell">${dailyQtyMarkup(account.avgQty, { average: true })}</td>
-      <td class="daily-number-cell daily-rp-cell">${dailyRpMarkup(account.avgRevenue)}</td>
-    `).join('');
-
+    // The month's total and the average per calendar day stay pinned under the days.
     dailyRefs.sheetFoot.innerHTML = `
-      <tr>
+      <tr class="daily-foot-total">
         <th scope="row" class="daily-day-cell"><strong>Total</strong><small>${escapeHtml(dailyData.label)}</small></th>
-        ${totalAccountCells}
-        <td class="daily-number-cell daily-total-cell daily-qty-cell">${dailyQtyMarkup(dailyData.totals.qty)}</td>
-        <td class="daily-number-cell daily-total-cell daily-rp-cell">${dailyRpMarkup(dailyData.totals.revenue)}</td>
-        <td class="daily-number-cell daily-total-cell daily-qty-cell">${dailyQtyMarkup(dailyData.totals.avgQty, { average: true })}</td>
-        <td class="daily-number-cell daily-total-cell daily-rp-cell">${dailyRpMarkup(dailyData.totals.avgRevenue)}</td>
+        ${accounts.map((account) => `<td class="daily-number-cell">${dailyCellMarkup(account.qty, account.revenue, false)}</td>`).join('')}
+        <td class="daily-number-cell daily-total-cell"><span class="daily-cell-qty">${formatDailyQty(Number(dailyData.totals.qty || 0))}</span></td>
+        <td class="daily-number-cell daily-total-cell"><span class="daily-cell-total">${escapeHtml(formatCellCurrency(dailyData.totals.revenue || 0))}</span></td>
       </tr>
-      <tr>
-        <th scope="row" class="daily-day-cell"><strong>Avg / day</strong><small>${formatRegionalInteger(dailyData.averageDayCount)} days</small></th>
-        ${averageAccountCells}
-        <td class="daily-number-cell daily-total-cell daily-qty-cell">${dailyQtyMarkup(dailyData.totals.avgQty, { average: true })}</td>
-        <td class="daily-number-cell daily-total-cell daily-rp-cell">${dailyRpMarkup(dailyData.totals.avgRevenue)}</td>
-        <td class="daily-number-cell daily-total-cell daily-qty-cell">${dailyQtyMarkup(dailyData.totals.accountCount ? dailyData.totals.avgQty / dailyData.totals.accountCount : 0, { average: true })}</td>
-        <td class="daily-number-cell daily-total-cell daily-rp-cell">${dailyRpMarkup(dailyData.totals.accountCount ? dailyData.totals.avgRevenue / dailyData.totals.accountCount : 0)}</td>
-      </tr>
-    `;
+      <tr class="daily-foot-average">
+        <th scope="row" class="daily-day-cell"><strong>Average per day</strong><small>${formatRegionalInteger(dailyData.averageDayCount)} days</small></th>
+        ${accounts.map((account) => `<td class="daily-number-cell"><span class="daily-cell-qty">${formatDailyQty(Number(account.avgQty || 0), { average: true })}</span><span class="daily-cell-rp">${Number(account.avgRevenue || 0) > 0 ? escapeHtml(formatCellCurrency(account.avgRevenue)) : ''}</span></td>`).join('')}
+        <td class="daily-number-cell daily-total-cell"><span class="daily-cell-qty">${formatDailyQty(Number(dailyData.totals.avgQty || 0), { average: true })}</span></td>
+        <td class="daily-number-cell daily-total-cell"><span class="daily-cell-total">${escapeHtml(formatCellCurrency(dailyData.totals.avgRevenue || 0))}</span></td>
+      </tr>`;
     if (dailyRefs.sheetScroll) {
       dailyRefs.sheetScroll.scrollTop = scrollTop;
       dailyRefs.sheetScroll.scrollLeft = scrollLeft;
@@ -7903,7 +8221,8 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     if (dailyRefs.status) {
       const orderCount = Number(dailyData.totals.orders || dailyData.distinctOrders || 0);
       const sourceRows = Number(dailyData.rowCount || dailyData.rows?.length || 0);
-      dailyRefs.status.textContent = `${dailyData.label} / ${formatRegionalInteger(dailyData.days.length)} days / ${formatRegionalInteger(dailyData.totals.accountCount)} account columns / ${formatRegionalInteger(orderCount)} orders${sourceRows ? ` / ${formatRegionalInteger(sourceRows)} source rows` : ''}`;
+      dailyRefs.status.textContent = `${dailyData.label} · ${formatRegionalInteger(orderCount)} orders across ${formatRegionalInteger(dailyData.totals.accountCount)} accounts · opens on today`;
+      void sourceRows;
     }
     if (dailyRefs.exportButton) dailyRefs.exportButton.disabled = false;
     renderDailyPlatformOptions(dailyData);
@@ -8317,6 +8636,60 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     return getOverviewAccountColor(hash >>> 0);
   };
 
+  // "JG Shopee", "ZERO TikTok", "WhatsApp"… with the account's colour from the one palette.
+  const ORDER_CHANNEL_ORDER = ['jenang-gemi-shopee', 'zero-shopee', 'jenang-gemi-tiktok', 'zero-tiktok'];
+  const orderChannelLabel = (row) => {
+    const key = String(row?.account_key || '').toLowerCase();
+    const platform = normalizeOrderFilterValue(row?.platform || '');
+    const brand = key.includes('zero') ? 'ZERO' : (key.includes('jenang') ? 'JG' : '');
+    const platformName = { shopee: 'Shopee', tiktok: 'TikTok', tokopedia: 'Tokopedia', whatsapp: 'WhatsApp', 'walk-in': 'Walk-in', walk_in: 'Walk-in', website: 'Website', partner: 'Partner' }[platform] || toTitleCase(platform || 'Other');
+    const index = ORDER_CHANNEL_ORDER.findIndex((candidate) => key.includes(candidate));
+    const palette = getThemePalette();
+    return { label: brand && ['shopee', 'tiktok', 'tokopedia'].includes(platform) ? `${brand} ${platformName}` : platformName, color: index >= 0 ? palette.categorical[index] : palette.others };
+  };
+  const orderBuyerPlace = (address) => {
+    const parts = String(address || '').split(',').map((part) => part.trim()).filter(Boolean);
+    const place = parts.filter((part) => /^(kota|kab|kabupaten)\b/i.test(part) || /\b(jawa|sumatera|sumatra|kalimantan|sulawesi|bali|papua|maluku|nusa|banten|jakarta|yogyakarta|aceh|riau|jambi|bengkulu|lampung|gorontalo)\b/i.test(part));
+    return place.slice(-2).join(', ');
+  };
+  const formatOrderShortTime = (timestamp) => {
+    const date = timestamp ? new Date(timestamp) : null;
+    if (!date || Number.isNaN(date.getTime())) return '–';
+    const day = dashboardDateKey(date);
+    const time = formatDashboardTime(date, state.timezone, { hour: '2-digit', minute: '2-digit', hour12: false }).replace(':', '.');
+    return day === todayDate() ? time : `${formatDashboardTime(date, state.timezone, { day: 'numeric', month: 'short' })}, ${time}`;
+  };
+
+  // Channel chips above the table: every channel in the loaded orders with its count; one tap filters to it.
+  const renderOrderChannelChips = () => {
+    const host = document.querySelector('[data-ed-order-channels]');
+    if (!host) return;
+    const counts = new Map();
+    const orderIds = new Map();
+    state.orders.rows.forEach((row) => {
+      const key = orderAccountFilterKey(row);
+      if (!key) return;
+      if (!orderIds.has(key)) orderIds.set(key, new Set());
+      orderIds.get(key).add(String(row.order_id || ''));
+      if (!counts.has(key)) counts.set(key, orderChannelLabel(row));
+    });
+    const selected = new Set((state.orders.filters.accounts || []).map((value) => normalizeOrderFilterValue(value)));
+    const total = new Set(state.orders.rows.map((row) => String(row.order_id || ''))).size;
+    const chips = Array.from(counts.entries()).sort((left, right) => orderIds.get(right[0]).size - orderIds.get(left[0]).size);
+    host.innerHTML = `<button type="button" class="ed-channel-chip" data-ed-order-channel="" aria-pressed="${selected.size ? 'false' : 'true'}">All channels <b>${formatRegionalInteger(total)}</b></button>${chips.map(([key, channel]) => `<button type="button" class="ed-channel-chip" data-ed-order-channel="${escapeHtml(key)}" aria-pressed="${selected.has(normalizeOrderFilterValue(key)) ? 'true' : 'false'}"><i style="background:${channel.color}" aria-hidden="true"></i>${escapeHtml(channel.label)} <b>${formatRegionalInteger(orderIds.get(key).size)}</b></button>`).join('')}`;
+  };
+  document.addEventListener('click', (event) => {
+    const chip = event.target instanceof Element ? event.target.closest('[data-ed-order-channel]') : null;
+    if (!chip) return;
+    const key = chip.getAttribute('data-ed-order-channel') || '';
+    state.orders.filters.accounts = key ? [key] : [];
+    resetOrderRenderWindow();
+    syncOrderLoadedAll();
+    syncOrderFilterControls();
+    renderOrders();
+    ensureEnoughOrderRows().catch(showOrderLoadError);
+  });
+
 	  const renderOrders = (data = state.orders.data) => {
     if (data) state.orders.data = data;
     renderOrdersPaymentAudit();
@@ -8342,8 +8715,8 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     if (!ordersRefs.tableBody) return;
     const contactButton = (value, label) => {
       const text = String(value || '').trim();
-      if (!text) return '-';
-      return `<button type="button" class="admin-order-view-btn" data-order-popover="${escapeHtml(text)}" aria-label="View ${escapeHtml(label)}">View</button>`;
+      if (!text) return '';
+      return `<button type="button" class="admin-order-view-btn" data-order-popover="${escapeHtml(text)}" aria-label="View ${escapeHtml(label)}">${escapeHtml(label === 'phone' ? 'Phone' : 'Address')}</button>`;
     };
     if (!visibleRows.length) {
       const message = state.orders.loading
@@ -8351,11 +8724,11 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
         : (hasOrderFilters()
           ? (state.orders.loadedAll ? 'No orders match the current filters.' : 'No loaded orders match the current filters yet.')
           : (state.orders.loadedAll ? 'No stored orders found.' : 'No stored orders found in the loaded window yet.'));
-	      ordersRefs.tableBody.innerHTML = `<tr><td colspan="12" class="admin-empty">${escapeHtml(message)}</td></tr>`;
+	      ordersRefs.tableBody.innerHTML = `<tr><td colspan="10" class="admin-empty">${escapeHtml(message)}</td></tr>`;
 	      return;
 	    }
-	    ordersRefs.tableBody.innerHTML = renderRows(visibleRows, 12, (row) => {
-	      const platform = `${row.platform || '-'}${row.account_key ? ` / ${row.account_key}` : ''}`;
+	    renderOrderChannelChips();
+	    ordersRefs.tableBody.innerHTML = renderRows(visibleRows, 10, (row) => {
 	      const orderId = String(row.order_id || '').trim();
 	      const orderAccent = orderIdAccent(orderId);
 	      const productLabel = row.product_name || 'Unlinked SKU';
@@ -8364,7 +8737,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
         : (row.allocation_error ? `Allocation needs review: ${row.allocation_error}` : 'No PO allocation');
 	      const poNumbers = Array.isArray(row.allocations) && row.allocations.length
 	        ? [...new Set(row.allocations.map((item) => item.po_number).filter(Boolean))].join(', ')
-	        : '-';
+	        : '–';
 	      const paymentStatus = orderPaymentStatus(row);
       const canceled = orderCancellationStatus(row) === 'canceled';
       const detailUrl = orderId ? `../order/?order_id=${encodeURIComponent(orderId)}` : '';
@@ -8381,26 +8754,31 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
             : (marketplaceOrder
               ? 'Funds not released'
               : 'Payment outstanding')));
-      const paymentDot = directOrder && paymentStatus === 'unpaid'
-        ? `<button type="button" class="admin-order-payment-dot is-unpaid" data-confirm-order-payment="${escapeHtml(orderId)}" title="${escapeHtml(paymentTitle)}" aria-label="${escapeHtml(paymentTitle)}"></button>`
-        : `<span class="admin-order-payment-dot is-${escapeHtml(paymentStatus)}" title="${escapeHtml(paymentTitle)}" aria-label="${escapeHtml(paymentTitle)}"></span>`;
+      // Funds as a status mark: text, a thin border and a dot.
+      const fundsLabel = paymentStatus === 'paid' ? (marketplaceOrder ? 'Released' : 'Paid')
+        : (paymentStatus === 'canceled' ? 'Canceled' : (marketplaceOrder ? 'In escrow' : 'Unpaid'));
+      const fundsTone = paymentStatus === 'paid' ? 'is-good' : (paymentStatus === 'canceled' ? 'is-bad' : (marketplaceOrder ? '' : 'is-warn'));
+      const funds = directOrder && paymentStatus === 'unpaid'
+        ? `<button type="button" class="ed-pill is-warn admin-order-payment-dot is-unpaid" data-confirm-order-payment="${escapeHtml(orderId)}" title="${escapeHtml(paymentTitle)}">${fundsLabel}</button>`
+        : `<span class="ed-pill ${fundsTone}" title="${escapeHtml(paymentTitle)}">${fundsLabel}</span>`;
+      const channel = orderChannelLabel(row);
+      const place = orderBuyerPlace(row.address);
+      const timestamp = row.order_create_time || row.timestamp;
 	      return `
 	        <tr${canceled ? ' class="is-canceled"' : ''}${detailUrl ? ` data-order-detail-url="${escapeHtml(detailUrl)}" tabindex="0" role="link" aria-label="Open order ${escapeHtml(orderId)} breakdown in a new tab"` : ''}>
-	          <td>${escapeHtml(formatOrderTimestamp(row.order_create_time || row.timestamp))}</td>
-	          <td><strong class="admin-order-id"${orderAccent ? ` style="--admin-order-id-color: ${orderAccent}; --admin-order-id-rgb: ${hexToRgbParts(orderAccent)}"` : ''}>${escapeHtml(orderId)}</strong></td>
-	          <td>${escapeHtml(platform)}</td>
-          <td class="admin-order-product" title="${escapeHtml(productLabel)}"><strong>${escapeHtml(productLabel)}</strong></td>
-          <td>${formatCompactNumber(row.quantity || 0)}</td>
-          <td title="${escapeHtml(allocation)}">${escapeHtml(poNumbers)}</td>
-	          <td title="Recalculated net revenue allocated to this order line">${formatCellCurrency(orderNetRevenue(row))}</td>
-	          <td title="Static average COGS from SKU DB">${formatCellCurrency(row.cogs || 0)}</td>
-	          <td class="admin-order-wallet-cell">${paymentDot}</td>
-	          <td>${contactButton(row.username, 'username')}</td>
-	          <td>${contactButton(row.address, 'address')}</td>
-	          <td>${contactButton(row.phone, 'phone')}</td>
+	          <td class="admin-order-time" title="${escapeHtml(formatOrderTimestamp(timestamp))}">${escapeHtml(formatOrderShortTime(timestamp))}</td>
+	          <td><span class="admin-order-id"${orderAccent ? ` style="--admin-order-id-color: ${orderAccent}; --admin-order-id-rgb: ${hexToRgbParts(orderAccent)}"` : ''}>${escapeHtml(orderId)}</span></td>
+	          <td class="admin-order-channel"><i style="background:${channel.color}" aria-hidden="true"></i>${escapeHtml(channel.label)}</td>
+          <td class="admin-order-product">${escapeHtml(productLabel)}</td>
+          <td class="is-num">${formatCompactNumber(row.quantity || 0)}</td>
+          <td class="admin-order-po" title="${escapeHtml(allocation)}">${escapeHtml(poNumbers)}</td>
+	          <td class="is-num" title="Recalculated net revenue allocated to this order line">${formatCellCurrency(orderNetRevenue(row))}</td>
+	          <td class="is-num" title="Static average COGS from SKU DB">${formatCellCurrency(row.cogs || 0)}</td>
+	          <td class="admin-order-wallet-cell">${funds}</td>
+	          <td class="admin-order-buyer"><strong>${escapeHtml(String(row.username || '').trim() || '–')}</strong>${place ? `<small>${escapeHtml(place)}</small>` : ''}<span class="admin-order-buyer-more">${row.address ? contactButton(row.address, 'address') : ''}${row.phone ? contactButton(row.phone, 'phone') : ''}</span></td>
 	        </tr>
 	      `;
-	    }, 'No loaded orders match the current filters yet.');
+    }, 'No loaded orders match the current filters yet.');
 	  };
 
   const openOrderBreakdown = (row) => {
@@ -8685,10 +9063,10 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	          </span>
 	          <small>${formatRegionalInteger(totals.known_balance_count || 0)} of ${formatRegionalInteger(wallets.length)} live balances</small>
 	        </td>
-	        <td>${formatCurrency(totals.released_month_total || 0)}</td>
-	        <td><strong>${balanceKnown ? formatCurrency(totals.wallet_balance || 0) : 'Unavailable'}</strong></td>
-	        <td>${formatCurrency(totals.outstanding_total || 0)}</td>
-	        <td class="admin-wallet-orders-cell" title="Total outstanding orders">${formatRegionalInteger(totals.outstanding_orders || 0)}</td>
+	        <td class="is-num">${formatCurrency(totals.released_month_total || 0)}</td>
+	        <td class="is-num"><strong>${balanceKnown ? formatCurrency(totals.wallet_balance || 0) : 'Unavailable'}</strong></td>
+	        <td class="is-num">${formatCurrency(totals.outstanding_total || 0)}</td>
+	        <td class="is-num admin-wallet-orders-cell" title="Total outstanding orders">${formatRegionalInteger(totals.outstanding_orders || 0)}</td>
 	        <td class="admin-wallet-action-cell">
 	          <div class="admin-wallet-balance-summary">
 	            <span><span class="admin-wallet-updated">Totals</span></span>
@@ -8777,6 +9155,82 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	    walletRefs.apiOutput.textContent = JSON.stringify(payload, null, 2);
 	  };
 
+	  // Weekly releases, this month against last month's pace, and the oldest unreleased order
+	  // (api/wallet ?action=release_history). Fetched only while the Wallet view is open.
+	  const WALLET_RELEASE_HISTORY_TTL_MS = 5 * 60 * 1000;
+	  const WALLET_PLATFORM_NAMES = { shopee: 'Shopee', tiktok: 'TikTok' };
+	  const renderWalletReleaseHistory = () => {
+	    const history = state.wallet.releaseHistory;
+	    if (!history || state.activeView !== 'wallet') return;
+	    const month = history.month || {};
+	    if (walletRefs.releasedChange) {
+	      const change = Number(month.change_percent);
+	      const hasChange = month.change_percent !== null && month.change_percent !== undefined && Number.isFinite(change);
+	      walletRefs.releasedChange.textContent = hasChange ? `${change >= 0 ? '+' : '−'}${Math.abs(change).toFixed(1)}%` : '';
+	      walletRefs.releasedChange.dataset.tone = hasChange ? (change >= 0 ? 'up' : 'down') : '';
+	      if (walletRefs.releasedMeta) walletRefs.releasedMeta.textContent = hasChange ? `vs ${month.previous_label || 'last month'} pace` : 'Paid out by the marketplaces';
+	    }
+	    const oldest = history.oldest_unreleased || {};
+	    if (walletRefs.oldest) walletRefs.oldest.textContent = oldest.days === null || oldest.days === undefined ? 'None' : `${oldest.days} ${Number(oldest.days) === 1 ? 'day' : 'days'}`;
+	    if (walletRefs.oldestMeta) {
+	      const overdue = oldest.overdue || {};
+	      const platforms = Object.entries(overdue.by_platform || {}).map(([platform, count]) => `${formatRegionalInteger(count)} ${WALLET_PLATFORM_NAMES[platform] || platform}`);
+	      walletRefs.oldestMeta.textContent = oldest.days === null || oldest.days === undefined
+	        ? 'Every order has been paid out'
+	        : Number(overdue.orders || 0) > 0
+	          ? `${platforms.join(', ')} ${Number(overdue.orders) === 1 ? 'order' : 'orders'} over ${oldest.overdue_days} days, follow up`
+	          : `All within ${oldest.overdue_days} days`;
+	    }
+	    if (walletRefs.oldestCard) walletRefs.oldestCard.classList.toggle('is-warn', Number(oldest.overdue?.orders || 0) > 0);
+	    const weeks = Array.isArray(history.weeks) ? history.weeks : [];
+	    const accounts = Array.isArray(history.accounts) ? history.accounts : [];
+	    const series = accounts.map((account) => {
+	      const channel = orderChannelLabel({ platform: account.platform, account_key: account.account_key });
+	      return { key: `${account.platform}|${account.account_key}`, label: channel.label || account.label || account.account_key, color: channel.color };
+	    });
+	    const items = weeks.map((week, index) => ({
+	      label: week.label,
+	      tooltipTitle: `Week of ${week.label}`,
+	      accounts: Object.fromEntries(accounts.map((account) => [`${account.platform}|${account.account_key}`, { released: Number(account.values?.[index] || 0) }]))
+	    }));
+	    if (walletRefs.releaseMeta) {
+	      const total = items.reduce((sum, item) => sum + Object.values(item.accounts).reduce((inner, row) => inner + row.released, 0), 0);
+	      walletRefs.releaseMeta.textContent = `Money released per week, last ${weeks.length} weeks · ${formatCurrency(total)}`;
+	    }
+	    drawChartSafely(walletRefs.releaseChart, () => drawStackedBarChart(walletRefs.releaseChart, items, {
+	      series,
+	      metric: 'released',
+	      unitsMap: { released: 'idr' },
+	      groupKey: 'accounts',
+	      label: (item) => item.label,
+	      tooltipTitle: (item) => item.tooltipTitle,
+	      includeEmptyItems: true,
+	      sortItems: false,
+	      showLegend: true,
+	      limit: weeks.length || 12
+	    }), 'No money released in the last 12 weeks');
+	  };
+	  const loadWalletReleaseHistory = async ({ force = false } = {}) => {
+	    if (state.wallet.releaseHistoryLoading) return;
+	    if (!force && state.wallet.releaseHistory && isFresh(state.wallet.releaseHistoryAt, WALLET_RELEASE_HISTORY_TTL_MS)) {
+	      renderWalletReleaseHistory();
+	      return;
+	    }
+	    state.wallet.releaseHistoryLoading = true;
+	    try {
+	      const data = await requestJson(walletActionUrl('release_history', { weeks: 12 }), { timeoutMs: 30000 });
+	      if (data && data.ok !== false) {
+	        state.wallet.releaseHistory = data;
+	        state.wallet.releaseHistoryAt = Date.now();
+	      }
+	    } catch (_error) {
+	      if (walletRefs.releaseMeta && !state.wallet.releaseHistory) walletRefs.releaseMeta.textContent = 'Weekly releases could not be loaded';
+	    } finally {
+	      state.wallet.releaseHistoryLoading = false;
+	    }
+	    renderWalletReleaseHistory();
+	  };
+
 	  const renderWallet = (data = state.wallet.data) => {
 	    if (data) {
 	      state.wallet.data = data;
@@ -8790,6 +9244,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 
 	    setWalletMode(state.wallet.mode);
 	    renderWalletApiOutput();
+	    loadWalletReleaseHistory().catch(() => {});
 	    if (walletRefs.balance) {
 	      walletRefs.balance.textContent = walletTotalBalanceKnown(totals) ? formatCurrency(totals.wallet_balance || 0) : 'Unavailable';
 	    }
@@ -8836,10 +9291,10 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	            <tr class="${balanceKnown ? '' : 'admin-wallet-row-unset'}">
 	              <td class="admin-wallet-account">
 	                <span class="admin-wallet-account-title">
-	                  <strong>${escapeHtml(wallet.label || wallet.account_key || '-')}</strong>
-	                  <button type="button" class="admin-wallet-set-link" data-wallet-balance-toggle data-wallet-key="${escapeHtml(walletKey)}" ${disabled ? 'disabled' : ''}>${editorOpen ? 'Close' : 'Set'}</button>
+	                  <i style="background:${orderChannelLabel({ platform: wallet.platform, account_key: wallet.account_key }).color}" aria-hidden="true"></i>
+	                  <strong>${escapeHtml(orderChannelLabel({ platform: wallet.platform, account_key: wallet.account_key }).label)}</strong>
 	                </span>
-	                <small>${escapeHtml(walletPlatformLabel(wallet.platform))} / ${escapeHtml(wallet.account_key || '-')}</small>
+	                <small>${escapeHtml(wallet.label || walletPlatformLabel(wallet.platform))}</small>
 	                ${editorOpen ? `
 	                  <div class="admin-wallet-balance-control">
 	                    <input class="admin-wallet-balance-amount" type="number" min="0" step="1" inputmode="numeric" value="${balanceKnown ? balance : ''}" data-wallet-balance-amount aria-label="Wallet balance for ${escapeHtml(wallet.label || wallet.account_key || 'wallet')}" ${disabled ? 'disabled' : ''}>
@@ -8848,13 +9303,14 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	                  </div>
 	                ` : ''}
 	              </td>
-	              <td>${formatCurrency(wallet.released_month_total || 0)}</td>
-	              <td><strong>${balanceKnown ? formatCurrency(balance) : 'Unavailable'}</strong></td>
-	              <td>${formatCurrency(wallet.outstanding_total || 0)}</td>
-	              <td class="admin-wallet-orders-cell" title="Outstanding orders">${walletOrderCounts(wallet)}</td>
+	              <td class="is-num">${formatCurrency(wallet.released_month_total || 0)}</td>
+	              <td class="is-num"><strong>${balanceKnown ? formatCurrency(balance) : 'Unavailable'}</strong></td>
+	              <td class="is-num">${formatCurrency(wallet.outstanding_total || 0)}</td>
+	              <td class="is-num admin-wallet-orders-cell" title="Outstanding orders">${walletOrderCounts(wallet)}</td>
 	              <td class="admin-wallet-action-cell">
 	                <div class="admin-wallet-balance-summary">
-	                  <span><span class="admin-wallet-updated">${escapeHtml(walletMutationLabel(wallet))}</span></span>
+	                  <span class="admin-wallet-updated">${escapeHtml(walletMutationLabel(wallet))}</span>
+	                  <button type="button" class="admin-wallet-set-link" data-wallet-balance-toggle data-wallet-key="${escapeHtml(walletKey)}" ${disabled ? 'disabled' : ''}>${editorOpen ? 'Close' : 'Set'}</button>
 	                </div>
 	              </td>
 	            </tr>
@@ -10021,7 +10477,7 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
     const calendarStart = new Date(first);
     const weekday = (calendarStart.getDay() + 6) % 7;
     calendarStart.setDate(calendarStart.getDate() - weekday);
-    const monthFormatter = new Intl.DateTimeFormat(getRegionalDateLocale(), { timeZone: state.timezone, month: 'long', year: 'numeric' });
+    const monthFormatter = cachedDateFormat(getRegionalDateLocale(), { timeZone: state.timezone, month: 'long', year: 'numeric' });
     ordersRefs.dateMonth.textContent = monthFormatter.format(first);
     const today = todayDate();
     const { startDate, endDate } = state.orders.filters;
@@ -10135,7 +10591,6 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
     drawBarChart(homeRefs.hourCanvas, hourOfDay, {
       value: (item) => item[state.home.metric] || 0,
       label: (item) => String(Number(item.hour || 0)),
-      color: () => SOURCE_COLORS.facebook,
       metric: state.home.metric,
       unitsMap: HOME_METRIC_UNITS,
       valueLabel: (_item, value) => formatRegionalInteger(value),
@@ -10215,7 +10670,7 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
     const isDetail = state.website.screen === 'detail' && Boolean(state.website.site);
     const siteConfig = WEBSITE_SITE_LABELS[state.website.site] || null;
 
-    if (websiteRefs.selector) websiteRefs.selector.hidden = isDetail;
+    if (websiteRefs.selector) websiteRefs.selector.hidden = false;
     if (websiteRefs.detail) websiteRefs.detail.hidden = !isDetail;
     if (websiteRefs.header) websiteRefs.header.classList.toggle('is-detail', isDetail);
     websiteRefs.backButtons.forEach((button) => {
@@ -10243,15 +10698,16 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
     renderWebsitePaidMetrics();
   };
 
+  // Websites opens straight into a site, like the board: the storefronts are tabs above it, not a hub.
   const showWebsiteSelector = () => {
-    state.website.screen = 'select';
-    state.website.site = '';
-    renderWebsiteShell();
+    const site = WEBSITE_SITE_LABELS[state.website.lastSite] ? state.website.lastSite : 'jenang_gemi';
+    openWebsiteSite(site).catch(() => {});
   };
 
 	  const openWebsiteSite = async (site) => {
 	    if (!WEBSITE_SITE_LABELS[site]) return;
 	    state.website.site = site;
+	    state.website.lastSite = site;
 	    state.website.screen = 'detail';
 	    renderWebsiteShell();
 	    const hasMatchingSiteData = state.website.data?.meta?.site === site;
@@ -10301,7 +10757,7 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
   const formatVoucherWindow = (value) => {
     if (!value) return '-';
     const parsed = new Date(`${value}:00+07:00`);
-    return Number.isNaN(parsed.getTime()) ? value : new Intl.DateTimeFormat(getRegionalDateLocale(), {
+    return Number.isNaN(parsed.getTime()) ? value : cachedDateFormat(getRegionalDateLocale(), {
       dateStyle: 'medium',
       timeStyle: 'short',
       timeZone: 'Asia/Jakarta'
@@ -10515,7 +10971,7 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
     gridStart.setDate(firstDay.getDate() - startOffset);
     const today = todayDate();
     const bounds = zeroDiscountBounds();
-    zeroStoreRefs.calendarMonth.textContent = new Intl.DateTimeFormat(getRegionalDateLocale(), {
+    zeroStoreRefs.calendarMonth.textContent = cachedDateFormat(getRegionalDateLocale(), {
       timeZone: state.timezone,
       month: 'long',
       year: 'numeric'
@@ -10610,7 +11066,7 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
       : `${text.replace(' ', 'T')}Z`;
     const date = new Date(normalized);
     if (!Number.isFinite(date.getTime())) return text;
-    return new Intl.DateTimeFormat(getRegionalDateLocale(), {
+    return cachedDateFormat(getRegionalDateLocale(), {
       timeZone: state.timezone,
       day: 'numeric',
       month: 'short',
@@ -11013,14 +11469,14 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
 	    }
 	    if (state.activeView === 'wallet') {
 	      await loadWalletSafely({ force: true, preferStale: false, background: true });
-	      if (canStartBackgroundPageWork()) preloadOrderMemory({ reset: true, repair: true }).catch(() => {});
+	      markViewsStale(['orders']);
 	      return;
 		    }
 	    if (state.activeView === 'daily') {
 	      await loadDailySafely({ force: true, preferStale: true, background: true });
 	      return;
 	    }
-	    if (canStartBackgroundPageWork()) preloadOrderMemory({ reset: true, repair: true }).catch(() => {});
+	    markViewsStale(['orders']);
 	  };
 
   const runMarketplaceRefresh = async (options = {}) => {
@@ -11357,6 +11813,8 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
     state.orders.activeFiltersSignature = '';
     state.orders.platformsRenderSignature = '';
 	    renderOrdersIfActive();
+    // The order windows changed under the open Orders view: load the first ones again.
+    if (state.activeView === 'orders') window.setTimeout(() => ensureEnoughOrderRows().catch(showOrderLoadError), 0);
 	  };
 
 	  const writeOrdersClientCache = () => {
@@ -11479,8 +11937,15 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
       while (!state.orders.loadedAll && loadedWindows < maxWindows) {
         const rows = filteredOrderRows();
         if (findingCanceledOrders && rows.length > 0) break;
-        const needsViewportFill = ordersRefs.scroll
-          ? ordersRefs.scroll.scrollHeight <= ordersRefs.scroll.clientHeight + 24
+        // The table scrolls inside its card on wide screens; on phones it grows with the page, so
+        // "full" there means the table reaches the bottom of the window.
+        const scroller = ordersRefs.scroll;
+        const scrollerStyle = scroller ? getComputedStyle(scroller) : null;
+        const scrollsInside = Boolean(scrollerStyle && /auto|scroll/.test(scrollerStyle.overflowY) && scrollerStyle.maxHeight !== 'none');
+        const needsViewportFill = scroller
+          ? (scrollsInside
+            ? scroller.scrollHeight <= scroller.clientHeight + 24
+            : scroller.getBoundingClientRect().bottom <= window.innerHeight + 24)
           : rows.length < ORDER_BOOTSTRAP_MIN_ROWS;
         if (rows.length >= ORDER_BOOTSTRAP_MIN_ROWS && !needsViewportFill) break;
         const progressSignature = orderLoadProgressSignature();
@@ -11497,63 +11962,6 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
     }
   };
 
-	  let orderMemoryPreloadPromise = null;
-	  const preloadOrderMemory = async (options = {}) => {
-	    if (state.activeView === 'orders' || !canStartBackgroundPageWork()) {
-	      return {
-	        rows: state.orders.rows.length,
-	        loadedAll: state.orders.loadedAll,
-	        skipped: true
-	      };
-	    }
-	    if (orderMemoryPreloadPromise && !options.reset) return orderMemoryPreloadPromise;
-    if (options.reset) {
-      state.orders.monthsSignature = '';
-      state.orders.loadedAt = 0;
-    }
-
-    orderMemoryPreloadPromise = (async () => {
-      if (!state.overview.data && !options.skipOverviewRefresh) {
-        loadOverviewSafely({
-          background: true,
-          preferStale: false,
-          useCache: true,
-          skipHourly: true
-        }).catch(() => {});
-      }
-      if (!state.orders.monthRanges.length || options.reset) {
-        resetOrderWindowsFromOverview();
-      }
-      syncOrderLoadedAll();
-
-      let windowsLoaded = 0;
-      while (
-        state.activeView !== 'orders' &&
-        canStartBackgroundPageWork() &&
-        !state.orders.loadedAll &&
-        state.orders.rows.length < ORDER_BACKGROUND_TARGET_ROWS &&
-        windowsLoaded < ORDER_BACKGROUND_MAX_WINDOWS
-      ) {
-        const progressSignature = orderLoadProgressSignature();
-        await loadNextOrderWindow({ repair: Boolean(options.repair) });
-        if (orderLoadProgressSignature() === progressSignature) break;
-        windowsLoaded += 1;
-        await wait(BACKGROUND_TASK_DELAY_MS);
-	      }
-	      state.orders.loadedAt = Date.now();
-	      writeOrdersClientCache();
-	      return {
-	        rows: state.orders.rows.length,
-	        loadedAll: state.orders.loadedAll
-	      };
-    })();
-
-    try {
-      return await orderMemoryPreloadPromise;
-    } finally {
-      orderMemoryPreloadPromise = null;
-    }
-  };
 
   const loadOrders = async (options = {}) => {
     if (!options.force && state.orders.data) {
@@ -11591,7 +11999,7 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
     state.orders.loading = false;
     const message = error instanceof Error ? error.message : 'Unable to load orders.';
     if (ordersRefs.tableBody && !state.orders.rows.length) {
-      ordersRefs.tableBody.innerHTML = `<tr><td colspan="12" class="admin-empty">${escapeHtml(message)}</td></tr>`;
+      ordersRefs.tableBody.innerHTML = `<tr><td colspan="10" class="admin-empty">${escapeHtml(message)}</td></tr>`;
     }
     if (ordersRefs.status) ordersRefs.status.textContent = message;
     if (ordersRefs.loadMore) {
@@ -12487,10 +12895,10 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
         : `<span>${escapeHtml((campaign.display_name || 'A').slice(0, 1).toUpperCase())}</span>`;
       return `<button type="button" class="admin-ad-view-live-row${campaign.campaign_key === state.adView.selectedCampaignKey ? ' is-selected' : ''}" data-ad-view-select="${escapeHtml(campaign.campaign_key)}">
         <span class="admin-ad-view-product-image">${image}</span>
-        <span class="admin-ad-view-live-copy"><strong>${escapeHtml(campaign.display_name)}</strong><small>${escapeHtml(campaign.company)} • ID ${escapeHtml(campaign.campaign_id)}</small></span>
-        <span class="admin-ad-view-live-metric"><small>Cost</small><strong>${formatCurrency(totals.expense)}</strong></span>
-        <span class="admin-ad-view-live-metric"><small>Net revenue</small><strong>${totals.net_revenue_available ? formatCurrency(totals.net_revenue) : '—'}</strong></span>
-        <span class="admin-ad-view-live-roas"><small>Net ROAS</small><strong>${totals.net_revenue_available ? `${totals.net_roas.toFixed(2)}x` : '—'}</strong></span>
+        <span class="admin-ad-view-live-copy"><strong>${escapeHtml(campaign.display_name)}</strong><small>${escapeHtml(orderChannelLabel({ platform: 'shopee', account_key: campaign.account_key }).label)} · ID ${escapeHtml(campaign.campaign_id)}</small></span>
+        <span class="admin-ad-view-live-metric" title="Cost ${escapeHtml(formatCurrency(totals.expense))}"><small>Cost</small><strong>${formatCellCurrency(totals.expense)}</strong></span>
+        <span class="admin-ad-view-live-metric" title="Net revenue ${escapeHtml(totals.net_revenue_available ? formatCurrency(totals.net_revenue) : 'not available')}"><small>Net revenue</small><strong>${totals.net_revenue_available ? formatCellCurrency(totals.net_revenue) : '—'}</strong></span>
+        <span class="admin-ad-view-live-roas${totals.net_revenue_available && totals.net_roas < 1 ? ' is-below' : ''}"><small>Net ROAS</small><strong>${totals.net_revenue_available ? `${totals.net_roas.toFixed(2)}x` : '—'}</strong></span>
       </button>`;
     }).join('') : '<div class="admin-ad-view-detail-empty"><strong>No live ads</strong><span>Sync Shopee Ads to refresh the campaign list.</span></div>';
   };
@@ -12638,24 +13046,24 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
     const chartWidth = width - padding.left - padding.right;
     const chartHeight = height - padding.top - padding.bottom;
     const palette = getThemePalette();
-    const activeHover = chartActivePointState.get(canvas) || null;
     const hoverColumns = [];
     bindChartHover(canvas);
 
-    ctx.strokeStyle = palette.border;
+    ctx.strokeStyle = palette.grid;
     ctx.lineWidth = 1;
     for (let line = 0; line <= 4; line += 1) {
-      const y = padding.top + (chartHeight * line / 4);
+      const y = Math.round(padding.top + (chartHeight * line / 4)) + 0.5;
       ctx.beginPath();
       ctx.moveTo(padding.left, y);
       ctx.lineTo(width - padding.right, y);
       ctx.stroke();
     }
+    chartGeometryState.set(canvas, { top: padding.top, bottom: padding.top + chartHeight, left: padding.left, right: width - padding.right });
     if (!rows.length || !selectedMetrics.length) {
       ctx.fillStyle = palette.muted;
-      ctx.font = '700 14px "Plus Jakarta Sans", sans-serif';
+      ctx.font = chartFont(12.5, 400);
       ctx.textAlign = 'center';
-      ctx.fillText(selectedMetrics.length ? 'No ad performance in this timeframe yet' : 'Select a metric card above', width / 2, height / 2);
+      ctx.fillText(selectedMetrics.length ? 'No ad performance in this timeframe yet' : 'Pick a metric above', width / 2, height / 2);
       chartHoverState.set(canvas, []);
       return;
     }
@@ -12667,9 +13075,9 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
     const rowX = (index) => padding.left + (chartWidth * index / Math.max(rows.length - 1, 1));
 
     selectedMetrics.forEach((metric) => {
-      const color = AD_VIEW_METRIC_COLORS[metric] || '#00c987';
+      const color = adViewMetricColor(metric, selectedMetrics);
       ctx.strokeStyle = color;
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 2;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       const points = rows.map((row, index) => {
@@ -12704,7 +13112,7 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
       const endX = index === rows.length - 1 ? width - padding.right : (x + rowX(index + 1)) / 2;
       const tooltipRows = selectedMetrics.map((selectedMetric) => `
         <div class="admin-chart-tooltip-row">
-          <span class="admin-chart-tooltip-dot" style="background:${AD_VIEW_METRIC_COLORS[selectedMetric]}"></span>
+          <span class="admin-chart-tooltip-dot" style="background:${adViewMetricColor(selectedMetric, selectedMetrics)}"></span>
           <span>${escapeHtml(AD_VIEW_METRIC_LABELS[selectedMetric])}: ${escapeHtml(formatAdViewMetricValue(selectedMetric, row.metrics?.[selectedMetric] || 0))}</span>
         </div>
       `).join('');
@@ -12714,7 +13122,7 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
         metricPoints: selectedMetrics.map((metric) => {
           const value = Number(row.metrics?.[metric] || 0);
           return {
-            color: AD_VIEW_METRIC_COLORS[metric] || '#00c987',
+            color: adViewMetricColor(metric, selectedMetrics),
             y: padding.top + chartHeight - ((value / maxByMetric[metric]) * (chartHeight - 8))
           };
         }),
@@ -12729,27 +13137,9 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
         }
       };
       if (index === 0 || index === rows.length - 1 || rows.length <= 8 || (row.minute === 0 && row.hour % 3 === 0)) {
-        ctx.fillStyle = palette.muted;
-        ctx.font = '600 11px "Plus Jakarta Sans", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(row.label, x, height - 17);
+        drawXAxisLabel(ctx, row.label, x, height, palette);
       }
     });
-    const refreshedActiveHover = activeHover
-      ? hoverColumns.find((point) => point.hoverKey === activeHover.hoverKey) || null
-      : null;
-    if (refreshedActiveHover) chartActivePointState.set(canvas, refreshedActiveHover);
-    if (refreshedActiveHover?.metricPoints?.length) {
-      refreshedActiveHover.metricPoints.forEach((point) => {
-        ctx.fillStyle = point.color;
-        ctx.strokeStyle = palette.surface;
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(refreshedActiveHover.x, point.y, 6, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      });
-    }
     chartHoverState.set(canvas, hoverColumns.filter(Boolean));
   };
 
@@ -12764,9 +13154,12 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
     if (adViewRefs.kpis.netRevenue) adViewRefs.kpis.netRevenue.textContent = aggregate.net_revenue_available ? formatCurrency(aggregate.net_revenue) : '—';
     if (adViewRefs.kpis.netRoas) adViewRefs.kpis.netRoas.textContent = aggregate.net_revenue_available ? `${aggregate.net_roas.toFixed(2)}x` : '—';
     adViewRefs.summaryMetricButtons.forEach((button) => {
-      const selected = state.adView.selectedMetrics.includes(button.dataset.adViewSummaryMetric || '');
+      const metric = button.dataset.adViewSummaryMetric || '';
+      const selected = state.adView.selectedMetrics.includes(metric);
       button.classList.toggle('is-selected', selected);
       button.setAttribute('aria-pressed', selected ? 'true' : 'false');
+      // A picked tile wears its chart line's colour (first, second, third, fourth pick).
+      button.style.setProperty('--ad-metric-color', selected ? adViewMetricColor(metric, state.adView.selectedMetrics) : 'transparent');
     });
   };
 
@@ -12785,7 +13178,7 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
     });
     if (selectedCampaign && hourly && state.adView.startDate === state.adView.endDate) {
       const today = state.adView.endDate === getDateKeyForTimezone();
-      const currentTimeParts = new Intl.DateTimeFormat('en-GB', {
+      const currentTimeParts = cachedDateFormat('en-GB', {
         timeZone: state.timezone,
         hour: '2-digit',
         minute: '2-digit',
@@ -12808,7 +13201,7 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
       };
     });
     const today = state.adView.endDate === getDateKeyForTimezone();
-    const timeParts = new Intl.DateTimeFormat('en-GB', {
+    const timeParts = cachedDateFormat('en-GB', {
       timeZone: state.timezone,
       hour: '2-digit',
       minute: '2-digit',
@@ -13777,35 +14170,81 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
     window.location.href = targetUrl.href;
   };
 
+  // Live updates. The dashboard asks the server for its change sequence every 15 s while the tab
+  // is visible (one quick read; no PHP worker held open). The first answer only sets the baseline.
+  // Changes arriving close together are merged, only the view on screen refreshes, and other views
+  // are marked stale so they refresh when opened. Orders are fetched incrementally, never in full.
+  const LIVE_POLL_MS = 15000;
+  const LIVE_MERGE_MS = 1500;
+  let livePollTimer = 0;
+  let livePollInFlight = false;
+  let liveHasBaseline = false;
+  let liveMergeTimer = 0;
+  const livePendingReasons = new Set();
+
   const closeLiveStream = () => {
+    if (livePollTimer) window.clearTimeout(livePollTimer);
+    livePollTimer = 0;
     if (state.liveSource) {
       state.liveSource.close();
       state.liveSource = null;
     }
   };
 
+  const markViewsStale = (views) => {
+    const slots = { overview: state.overview, wallet: state.wallet, 'inventory-recap': state.inventoryRecap, daily: state.daily, orders: state.orders, home: state.home, 'ad-view': state.adView };
+    views.forEach((view) => { if (slots[view]) slots[view].loadedAt = 0; });
+  };
+
+  // Rows changed or added since the last check, merged into the orders already in memory.
+  const upsertOrderRows = (rows) => {
+    const incoming = Array.isArray(rows) ? rows : [];
+    if (!incoming.length) return 0;
+    const byKey = new Map(incoming.map((row) => [uniqueOrderRowKey(row), row]));
+    let replaced = 0;
+    state.orders.rows = state.orders.rows.map((row) => {
+      const key = uniqueOrderRowKey(row);
+      if (!byKey.has(key)) return row;
+      replaced += 1;
+      const next = enrichOrderRow(byKey.get(key));
+      byKey.delete(key);
+      return next;
+    });
+    mergeLoadedOrderRows(Array.from(byKey.values()));
+    return replaced + byKey.size;
+  };
+
+  const refreshRecentOrders = async () => {
+    if (!state.orders.rows.length) return loadOrdersSafely({ force: true, preferStale: false, background: true });
+    const since = state.orders.incrementalSince || new Date(Date.now() - 15 * 60 * 1000).toISOString();
+    const checkedAt = new Date(Date.now() - 2 * 60 * 1000).toISOString();
+    const end = todayDate();
+    const data = await requestOrderFacts(offsetDate(end, -62), end, { mirroredAfter: since, storedOnly: true, limit: ORDER_LOAD_PAGE_SIZE });
+    mergeOrderSources(data.order_sources);
+    upsertOrderRows(data.orders);
+    syncOrderLoadedAll();
+    state.orders.incrementalSince = checkedAt;
+    state.orders.loadedAt = Date.now();
+    renderOrdersIfActive();
+    return true;
+  };
+
   const handleLiveChange = (payload = {}) => {
-		    const reason = String(payload.reason || '').toLowerCase();
-		    const orderRelated = reason.includes('order') || reason.includes('marketplace') || reason.includes('sales');
-		    if (orderRelated) {
-		      if (state.activeView === 'daily') {
-		        queueActiveViewRefresh({ force: true, repair: false, delay: LIVE_REFRESH_DEBOUNCE_MS * 2 });
-		      } else if (state.activeView === 'orders' || state.activeView === 'overview' || state.activeView === 'wallet' || isInventoryView(state.activeView)) {
-		        queueActiveViewRefresh({ force: true, forceRefresh: true, repair: true });
-		      }
-		      if (state.activeView !== 'wallet') {
-		        queueViewRefresh('wallet').catch(() => {});
-		      }
-		      startWalletReleaseSync({ force: true, skipRemote: true });
-	      refreshOverviewHourlyRows(null, { repair: true }).catch(() => {});
-      if (state.activeView === 'overview') {
-        loadOverviewLocationRows({ force: true, incremental: true, repair: true }).catch(() => {});
-		      }
-		      if (state.activeView !== 'daily') {
-		        if (canStartBackgroundPageWork()) preloadOrderMemory({ reset: true, repair: true }).catch(() => {});
-		      }
-      if (!isInventoryView(state.activeView)) {
-        queueViewRefresh('inventory-recap').catch(() => {});
+    const reason = String(payload.reason || '').toLowerCase();
+    const orderRelated = reason.includes('order') || reason.includes('marketplace') || reason.includes('sales');
+    if (orderRelated) {
+      markViewsStale(['overview', 'wallet', 'inventory-recap', 'daily', 'orders'].filter((view) => view !== state.activeView && !(view === 'inventory-recap' && isInventoryView(state.activeView))));
+      if (state.activeView === 'orders') {
+        refreshRecentOrders().catch(showOrderLoadError);
+      } else if (state.activeView === 'daily') {
+        queueActiveViewRefresh({ force: true, delay: LIVE_REFRESH_DEBOUNCE_MS * 2 });
+      } else if (state.activeView === 'overview') {
+        queueActiveViewRefresh({ force: true, forceRefresh: true });
+        refreshOverviewHourlyRows(null, {}).catch(() => {});
+        loadOverviewLocationRows({ force: true, incremental: true }).catch(() => {});
+      } else if (state.activeView === 'wallet' || isInventoryView(state.activeView)) {
+        queueActiveViewRefresh({ force: true });
+        if (state.activeView === 'wallet') startWalletReleaseSync({ force: true, skipRemote: true });
       }
     } else {
       queueActiveViewRefresh({ force: true });
@@ -13813,31 +14252,50 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
     loadNotifications().catch(() => {});
   };
 
-  const connectLiveStream = () => {
-    if (!window.EventSource || !liveEndpoint) return;
-    closeLiveStream();
-    const streamUrl = `${liveEndpoint}?last_sequence=${encodeURIComponent(String(state.liveSequence))}`;
-    const source = new window.EventSource(streamUrl, { withCredentials: true });
-    state.liveSource = source;
+  const queueLiveChange = (payload) => {
+    livePendingReasons.add(String(payload.reason || ''));
+    if (liveMergeTimer) window.clearTimeout(liveMergeTimer);
+    liveMergeTimer = window.setTimeout(() => {
+      liveMergeTimer = 0;
+      const reason = Array.from(livePendingReasons).join(' ');
+      livePendingReasons.clear();
+      handleLiveChange({ ...payload, reason });
+    }, LIVE_MERGE_MS);
+  };
 
-    source.addEventListener('change', (event) => {
+  const pollLiveSequence = async () => {
+    livePollTimer = 0;
+    if (document.hidden || !liveEndpoint) return;
+    if (!livePollInFlight) {
+      livePollInFlight = true;
       try {
-        const payload = JSON.parse(event.data || '{}');
-        const nextSequence = Number(payload.sequence || 0);
-        if (!Number.isFinite(nextSequence) || nextSequence <= state.liveSequence) return;
-        state.liveSequence = nextSequence;
-        handleLiveChange(payload);
-      } catch (_) {
-        // Ignore malformed live payloads and wait for the next internal signal.
+        const response = await fetch(`${liveEndpoint}?check=1`, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
+        if (response.ok) {
+          const payload = await response.json();
+          const sequence = Number(payload?.sequence);
+          if (Number.isFinite(sequence)) {
+            if (!liveHasBaseline) {
+              state.liveSequence = sequence;
+              liveHasBaseline = true;
+            } else if (sequence > state.liveSequence) {
+              state.liveSequence = sequence;
+              queueLiveChange(payload);
+            }
+          }
+        }
+      } catch (_error) {
+        // offline or signed out: try again on the next tick
+      } finally {
+        livePollInFlight = false;
       }
-    });
+    }
+    if (!document.hidden && !livePollTimer) livePollTimer = window.setTimeout(pollLiveSequence, LIVE_POLL_MS);
+  };
 
-    source.addEventListener('error', () => {
-      closeLiveStream();
-      window.setTimeout(() => {
-        if (!document.hidden) connectLiveStream();
-      }, 2000);
-    });
+  const connectLiveStream = () => {
+    if (!liveEndpoint) return;
+    closeLiveStream();
+    pollLiveSequence();
   };
 
 	  let backgroundLoadsScheduled = false;
@@ -13888,13 +14346,7 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	        ),
 	        () => loadOrderCatalog(),
 	        () => loadNotifications(),
-	        ...(DASHBOARD_FORCE_FRESH_LOAD ? [] : [
-	          () => (
-	            state.activeView !== 'daily' && state.activeView !== 'orders'
-	              ? preloadOrderMemory()
-	              : Promise.resolve(true)
-	          )
-	        ])
+	        // orders are fetched when the Orders view needs them, not on every view
 	      ];
 	      for (const task of tasks) {
 	        if (!canStartBackgroundPageWork()) break;
@@ -13985,13 +14437,18 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	                    })
 	                  : loadActiveViewSafely({ preferStale: false });
 
-  if (!DASHBOARD_FORCE_FRESH_LOAD && state.activeView !== 'orders' && state.activeView !== 'daily') {
-    window.setTimeout(() => {
-      if (canStartBackgroundPageWork()) {
-        preloadOrderMemory({ skipOverviewRefresh: state.activeView === 'overview' }).catch(() => {});
-      }
-    }, 0);
-  }
+  // Warm the first order windows when the pointer rests on an Orders link, so the view opens fast
+  // without downloading every order on every view.
+  let ordersWarmStarted = false;
+  const warmOrders = () => {
+    if (ordersWarmStarted || state.activeView === 'orders' || state.orders.rows.length || state.orders.loading) return;
+    ordersWarmStarted = true;
+    loadOrdersSafely({ background: true }).catch(() => {});
+  };
+  document.querySelectorAll('[data-dashboard-view-link="orders"], [data-dashboard-nav-section="orders"], a[href$="view=orders"]').forEach((link) => {
+    link.addEventListener('pointerenter', warmOrders, { passive: true });
+    link.addEventListener('focus', warmOrders, { passive: true });
+  });
 
 	  initialLoad
 	    .then(async () => {
@@ -14614,6 +15071,8 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	  });
 
 	  walletRefs.refresh?.addEventListener('click', () => {
+	    // the weekly chart and oldest-order figure are read again after the refresh too
+	    state.wallet.releaseHistoryAt = 0;
 	    startWalletReleaseSync({ force: true, interactive: true })?.catch(() => {
 	      loadWalletSafely({ force: true, preferStale: false }).catch(() => {});
 	    });
@@ -16022,7 +16481,6 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
       return;
 	    }
 	    connectLiveStream();
-	    if (canStartBackgroundPageWork()) preloadOrderMemory().catch(() => {});
 	    scheduleWalletBackgroundRefresh({ force: true });
     refreshOverviewSnapshot().catch(() => {});
     if (state.activeView === 'ad-view') scheduleAdViewAutoSync({ delay: 250 });
@@ -16034,10 +16492,10 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
       .catch(() => {});
   });
 
-  window.addEventListener('resize', () => renderCachedCharts());
+  // Charts redraw themselves when their own box changes size (ResizeObserver in prepareCanvas),
+  // so a window resize no longer re-renders whole views, tables included.
 	  window.addEventListener('focus', () => {
 	    refreshForLocalDateRollover().catch(() => {});
-	    if (canStartBackgroundPageWork()) preloadOrderMemory().catch(() => {});
 	    if (state.activeView !== 'overview') runAutomaticMarketplaceRefresh().catch(() => {});
 	    refreshOverviewSnapshot().catch(() => {});
 	    scheduleWalletBackgroundRefresh({ force: true });

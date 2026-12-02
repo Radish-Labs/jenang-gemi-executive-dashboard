@@ -1,0 +1,53 @@
+/* Generated from the pre-4.0 stylesheets by extract-layout.cjs: layout only. Do not edit by hand. */
+@layer legacy {
+/*  from profit-and-loss/expense-settings/expense-settings.css  */.pnl-expense-page {display: grid;gap: 18px;width: min(1500px, calc(100% - 32px));margin: 0 auto;padding: 18px 0 80px}
+.pnl-expense-page-nav {display: flex;justify-content: space-between;gap: 20px;align-items: center}
+.pnl-expense-page-nav p {margin: 0}
+.pnl-expense-page-summary {display: grid;grid-template-columns: repeat(3, minmax(0, 1fr)) auto;overflow: hidden}
+.pnl-expense-page-summary article {display: grid;gap: 7px;min-height: 92px;padding: 20px}
+.pnl-expense-page-summary > button {align-self: stretch;min-width: 180px;padding: 0 24px;cursor: pointer}
+.pnl-expense-page-summary > button:disabled {cursor: default}
+.pnl-expense-page-controls {position: sticky;top: 10px;z-index: 4;display: grid;grid-template-columns: minmax(280px, 1fr) minmax(170px, 0.25fr) minmax(210px, 0.3fr) auto;gap: 12px;align-items: end;padding: 14px}
+.pnl-expense-page-controls label {display: grid;gap: 6px}
+.pnl-expense-page-controls :is(input, select) {width: 100%;min-height: 42px;padding: 0 12px}
+.pnl-expense-page-controls > strong {padding: 0 5px 13px;white-space: nowrap}
+.pnl-expense-page-list {overflow: hidden}
+.pnl-expense-page-list > header {display: flex;justify-content: space-between;gap: 20px;align-items: end;padding: 22px}
+.pnl-expense-page-list > header h2 {margin: 4px 0 0}
+.pnl-expense-page-list > header p {max-width: 420px;margin: 0;text-align: right}
+.pnl-expense-page-columns,
+.pnl-expense-page-row {display: grid;grid-template-columns: minmax(320px, 1.1fr) minmax(220px, 0.75fr) 90px minmax(220px, 0.7fr);gap: 20px;align-items: center}
+.pnl-expense-page-columns {padding: 11px 22px}
+.pnl-expense-page-row {min-height: 76px;padding: 13px 22px}
+.pnl-expense-page-identity,
+.pnl-expense-page-group {display: grid;gap: 5px;min-width: 0}
+.pnl-expense-page-identity h3,
+.pnl-expense-page-group strong {margin: 0;overflow: hidden;text-overflow: ellipsis;white-space: nowrap}
+.pnl-expense-page-identity p,
+.pnl-expense-page-group small {margin: 0;overflow: hidden;text-overflow: ellipsis;white-space: nowrap}
+.pnl-expense-page-row > select {width: 100%;min-height: 40px;padding: 0 10px}
+.pnl-expense-page-toggle {display: inline-grid;cursor: pointer}
+.pnl-expense-page-toggle input {position: absolute;pointer-events: none}
+.pnl-expense-page-toggle span {display: grid;place-items: center;width: 62px;min-height: 34px}
+.pnl-expense-page-empty {margin: 0;padding: 80px 24px;text-align: center}
+@media (max-width: 1050px) {.pnl-expense-page-summary {grid-template-columns: repeat(3, 1fr)}
+.pnl-expense-page-summary > button {grid-column: 1 / -1;min-height: 54px}
+.pnl-expense-page-controls {grid-template-columns: 1fr 1fr}
+.pnl-expense-page-search {grid-column: 1 / -1}
+.pnl-expense-page-columns {display: none}
+.pnl-expense-page-row {grid-template-columns: minmax(0, 1fr) 90px minmax(190px, 0.7fr)}
+.pnl-expense-page-group {grid-column: 1;grid-row: 2}
+}
+@media (max-width: 640px) {.pnl-expense-page {width: min(100% - 20px, 1500px)}
+.pnl-expense-page-nav,
+.pnl-expense-page-list > header {align-items: flex-start;flex-direction: column}
+.pnl-expense-page-list > header p {text-align: left}
+.pnl-expense-page-summary {grid-template-columns: 1fr}
+.pnl-expense-page-summary article {min-height: 75px}
+.pnl-expense-page-controls {position: static;grid-template-columns: 1fr}
+.pnl-expense-page-search {grid-column: auto}
+.pnl-expense-page-controls > strong {padding: 0}
+.pnl-expense-page-row {grid-template-columns: minmax(0, 1fr) 70px;gap: 10px;padding: 15px}
+.pnl-expense-page-row > select {grid-column: 1 / -1}
+}
+}
