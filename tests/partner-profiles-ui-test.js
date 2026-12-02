@@ -11,14 +11,15 @@ assert.doesNotMatch(page, /partner-directory-metrics/, 'Summary metric cards sho
 assert.doesNotMatch(page, /<span class="admin-chip">Partner Profiles<\/span>/, 'The duplicate header chip should be removed.');
 assert.match(page, /partner-add-button[\s\S]*?<svg/, 'Add Partner should include its profile-plus icon.');
 
-assert.match(script, /partnerFaviconEndpoint/, 'Partner rows should load partner favicons.');
-assert.match(script, /data-favicon-theme="light"[\s\S]*data-favicon-theme="dark"/, 'Both favicon theme variants should be rendered.');
-assert.match(script, /partner-directory-favicon-fallback[\s\S]*<circle[\s\S]*<path/, 'Missing favicons should use a generic profile icon.');
-assert.match(script, /Open<\/a>[\s\S]*partner-edit-button[\s\S]*partner-delete-button/, 'Open should precede the edit and delete icon actions.');
+// 4.0 board: Partner, Code, Class, Billing, SKUs, Balance, Last order and an Open button to the profile.
+assert.match(page, /data-sort="skus">SKUs[\s\S]*data-sort="owed">Balance[\s\S]*data-sort="last">Last order/, 'The directory should show SKUs, Balance and Last order like the board.');
+assert.match(script, /class="g-row-btn" href="\.\.\/partner-profile\/\?code=/, 'Open should go to the partner profile.');
+assert.match(script, /owes \$\{escapeHtml\(compactMoney\(row\.owed\)\)\}/, 'Unpaid balances should read "owes Rp …".');
+assert.match(script, /action=program_summary/, 'Balances and last orders should come from the program summary.');
+assert.match(script, /const PAGE_SIZE = 9;/, 'The directory should page nine partners at a time.');
 assert.match(script, /data-partner-sales-url="\.\.\/partner-sales\/\?code=/, 'Partner rows should open their sales breakdown.');
+assert.match(script, /prefillFromPartner[\s\S]*selected_skus[\s\S]*pricing/, 'Copy as new should prefill Add partner from the source partner.');
 
-assert.match(styles, /data-admin-theme='light'[\s\S]*data-favicon-theme='light'/, 'Light mode should select the light favicon.');
-assert.match(styles, /data-admin-theme='dark'[\s\S]*data-favicon-theme='dark'/, 'Dark mode should select the dark favicon.');
 assert.match(styles, /partner-primary-text/, 'White primary surfaces should use their contrasting theme text token.');
 assert.match(styles, /partner-directory-icon-btn[\s\S]*border: 0;[\s\S]*background: transparent;/, 'Row actions should be bare icons without pills or cards.');
 

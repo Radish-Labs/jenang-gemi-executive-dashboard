@@ -30,32 +30,47 @@ document.addEventListener('DOMContentLoaded', () => {
     pickupEvent: null,
     pickupEventSequence: 0,
     orderDetailCache: new Map(),
+    savedNote: '',
+    saving: false,
     loading: false
   };
   const refs = {
-    live: root.querySelector('[data-arrangement-live]'),
+    // The live pill and Refresh sit in the top bar, as on the boards.
+    live: document.querySelector('[data-arrangement-live]'),
+    refresh: document.querySelector('[data-arrangement-refresh]'),
+    scheduleActions: document.querySelectorAll('[data-arrangement-schedule-action]'),
+    access: root.querySelector('[data-arrangement-access]'),
+    accessLabel: root.querySelector('[data-arrangement-access-label]'),
     notice: root.querySelector('[data-shipment-notice]'),
     date: root.querySelector('[data-shipment-date]'),
     account: root.querySelector('[data-shipment-account]'),
     search: root.querySelector('[data-shipment-search]'),
-    refresh: root.querySelector('[data-arrangement-refresh]'),
     map: root.querySelector('[data-arrangement-map]'),
-    rescheduler: root.querySelector('[data-arrangement-rescheduler]'),
     eventOverlay: root.querySelector('[data-arrangement-event-overlay]'),
-    eventKicker: root.querySelector('[data-arrangement-event-kicker]'),
+    inspector: root.querySelector('[data-arrangement-inspector]'),
+    move: root.querySelector('[data-arrangement-move]'),
     eventTitle: root.querySelector('[data-arrangement-event-title]'),
     eventSubtitle: root.querySelector('[data-arrangement-event-subtitle]'),
+    eventProgress: root.querySelector('[data-arrangement-event-progress]'),
     eventOrders: root.querySelector('[data-arrangement-event-orders]'),
     orderDetail: root.querySelector('[data-arrangement-order-detail]'),
     windowLabel: root.querySelector('[data-arrangement-window-label]'),
+    status: root.querySelector('[data-shipment-status]'),
+    pickDay: root.querySelector('[data-shipment-pick-day]'),
     unlock: root.querySelector('[data-arrangement-unlock]'),
     unlockForm: root.querySelector('[data-arrangement-unlock-form]'),
+    unlockError: root.querySelector('[data-arrangement-unlock-error]'),
+    rulesUnavailable: root.querySelector('[data-shipment-rules-unavailable]'),
     policyForm: root.querySelector('[data-arrangement-policy-form]'),
     ruleGrid: root.querySelector('[data-arrangement-rule-grid]'),
+    dayMap: root.querySelector('[data-arrangement-day-map]'),
     advancedGrid: root.querySelector('[data-arrangement-advanced-grid]'),
+    savebar: root.querySelector('[data-arrangement-savebar]'),
+    dirty: root.querySelector('[data-arrangement-dirty]'),
     policyMeta: root.querySelector('[data-arrangement-policy-meta]'),
     error: root.querySelector('[data-arrangement-error]'),
     save: root.querySelector('[data-arrangement-save]'),
+    cancel: root.querySelector('[data-arrangement-cancel]'),
     applyMonday: root.querySelector('[data-arrangement-apply-monday]')
   };
   if (refs.eventOverlay && refs.eventOverlay.parentElement !== document.body) {
@@ -104,15 +119,6 @@ document.addEventListener('DOMContentLoaded', () => {
       : 'Time unavailable';
   };
 
-  const pickupRule = (platform, dayNumber, policy = state.data?.policy?.policy) =>
-    String(policy?.platforms?.[platform]?.regular?.pickup_days?.[String(dayNumber)] || 'EARLIEST_WEEKDAY');
-
-  const pickupRuleLabel = (rule) => {
-    if (rule === 'EARLIEST_WEEKDAY') return 'Next available weekday';
-    const index = Math.max(1, Math.min(7, Number(rule))) - 1;
-    return DAYS[index];
-  };
-
   const zeroRulesFor = (policy = state.workingPolicy) => {
     const zero = policy?.account_overrides?.shopee?.['zero-shopee'] || {};
     const weekend = zero.weekend_dependent || {};
@@ -132,15 +138,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const orderDeadline = schedule.deadline;
   const pickupConfirmed = schedule.confirmed;
-  const pickupWindowLabel = (order) => {
-    const { start, end } = schedule.window(order);
-    if (!start) return ['DROP_OFF', 'DROPOFF'].includes(String(order.handover_method).toUpperCase()) ? 'Drop-off · no courier pickup' : 'Pickup time not supplied';
-    return `${formatDate(start, { weekday: 'short', day: '2-digit', month: 'short' })} · ${formatDate(start, { hour: '2-digit', minute: '2-digit' })}${end ? `–${schedule.dayKey(start) !== schedule.dayKey(end) ? `${formatDate(end, { weekday: 'short', day: '2-digit', month: 'short' })} ` : ''}${formatDate(end, { hour: '2-digit', minute: '2-digit' })}` : ' · end unknown'} WIB`;
-  };
-  const pickupOrderState = (order) => {
-    const health = schedule.classify(order, state.windowNow);
-    return { ...health, key: health.key === 'complete' ? 'picked-up' : health.tone === 'red' ? 'awaiting-confirmation' : health.tone === 'amber' ? 'window-open' : 'scheduled' };
-  };
   const pickupGroupCounts = group => {
     const orders = group?.orders || [];
     const pickedUp = orders.filter(pickupConfirmed).length;
@@ -150,85 +147,113 @@ document.addEventListener('DOMContentLoaded', () => {
     now: state.windowNow, day: state.day, account: state.account, query: state.query, filter: state.filter
   });
   const timeLabel = value => formatDate(value, { hour: '2-digit', minute: '2-digit' });
-  const dayLabel = value => formatDate(value, { weekday: 'short', day: '2-digit', month: 'short' });
   const shortAccount = order => `${String(order.platform || 'Marketplace').replace(/^shopee$/, 'Shopee').replace(/^tiktok$/, 'TikTok')} · ${String(order.account_key || 'Unknown shop').replace(/[-_](shopee|tiktok)$/i, '').replace(/[-_]/g, ' ')}`;
-  const countLabel = n => `${n} shipment${n === 1 ? '' : 's'}`;
-  const deadlineLabel = order => {
-    const due = orderDeadline(order);
-    return due ? `${dayLabel(due)} · ${timeLabel(due)} WIB` : 'Ship-by time not supplied';
-  };
   const canReschedule = order => !pickupConfirmed(order) && schedule.classify(order, state.windowNow).label !== 'Cancellation pending' && String(order.platform).toLowerCase() === 'shopee'
     && (String(order.handover_method).toUpperCase() === 'PICKUP' || Boolean(schedule.window(order).start));
+  // ---- Schedule (Shipments board): one row per courier and shop, one block per pickup window ----
+  const CHANNEL_SWATCH = { 'jenang-gemi-shopee': 'var(--ed-p1)', 'zero-shopee': 'var(--ed-p2)', 'jenang-gemi-tiktok': 'var(--ed-p3)', 'zero-tiktok': 'var(--ed-p4)' };
+  const swatchFor = (order) => CHANNEL_SWATCH[String(order?.account_key || '').toLowerCase()] || 'var(--ed-p0)';
+  const dayButtonLabel = (day) => {
+    const date = schedule.bounds(day).start;
+    const prefix = day === schedule.dayKey(state.windowNow) ? 'Today' : formatDate(date, { weekday: 'short' });
+    return `${prefix}, ${formatDate(date, { day: 'numeric', month: 'short' })}`;
+  };
+  // A block's count and state, as on the board: "38 Done", "12 11.00", "3 Missed", "64 Until 15.00".
+  const blockFace = (group) => {
+    const health = group.health;
+    if (group.pending === 0) return { tone: 'mint', count: group.orders.length, label: 'Done' };
+    if (health.tone === 'red') return { tone: 'red', count: group.pending, label: 'Missed' };
+    if (health.key === 'review') return { tone: 'amber', count: group.pending, label: 'Review' };
+    if (health.tone === 'amber') return { tone: 'amber', count: group.pending, label: hm(group.end || group.start) };
+    return { tone: 'grey', count: group.pending, label: group.end ? `Until ${hm(group.end)}` : hm(group.start) };
+  };
+  // A narrow block keeps its count and shows only the time; the full state is its tooltip.
+  const shortFace = (face, group) => (face.label.startsWith('Until ') ? { ...face, label: hm(group.end) } : face);
   const renderSchedule = () => {
     if (!refs.map || !state.data) return;
     const model = board();
     state.board = model;
     const { start, end } = model.range;
-    const position = date => Math.max(0, Math.min(100, (date - start) / (end - start) * 100));
-    const nowVisible = state.windowNow >= start && state.windowNow < end;
-    const scroll = refs.map.querySelector('.shipment-timeline-scroll')?.scrollLeft || 0;
     const focused = document.activeElement?.dataset?.shipmentFocus;
-    const ticks = [0, 6, 12, 18, 24].map(hour => `<span style="left:${hour / 24 * 100}%">${hour === 24 ? '24:00' : `${String(hour).padStart(2, '0')}:00`}</span>`).join('');
-    const rows = model.groups.map((group, index) => {
-      const health = group.health;
-      const left = position(group.start), right = position(group.end || group.start);
-      const deadlineHere = group.deadline && group.deadline >= start && group.deadline < end;
-      const windowTime = date => `${schedule.dayKey(date) !== state.day ? `${formatDate(date, { weekday: 'short' })} ` : ''}${timeLabel(date)}`;
-      const complete = group.pending === 0;
-      const progress = group.pickedUp / group.orders.length * 100;
-      return `<button type="button" class="shipment-lane is-${health.tone}" data-shipment-group="${index}" data-shipment-focus="${escapeHtml(`group-${encodeURIComponent(group.key)}`)}"
-        aria-label="${escapeHtml(group.carrier)}, ${escapeHtml(shortAccount(group.orders[0]))}, ${escapeHtml(pickupWindowLabel(group.orders[0]))}. ${escapeHtml(health.label)}. ${group.pickedUp} of ${group.orders.length} picked up. View orders.">
-        <span class="shipment-lane-heading"><strong>${escapeHtml(group.carrier)}</strong><small>${escapeHtml(shortAccount(group.orders[0]))}</small>
-          <span class="shipment-lane-progress"><i><b style="width:${progress}%"></b></i><span>${group.pickedUp}/${group.orders.length} picked up</span></span>
-        </span>
-        <span class="shipment-lane-track" aria-hidden="true">
-          ${nowVisible ? `<i class="shipment-now" style="left:${position(state.windowNow)}%"></i>` : ''}
-          <span class="shipment-window ${group.end ? '' : 'is-point'}" style="left:${left}%;width:${Math.max(.4, right - left)}%"></span>
-          <span class="shipment-window-time ${left > 66 ? 'is-end' : ''}" style="left:${Math.min(99, left)}%">${windowTime(group.start)}${group.end ? `–${windowTime(group.end)}` : ' · end unknown'}</span>
-          ${deadlineHere ? `<i class="shipment-deadline" style="left:${position(group.deadline)}%" title="Ship by ${timeLabel(group.deadline)} WIB"></i>` : ''}
-        </span>
-        <span class="shipment-lane-result"><strong>${escapeHtml(health.label)}</strong>
-          <small>${complete ? 'All shipments collected' : `${group.pending} awaiting · ${group.prepared}/${group.pending} prepared`}</small>
-          <span>${group.deadline ? `${group.orders.length > 1 ? 'First ship by' : 'Ship by'} ${dayLabel(group.deadline)} · ${timeLabel(group.deadline)}` : complete ? 'View pickup details →' : 'Ship-by time unavailable'}</span>
-        </span>
-      </button>`;
-    }).join('');
+    const hourOf = (date) => (date - start) / 3600000;
+    // 08.00 to 20.00 unless a window falls outside it; ticks every two hours.
+    let from = 8, to = 20;
+    model.groups.forEach((group) => {
+      from = Math.min(from, Math.max(0, Math.floor(hourOf(group.start))));
+      to = Math.max(to, Math.min(24, Math.ceil(hourOf(group.end || new Date(+group.start + 3600000)))));
+    });
+    from -= from % 2;
+    to += to % 2;
+    const span = to - from;
+    const pct = (hours) => Math.max(0, Math.min(100, (hours - from) / span * 100));
+    const ticks = Array.from({ length: span / 2 + 1 }, (_, index) => from + index * 2)
+      .map((hour) => `<span style="left:${pct(hour)}%">${String(hour % 24 === 0 && hour ? 24 : hour).padStart(2, '0')}.00</span>`).join('');
+    const nowHours = hourOf(state.windowNow);
+    const stacked = window.matchMedia('(max-width: 680px)').matches;
+    const trackPx = Math.max(200, (refs.map.clientWidth || 900) - 162);
+    const nowVisible = nowHours >= from && nowHours <= to;
+    const windowText = (group) => {
+      const part = (date) => `${schedule.dayKey(date) !== state.day ? `${formatDate(date, { weekday: 'short' })} ` : ''}${hm(date)}`;
+      return group.end ? `${part(group.start)} to ${part(group.end)}` : `${part(group.start)}, end unknown`;
+    };
+    // Rows: one per courier and shop; overlapping windows of the same row stack into an extra line.
+    const rows = [];
+    model.groups.map((group, index) => ({ group, index })).sort((a, b) => a.group.start - b.group.start).forEach((item) => {
+      const first = item.group.orders[0] || {};
+      const key = [first.platform, first.account_key, item.group.carrier].join('|');
+      const left = pct(hourOf(item.group.start));
+      const right = Math.max(left + 100 / span * 0.75, pct(hourOf(item.group.end || new Date(+item.group.start + 3600000))));
+      let row = rows.find((candidate) => candidate.key === key && candidate.right <= left);
+      if (!row) {
+        row = { key, first, carrier: item.group.carrier, right: 0, blocks: [], lead: !rows.some((candidate) => candidate.key === key) };
+        rows.push(row);
+      }
+      row.right = right;
+      row.blocks.push({ ...item, left, width: right - left });
+    });
+    const rowsHtml = rows.map((row) => `
+      <div class="shipment-row-label${row.lead ? '' : ' is-more'}">${row.lead ? `<i style="background:${swatchFor(row.first)}" aria-hidden="true"></i><span><strong title="${escapeHtml(row.carrier)}">${escapeHtml(row.carrier)}</strong><small>${escapeHtml(shopName(row.first))}</small></span>` : ''}</div>
+      <div class="shipment-track${row.lead ? '' : ' is-more'}">${row.blocks.map(({ group, index, left, width }, position) => {
+        const fullFace = blockFace(group);
+        const face = !stacked && width / 100 * trackPx < 64 + fullFace.label.length * 6.5 ? shortFace(fullFace, group) : fullFace;
+        const label = `${group.carrier}, ${shopName(group.orders[0])}, ${windowText(group)}. ${group.health.label}. ${group.pickedUp} of ${group.orders.length} picked up · ${group.pending} awaiting · ${group.prepared} of ${group.pending} prepared${group.deadline ? ` · ${group.orders.length > 1 ? 'first ship by' : 'ship by'} ${dayMonth(group.deadline)}, ${hm(group.deadline)}` : ''}. Open the pickup inspector.`;
+        return `<button type="button" class="shipment-lane is-${face.tone}" data-shipment-group="${index}" data-shipment-focus="${escapeHtml(`group-${encodeURIComponent(group.key)}`)}" style="left:${left}%;width:${width}%;--sh-delay:${(position * 0.06).toFixed(2)}s" aria-label="${escapeHtml(label)}" title="${escapeHtml(`${group.carrier} · ${windowText(group)} · ${group.health.label}`)}"><b>${face.count}</b><span class="shipment-lane-state">${escapeHtml(face.label)}</span><span class="shipment-window-time">${escapeHtml(windowText(group))}</span></button>`;
+      }).join('')}</div>`).join('');
     const remaining = model.other;
     const shown = remaining.slice(0, state.otherLimit);
     const list = shown.map((order, index) => {
       const health = schedule.classify(order, state.windowNow);
       const confirmed = pickupConfirmed(order);
       return `<button type="button" class="shipment-order is-${health.tone}" data-shipment-order="${index}" data-shipment-focus="${escapeHtml(`order-${encodeURIComponent(orderIdentity(order))}`)}">
-        <span><strong>${escapeHtml(order.order_id)}</strong><small>${escapeHtml(shortAccount(order))}${order.package_id ? ` · ${escapeHtml(order.package_id)}` : ''}</small></span>
+        <span><strong>${escapeHtml(order.order_id)}</strong><small>${escapeHtml(shopName(order))}${order.package_id ? ` · ${escapeHtml(order.package_id)}` : ''}</small></span>
         <span><strong>${escapeHtml(health.label)}</strong><small>${escapeHtml(health.detail)}</small></span>
-        <span><strong>${escapeHtml(confirmed ? 'Pickup confirmed' : schedule.window(order).start ? pickupWindowLabel(order) : order.shipping_provider_name || 'Courier not supplied')}</strong>
-          <small>${escapeHtml(confirmed ? formatEventTime(order.pickup_confirmed_at || order.picked_up_at) : `Ship by ${deadlineLabel(order)}`)}</small></span>
-        <span class="shipment-order-arrow" aria-hidden="true">↗</span>
+        <span><strong>${escapeHtml(confirmed ? 'Pickup confirmed' : schedule.window(order).start ? `${order.shipping_provider_name || 'Courier'} · ${windowPhrase(order)}` : order.shipping_provider_name || 'Courier not supplied')}</strong>
+          <small>${escapeHtml(confirmed ? formatEventTime(order.pickup_confirmed_at || order.picked_up_at) : `Ship by ${shipByText(order)}`)}</small></span>
+        <span class="shipment-order-arrow" aria-hidden="true">›</span>
       </button>`;
     }).join('');
     const hasScope = state.account || state.query || state.filter !== 'all';
     refs.map.innerHTML = `
-      ${model.groups.length ? `<div class="shipment-timeline-scroll" tabindex="0" role="region" aria-label="Pickup timeline; scroll horizontally on small screens">
-        <div class="shipment-timeline">
-          <div class="shipment-axis"><span>Courier / shop</span><div>${ticks}${nowVisible ? `<b class="shipment-now-label" style="left:${position(state.windowNow)}%">Now ${timeLabel(state.windowNow)}</b>` : ''}</div><span>Handover status</span></div>
-          ${rows}
-        </div>
+      ${model.groups.length ? `<div class="shipment-grid" role="group" aria-label="Pickup windows, ${escapeHtml(dayButtonLabel(state.day))}" style="--sh-now:${pct(nowHours) / 100}">
+        <span class="shipment-hours-spacer" aria-hidden="true"></span>
+        <div class="shipment-hours" aria-hidden="true">${ticks}</div>
+        ${rowsHtml}
+        ${nowVisible ? `<div class="shipment-now" aria-hidden="true"><span>${hm(state.windowNow)}</span></div>` : ''}
       </div>` : `<div class="shipment-empty ${remaining.length ? 'is-compact' : ''}">
-        <span class="shipment-empty-symbol" aria-hidden="true">${model.counts.pending ? '◷' : '✓'}</span>
         <strong>${hasScope ? 'No pickup windows match this view' : model.counts.pending ? 'No pickup windows on this day' : model.counts.complete ? 'Pickups on this day are complete' : 'No shipments to show for this day'}</strong>
-        <p>${remaining.length ? model.counts.pending ? 'Shipments outside this day or without a booked window are listed below.' : 'Confirmed collections are listed below.' : hasScope ? 'Try another day, shop or filter.' : 'No outstanding shipments were returned. Choose another day to inspect recent pickup history.'}</p>
+        <p>${remaining.length ? model.counts.pending ? 'Shipments outside this day or without a booked window are listed below.' : 'Confirmed collections are listed below.' : hasScope ? 'Try another day, shop or status.' : 'No outstanding shipments were returned. Choose another day to see recent pickups.'}</p>
       </div>`}
-      ${remaining.length ? `<section class="shipment-other">
-        <header><div><h3>${!model.counts.pending ? 'Pickup confirmations' : model.groups.length ? 'Outside this timeline' : 'Shipment list'} <span>${remaining.length}</span></h3><p>${model.counts.pending ? 'Earlier or later pickups, drop-offs and shipments without a window. Most urgent first.' : 'Marketplace confirmations for the selected day.'}</p></div></header>
+      ${remaining.length ? `<section class="shipment-other" aria-labelledby="shipment-other-title">
+        <header><h4 id="shipment-other-title">${!model.counts.pending ? 'Pickup confirmations' : model.groups.length ? 'Outside this timeline' : 'Shipment list'} <span>${remaining.length}</span></h4><p>${model.counts.pending ? 'Earlier or later pickups, drop-offs and shipments without a window. Most urgent first.' : 'Marketplace confirmations for the selected day.'}</p></header>
         ${list}
-        ${remaining.length > shown.length ? `<button type="button" class="admin-arrangement-secondary-button shipment-show-more" data-shipment-more>Show ${Math.min(20, remaining.length - shown.length)} more · ${remaining.length - shown.length} remaining</button>` : ''}
-      </section>` : ''}
-      <footer class="shipment-board-foot"><span>${countLabel(model.groups.reduce((n, g) => n + g.orders.length, 0) + remaining.length)} in this view${model.groups.length && state.filter !== 'all' ? ' · shared pickup windows include their full group' : ''}</span><span>Prepared = confirmed in Store Ops · Pickup history: last 14 days</span></footer>`;
-    const scroller = refs.map.querySelector('.shipment-timeline-scroll');
-    if (scroller) scroller.scrollLeft = scroll;
+        ${remaining.length > shown.length ? `<button type="button" class="sa-btn shipment-show-more" data-shipment-more>Show ${Math.min(20, remaining.length - shown.length)} more · ${remaining.length - shown.length} remaining</button>` : ''}
+      </section>` : ''}`;
     if (focused) refs.map.querySelector(`[data-shipment-focus="${focused}"]`)?.focus({ preventScroll: true });
-    if (refs.windowLabel) refs.windowLabel.textContent = `${dayLabel(start)} · WIB (UTC+7)`;
+    if (refs.windowLabel) refs.windowLabel.textContent = dayButtonLabel(state.day);
+    const today = schedule.dayKey(state.windowNow);
+    root.querySelector('[data-shipment-today]')?.toggleAttribute('hidden', state.day === today);
     if (refs.date) refs.date.value = state.day;
+    if (refs.status && refs.status.value !== state.filter) refs.status.value = state.filter;
     root.querySelectorAll('[data-shipment-filter]').forEach(button => {
       const key = button.dataset.shipmentFilter;
       button.setAttribute('aria-pressed', String(state.filter === key));
@@ -236,52 +261,65 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     Object.entries(model.counts).forEach(([key, count]) => {
       const metric = root.querySelector(`[data-arrangement-metric="${key}"]`);
-      if (metric) metric.textContent = String(count);
+      if (metric) metric.textContent = new Intl.NumberFormat('id-ID').format(count);
     });
     const completedLabel = root.querySelector('[data-shipment-completed-label]');
-    if (completedLabel) completedLabel.textContent = state.day === schedule.dayKey(state.windowNow) ? 'Picked up today' : `Picked up ${dayLabel(start)}`;
+    if (completedLabel) completedLabel.textContent = state.day === today ? 'Picked up today' : `Picked up ${dayButtonLabel(state.day).replace(/^[A-Za-z]+, /, '')}`;
   };
 
-  const renderRescheduler = () => {
-    if (!refs.rescheduler) return;
-    const reschedule = state.reschedule;
-    refs.rescheduler.hidden = !reschedule;
-    if (!reschedule) {
-      refs.rescheduler.innerHTML = '';
-      return;
-    }
-    const order = reschedule.order || {};
-    if (reschedule.loading) {
-      refs.rescheduler.innerHTML = `<div><span class="admin-panel-kicker">Change one booked pickup</span><h3>${escapeHtml(order.order_id)}</h3><p>Asking Shopee for replacement windows…</p></div>`;
-      return;
-    }
-    if (reschedule.error) {
-      refs.rescheduler.innerHTML = `
-        <div><span class="admin-panel-kicker">Change one booked pickup</span><h3>${escapeHtml(order.order_id)}</h3><p class="admin-form-error">${escapeHtml(reschedule.error)}</p></div>
-        <button type="button" class="admin-arrangement-secondary-button" data-close-rescheduler>Close</button>`;
-      return;
-    }
-    const payload = reschedule.payload || {};
-    const options = Array.isArray(payload.options) ? payload.options : [];
-    refs.rescheduler.innerHTML = `
-      <div class="admin-arrangement-rescheduler-copy">
-        <span class="admin-panel-kicker">Change one booked pickup</span>
-        <h3>${escapeHtml(order.order_id)}</h3>
-        <p>Current: <strong>${escapeHtml(payload.current?.label || pickupWindowLabel(order))}</strong></p>
-        <small>These replacement windows come directly from Shopee. This changes only this order; weekly rules apply to future arrangements.</small>
-      </div>
-      <form data-reschedule-form>
-        <label><span>New Shopee pickup window</span>
-          <select name="pickup-option" required>
-            ${options.map((option, index) => `<option value="${index}">${escapeHtml(option.label || 'Shopee pickup window')}</option>`).join('')}
-          </select>
-        </label>
-        <div>
-          <button type="button" class="admin-arrangement-secondary-button" data-close-rescheduler>Cancel</button>
-          <button type="submit" class="admin-primary-btn">Update pickup</button>
-        </div>
-      </form>`;
+  // ---- Pickup inspector and Change pickup (ShipmentDialogs board) ----
+  const hm = (date) => formatDate(date, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).replace(':', '.');
+  const dayMonth = (date) => formatDate(date, { day: 'numeric', month: 'short' });
+  const dayLong = (date) => formatDate(date, { weekday: 'short', day: 'numeric', month: 'short' });
+  const isDropoff = (order) => ['DROP_OFF', 'DROPOFF'].includes(String(order?.handover_method || '').toUpperCase());
+  const dayWord = (date) => {
+    const key = schedule.dayKey(date);
+    if (key === schedule.dayKey(state.windowNow)) return 'today';
+    if (key === schedule.dayKey(new Date(+state.windowNow + 86400000))) return 'tomorrow';
+    if (key === schedule.dayKey(new Date(+state.windowNow - 86400000))) return 'yesterday';
+    return dayLong(date);
   };
+  // "13.00 to 15.00" today; the day is named when it is another day or the window crosses midnight.
+  const windowPhrase = (order) => {
+    const { start, end } = schedule.window(order);
+    if (!start) return isDropoff(order) ? 'no courier window' : 'no window supplied';
+    const today = schedule.dayKey(start) === schedule.dayKey(state.windowNow);
+    if (!end) return `${today ? '' : `${dayLong(start)}, `}${hm(start)}, end unknown`;
+    if (schedule.dayKey(start) === schedule.dayKey(end)) return `${today ? '' : `${dayLong(start)}, `}${hm(start)} to ${hm(end)}`;
+    return `${dayLong(start)} ${hm(start)} to ${dayLong(end)} ${hm(end)}`;
+  };
+  const shopName = (order) => {
+    const key = String(order?.account_key || '').toLowerCase();
+    const platform = String(order?.platform || '').toLowerCase();
+    const brand = key.includes('zero') ? 'ZERO' : key.includes('jenang') ? 'JG' : '';
+    const market = { shopee: 'Shopee', tiktok: 'TikTok', tokopedia: 'Tokopedia', website: 'Website', whatsapp: 'WhatsApp' }[platform];
+    if (brand && ['shopee', 'tiktok', 'tokopedia'].includes(platform)) return `${brand} ${market}`;
+    return market || shortAccount(order || {});
+  };
+  const shipByText = (order) => {
+    const due = orderDeadline(order);
+    return due ? `${dayMonth(due)}, ${hm(due)}` : 'Not supplied';
+  };
+  // One status per order, as on the board: collected, waiting, or not packed yet.
+  const rowStatus = (order) => {
+    if (pickupConfirmed(order)) {
+      const at = parseUtc(order.pickup_confirmed_at) || parseUtc(order.picked_up_at);
+      return { label: at ? `Picked up ${hm(at)}` : 'Picked up', tone: 'mint' };
+    }
+    const health = schedule.classify(order, state.windowNow);
+    if (health.label === 'Cancellation pending') return { label: health.label, tone: 'amber' };
+    if (!schedule.prepared(order)) return { label: 'Not packed yet', tone: 'red' };
+    if (health.tone === 'red') return { label: health.label, tone: 'red' };
+    return { label: 'Waiting', tone: 'amber' };
+  };
+  const itemSummary = (detail) => {
+    const items = (Array.isArray(detail?.items) ? detail.items : []).filter((item) => !item.is_free_gift);
+    if (!items.length) return '';
+    const first = items[0];
+    return `${first.name || 'Unnamed item'} × ${Number(first.quantity || 0)}${items.length > 1 ? ` +${items.length - 1} more` : ''}`;
+  };
+  const cachedDetail = (order) => state.orderDetailCache.get(orderIdentity(order));
+  const rowSub = (order) => itemSummary(cachedDetail(order)) || order.package_id || shortAccount(order);
 
   const orderIdentity = (order) => [
     order?.platform || '',
@@ -290,128 +328,52 @@ document.addEventListener('DOMContentLoaded', () => {
     order?.package_id || ''
   ].join('|');
 
-  const readableStatus = (value, fallback = 'Status unavailable') => {
-    const normalized = String(value || '').trim();
-    if (!normalized) return fallback;
-    return normalized.toLowerCase().replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
-  };
-
-  const orderDetailLoading = (order) => {
-    const pickupState = pickupOrderState(order, state.pickupEvent?.group);
-    return `
-      <div class="admin-arrangement-order-loading">
-        <div class="admin-arrangement-order-loading-head">
-          <div>
-            <span class="admin-panel-kicker">Loading order</span>
-            <h3>${escapeHtml(order?.order_id || '')}</h3>
-            <p>Retrieving products, marketplace money, and fulfillment history.</p>
-          </div>
-          <span class="admin-arrangement-order-state is-${pickupState.key}">${escapeHtml(pickupState.label)}</span>
-        </div>
-        <div class="admin-arrangement-loading-bars" aria-hidden="true">
-          <i></i><i></i><i></i><i></i>
-        </div>
-      </div>`;
-  };
-
-  const renderOrderBreakdown = (detail, scheduledOrder = {}) => {
-    const order = detail?.order || {};
+  const moneyBlock = (detail, order) => {
     const financials = detail?.financials || {};
-    const pickupState = pickupOrderState({ ...order, ...scheduledOrder }, state.pickupEvent?.group);
-    const marketplace = String(order.platform || scheduledOrder.platform).toLowerCase() === 'tiktok' ? 'TikTok' : 'Shopee';
-    const currency = order.currency || 'IDR';
-    const gross = Number(financials.gross_revenue || 0);
-    const fees = Number(financials.marketplace_fees || 0);
-    const net = Number(financials.net_revenue || 0);
-    const feeRate = gross > 0 ? `${((fees / gross) * 100).toFixed(1)}% of gross` : 'Gross sale unavailable';
-    const sources = financials.sources || {};
-    const netSource = String(sources.net_revenue?.source || 'missing');
-    const financeQuality = !financials.available
-      ? ['Financial data unavailable', `${marketplace} has not supplied stored financial facts for this order yet.`, 'is-unavailable']
-      : netSource === 'gross_revenue_fallback' || netSource === 'missing'
-        ? ['Financials are provisional', `Net revenue is provisional; values may change when ${marketplace} releases the order income.`, 'is-provisional']
-        : [`${marketplace} financials stored`, 'Gross, deductions, and seller net come from the stored marketplace order record.', 'is-ready'];
-    const items = Array.isArray(detail?.items) ? detail.items : [];
-    const timeline = Array.isArray(detail?.timeline) ? detail.timeline : [];
-    return `
-      <article class="admin-arrangement-order-breakdown">
-        <header class="admin-arrangement-order-breakdown-head">
-          <div>
-            <span class="admin-panel-kicker">${escapeHtml(order.platform || 'Marketplace')} · ${escapeHtml(order.account_key || '')}</span>
-            <h3>${escapeHtml(order.order_id || '')}</h3>
-            <p>${escapeHtml(readableStatus(order.marketplace_status))} · ${escapeHtml(order.shipping_provider || 'Carrier unavailable')}</p>
-          </div>
-          <span class="admin-arrangement-order-state is-${pickupState.key}">${escapeHtml(pickupState.label)}</span>
-        </header>
+    const marketplace = String(detail?.order?.platform || order.platform).toLowerCase() === 'tiktok' ? 'TikTok' : 'Shopee';
+    const currency = detail?.order?.currency || 'IDR';
+    const netSource = String(financials.sources?.net_revenue?.source || 'missing');
+    const note = !financials.available ? `${marketplace} has not sent this order's money yet`
+      : financials.funds_released ? `Released ${formatMoney(financials.funds_released_amount || financials.net_revenue, currency)}`
+        : netSource === 'gross_revenue_fallback' || netSource === 'missing' ? `Provisional until ${marketplace} releases the funds`
+          : `Waiting for ${marketplace} to release the funds`;
+    const value = (amount) => (financials.available ? formatMoney(amount, currency) : '—');
+    return `<div class="sa-money">
+      <span>Gross sale<b>${value(financials.gross_revenue)}</b></span>
+      <span>${marketplace} deductions<b>${financials.available ? `− ${formatMoney(financials.marketplace_fees, currency)}` : '—'}</b></span>
+      <span class="is-net">Seller net<b>${value(financials.net_revenue)}</b></span>
+      <small>${escapeHtml(note)}</small>
+    </div>`;
+  };
 
-        <section class="admin-arrangement-pickup-health is-${pickupState.key}">
-          <div>
-            <span>Pickup status</span>
-            <strong>${escapeHtml(pickupState.label)}</strong>
-            <small>${escapeHtml(pickupState.detail)}</small>
-          </div>
-          <dl>
-            <div><dt>Booked window</dt><dd>${escapeHtml(order.pickup_slot_label || pickupWindowLabel(scheduledOrder))}</dd></div>
-            <div><dt>Ship-by deadline</dt><dd>${escapeHtml(deadlineLabel(scheduledOrder))}</dd></div>
-            <div><dt>Workflow</dt><dd>${escapeHtml(readableStatus(order.workflow_status, 'Not supplied'))}</dd></div>
-          </dl>
-        </section>
-
-        <section class="admin-arrangement-finance-grid">
-          <article><span>Customer paid</span><strong>${financials.available ? formatMoney(gross, currency) : '—'}</strong><small>Gross order value</small></article>
-          <article><span>${marketplace} deductions</span><strong>${financials.available ? formatMoney(fees, currency) : '—'}</strong><small>${escapeHtml(feeRate)} · gross minus seller net</small></article>
-          <article class="is-net"><span>Seller net revenue</span><strong>${financials.available ? formatMoney(net, currency) : '—'}</strong><small>${financials.funds_released ? `Released ${formatMoney(financials.funds_released_amount || net, currency)}` : 'Funds not released yet'}</small></article>
-        </section>
-
-        <section class="admin-arrangement-finance-quality ${financeQuality[2]}">
-          <strong>${escapeHtml(financeQuality[0])}</strong>
-          <span>${escapeHtml(financeQuality[1])}</span>
-        </section>
-
-        <div class="admin-arrangement-detail-columns">
-          <section class="admin-arrangement-detail-section">
-            <header><span class="admin-panel-kicker">Lifecycle</span><h4>Order timeline</h4></header>
-            <ol class="admin-arrangement-order-timeline">
-              ${timeline.length ? timeline.map((event) => `
-                <li class="is-${escapeHtml(event.kind || 'event')}">
-                  <time>${escapeHtml(formatEventTime(event.at))}</time>
-                  <strong>${escapeHtml(event.label || 'Order event')}</strong>
-                  ${event.end_at ? `<span>Until ${escapeHtml(formatEventTime(event.end_at))}</span>` : ''}
-                  ${event.note ? `<small>${escapeHtml(event.note)}</small>` : ''}
-                </li>`).join('') : '<li><strong>No timeline facts stored</strong><small>The marketplace has not supplied lifecycle timestamps for this order.</small></li>'}
-            </ol>
-          </section>
-
-          <section class="admin-arrangement-detail-section">
-            <header><span class="admin-panel-kicker">Contents</span><h4>Products sold</h4></header>
-            <div class="admin-arrangement-product-list">
-              ${items.length ? items.map((item) => `
-                <article>
-                  <div>
-                    <strong>${escapeHtml(item.name || 'Unnamed marketplace item')}</strong>
-                    <span>${escapeHtml([item.sku, item.flavor].filter(Boolean).join(' · ') || 'SKU unavailable')}</span>
-                  </div>
-                  <b>×${Number(item.quantity || 0)}</b>
-                  <dl>
-                    <div><dt>Gross</dt><dd>${formatMoney(item.gross_revenue || 0, currency)}</dd></div>
-                    <div><dt>${marketplace} deductions</dt><dd>${formatMoney(item.marketplace_fees || 0, currency)}</dd></div>
-                    <div><dt>Seller net</dt><dd>${formatMoney(item.net_revenue || 0, currency)}</dd></div>
-                  </dl>
-                  ${item.is_free_gift ? '<small>Free gift · excluded from seller revenue</small>' : ''}
-                </article>`).join('') : '<p class="admin-empty">No product lines are stored for this order yet.</p>'}
-            </div>
-          </section>
-        </div>
-
-        <section class="admin-arrangement-detail-facts">
-          <div><span>Package</span><strong>${escapeHtml(order.package_id || 'Not supplied')}</strong></div>
-          <div><span>Pickup booking</span><strong>${escapeHtml(order.pickup_slot_label || 'Not supplied')}</strong></div>
-          <div><span>Ship by</span><strong>${escapeHtml(order.ship_by_label || 'Not supplied')}</strong></div>
-          <div><span>Shipping label</span><strong>${order.label_ready ? 'Ready' : 'Not ready'}</strong></div>
-          <div><span>Last API update</span><strong>${escapeHtml(formatEventTime(order.updated_at))}</strong></div>
-          <div><span>Finance source</span><strong>${escapeHtml(netSource.replaceAll('_', ' '))}</strong></div>
-        </section>
-      </article>`;
+  const renderOrderPanel = (order, eventState, group) => {
+    const status = rowStatus(order);
+    const detail = eventState.detail;
+    const item = itemSummary(detail);
+    const canMove = canReschedule(order);
+    const facts = `<dl class="sa-dl shipment-inspector-facts">
+        <dt>Courier</dt><dd>${escapeHtml(order.shipping_provider_name || group?.carrier || 'Not supplied')} · ${isDropoff(order) ? 'drop-off' : 'pickup'}</dd>
+        <dt>Ship by</dt><dd class="sa-mono">${escapeHtml(shipByText(order))}</dd>
+        <dt>Status</dt><dd class="is-${status.tone}">${escapeHtml(status.label)}</dd>
+      </dl>`;
+    const href = order.order_id ? `../order/?order_id=${encodeURIComponent(order.order_id)}` : '';
+    const head = `${href ? `<a class="sa-detail-id sa-mono" href="${escapeHtml(href)}" target="_blank" rel="noopener" title="Open the full order breakdown">${escapeHtml(order.order_id)}</a>` : `<span class="sa-detail-id sa-mono">${escapeHtml(order.order_id || '')}</span>`}`;
+    if (eventState.loading) {
+      return `${head}<span class="sa-skel is-title" aria-hidden="true"></span>${facts}
+        <div class="sa-money is-loading" aria-label="Loading the order's money"><span class="sa-skel"></span><span class="sa-skel"></span><span class="sa-skel"></span></div>
+        ${canMove ? '<button type="button" class="sa-btn is-sm" data-inspector-change-pickup>Change pickup</button>' : ''}`;
+    }
+    if (eventState.error) {
+      return `${head}${facts}
+        <div class="sa-detail-error" role="alert"><strong>The order details did not load</strong><span>${escapeHtml(eventState.error)}</span>
+        <button type="button" class="sa-btn is-sm" data-retry-pickup-order>Retry</button></div>
+        ${canMove ? '<button type="button" class="sa-btn is-sm" data-inspector-change-pickup>Change pickup</button>' : ''}`;
+    }
+    return `<div class="admin-arrangement-order-breakdown">${head}
+      <strong class="sa-detail-item">${escapeHtml(item || 'No product lines stored yet')}</strong>
+      ${facts}
+      ${moneyBlock(detail, order)}
+      ${canMove ? '<button type="button" class="sa-btn is-sm" data-inspector-change-pickup>Change pickup</button>' : ''}</div>`;
   };
 
   const renderPickupEvent = () => {
@@ -420,108 +382,86 @@ document.addEventListener('DOMContentLoaded', () => {
     const group = eventState.group;
     const orders = Array.isArray(group?.orders) ? group.orders : [];
     const counts = pickupGroupCounts(group);
-    const isWindow = eventState.kind === 'window';
+    const first = orders[0] || {};
+    const { start } = schedule.window(first);
     refs.eventOverlay.hidden = false;
     refs.eventOverlay.setAttribute('aria-hidden', 'false');
-    if (refs.eventKicker) refs.eventKicker.textContent = isWindow ? `${group.carrier || 'Courier'} · ${group.account || ''}` : 'Shipment details';
-    if (refs.eventTitle) {
-      refs.eventTitle.textContent = isWindow
-        ? pickupWindowLabel(orders[0])
-        : String(orders[0]?.order_id || 'Shipment');
-    }
-    if (refs.eventSubtitle) {
-      refs.eventSubtitle.textContent = isWindow
-        ? `${counts.total} scheduled shipment${counts.total === 1 ? '' : 's'} · ${counts.awaiting} awaiting collection`
-        : `${shortAccount(orders[0] || {})} · ${pickupWindowLabel(orders[0] || {})}`;
+    if (refs.inspector) refs.inspector.hidden = Boolean(state.reschedule);
+    if (refs.move) refs.move.hidden = !state.reschedule;
+    if (refs.eventTitle) refs.eventTitle.textContent = `${group.carrier || first.shipping_provider_name || 'Courier'} ${isDropoff(first) ? 'drop-off' : 'pickup'} · ${windowPhrase(first)}`;
+    if (refs.eventSubtitle) refs.eventSubtitle.textContent = [shopName(first), start ? dayWord(start) : '', `${counts.pickedUp} of ${counts.total} picked up`].filter(Boolean).join(' · ');
+    const percent = counts.total ? Math.round(counts.pickedUp / counts.total * 100) : 0;
+    if (refs.eventProgress) {
+      refs.eventProgress.style.setProperty('--sa-progress', `${percent}%`);
+      refs.eventProgress.setAttribute('aria-valuenow', String(percent));
     }
     if (refs.eventOrders) {
-      refs.eventOrders.innerHTML = `
-        <div class="admin-arrangement-event-summary">
-          <span>${isWindow ? 'Window progress' : 'Pickup progress'}</span>
-          <strong>${counts.pickedUp}/${counts.total}</strong>
-          <small>${counts.pickedUp} picked up · ${counts.awaiting} awaiting confirmation</small>
-          <div class="admin-arrangement-event-progress" aria-label="${counts.pickedUp} of ${counts.total} picked up">
-            <i style="--pickup-progress:${counts.total ? (counts.pickedUp / counts.total) * 100 : 0}%"></i>
-          </div>
-        </div>
-        ${orders.length === 1 && canReschedule(orders[0]) ? '<button type="button" class="admin-arrangement-secondary-button shipment-inspector-change" data-inspector-change-pickup>Change pickup</button>' : ''}
-        <div class="admin-arrangement-event-list-head">
-          <strong>Orders</strong>
-          <span>${counts.total} total</span>
-        </div>
-        <div class="admin-arrangement-event-order-list">
-          ${orders.map((order, index) => {
-            const selected = eventState.selectedIndex === index;
-            const orderState = pickupOrderState(order, group);
-            return `
-              <button type="button" class="${selected ? 'is-selected' : ''}" data-pickup-event-order="${index}"
-                aria-current="${selected ? 'true' : 'false'}">
-                <span class="admin-arrangement-event-order-number">${String(index + 1).padStart(2, '0')}</span>
-                <span class="admin-arrangement-event-order-copy">
-                  <strong>${escapeHtml(order.order_id || '')}</strong>
-                  <small>${escapeHtml(order.account_key || '')}${order.package_id ? ` · ${escapeHtml(order.package_id)}` : ''}</small>
-                </span>
-                <span class="admin-arrangement-order-state is-${orderState.key}">${escapeHtml(orderState.label)}</span>
-                <em>${escapeHtml(orderState.detail)}</em>
-              </button>`;
-          }).join('')}
-        </div>`;
+      refs.eventOrders.innerHTML = orders.length ? orders.map((order, index) => {
+        const selected = eventState.selectedIndex === index;
+        const status = rowStatus(order);
+        return `<button type="button" class="sa-dlg-row${selected ? ' is-selected' : ''}" data-pickup-event-order="${index}" aria-current="${selected ? 'true' : 'false'}">
+          <i class="sa-dot is-${status.tone}" aria-hidden="true"></i>
+          <span class="sa-dlg-row-copy"><span class="sa-mono">${escapeHtml(order.order_id || '')}</span><small data-row-sub>${escapeHtml(rowSub(order))}</small></span>
+          <span class="sa-dlg-row-status is-${status.tone}">${escapeHtml(status.label)}</span>
+        </button>`;
+      }).join('') : '<p class="sa-dlg-empty">The marketplace returned no orders for this pickup.</p>';
     }
     if (!refs.orderDetail) return;
     const selectedOrder = orders[eventState.selectedIndex];
-    if (eventState.loading) {
-      refs.orderDetail.innerHTML = orderDetailLoading(selectedOrder);
-    } else if (eventState.error) {
-      const pickupState = pickupOrderState(selectedOrder || {}, group);
-      refs.orderDetail.innerHTML = `
-        <div class="admin-arrangement-order-error">
-          <span class="admin-arrangement-order-state is-${pickupState.key}">${escapeHtml(pickupState.label)}</span>
-          <span class="admin-panel-kicker">Order ${escapeHtml(selectedOrder?.order_id || '')}</span>
-          <h3>The full order details did not load</h3>
-          <p>${escapeHtml(eventState.error)}</p>
-          <small>The pickup status above comes from the live arrangement map and is still available. Retry to load products, financials, and lifecycle history.</small>
-          <button type="button" class="admin-primary-btn" data-retry-pickup-order>Retry order details</button>
-        </div>`;
-    } else if (eventState.detail) {
-      refs.orderDetail.innerHTML = renderOrderBreakdown(eventState.detail, selectedOrder);
-    } else if (!orders.length) {
-      refs.orderDetail.innerHTML = `
-        <div class="admin-arrangement-order-detail-empty">
-          <span class="admin-panel-kicker">Pickup inspector</span>
-          <h3>No orders in this pickup</h3>
-          <p>The marketplace did not return any order records for this timeline item.</p>
-        </div>`;
-    } else {
-      refs.orderDetail.innerHTML = orderDetailLoading(selectedOrder || orders[0]);
-    }
-    if (selectedOrder) {
-      refs.orderDetail.insertAdjacentHTML('afterbegin', `<div class="shipment-inspector-facts">
-        <div><small>Preparation</small><strong>${escapeHtml(schedule.preparation(selectedOrder))}</strong></div>
-        <div><small>Ship by</small><strong>${escapeHtml(deadlineLabel(selectedOrder))}</strong></div>
-        ${orders.length > 1 && canReschedule(selectedOrder) ? '<button type="button" class="admin-arrangement-secondary-button" data-inspector-change-pickup>Change pickup</button>' : ''}
-      </div>`);
-    }
+    refs.orderDetail.innerHTML = selectedOrder ? renderOrderPanel(selectedOrder, eventState, group) : '';
+    refs.orderDetail.hidden = !selectedOrder;
+    if (state.reschedule) renderRescheduler();
   };
 
   const closePickupEvent = () => {
     const returnFocus = state.pickupEvent?.returnFocus;
     const returnKey = returnFocus?.dataset?.shipmentFocus;
     state.pickupEvent = null;
+    state.reschedule = null;
     if (refs.eventOverlay) {
       refs.eventOverlay.hidden = true;
       refs.eventOverlay.setAttribute('aria-hidden', 'true');
     }
+    if (refs.move) { refs.move.hidden = true; refs.move.innerHTML = ''; }
     document.documentElement.classList.remove('has-arrangement-dialog');
     renderSchedule();
     const target = returnKey ? Array.from(refs.map?.querySelectorAll('[data-shipment-focus]') || []).find(element => element.dataset.shipmentFocus === returnKey) : returnFocus;
     if (target instanceof HTMLElement && document.contains(target)) queueMicrotask(() => target.focus({ preventScroll: true }));
   };
 
+  const fetchOrderDetail = (order) => requestJson(`${endpoint}?${new URLSearchParams({
+    action: 'order-detail',
+    platform: order.platform || '',
+    account_key: order.account_key || '',
+    order_id: order.order_id || '',
+    package_id: order.package_id || ''
+  }).toString()}`);
+
+  // The list names each order's product, as on the board: the details load one at a time in the background.
+  const prefetchEventItems = async (eventId) => {
+    const orders = state.pickupEvent?.group?.orders || [];
+    for (const order of orders.slice(0, 40)) {
+      if (!state.pickupEvent || state.pickupEvent.id !== eventId) return;
+      const key = orderIdentity(order);
+      if (state.orderDetailCache.has(key)) continue;
+      try {
+        const detail = await fetchOrderDetail(order);
+        state.orderDetailCache.set(key, detail);
+      } catch (error) {
+        continue;
+      }
+      const index = state.pickupEvent?.group?.orders?.indexOf(order);
+      const sub = index >= 0 ? refs.eventOrders?.querySelector(`[data-pickup-event-order="${index}"] [data-row-sub]`) : null;
+      if (sub) sub.textContent = rowSub(order);
+    }
+  };
+
   const openPickupInspector = (kind, groupIndex, returnFocus = null) => {
     const selected = kind === 'order' ? state.board?.other[Number(groupIndex)] : null;
-    const group = kind === 'window' ? state.board?.groups[Number(groupIndex)] : selected ? { orders: [selected] } : null;
+    const group = kind === 'window' ? state.board?.groups[Number(groupIndex)] : selected ? { orders: [selected], carrier: selected.shipping_provider_name } : null;
     if (!group) return;
     const id = ++state.pickupEventSequence;
+    state.reschedule = null;
     state.pickupEvent = {
       id,
       kind: kind === 'window' ? 'window' : 'order',
@@ -535,8 +475,8 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     document.documentElement.classList.add('has-arrangement-dialog');
     renderPickupEvent();
-    refs.eventOverlay?.querySelector('.admin-arrangement-event-dialog')?.focus();
-    if (group.orders.length) loadPickupEventOrder(0);
+    refs.inspector?.focus();
+    if (group.orders.length) loadPickupEventOrder(0).then(() => prefetchEventItems(id));
   };
 
   const loadPickupEventOrder = async (index) => {
@@ -546,27 +486,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const eventId = eventState.id;
     const orderKey = orderIdentity(order);
     const cached = state.orderDetailCache.get(orderKey);
-    state.pickupEvent = {
-      ...eventState,
-      selectedIndex: index,
-      selectedOrderKey: orderKey,
-      detail: cached || null,
-      loading: !cached,
-      error: ''
-    };
+    state.pickupEvent = { ...eventState, selectedIndex: index, selectedOrderKey: orderKey, detail: cached || null, loading: !cached, error: '' };
     renderPickupEvent();
     if (cached) return;
-    const query = new URLSearchParams({
-      action: 'order-detail',
-      platform: order.platform || '',
-      account_key: order.account_key || '',
-      order_id: order.order_id || '',
-      package_id: order.package_id || ''
-    });
     try {
-      const detail = await requestJson(`${endpoint}?${query.toString()}`);
-      if (!state.pickupEvent || state.pickupEvent.id !== eventId || state.pickupEvent.selectedOrderKey !== orderKey) return;
+      const detail = await fetchOrderDetail(order);
       state.orderDetailCache.set(orderKey, detail);
+      if (!state.pickupEvent || state.pickupEvent.id !== eventId || state.pickupEvent.selectedOrderKey !== orderKey) return;
       state.pickupEvent = { ...state.pickupEvent, detail, loading: false, error: '' };
     } catch (error) {
       if (!state.pickupEvent || state.pickupEvent.id !== eventId || state.pickupEvent.selectedOrderKey !== orderKey) return;
@@ -575,18 +501,72 @@ document.addEventListener('DOMContentLoaded', () => {
     renderPickupEvent();
   };
 
+  // Change pickup: Shopee's other windows for one package; a window after ship-by is shown but not allowed.
+  const optionTimes = (option) => ({
+    start: parseUtc(option.start_at || option.pickup_start_at || option.start_time),
+    end: parseUtc(option.end_at || option.pickup_end_at || option.end_time)
+  });
+  const optionAllowed = (option, order) => {
+    const due = orderDeadline(order);
+    const { start } = optionTimes(option);
+    return option.allowed !== false && !(due && start && start > due);
+  };
+  const renderRescheduler = () => {
+    if (!refs.move) return;
+    const reschedule = state.reschedule;
+    refs.move.hidden = !reschedule;
+    if (refs.inspector) refs.inspector.hidden = Boolean(reschedule);
+    if (!reschedule) { refs.move.innerHTML = ''; return; }
+    const order = reschedule.order || {};
+    const head = `<div><h3 id="arrangement-move-title">Move ${escapeHtml(order.order_id || 'order')}</h3>
+      <p id="arrangement-move-subtitle" class="sa-sub">Now ${escapeHtml(reschedule.payload?.current?.label || `${order.shipping_provider_name || 'courier'} ${windowPhrase(order)}`)} · ship by ${escapeHtml(shipByText(order))}</p></div>`;
+    const actions = (submit) => `<div class="sa-dlg-actions"><button type="button" class="sa-btn" data-close-rescheduler>Cancel</button>${submit ? `<button type="button" class="sa-pbtn" data-reschedule-submit${reschedule.saving || reschedule.choice === 'current' ? ' disabled' : ''}>${reschedule.saving ? 'Updating…' : 'Update pickup'}</button>` : ''}</div>`;
+    if (reschedule.locked) {
+      refs.move.innerHTML = `${head}<p class="sa-move-note">Changing a booked pickup needs Branch-tier credentials. Unlock them under Pickup rules, then come back.</p>
+        <div class="sa-dlg-actions"><button type="button" class="sa-btn" data-close-rescheduler>Cancel</button><button type="button" class="sa-pbtn" data-open-rules>Open Pickup rules</button></div>`;
+      return;
+    }
+    if (reschedule.loading) {
+      refs.move.innerHTML = `${head}<div class="sa-options is-loading" aria-busy="true"><span class="sa-skel is-option"></span><span class="sa-skel is-option"></span><span class="sa-skel is-option"></span></div><p class="sa-move-note" role="status">Asking Shopee for other windows…</p>${actions(false)}`;
+      return;
+    }
+    if (reschedule.error && !reschedule.payload) {
+      refs.move.innerHTML = `${head}<p class="sa-error" role="alert">${escapeHtml(reschedule.error)}</p>${actions(false)}`;
+      return;
+    }
+    const options = Array.isArray(reschedule.payload?.options) ? reschedule.payload.options : [];
+    const list = [{ key: 'current', title: reschedule.payload?.current?.label || `${order.shipping_provider_name || 'Courier'} · ${windowPhrase(order)}`, sub: 'Current window', allowed: true },
+      ...options.map((option, index) => {
+        const allowed = optionAllowed(option, order);
+        const { start } = optionTimes(option);
+        return { key: String(index), title: option.label || 'Shopee pickup window', sub: !allowed ? 'After ship-by · not allowed' : start ? 'Still before ship-by' : (option.address || 'Offered by Shopee'), allowed };
+      })];
+    refs.move.innerHTML = `${head}
+      <div class="sa-options" role="radiogroup" aria-label="New window">
+        ${list.map((item) => {
+          const checked = reschedule.choice === item.key;
+          return `<button type="button" role="radio" class="sa-option${checked ? ' is-selected' : ''}" aria-checked="${checked}" tabindex="${checked ? 0 : -1}" data-reschedule-option="${item.key}"${item.allowed ? '' : ' disabled'}>
+            <span class="sa-radio" aria-hidden="true"><i></i></span>
+            <span class="sa-option-copy"><strong>${escapeHtml(item.title)}</strong><small class="${item.allowed ? '' : 'is-red'}">${escapeHtml(item.sub)}</small></span>
+          </button>`;
+        }).join('')}
+      </div>
+      ${options.length ? '' : '<p class="sa-move-note">Shopee offered no other window for this package.</p>'}
+      ${reschedule.error ? `<p class="sa-error" role="alert">${escapeHtml(reschedule.error)}</p>` : ''}
+      ${actions(true)}`;
+  };
+
   const openRescheduler = async (order) => {
     if (!state.data?.access?.branch) {
-      state.reschedule = {
-        order,
-        error: 'Unlock Pickup rules with Branch-tier credentials first, then return to Schedule.'
-      };
+      state.reschedule = { order, locked: true };
       renderRescheduler();
+      refs.move?.focus();
       return;
     }
     const pending = { order, loading: true };
     state.reschedule = pending;
     renderRescheduler();
+    refs.move?.focus();
     const query = new URLSearchParams({
       action: 'pickup-options',
       platform: order.platform || '',
@@ -597,20 +577,68 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       const payload = await requestJson(`${endpoint}?${query.toString()}`);
       if (state.reschedule !== pending) return;
-      state.reschedule = { order, payload };
+      const options = Array.isArray(payload.options) ? payload.options : [];
+      const firstAllowed = options.findIndex((option) => optionAllowed(option, order));
+      state.reschedule = { order, payload, choice: firstAllowed >= 0 ? String(firstAllowed) : 'current' };
     } catch (error) {
       if (state.reschedule !== pending) return;
       state.reschedule = { order, error: error.message };
     }
     renderRescheduler();
+    refs.move?.querySelector('[role="radio"][aria-checked="true"]:not([disabled])')?.focus();
   };
 
+  const closeRescheduler = () => {
+    state.reschedule = null;
+    renderRescheduler();
+    if (state.pickupEvent) renderPickupEvent();
+    refs.orderDetail?.querySelector('[data-inspector-change-pickup]')?.focus();
+  };
+
+  const submitReschedule = async () => {
+    const reschedule = state.reschedule;
+    const order = reschedule?.order;
+    const selected = reschedule?.payload?.options?.[Number(reschedule.choice)];
+    if (!selected || !order || reschedule.saving) return;
+    state.reschedule = { ...reschedule, saving: true, error: '' };
+    renderRescheduler();
+    try {
+      await requestJson(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'pickup-reschedule',
+          platform: order.platform,
+          account_key: order.account_key,
+          order_id: order.order_id,
+          package_id: order.package_id,
+          address_id: selected.address_id,
+          pickup_time_id: selected.pickup_time_id
+        })
+      });
+      state.orderDetailCache.clear();
+      state.reschedule = null;
+      await load();
+      if (state.pickupEvent) renderPickupEvent(); else renderAll();
+    } catch (error) {
+      if (state.reschedule) state.reschedule = { ...state.reschedule, saving: false, error: error.message };
+      renderRescheduler();
+    }
+  };
+
+  const LIVE_WORDS = { live: 'Live', refreshing: 'Updating', checking: 'Updating', cached: 'Paused', stale: 'Paused', offline: 'Offline' };
   const renderStatus = () => {
     const age = state.lastLoaded ? Date.now() - state.lastLoaded : null;
     const stale = Boolean(state.loadError) || (age !== null && age > 3 * 60000);
     if (refs.live) {
-      refs.live.classList.toggle('is-paused', stale);
-      refs.live.innerHTML = `<i></i>${state.loading ? 'Checking shipments…' : stale ? 'Update delayed' : age === null ? 'Connecting' : `Checked ${age < 60000 ? 'just now' : `${Math.floor(age / 60000)}m ago`}`}`;
+      // The top-bar pill, as everywhere else: "Live 10.42", "Updating", "Paused 10.40", "Offline 10.40".
+      const status = navigator.onLine === false ? 'offline' : state.loading ? 'refreshing' : !state.lastLoaded ? 'checking' : stale ? 'stale' : 'live';
+      refs.live.dataset.overviewFreshness = status;
+      const label = refs.live.querySelector('[data-live-label]');
+      const clock = refs.live.querySelector('.ed-live-clock');
+      if (label) label.textContent = LIVE_WORDS[status];
+      if (clock) clock.textContent = ['refreshing', 'checking'].includes(status) || !state.lastLoaded ? '' : hm(new Date(state.lastLoaded));
+      refs.live.title = state.loadError ? `Could not refresh: ${state.loadError}` : 'Live: shipments refresh every minute';
     }
     if (refs.notice) {
       const messages = [];
@@ -677,7 +705,6 @@ document.addEventListener('DOMContentLoaded', () => {
       state.windowNow = new Date();
       if (state.followToday) state.day = schedule.dayKey(state.windowNow);
       state.loadError = '';
-      state.orderDetailCache.clear();
       const accounts = [...new Map(orders.map(order => [`${order.platform}|${order.account_key}`, shortAccount(order)])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
       if (state.account && !accounts.some(([key]) => key === state.account)) accounts.push([state.account, refs.account?.selectedOptions[0]?.textContent || state.account]);
       if (refs.account) {
@@ -703,242 +730,388 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   };
 
-  const dayOptions = (selected) => [
-    ['EARLIEST_WEEKDAY', 'Next available weekday'],
-    ...DAYS.map((day, index) => [String(index + 1), day])
-  ].map(([value, label]) => `<option value="${value}" ${String(selected) === value ? 'selected' : ''}>${label}</option>`).join('');
-
-  const methodOptions = (selected) => ['PICKUP', 'DROP_OFF', 'HOLD']
-    .map((value) => `<option value="${value}" ${selected === value ? 'selected' : ''}>${value === 'DROP_OFF' ? 'Drop-off' : value.charAt(0) + value.slice(1).toLowerCase()}</option>`)
-    .join('');
-
-  const zeroEditorValues = () => {
-    const current = zeroRulesFor();
-    if (!refs.ruleGrid) return current;
-    return {
-      selectionPriority: refs.ruleGrid.querySelector('[name="zero-selection-priority"]')?.value || current.selectionPriority,
-      weekdayPickupOnly: Boolean(refs.ruleGrid.querySelector('[name="zero-weekday-only"]')?.checked),
-      deadlineDropoffFallback: Boolean(refs.ruleGrid.querySelector('[name="zero-deadline-dropoff"]')?.checked),
-      weekdayRetryDays: Math.max(1, Number(refs.ruleGrid.querySelector('[name="weekday-retry-days"]')?.value || current.weekdayRetryDays)),
-      packageRetryMinutes: Math.max(1, Number(refs.ruleGrid.querySelector('[name="package-retry-minutes"]')?.value || current.packageRetryMinutes)),
-      weekendEnabled: Boolean(refs.ruleGrid.querySelector('[name="zero-weekend-enabled"]')?.checked),
-      weekendAutomatic: Boolean(refs.ruleGrid.querySelector('[name="zero-weekend-automatic"]')?.checked),
-      weekendCutoff: refs.ruleGrid.querySelector('[name="zero-weekend-cutoff"]')?.value || current.weekendCutoff,
-      weekendPickupFallback: Boolean(refs.ruleGrid.querySelector('[name="zero-weekend-pickup"]')?.checked)
-    };
+  // ---- Pickup rules (PickupRules board) ----
+  // Every control edits state.workingPolicy directly; the decision path, the unsaved count and the
+  // hints update in place so the sliding thumbs and switches animate.
+  const DAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const METHODS = [['PICKUP', 'Pickup'], ['DROP_OFF', 'Drop-off'], ['HOLD', 'Hold']];
+  const SEGMENTS = [
+    { key: 'selectionPriority', name: 'zero-selection-priority', label: 'First choice', options: [['PICKUP_FIRST', 'Pickup first', 'Book a courier pickup when one fits'], ['DROP_OFF_FIRST', 'Drop-off first', 'Take it to a drop-off point first']] },
+    { key: 'weekdayPickupOnly', name: 'zero-weekday-only', label: 'Pickup days', options: [[true, 'Weekdays only', 'Monday to Friday pickups'], [false, 'Any day', 'Earliest marketplace slot, weekends too']] },
+    { key: 'deadlineDropoffFallback', name: 'zero-deadline-dropoff', label: 'At the deadline', options: [[true, 'Use drop-off', 'Switch to drop-off when Shopee offers it'], [false, 'Keep waiting', 'Never switch at the deadline']] },
+    { key: 'weekendAutomatic', name: 'zero-weekend-automatic', label: 'Saturday last chance', options: [[true, 'Book it', 'Arrange it automatically before the cutoff'], [false, 'Flag for me', 'Leave it for review under Needs attention']] }
+  ];
+  const SWITCHES = [
+    { key: 'weekendEnabled', name: 'zero-weekend-enabled', label: 'Weekend Dependent rule', sub: 'Treat Saturday orders due Saturday or Sunday as urgent' },
+    { key: 'weekendPickupFallback', name: 'zero-weekend-pickup', label: 'Saturday pickup fallback', sub: 'Use a Saturday pickup when drop-off is unavailable' }
+  ];
+  const savedPolicy = () => state.data?.policy?.policy || {};
+  const editorBranch = () => Boolean(state.data?.access?.branch);
+  const clockShown = (value) => String(value || '').replace(':', '.');
+  const parseClock = (text) => {
+    const match = String(text || '').trim().match(/^(\d{1,2})(?:[.:]?(\d{2}))?$/);
+    if (!match) return null;
+    const hour = Number(match[1]), minute = Number(match[2] || 0);
+    return hour > 23 || minute > 59 ? null : `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
   };
+  const writeZeroRules = (rules) => {
+    const policy = state.workingPolicy;
+    policy.account_overrides ||= {};
+    policy.account_overrides.shopee ||= {};
+    const prior = policy.account_overrides.shopee['zero-shopee'] || {};
+    policy.account_overrides.shopee['zero-shopee'] = {
+      ...prior,
+      method: prior.method || 'MARKETPLACE_AVAILABLE',
+      selection_priority: rules.selectionPriority,
+      weekday_pickup_only: rules.weekdayPickupOnly,
+      deadline_dropoff_fallback: rules.deadlineDropoffFallback,
+      weekend_dependent: {
+        ...(prior.weekend_dependent || {}),
+        enabled: rules.weekendEnabled,
+        automatic_arrangement: rules.weekendAutomatic,
+        cutoff: rules.weekendCutoff,
+        pickup_fallback: rules.weekendPickupFallback
+      }
+    };
+    policy.guards ||= {};
+    policy.guards.weekday_retry_days = rules.weekdayRetryDays;
+    policy.guards.package_not_ready_retry_minutes = rules.packageRetryMinutes;
+  };
+  const setZeroRule = (key, value) => writeZeroRules({ ...zeroRulesFor(), [key]: value });
+  const regularFor = (platform) => {
+    const policy = state.workingPolicy;
+    policy.platforms ||= {};
+    policy.platforms[platform] ||= {};
+    const regular = policy.platforms[platform].regular ||= {};
+    regular.pickup_days ||= {};
+    regular.windows ||= {};
+    regular.methods ||= {};
+    regular.carriers ||= {};
+    return regular;
+  };
+  const windowFor = (platform, day) => {
+    const regular = regularFor(platform);
+    regular.windows[day] ||= { enabled: true, start: '08:00', end: '16:00' };
+    return regular.windows[day];
+  };
+  const carrierMethods = (platform, carrier) => {
+    const regular = regularFor(platform);
+    regular.carriers[carrier] ||= { methods: {} };
+    regular.carriers[carrier].methods ||= {};
+    return regular.carriers[carrier].methods;
+  };
+  // Every editable value, flattened, so "3 unsaved changes" counts what really differs from the saved policy.
+  const policyLeaves = (policy) => {
+    const out = {};
+    Object.entries(zeroRulesFor(policy)).forEach(([key, value]) => { out[`zero.${key}`] = String(value); });
+    ['shopee', 'tiktok'].forEach((platform) => {
+      const regular = policy?.platforms?.[platform]?.regular || {};
+      DAYS.forEach((_, index) => {
+        const day = String(index + 1);
+        const windowRule = regular.windows?.[day] || {};
+        out[`${platform}.pickup.${day}`] = String(regular.pickup_days?.[day] || 'EARLIEST_WEEKDAY');
+        out[`${platform}.on.${day}`] = String(windowRule.enabled !== false);
+        out[`${platform}.start.${day}`] = String(windowRule.start || '');
+        out[`${platform}.end.${day}`] = String(windowRule.end || '');
+        out[`${platform}.method.${day}`] = String(regular.methods?.[day] || 'PICKUP');
+        CARRIERS.forEach(([carrier]) => { out[`${platform}.${carrier}.${day}`] = String(regular.carriers?.[carrier]?.methods?.[day] || ''); });
+      });
+    });
+    return out;
+  };
+  const unsavedCount = () => {
+    if (!state.workingPolicy) return 0;
+    const saved = policyLeaves(savedPolicy());
+    const working = policyLeaves(state.workingPolicy);
+    return Object.keys(working).filter((key) => saved[key] !== working[key]).length;
+  };
+
+  const segmentIndex = (segment, rules) => Math.max(0, segment.options.findIndex((option) => option[0] === rules[segment.key]));
+  const segmentHint = (segment, index, rules) => (segment.key === 'weekendAutomatic' && index === 0
+    ? `Arrange it automatically before ${clockShown(rules.weekendCutoff)}`
+    : segment.options[index][2]);
+  const segmentHtml = (segment, rules, position) => {
+    const index = segmentIndex(segment, rules);
+    return `<div class="sa-seg-field" data-seg-field="${segment.key}">
+      <span class="sa-lab" id="sa-seg-${position}">${segment.label}</span>
+      <div class="sa-seg" role="radiogroup" aria-labelledby="sa-seg-${position}" data-seg="${segment.key}" data-name="${segment.name}" style="--sa-i:${index}">
+        <span class="sa-seg-thumb" aria-hidden="true"></span>
+        ${segment.options.map((option, optionIndex) => `<button type="button" role="radio" aria-checked="${optionIndex === index}" tabindex="${optionIndex === index ? 0 : -1}" data-seg-index="${optionIndex}">${option[1]}</button>`).join('')}
+      </div>
+      <small class="sa-hint" data-seg-hint>${escapeHtml(segmentHint(segment, index, rules))}</small>
+    </div>`;
+  };
+  const switchHtml = (item, rules) => `<button type="button" role="switch" class="sa-switch" aria-checked="${Boolean(rules[item.key])}" data-switch="${item.key}" data-name="${item.name}">
+      <span class="sa-switch-track" aria-hidden="true"><span class="sa-switch-knob"></span></span>
+      <span class="sa-switch-copy"><span>${item.label}</span><small>${item.sub}</small></span>
+    </button>`;
+  const chevron = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg>';
+
+  const decisionSteps = (rules) => [
+    { title: rules.selectionPriority === 'DROP_OFF_FIRST' ? 'Look for a drop-off' : 'Look for a usable pickup', sub: rules.weekdayPickupOnly ? 'Weekday slots before ship-by' : 'Any slot before ship-by', on: true },
+    { title: 'Retry while another weekday fits', sub: rules.weekdayPickupOnly ? `Check again in ${rules.weekdayRetryDays} day${rules.weekdayRetryDays === 1 ? '' : 's'}, only while it is before ship-by` : 'Off · any-day pickups need no wait', on: rules.weekdayPickupOnly },
+    { title: 'Drop-off when waiting would miss ship-by', sub: rules.deadlineDropoffFallback ? 'Only if Shopee offers drop-off' : 'Off · keeps waiting', on: rules.deadlineDropoffFallback },
+    { title: 'Saturday as the last chance', sub: !rules.weekendEnabled ? 'Weekend Dependent rule · off'
+      : rules.weekendAutomatic ? `Weekend Dependent rule · ${rules.weekendPickupFallback ? 'drop-off or Saturday pickup' : 'drop-off only'} before ${clockShown(rules.weekendCutoff)}`
+        : 'Weekend Dependent rule · flagged for review', on: rules.weekendEnabled },
+    { title: 'Leave it for you to arrange', sub: 'If nothing above worked · it shows under Needs attention', on: true }
+  ];
 
   const renderZeroDecisionPreview = () => {
     const preview = refs.ruleGrid?.querySelector('[data-zero-decision-preview]');
-    if (!preview) return;
-    const rules = zeroEditorValues();
-    const preference = rules.selectionPriority === 'DROP_OFF_FIRST' ? 'Drop-off first' : 'Pickup first';
-    const pickupScope = rules.weekdayPickupOnly ? 'Monday–Friday pickup only' : 'Earliest pickup on any day';
-    const retry = rules.weekdayPickupOnly
-      ? `Retry in ${rules.weekdayRetryDays} day${rules.weekdayRetryDays === 1 ? '' : 's'} while a weekday can still beat the deadline`
-      : 'No weekday wait; the earliest marketplace slot can be used';
-    const deadline = rules.deadlineDropoffFallback
-      ? 'If waiting reaches the deadline, use drop-off when Shopee offers it'
-      : 'Do not switch to drop-off at the deadline';
-    const weekend = !rules.weekendEnabled
-      ? 'Weekend Dependent handling is off'
-      : rules.weekendAutomatic
-        ? `Saturday order due Saturday/Sunday: use Saturday pickup before ${rules.weekendCutoff} when drop-off is unavailable`
-        : `Saturday order due Saturday/Sunday: flag for manual handling; no automatic weekend arrangement`;
-    preview.innerHTML = [
-      ['1', 'Start', preference, 'is-start'],
-      ['2', 'Pickup filter', pickupScope, rules.weekdayPickupOnly ? 'is-pickup' : 'is-neutral'],
-      ['3', 'No usable pickup', retry, rules.weekdayPickupOnly ? 'is-wait' : 'is-neutral'],
-      ['4', 'Deadline guard', deadline, rules.deadlineDropoffFallback ? 'is-dropoff' : 'is-hold'],
-      ['5', 'No usable drop-off', weekend, rules.weekendEnabled ? 'is-weekend' : 'is-hold']
-    ].map(([number, label, detail, className], index) => `
-      ${index ? '<span class="admin-arrangement-decision-arrow" aria-hidden="true">→</span>' : ''}
-      <article class="admin-arrangement-decision-step ${className}">
-        <i>${number}</i><span>${label}</span><strong>${escapeHtml(detail)}</strong>
-      </article>`).join('');
+    if (!preview || !state.workingPolicy) return;
+    const rules = zeroRulesFor();
+    decisionSteps(rules).forEach((step, index) => {
+      const item = preview.children[index];
+      if (!item) return;
+      item.classList.toggle('is-on', step.on);
+      item.querySelector('strong').textContent = step.title;
+      item.querySelector('small').textContent = step.sub;
+    });
+  };
+
+  // Update every control in place from state.workingPolicy.
+  const syncEditor = () => {
+    if (!state.workingPolicy || !refs.ruleGrid) return;
+    const rules = zeroRulesFor();
+    SEGMENTS.forEach((segment) => {
+      const group = refs.ruleGrid.querySelector(`[data-seg="${segment.key}"]`);
+      if (!group) return;
+      const index = segmentIndex(segment, rules);
+      group.style.setProperty('--sa-i', String(index));
+      group.querySelectorAll('[data-seg-index]').forEach((button) => {
+        const on = Number(button.dataset.segIndex) === index;
+        button.setAttribute('aria-checked', String(on));
+        button.tabIndex = on ? 0 : -1;
+      });
+      const hint = group.parentElement.querySelector('[data-seg-hint]');
+      if (hint) hint.textContent = segmentHint(segment, index, rules);
+    });
+    SWITCHES.forEach((item) => refs.ruleGrid.querySelector(`[data-switch="${item.key}"]`)?.setAttribute('aria-checked', String(Boolean(rules[item.key]))));
+    // The Saturday controls only matter while the Weekend Dependent rule is on.
+    refs.ruleGrid.querySelectorAll('[data-weekend-dependent]').forEach((element) => element.classList.toggle('is-muted', !rules.weekendEnabled));
+    renderZeroDecisionPreview();
+    syncDirty();
+  };
+
+  const syncDirty = () => {
+    if (!refs.dirty) return;
+    const count = unsavedCount();
+    const invalid = refs.policyForm?.querySelectorAll('[aria-invalid="true"]').length || 0;
+    refs.dirty.textContent = invalid ? `Check ${invalid} highlighted time${invalid === 1 ? '' : 's'}`
+      : count ? `${count} unsaved change${count === 1 ? '' : 's'}` : (state.savedNote || 'No unsaved changes');
+    refs.dirty.classList.toggle('is-amber', Boolean(count || invalid));
+    if (refs.save) refs.save.disabled = !editorBranch() || !count || Boolean(invalid) || state.saving;
+    if (refs.cancel) refs.cancel.disabled = !editorBranch() || (!count && !invalid) || state.saving;
+  };
+
+  const pickupChoices = (orderDay) => [
+    ['EARLIEST_WEEKDAY', 'Earliest weekday'],
+    ...Array.from({ length: 7 }, (_, offset) => {
+      const day = ((orderDay - 1 + offset) % 7) + 1;
+      return [String(day), offset === 0 ? 'Same day' : offset === 1 ? 'Next day' : DAYS[day - 1]];
+    })
+  ];
+  const isShifted = (value, orderDay) => value !== 'EARLIEST_WEEKDAY' && value !== String(orderDay);
+  const renderDayMap = () => {
+    if (!refs.dayMap) return;
+    const cell = (platform, day, name) => {
+      const value = String(regularFor(platform).pickup_days[String(day)] || 'EARLIEST_WEEKDAY');
+      return `<span role="cell"><label class="sa-fld sa-select${isShifted(value, day) ? ' is-shift' : ''}"><span class="ed-sr">${name} pickup for ${DAYS[day - 1]} orders</span>
+        <select name="${platform}-pickup-${day}" data-pickup-platform="${platform}" data-pickup-day="${day}">${pickupChoices(day).map(([optionValue, label]) => `<option value="${optionValue}"${optionValue === value ? ' selected' : ''}>${label}</option>`).join('')}</select>${chevron}</label></span>`;
+    };
+    refs.dayMap.innerHTML = `<div role="row" class="sa-daymap-row is-head"><span role="columnheader">Ordered</span><span role="columnheader">Shopee pickup</span><span role="columnheader">TikTok pickup</span></div>
+      ${DAYS.map((day, index) => `<div role="row" class="sa-daymap-row" data-pickup-rule-day="${index + 1}"><span role="rowheader">${DAY_SHORT[index]}</span>${cell('shopee', index + 1, 'Shopee')}${cell('tiktok', index + 1, 'TikTok')}</div>`).join('')}`;
+  };
+
+  const methodSelect = (name, value, label, withOff, off) => `<label class="sa-fld sa-select${value !== 'PICKUP' || off ? ' is-dim' : ''}"><span class="ed-sr">${label}</span>
+    <select name="${name}">${METHODS.map(([optionValue, text]) => `<option value="${optionValue}"${!off && optionValue === value ? ' selected' : ''}>${text}</option>`).join('')}${withOff ? `<option value="OFF"${off ? ' selected' : ''}>Off</option>` : ''}</select>${chevron}</label>`;
+  const renderAdvancedEditor = () => {
+    if (!refs.advancedGrid || !state.workingPolicy) return;
+    const platform = state.advancedPlatform === 'tiktok' ? 'tiktok' : 'shopee';
+    const index = platform === 'tiktok' ? 1 : 0;
+    refs.advancedGrid.innerHTML = `
+      <div class="sa-seg is-small" role="radiogroup" aria-label="Marketplace" data-hours-platform style="--sa-i:${index}">
+        <span class="sa-seg-thumb" aria-hidden="true"></span>
+        <button type="button" role="radio" aria-checked="${index === 0}" tabindex="${index === 0 ? 0 : -1}" data-seg-index="0" data-advanced-platform-tab="shopee">Shopee</button>
+        <button type="button" role="radio" aria-checked="${index === 1}" tabindex="${index === 1 ? 0 : -1}" data-seg-index="1" data-advanced-platform-tab="tiktok">TikTok</button>
+      </div>
+      <div class="sa-hours-rows is-${platform}">
+        ${DAYS.map((day, dayIndex) => {
+          const key = String(dayIndex + 1);
+          const windowRule = windowFor(platform, key);
+          const off = windowRule.enabled === false;
+          const regular = regularFor(platform);
+          const times = `<label class="sa-fld"><span class="ed-sr">${day} from</span><input class="sa-time" name="${platform}-start-${key}" value="${escapeHtml(clockShown(windowRule.start))}" inputmode="numeric" maxlength="5" autocomplete="off"${off ? ' disabled' : ''}></label>
+            <label class="sa-fld"><span class="ed-sr">${day} to</span><input class="sa-time" name="${platform}-end-${key}" value="${escapeHtml(clockShown(windowRule.end))}" inputmode="numeric" maxlength="5" autocomplete="off"${off ? ' disabled' : ''}></label>`;
+          const methods = platform === 'shopee'
+            ? methodSelect(`shopee-method-${key}`, String(regular.methods[key] || 'PICKUP'), `${day} handover`, true, off)
+            : `<label class="sa-fld sa-select${off ? ' is-dim' : ''}"><span class="ed-sr">${day} booking</span><select name="tiktok-enabled-${key}"><option value="on"${off ? '' : ' selected'}>On</option><option value="off"${off ? ' selected' : ''}>Off</option></select>${chevron}</label>`;
+          const carriers = platform === 'tiktok'
+            ? `<div class="sa-carriers${off ? ' is-off' : ''}">${CARRIERS.map(([carrier, label]) => `<span class="sa-carrier"><span class="sa-carrier-name">${label}</span>${methodSelect(`${carrier}-${key}`, String(carrierMethods(platform, carrier)[key] || 'PICKUP'), `${day} ${label}`, false, false)}</span>`).join('')}</div>`
+            : '';
+          return `<div class="sa-hours-row${off ? ' is-off' : ''}" data-advanced-platform="${platform}" data-advanced-day="${key}"><span class="sa-hours-day">${DAY_SHORT[dayIndex]}</span>${times}${methods}${carriers}</div>`;
+        }).join('')}
+      </div>`;
+    syncReadOnly();
   };
 
   const renderEditor = () => {
     if (!state.workingPolicy || !refs.ruleGrid) return;
-    const zero = zeroRulesFor();
-    refs.ruleGrid.className = 'admin-arrangement-pickup-editor';
+    const rules = zeroRulesFor();
     refs.ruleGrid.innerHTML = `
-      <section class="admin-arrangement-smart-policy">
-        <header class="admin-arrangement-smart-head">
-          <div><span class="admin-panel-kicker">ZERO Shopee</span><h3>Smart handover decision</h3><p>Change the exact order in which pickup, retry, drop-off, and the weekend exception are evaluated.</p></div>
-          <span class="admin-arrangement-pause-lock">Hard Set remains paused</span>
-        </header>
-        <div class="admin-arrangement-decision-flow" data-zero-decision-preview aria-label="Current ZERO Shopee decision flow"></div>
-        <div class="admin-arrangement-smart-controls">
-          <label><span>First choice</span><select name="zero-selection-priority"><option value="PICKUP_FIRST" ${zero.selectionPriority === 'PICKUP_FIRST' ? 'selected' : ''}>Pickup first</option><option value="DROP_OFF_FIRST" ${zero.selectionPriority === 'DROP_OFF_FIRST' ? 'selected' : ''}>Drop-off first</option></select><small>Which offered method is checked first.</small></label>
-          <label class="admin-arrangement-switch-control"><span>Weekday pickup only</span><input type="checkbox" name="zero-weekday-only" ${zero.weekdayPickupOnly ? 'checked' : ''}><small>Reject ordinary Saturday and Sunday pickup slots.</small></label>
-          <label><span>No-weekday retry <em>All shops</em></span><div class="admin-arrangement-unit-input"><input type="number" name="weekday-retry-days" min="1" max="7" value="${zero.weekdayRetryDays}"><b>days</b></div><small>Shared timing; continue only while the next run is before ship-by.</small></label>
-          <label><span>Package not ready <em>All shops</em></span><div class="admin-arrangement-unit-input"><input type="number" name="package-retry-minutes" min="1" max="1440" value="${zero.packageRetryMinutes}"><b>minutes</b></div><small>Shared delay before asking a marketplace for shipping options again.</small></label>
-          <label class="admin-arrangement-switch-control"><span>Deadline drop-off</span><input type="checkbox" name="zero-deadline-dropoff" ${zero.deadlineDropoffFallback ? 'checked' : ''}><small>Use offered drop-off when another pickup retry would miss ship-by.</small></label>
-          <label class="admin-arrangement-switch-control"><span>Weekend Dependent</span><input type="checkbox" name="zero-weekend-enabled" ${zero.weekendEnabled ? 'checked' : ''}><small>Recognize Saturday orders due Saturday or Sunday as urgent.</small></label>
-          <label class="admin-arrangement-switch-control"><span>Automatic Saturday exception</span><input type="checkbox" name="zero-weekend-automatic" ${zero.weekendAutomatic ? 'checked' : ''}><small>The only automatic path allowed while Hard Set is paused.</small></label>
-          <label><span>Saturday cutoff</span><input type="time" name="zero-weekend-cutoff" value="${escapeHtml(zero.weekendCutoff)}"><small>At this exact time, automatic handling closes.</small></label>
-          <label class="admin-arrangement-switch-control"><span>Saturday pickup fallback</span><input type="checkbox" name="zero-weekend-pickup" ${zero.weekendPickupFallback ? 'checked' : ''}><small>Use Saturday pickup when drop-off is unavailable.</small></label>
-        </div>
-      </section>
-      <div class="admin-arrangement-weekly-heading"><span class="admin-panel-kicker">All marketplaces</span><h3>Order day → pickup day</h3><p>These mappings remain available for fixed-day workflows.</p></div>
-      <div class="admin-arrangement-rule-card-grid">
-        ${DAYS.map((day, index) => {
-          const key = String(index + 1);
-          return `
-            <article class="admin-arrangement-rule-editor-card" data-pickup-rule-day="${key}">
-              <header><span>Orders arranged</span><strong>${day}</strong></header>
-              <label class="is-shopee">
-                <span>Shopee</span>
-                <small>Pickup on</small>
-                <select name="shopee-pickup-${key}">${dayOptions(pickupRule('shopee', key, state.workingPolicy))}</select>
-              </label>
-              <label class="is-tiktok">
-                <span>TikTok Shop</span>
-                <small>Pickup on</small>
-                <select name="tiktok-pickup-${key}">${dayOptions(pickupRule('tiktok', key, state.workingPolicy))}</select>
-              </label>
-            </article>`;
-        }).join('')}
-      </div>`;
-    renderZeroDecisionPreview();
-    renderAdvancedEditor();
-  };
-
-  const renderAdvancedEditor = () => {
-    if (!refs.advancedGrid || !state.workingPolicy) return;
-    const platformSection = (platform) => {
-      const regular = state.workingPolicy.platforms[platform].regular;
-      const active = state.advancedPlatform === platform;
-      return `
-        <section class="admin-arrangement-advanced-platform is-${platform}" data-advanced-platform-panel="${platform}" ${active ? '' : 'hidden'}>
-          <header>
-            <div><h4>${platform === 'shopee' ? 'Shopee' : 'TikTok Shop'}</h4><p>Automatic arrangement window and handover method by day.</p></div>
-            <button type="button" class="admin-arrangement-text-button" data-arrangement-copy-advanced="${platform}">Apply Monday settings to all days</button>
-          </header>
-          <div class="admin-arrangement-advanced-table">
-            <div class="admin-arrangement-advanced-head is-${platform}">
-              <span>Day</span><span>Automatic hours</span>
-              ${platform === 'shopee'
-                ? '<span>Handover</span>'
-                : '<span>POS</span><span>J&amp;T Express</span><span>J&amp;T Cargo</span>'}
-            </div>
-            ${DAYS.map((day, index) => {
-              const key = String(index + 1);
-              const windowRule = regular.windows[key];
-              const methodFields = platform === 'shopee'
-                ? `<label><span>Handover</span><select name="shopee-method-${key}">${methodOptions(regular.methods[key])}</select></label>`
-                : CARRIERS.map(([carrier, label]) => `<label><span>${label}</span><select name="${carrier}-${key}">${methodOptions(regular.carriers[carrier].methods[key])}</select></label>`).join('');
-              return `
-                <div class="admin-arrangement-advanced-row is-${platform}" data-advanced-platform="${platform}" data-advanced-day="${key}">
-                  <label class="admin-arrangement-day-toggle"><input type="checkbox" name="${platform}-enabled-${key}" ${windowRule.enabled ? 'checked' : ''}><span>${day}</span></label>
-                  <div class="admin-arrangement-time-range">
-                    <label><span>Start</span><input type="time" name="${platform}-start-${key}" value="${escapeHtml(windowRule.start)}"></label>
-                    <span>to</span>
-                    <label><span>End</span><input type="time" name="${platform}-end-${key}" value="${escapeHtml(windowRule.end)}"></label>
-                  </div>
-                  <div class="admin-arrangement-method-fields">${methodFields}</div>
-                </div>`;
-            }).join('')}
-          </div>
-        </section>`;
-    };
-    refs.advancedGrid.innerHTML = `
-      <div class="admin-arrangement-advanced-tabs" role="tablist" aria-label="Marketplace advanced settings">
-        <button type="button" class="${state.advancedPlatform === 'shopee' ? 'is-active' : ''}" data-advanced-platform-tab="shopee">Shopee</button>
-        <button type="button" class="${state.advancedPlatform === 'tiktok' ? 'is-active' : ''}" data-advanced-platform-tab="tiktok">TikTok Shop</button>
+      <div class="sa-segs">${SEGMENTS.map((segment, index) => segmentHtml(segment, rules, index).replace('class="sa-seg-field"', `class="sa-seg-field"${segment.key === 'weekendAutomatic' ? ' data-weekend-dependent' : ''}`)).join('')}</div>
+      <div class="sa-switches">${SWITCHES.map((item) => switchHtml(item, rules).replace('class="sa-switch"', `class="sa-switch"${item.key === 'weekendPickupFallback' ? ' data-weekend-dependent' : ''}`)).join('')}</div>
+      <div class="sa-timing">
+        <label class="sa-timing-field"><span class="sa-lab">Weekday retry <em>all shops</em></span><span class="sa-fld"><input name="weekday-retry-days" value="${rules.weekdayRetryDays}" inputmode="numeric" maxlength="1" autocomplete="off"><b>days</b></span></label>
+        <label class="sa-timing-field"><span class="sa-lab">Package not ready <em>all shops</em></span><span class="sa-fld"><input name="package-retry-minutes" value="${rules.packageRetryMinutes}" inputmode="numeric" maxlength="4" autocomplete="off"><b>min</b></span></label>
+        <label class="sa-timing-field" data-weekend-dependent><span class="sa-lab">Saturday cutoff</span><span class="sa-fld"><input class="sa-time" name="zero-weekend-cutoff" value="${escapeHtml(clockShown(rules.weekendCutoff))}" inputmode="numeric" maxlength="5" autocomplete="off"></span></label>
       </div>
-      ${platformSection('shopee')}
-      ${platformSection('tiktok')}`;
+      <ol class="sa-path" aria-label="Decision path" data-zero-decision-preview>
+        ${decisionSteps(rules).map((step, index) => `<li class="sa-step${step.on ? ' is-on' : ''}"><span class="sa-step-rail" aria-hidden="true"><i class="sa-step-num">${index + 1}</i><i class="sa-step-line"></i></span><span class="sa-step-card"><strong>${escapeHtml(step.title)}</strong><small>${escapeHtml(step.sub)}</small></span></li>`).join('')}
+      </ol>`;
+    renderDayMap();
+    renderAdvancedEditor();
+    syncEditor();
   };
 
-  const collectEditor = () => {
-    const zeroValues = zeroEditorValues();
-    state.workingPolicy.account_overrides ||= {};
-    state.workingPolicy.account_overrides.shopee ||= {};
-    state.workingPolicy.account_overrides.shopee['zero-shopee'] = {
-      method: 'MARKETPLACE_AVAILABLE',
-      selection_priority: zeroValues.selectionPriority,
-      weekday_pickup_only: zeroValues.weekdayPickupOnly,
-      deadline_dropoff_fallback: zeroValues.deadlineDropoffFallback,
-      weekend_dependent: {
-        enabled: zeroValues.weekendEnabled,
-        automatic_arrangement: zeroValues.weekendAutomatic,
-        cutoff: zeroValues.weekendCutoff,
-        pickup_fallback: zeroValues.weekendPickupFallback
-      }
-    };
-    state.workingPolicy.guards ||= {};
-    state.workingPolicy.guards.weekday_retry_days = zeroValues.weekdayRetryDays;
-    state.workingPolicy.guards.package_not_ready_retry_minutes = zeroValues.packageRetryMinutes;
-    refs.ruleGrid?.querySelectorAll('[data-pickup-rule-day]').forEach((row) => {
-      const key = row.dataset.pickupRuleDay;
-      ['shopee', 'tiktok'].forEach((platform) => {
-        state.workingPolicy.platforms[platform].regular.pickup_days[key] =
-          row.querySelector(`[name="${platform}-pickup-${key}"]`)?.value || 'EARLIEST_WEEKDAY';
-      });
+  const syncReadOnly = () => {
+    const branch = editorBranch();
+    refs.policyForm?.classList.toggle('is-read-only', !branch);
+    refs.policyForm?.querySelectorAll('input, select, button').forEach((control) => {
+      if (control.closest('.sa-hours-row.is-off') && control.matches('.sa-time')) { control.disabled = true; return; }
+      control.disabled = !branch;
     });
-    refs.advancedGrid?.querySelectorAll('[data-advanced-platform]').forEach((row) => {
-      const platform = row.dataset.advancedPlatform;
-      const key = row.dataset.advancedDay;
-      const regular = state.workingPolicy.platforms[platform].regular;
-      regular.windows[key] = {
-        enabled: Boolean(row.querySelector(`[name="${platform}-enabled-${key}"]`)?.checked),
-        start: row.querySelector(`[name="${platform}-start-${key}"]`)?.value || '00:00',
-        end: row.querySelector(`[name="${platform}-end-${key}"]`)?.value || '23:59'
-      };
-      if (platform === 'shopee') {
-        regular.methods[key] = row.querySelector(`[name="shopee-method-${key}"]`)?.value || 'PICKUP';
-      } else {
-        CARRIERS.forEach(([carrier]) => {
-          regular.carriers[carrier].methods[key] = row.querySelector(`[name="${carrier}-${key}"]`)?.value || 'PICKUP';
-        });
-      }
-    });
+    syncDirty();
+  };
+
+  const accessText = () => {
+    const policy = state.data?.policy || {};
+    const saved = parseUtc(policy.updated_at);
+    const by = String(policy.updated_by || '').replace(/^Branch tier:\s*/i, '').trim();
+    const revision = `revision ${Number(policy.revision || 0)}${saved ? `, saved ${dayMonth(saved)}` : ''}${by ? ` by ${by}` : ''}`;
+    return editorBranch() ? `Unlocked as ${state.data?.access?.username || 'Branch tier'} · ${revision}` : `Locked · ${revision}`;
   };
 
   const showEditorAccess = () => {
-    const branch = Boolean(state.data?.access?.branch);
+    const branch = editorBranch();
     const ready = ['shopee', 'tiktok'].every(platform => state.data?.policy?.policy?.platforms?.[platform]?.regular);
-    let unavailable = root.querySelector('[data-shipment-rules-unavailable]');
+    if (refs.access) {
+      refs.access.hidden = !ready || state.tab !== 'rules';
+      refs.access.classList.toggle('is-locked', !branch);
+      if (refs.accessLabel) refs.accessLabel.textContent = accessText();
+    }
     if (!ready) {
-      if (!unavailable) {
-        refs.policyForm?.insertAdjacentHTML('beforebegin', '<p class="admin-empty" data-shipment-rules-unavailable>Pickup rules are unavailable. Refresh to retry.</p>');
-      }
+      if (refs.rulesUnavailable) refs.rulesUnavailable.hidden = false;
       if (refs.policyForm) refs.policyForm.hidden = true;
       if (refs.unlock) refs.unlock.hidden = true;
-      if (refs.applyMonday) refs.applyMonday.hidden = true;
       return;
     }
-    unavailable?.remove();
+    if (refs.rulesUnavailable) refs.rulesUnavailable.hidden = true;
     if (refs.unlock) refs.unlock.hidden = branch;
+    if (refs.savebar) refs.savebar.hidden = !branch;
     if (refs.policyForm) refs.policyForm.hidden = false;
-    if (refs.applyMonday) refs.applyMonday.hidden = !branch;
     state.workingPolicy = structuredClone(state.data?.policy?.policy || {});
     renderEditor();
     refs.policyForm?.classList.toggle('is-read-only', !branch);
-    refs.policyForm?.querySelectorAll('input, select, button').forEach((control) => {
-      control.disabled = !branch;
-    });
+    syncReadOnly();
     if (refs.policyMeta) {
       refs.policyMeta.textContent = `${branch ? 'Editable' : 'Read-only'} · Revision ${Number(state.data?.policy?.revision || 0)} · ${state.data?.policy?.updated_by || 'defaults'}`;
     }
   };
 
+  const setTimeField = (input, apply) => {
+    const value = parseClock(input.value);
+    input.setAttribute('aria-invalid', value ? 'false' : 'true');
+    input.closest('.sa-fld')?.classList.toggle('is-invalid', !value);
+    if (value) apply(value);
+    return value;
+  };
+  const editorChange = (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement) || !state.workingPolicy) return;
+    const name = target.getAttribute('name') || '';
+    let match;
+    if (name === 'weekday-retry-days' || name === 'package-retry-minutes') {
+      const max = name === 'weekday-retry-days' ? 7 : 1440;
+      const number = Number(String(target.value).trim());
+      const valid = Number.isInteger(number) && number >= 1 && number <= max;
+      target.setAttribute('aria-invalid', valid ? 'false' : 'true');
+      target.closest('.sa-fld')?.classList.toggle('is-invalid', !valid);
+      if (valid) setZeroRule(name === 'weekday-retry-days' ? 'weekdayRetryDays' : 'packageRetryMinutes', number);
+    } else if (name === 'zero-weekend-cutoff') {
+      setTimeField(target, (value) => setZeroRule('weekendCutoff', value));
+    } else if ((match = name.match(/^(shopee|tiktok)-pickup-(\d)$/))) {
+      const key = match[2];
+      regularFor(match[1]);
+      state.workingPolicy.platforms[match[1]].regular.pickup_days[key] = target.value;
+      target.closest('.sa-select')?.classList.toggle('is-shift', isShifted(target.value, Number(key)));
+    } else if ((match = name.match(/^(shopee|tiktok)-(start|end)-(\d)$/))) {
+      setTimeField(target, (value) => { windowFor(match[1], match[3])[match[2]] = value; });
+      if (event.type === 'change' && target.getAttribute('aria-invalid') === 'false') target.value = clockShown(windowFor(match[1], match[3])[match[2]]);
+    } else if ((match = name.match(/^shopee-method-(\d)$/))) {
+      const windowRule = windowFor('shopee', match[1]);
+      windowRule.enabled = target.value !== 'OFF';
+      if (target.value !== 'OFF') regularFor('shopee').methods[match[1]] = target.value;
+      renderAdvancedEditor();
+      refs.advancedGrid.querySelector(`[name="${name}"]`)?.focus();
+    } else if ((match = name.match(/^tiktok-enabled-(\d)$/))) {
+      windowFor('tiktok', match[1]).enabled = target.value === 'on';
+      renderAdvancedEditor();
+      refs.advancedGrid.querySelector(`[name="${name}"]`)?.focus();
+    } else if ((match = name.match(/^(pos_indonesia|jnt_express|jnt_cargo)-(\d)$/))) {
+      carrierMethods('tiktok', match[1])[match[2]] = target.value;
+      target.closest('.sa-select')?.classList.toggle('is-dim', target.value !== 'PICKUP');
+    }
+    state.savedNote = '';
+    syncEditor();
+  };
+
+  const pickSegment = (group, index) => {
+    if (!group || !state.workingPolicy || !editorBranch()) return;
+    if (group.matches('[data-hours-platform]')) {
+      state.advancedPlatform = index === 1 ? 'tiktok' : 'shopee';
+      renderAdvancedEditor();
+      refs.advancedGrid.querySelector('[data-hours-platform] [aria-checked="true"]')?.focus();
+      return;
+    }
+    const segment = SEGMENTS.find((item) => item.key === group.dataset.seg);
+    if (!segment) return;
+    setZeroRule(segment.key, segment.options[index][0]);
+    state.savedNote = '';
+    syncEditor();
+  };
+  const segmentKeys = (event) => {
+    const button = event.target instanceof HTMLElement ? event.target.closest('[role="radio"][data-seg-index]') : null;
+    if (!button || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const group = button.parentElement;
+    const buttons = Array.from(group.querySelectorAll('[data-seg-index]'));
+    const current = buttons.indexOf(button);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+      : (current + (['ArrowLeft', 'ArrowUp'].includes(event.key) ? -1 : 1) + buttons.length) % buttons.length;
+    pickSegment(group, next);
+    group.querySelectorAll('[data-seg-index]')[next]?.focus();
+  };
+
   const setTab = (tab) => {
     state.tab = tab === 'rules' ? 'rules' : 'schedule';
+    root.dataset.arrangementTab = state.tab;
     root.querySelectorAll('[data-arrangement-tab]').forEach((button) => {
       const active = button.dataset.arrangementTab === state.tab;
       button.classList.toggle('is-active', active);
       button.setAttribute('aria-selected', active ? 'true' : 'false');
+      button.tabIndex = active ? 0 : -1;
     });
     root.querySelectorAll('[data-arrangement-page]').forEach((page) => {
       page.hidden = page.dataset.arrangementPage !== state.tab;
     });
+    refs.scheduleActions.forEach((action) => { action.hidden = state.tab === 'rules'; });
+    if (refs.access) refs.access.hidden = state.tab !== 'rules';
     if (state.tab === 'rules') showEditorAccess();
   };
 
-  refs.refresh?.addEventListener('click', load);
+  refs.refresh?.addEventListener('click', () => { state.orderDetailCache.clear(); load(); });
   refs.map?.addEventListener('click', event => {
     const group = event.target.closest('[data-shipment-group]');
     if (group) return openPickupInspector('window', Number(group.dataset.shipmentGroup), group);
@@ -968,21 +1141,56 @@ document.addEventListener('DOMContentLoaded', () => {
   }));
   root.querySelector('[data-shipment-today]')?.addEventListener('click', () => changeDay(schedule.dayKey(new Date()), true));
   refs.date?.addEventListener('change', () => changeDay(refs.date.value));
+  // The day label opens the shared date picker (pick a day twice for a single day), else the browser's own.
+  refs.pickDay?.addEventListener('click', () => {
+    if (window.edDateRange) {
+      window.edDateRange.open({ anchor: refs.pickDay, start: state.day, end: state.day, presets: false, max: '2099-12-31', onApply: ({ start: picked }) => { if (picked) changeDay(picked, picked === schedule.dayKey(new Date())); } });
+      return;
+    }
+    try { refs.date?.showPicker(); } catch (error) { refs.date?.focus(); }
+  });
+  refs.status?.addEventListener('change', () => { state.filter = refs.status.value || 'all'; state.otherLimit = 8; renderSchedule(); });
   refs.account?.addEventListener('change', () => { state.account = refs.account.value; state.otherLimit = 8; renderSchedule(); });
   refs.search?.addEventListener('input', () => { state.query = refs.search.value; state.otherLimit = 8; renderSchedule(); });
   refs.eventOverlay?.addEventListener('click', (event) => {
-    if (event.target === refs.eventOverlay || event.target.closest('[data-arrangement-event-close]')) {
+    if (event.target === refs.eventOverlay) {
+      if (state.reschedule) closeRescheduler(); else closePickupEvent();
+      return;
+    }
+    if (event.target.closest('[data-arrangement-event-close]')) {
       closePickupEvent();
       return;
     }
     if (event.target.closest('[data-inspector-change-pickup]')) {
       const order = state.pickupEvent?.group?.orders?.[state.pickupEvent.selectedIndex];
-      if (order) { closePickupEvent(); openRescheduler(order); refs.rescheduler?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+      if (order) openRescheduler(order);
+      return;
+    }
+    if (event.target.closest('[data-close-rescheduler]')) {
+      closeRescheduler();
+      return;
+    }
+    if (event.target.closest('[data-open-rules]')) {
+      closePickupEvent();
+      setTab('rules');
+      root.querySelector('[data-arrangement-unlock-form] input')?.focus();
+      return;
+    }
+    const option = event.target.closest('[data-reschedule-option]');
+    if (option && !option.disabled && state.reschedule) {
+      state.reschedule = { ...state.reschedule, choice: option.dataset.rescheduleOption, error: '' };
+      renderRescheduler();
+      refs.move?.querySelector(`[data-reschedule-option="${option.dataset.rescheduleOption}"]`)?.focus();
+      return;
+    }
+    if (event.target.closest('[data-reschedule-submit]')) {
+      submitReschedule();
       return;
     }
     const orderButton = event.target.closest('[data-pickup-event-order]');
     if (orderButton) {
       loadPickupEventOrder(Number(orderButton.dataset.pickupEventOrder));
+      refs.eventOrders?.querySelector(`[data-pickup-event-order="${orderButton.dataset.pickupEventOrder}"]`)?.focus();
       return;
     }
     if (event.target.closest('[data-retry-pickup-order]')) {
@@ -993,7 +1201,20 @@ document.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('keydown', (event) => {
     if (!state.pickupEvent || !refs.eventOverlay) return;
     if (event.key === 'Escape') {
-      closePickupEvent();
+      if (state.reschedule) closeRescheduler(); else closePickupEvent();
+      return;
+    }
+    const option = event.target.closest?.('[data-reschedule-option]');
+    if (option && ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
+      event.preventDefault();
+      const options = Array.from(refs.move.querySelectorAll('[data-reschedule-option]:not([disabled])'));
+      const current = options.indexOf(option);
+      const next = options[(current + (['ArrowDown', 'ArrowRight'].includes(event.key) ? 1 : -1) + options.length) % options.length];
+      if (next) {
+        state.reschedule = { ...state.reschedule, choice: next.dataset.rescheduleOption, error: '' };
+        renderRescheduler();
+        refs.move.querySelector(`[data-reschedule-option="${next.dataset.rescheduleOption}"]`)?.focus();
+      }
       return;
     }
     const orderButton = event.target.closest?.('[data-pickup-event-order]');
@@ -1004,8 +1225,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const next = event.key === 'ArrowDown'
         ? Math.min(buttons.length - 1, current + 1)
         : Math.max(0, current - 1);
-      buttons[next]?.focus();
       loadPickupEventOrder(Number(buttons[next]?.dataset.pickupEventOrder));
+      refs.eventOrders?.querySelector(`[data-pickup-event-order="${next}"]`)?.focus();
       return;
     }
     if (event.key !== 'Tab') return;
@@ -1023,126 +1244,85 @@ document.addEventListener('DOMContentLoaded', () => {
       first.focus();
     }
   });
-  refs.rescheduler?.addEventListener('click', (event) => {
-    if (!event.target.closest('[data-close-rescheduler]')) return;
-    state.reschedule = null;
-    renderRescheduler();
-  });
-  refs.rescheduler?.addEventListener('submit', async (event) => {
-    const form = event.target.closest('[data-reschedule-form]');
-    if (!form) return;
-    event.preventDefault();
-    const payload = state.reschedule?.payload;
-    const order = state.reschedule?.order;
-    const selected = payload?.options?.[Number(new FormData(form).get('pickup-option'))];
-    if (!selected || !order) return;
-    const submit = form.querySelector('[type="submit"]');
-    submit?.setAttribute('disabled', '');
-    try {
-      const result = await requestJson(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'pickup-reschedule',
-          platform: order.platform,
-          account_key: order.account_key,
-          order_id: order.order_id,
-          package_id: order.package_id,
-          address_id: selected.address_id,
-          pickup_time_id: selected.pickup_time_id
-        })
-      });
-      await load();
-      state.orderDetailCache.clear();
-      state.reschedule = null;
-      renderRescheduler();
-      renderAll();
-    } catch (error) {
-      state.reschedule = { ...state.reschedule, error: error.message };
-      renderRescheduler();
-    } finally {
-      submit?.removeAttribute('disabled');
-    }
-  });
   root.querySelectorAll('[data-arrangement-tab]').forEach((button) => button.addEventListener('click', () => {
     setTab(button.dataset.arrangementTab);
   }));
-  refs.ruleGrid?.addEventListener('input', renderZeroDecisionPreview);
-  refs.ruleGrid?.addEventListener('change', renderZeroDecisionPreview);
-  refs.applyMonday?.addEventListener('click', () => {
-    const monday = refs.ruleGrid?.querySelector('[data-pickup-rule-day="1"]');
-    if (!monday) return;
-    ['shopee', 'tiktok'].forEach((platform) => {
-      const value = monday.querySelector(`[name="${platform}-pickup-1"]`)?.value;
-      refs.ruleGrid.querySelectorAll(`[name^="${platform}-pickup-"]`).forEach((select) => {
-        select.value = value;
-      });
-    });
+  root.querySelector('.sa-tabs-list')?.addEventListener('keydown', (event) => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    event.preventDefault();
+    setTab(state.tab === 'rules' ? 'schedule' : 'rules');
+    root.querySelector(`[data-arrangement-tab="${state.tab}"]`)?.focus();
   });
-  refs.advancedGrid?.addEventListener('click', (event) => {
-    const platformTab = event.target.closest('[data-advanced-platform-tab]');
-    if (platformTab) {
-      collectEditor();
-      state.advancedPlatform = platformTab.dataset.advancedPlatformTab === 'tiktok' ? 'tiktok' : 'shopee';
-      renderAdvancedEditor();
-      return;
+  // Rules editor: segments, switches, fields.
+  const editorClick = (event) => {
+    const radio = event.target.closest('[role="radio"][data-seg-index]');
+    if (radio && !radio.disabled) { pickSegment(radio.parentElement, Number(radio.dataset.segIndex)); return; }
+    const toggle = event.target.closest('[data-switch]');
+    if (toggle && !toggle.disabled && state.workingPolicy) {
+      const key = toggle.dataset.switch;
+      setZeroRule(key, !zeroRulesFor()[key]);
+      state.savedNote = '';
+      syncEditor();
     }
-
-    const copyButton = event.target.closest('[data-arrangement-copy-advanced]');
-    if (!copyButton) return;
-    const platform = copyButton.dataset.arrangementCopyAdvanced;
-    const monday = refs.advancedGrid.querySelector(`[data-advanced-platform="${platform}"][data-advanced-day="1"]`);
-    if (!monday) return;
-    refs.advancedGrid.querySelectorAll(`[data-advanced-platform="${platform}"]`).forEach((row) => {
-      if (row === monday) return;
-      const enabled = monday.querySelector(`[name="${platform}-enabled-1"]`)?.checked;
-      const start = monday.querySelector(`[name="${platform}-start-1"]`)?.value;
-      const end = monday.querySelector(`[name="${platform}-end-1"]`)?.value;
-      const key = row.dataset.advancedDay;
-      const enabledInput = row.querySelector(`[name="${platform}-enabled-${key}"]`);
-      if (enabledInput) enabledInput.checked = enabled;
-      const startInput = row.querySelector(`[name="${platform}-start-${key}"]`);
-      if (startInput) startInput.value = start;
-      const endInput = row.querySelector(`[name="${platform}-end-${key}"]`);
-      if (endInput) endInput.value = end;
-      if (platform === 'shopee') {
-        const mondayMethod = monday.querySelector('[name="shopee-method-1"]')?.value;
-        const method = row.querySelector(`[name="shopee-method-${key}"]`);
-        if (method) method.value = mondayMethod;
-      } else {
-        CARRIERS.forEach(([carrier]) => {
-          const mondayMethod = monday.querySelector(`[name="${carrier}-1"]`)?.value;
-          const method = row.querySelector(`[name="${carrier}-${key}"]`);
-          if (method) method.value = mondayMethod;
-        });
-      }
-    });
+  };
+  [refs.ruleGrid, refs.advancedGrid].forEach((grid) => {
+    grid?.addEventListener('click', editorClick);
+    grid?.addEventListener('keydown', segmentKeys);
+    grid?.addEventListener('change', editorChange);
   });
-  root.querySelector('[data-arrangement-cancel]')?.addEventListener('click', () => {
-    state.workingPolicy = null;
-    setTab('schedule');
+  refs.dayMap?.addEventListener('change', editorChange);
+  refs.applyMonday?.addEventListener('click', () => {
+    if (!state.workingPolicy) return;
+    const platform = state.advancedPlatform === 'tiktok' ? 'tiktok' : 'shopee';
+    const monday = { ...windowFor(platform, '1') };
+    const regular = regularFor(platform);
+    DAYS.forEach((_, index) => {
+      const key = String(index + 1);
+      if (key === '1') return;
+      regular.windows[key] = { ...monday };
+      if (platform === 'shopee') regular.methods[key] = regular.methods['1'] || 'PICKUP';
+      else CARRIERS.forEach(([carrier]) => { carrierMethods(platform, carrier)[key] = carrierMethods(platform, carrier)['1'] || 'PICKUP'; });
+    });
+    state.savedNote = '';
+    renderAdvancedEditor();
+    syncEditor();
+  });
+  refs.cancel?.addEventListener('click', () => {
+    if (refs.error) refs.error.hidden = true;
+    state.savedNote = '';
+    showEditorAccess();
   });
   refs.unlockForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
     const form = new FormData(refs.unlockForm);
+    const submit = refs.unlockForm.querySelector('[type="submit"]');
+    submit?.setAttribute('disabled', '');
+    if (refs.unlockError) refs.unlockError.hidden = true;
     try {
       await requestJson('../api/hard-set/?action=unlock', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username: form.get('username'), password: form.get('password') })
       });
+      refs.unlockForm.reset();
       await load({ showRules: true });
     } catch (error) {
-      const existing = refs.unlock.querySelector('.admin-form-error');
-      if (existing) existing.remove();
-      refs.unlock.insertAdjacentHTML('beforeend', `<p class="admin-form-error">${escapeHtml(error.message)}</p>`);
+      if (refs.unlockError) {
+        refs.unlockError.textContent = error.message;
+        refs.unlockError.hidden = false;
+      }
+    } finally {
+      submit?.removeAttribute('disabled');
     }
   });
   refs.policyForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
-    collectEditor();
+    if (!state.workingPolicy || !editorBranch() || refs.policyForm.querySelector('[aria-invalid="true"]')) return;
+    writeZeroRules(zeroRulesFor());
     if (refs.error) refs.error.hidden = true;
-    refs.save?.setAttribute('disabled', '');
+    state.saving = true;
+    if (refs.save) refs.save.textContent = 'Saving…';
+    syncDirty();
     try {
       const result = await requestJson(endpoint, {
         method: 'POST',
@@ -1153,19 +1333,26 @@ document.addEventListener('DOMContentLoaded', () => {
         })
       });
       state.data = { ...state.data, policy: result.policy || state.data?.policy };
-      await load();
       state.workingPolicy = null;
-      setTab('schedule');
+      await load({ showRules: true });
+      state.savedNote = `Saved · revision ${Number(state.data?.policy?.revision || 0)}`;
     } catch (error) {
       if (refs.error) {
-        refs.error.textContent = error.message;
+        refs.error.textContent = `Not saved. ${error.message}`;
         refs.error.hidden = false;
       }
     } finally {
-      refs.save?.removeAttribute('disabled');
+      state.saving = false;
+      if (refs.save) refs.save.textContent = 'Save rules';
+      syncDirty();
     }
   });
 
+  let resizeFrame = 0;
+  window.addEventListener('resize', () => {
+    if (resizeFrame || state.tab !== 'schedule' || !root.classList.contains('is-active')) return;
+    resizeFrame = window.requestAnimationFrame(() => { resizeFrame = 0; renderSchedule(); });
+  });
   window.setInterval(() => {
     if (document.hidden || !root.classList.contains('is-active')) return;
     state.windowNow = new Date();

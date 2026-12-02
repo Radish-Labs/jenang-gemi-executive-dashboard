@@ -25,7 +25,7 @@ $profileJsVersion = (string) @filemtime(dirname(__DIR__) . '/affiliate-profile.j
     <?php ed4_head([], ['ed4/pages-growth.css']); ?>
 </head>
 <body class="admin-body is-dashboard ed-growth">
-    <div class="admin-app admin-app-suite" data-affiliate-profile data-affiliates-endpoint="../api/affiliates/" data-affiliate-code="<?php echo htmlspecialchars($affiliateCode, ENT_QUOTES); ?>">
+    <div class="admin-app admin-app-suite" data-affiliate-profile data-affiliates-endpoint="../api/affiliates/" data-analytics-endpoint="../api/analytics/" data-affiliate-code="<?php echo htmlspecialchars($affiliateCode, ENT_QUOTES); ?>">
         <div class="admin-shell">
             <?php render_admin_sidebar('website'); ?>
 
@@ -34,7 +34,7 @@ $profileJsVersion = (string) @filemtime(dirname(__DIR__) . '/affiliate-profile.j
                     <div class="admin-topbar-left g-titletab">
                         <a class="g-back admin-back-icon-link" href="../affiliate-profiles/" aria-label="Back to affiliate directory" title="Back to affiliate directory"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a>
                         <div class="admin-topbar-brand g-titlestack"><a class="g-crumb" href="../affiliate-profiles/">Affiliate directory</a><h1 data-profile-title>Affiliate</h1></div>
-                        <span class="ed-pill g-code-pill" data-profile-code><?php echo htmlspecialchars($affiliateCode !== '' ? $affiliateCode : 'Affiliate', ENT_QUOTES); ?></span>
+                        <span class="ed-pill" data-profile-status hidden>Active</span>
                     </div>
                     <div class="admin-topbar-actions" data-admin-home-chrome>
                         <div class="g-top-actions">
@@ -47,37 +47,41 @@ $profileJsVersion = (string) @filemtime(dirname(__DIR__) . '/affiliate-profile.j
                 <main class="admin-layout">
                     <div class="ed-row g-row-profile">
                         <section class="g-card">
-                            <div class="g-card-head"><div><h2>Profile</h2><p>Visits through this affiliate's links are credited to them</p></div></div>
-                            <form class="g-form" data-profile-form>
-                                <label class="g-field">
+                            <div class="g-card-head"><div><h2>Profile</h2><p>Links are used to credit visits to this affiliate</p></div></div>
+                            <form class="g-form g-form-grid" data-profile-form>
+                                <label class="g-field is-span2">
                                     <span>Affiliate name</span>
                                     <input type="text" name="name" maxlength="120" required autocomplete="off">
                                 </label>
-                                <fieldset class="g-field" data-platform-grid>
+                                <fieldset class="g-field is-span2" data-platform-grid>
                                     <legend>Platforms</legend>
-                                    <div class="g-chip-row"><label class="g-check-chip"><input type="checkbox" name="platforms[]" value="youtube"><span>YouTube</span></label><label class="g-check-chip"><input type="checkbox" name="platforms[]" value="facebook"><span>Facebook</span></label><label class="g-check-chip"><input type="checkbox" name="platforms[]" value="instagram"><span>Instagram</span></label><label class="g-check-chip"><input type="checkbox" name="platforms[]" value="tiktok"><span>TikTok</span></label></div>
+                                    <div class="g-chip-row"><label class="g-check-chip"><input type="checkbox" name="platforms[]" value="tiktok"><span>TikTok</span></label><label class="g-check-chip"><input type="checkbox" name="platforms[]" value="instagram"><span>Instagram</span></label><label class="g-check-chip"><input type="checkbox" name="platforms[]" value="youtube"><span>YouTube</span></label><label class="g-check-chip"><input type="checkbox" name="platforms[]" value="facebook"><span>Facebook</span></label></div>
                                     <small>Each ticked platform gets its own landing page.</small>
                                 </fieldset>
-                                <fieldset class="g-field" data-product-grid>
-                                    <legend>Products</legend>
-                                    <div class="g-switch-grid"><label class="g-switch-field"><input type="checkbox" role="switch" name="products[]" value="bubur"><span><strong>Bubur page</strong><small class="g-switch-state"></small></span></label><label class="g-switch-field"><input type="checkbox" role="switch" name="products[]" value="jamu"><span><strong>Jamu page</strong><small class="g-switch-state"></small></span></label></div>
-                                </fieldset>
-                                <p class="admin-form-error" data-profile-error role="alert" hidden></p>
-                                <div class="g-dialog-foot">
-                                    <button type="button" class="ed-btn is-quiet" data-profile-reset>Cancel</button>
+                                <div class="g-field" data-product-grid>
+                                    <span id="affiliate-bubur-label">Bubur page</span>
+                                    <label class="g-switch-field"><input type="checkbox" role="switch" name="products[]" value="bubur" aria-labelledby="affiliate-bubur-label"><span class="g-switch-state" data-on="Bubur · on" data-off="Bubur · off">Bubur · off</span></label>
+                                </div>
+                                <div class="g-field">
+                                    <span id="affiliate-jamu-label">Jamu page</span>
+                                    <label class="g-switch-field"><input type="checkbox" role="switch" name="products[]" value="jamu" aria-labelledby="affiliate-jamu-label"><span class="g-switch-state" data-on="Jamu · on" data-off="Jamu · off">Jamu · off</span></label>
+                                </div>
+                                <p class="admin-form-error is-span2" data-profile-error role="alert" hidden></p>
+                                <div class="g-dialog-foot is-span2">
+                                    <button type="button" class="ed-btn" data-profile-reset>Cancel</button>
                                     <button type="submit" class="ed-btn is-primary">Save profile</button>
                                 </div>
                             </form>
                         </section>
                         <div class="g-stack">
                             <section class="g-card">
-                                <div class="g-card-head"><div><h2>Landing pages</h2><p>Share these links; visits and checkouts count for this affiliate</p></div></div>
+                                <div class="g-card-head"><div><h2>Landing pages</h2><p data-profile-urls-sub>Share these links; visits and checkouts count for this affiliate</p></div></div>
                                 <div class="g-url-list" data-profile-urls>
                                     <span class="ed-skel g-skel-line"></span><span class="ed-skel g-skel-line"></span>
                                 </div>
                             </section>
                             <section class="g-card">
-                                <div class="g-card-head"><div><h2>Remove this affiliate</h2><p>Their landing pages stop working. Past visits stay in the reports.</p></div></div>
+                                <div class="g-card-head g-danger-head"><div><h2>Remove this affiliate</h2><p>Links stop crediting visits. Past checkouts stay in the reports.</p></div></div>
                                 <button type="button" class="ed-btn is-danger g-full" data-delete-affiliate>Delete affiliate</button>
                             </section>
                         </div>

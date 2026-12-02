@@ -59,9 +59,15 @@ for (let hourlyTotal = 0; hourlyTotal <= 25; hourlyTotal += 1) {
   ));
   assert.equal(buckets.reduce((sum, value) => sum + value, 0), hourlyTotal, `Quarter-hour buckets must preserve an hourly total of ${hourlyTotal}.`);
 }
-assert(js.includes('point.value === 0 && next.value === 0'), 'Adjacent zero-count buckets must remain on the baseline without curve overshoot.');
+{
+  // ShopeeAds board (Chart, kind line): straight segments from point to point, so adjacent zero-count
+  // buckets stay on the baseline and nothing overshoots it.
+  const start = js.indexOf('const drawAdViewMetricChart');
+  const body = js.slice(start, js.indexOf('const renderAdViewKpis', start));
+  assert(body.includes('else ctx.lineTo(x, y);') && !body.includes('bezierCurveTo('), 'Ad View trends must be straight segments, as the board draws them, so zero buckets stay on the baseline without overshoot.');
+  assert(body.includes('const valueY = (metric, value) => padding.top + chartHeight - ((value / maxByMetric[metric]) * chartHeight);'), 'A zero value must sit exactly on the plot baseline.');
+}
 assert(js.includes("'<small>15 min estimate</small>'"), 'Estimated 15-minute values must disclose their hourly source without a verbose tooltip.');
-assert(js.includes('ctx.bezierCurveTo('), 'Ad View trends must use smooth curved paths.');
 assert(js.includes('currentHourBlockMinutes / elapsedHourMinutes'), 'The active quarter-hour block must use its share of the elapsed hour.');
 assert(js.includes('minute / elapsedHourMinutes'), 'Quarter-hour count allocation must track the preceding share of the hour.');
 assert(!js.includes('Number.isFinite(row.startPosition)'), 'Quarter-hour resets must not be drawn as separate spike curves.');

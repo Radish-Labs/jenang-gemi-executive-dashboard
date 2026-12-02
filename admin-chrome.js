@@ -376,6 +376,106 @@ const installAdminDocumentPrefetching = () => {
   document.addEventListener('touchstart', prefetchHoveredAdminLink, { capture: true, passive: true });
 };
 
+// ---------- toasts (the Dialogs board) ----------
+// One dark slip in both themes: a status ring, the title with an optional detail line, an optional action and a
+// timer strip along the foot that fills until the toast leaves. They stack bottom right, three at most (newest
+// last), and every timer pauses while the stack is hovered or holds focus. Each page's own showToast() calls
+// window.edToast({ title, message, tone: 'success' | 'error' | 'info', duration, action: { label, onClick } }).
+const ED_TOAST_ICONS = { success: 'M5 12.5 10 17l9-10', error: 'M12 7v6M12 17h.01', info: 'M12 11v6M12 7h.01' };
+const ED_TOAST_TIME = { success: 4000, info: 4000, error: 6000 };
+const ED_TOAST_LIMIT = 3;
+const edToasts = new Set();
+let edToastHost = null;
+
+const edToastStack = () => {
+  if (edToastHost?.isConnected) return edToastHost;
+  edToastHost = document.createElement('div');
+  edToastHost.className = 'ed-toasts';
+  // In the top layer when the browser has popovers, so a toast stays above an open modal and can be hovered.
+  if (typeof edToastHost.showPopover === 'function') edToastHost.popover = 'manual';
+  const holdAll = (held) => {
+    edToastHost.classList.toggle('is-paused', held);
+    edToasts.forEach((item) => (held ? item.hold() : item.run()));
+  };
+  const inside = (node) => node instanceof Node && edToastHost.contains(node);
+  edToastHost.addEventListener('pointerover', () => { if (!edToastHost.classList.contains('is-paused')) holdAll(true); });
+  edToastHost.addEventListener('pointerout', (event) => { if (!inside(event.relatedTarget) && !edToastHost.contains(document.activeElement)) holdAll(false); });
+  edToastHost.addEventListener('focusin', () => { if (!edToastHost.classList.contains('is-paused')) holdAll(true); });
+  edToastHost.addEventListener('focusout', (event) => { if (!inside(event.relatedTarget) && !edToastHost.matches(':hover')) holdAll(false); });
+  document.body.append(edToastHost);
+  return edToastHost;
+};
+
+const edToast = (input = {}) => {
+  const options = typeof input === 'string' ? { title: input } : (input || {});
+  const tone = Object.hasOwn(ED_TOAST_ICONS, options.tone) ? options.tone : 'success';
+  const duration = Math.max(1500, Number(options.duration) || ED_TOAST_TIME[tone]);
+  const host = edToastStack();
+  const toast = document.createElement('div');
+  toast.className = 'ed-toast';
+  toast.dataset.tone = tone;
+  toast.setAttribute('role', tone === 'error' ? 'alert' : 'status');
+  toast.style.setProperty('--ed-toast-time', `${duration}ms`);
+  toast.innerHTML = `<span class="ed-toast-ring" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${ED_TOAST_ICONS[tone]}"/></svg></span><span class="ed-toast-text"><strong></strong><small></small></span><i class="ed-toast-timer" aria-hidden="true"></i>`;
+  toast.querySelector('strong').textContent = String(options.title || '');
+  const detail = toast.querySelector('small');
+  if (options.message) detail.textContent = String(options.message); else detail.remove();
+
+  let remaining = duration;
+  let startedAt = performance.now();
+  let timer = 0;
+  const item = {
+    run() { window.clearTimeout(timer); startedAt = performance.now(); timer = window.setTimeout(item.dismiss, remaining); },
+    hold() { window.clearTimeout(timer); timer = 0; remaining = Math.max(0, remaining - (performance.now() - startedAt)); },
+    // Before the stack is re-shown its animations restart: skip the entrance and resume the strip where it was.
+    settle() {
+      const left = timer ? Math.max(0, remaining - (performance.now() - startedAt)) : remaining;
+      toast.classList.add('is-settled');
+      toast.style.setProperty('--ed-toast-shift', `-${Math.round(duration - left)}ms`);
+    },
+    dismiss(now = false) {
+      if (!edToasts.delete(item)) return;
+      window.clearTimeout(timer);
+      const finish = () => {
+        toast.remove();
+        if (!edToasts.size) {
+          host.classList.remove('is-paused');
+          if (host.matches?.(':popover-open')) host.hidePopover();
+        }
+      };
+      if (now || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { finish(); return; }
+      toast.classList.add('is-leaving');
+      window.setTimeout(finish, 240);
+    }
+  };
+  if (options.action?.label) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'ed-toast-action';
+    button.textContent = String(options.action.label);
+    button.addEventListener('click', () => { item.dismiss(); options.action.onClick?.(); });
+    toast.querySelector('.ed-toast-timer').before(button);
+  }
+
+  if (host.popover) {
+    let modalOpen = false;
+    try { modalOpen = Boolean(document.querySelector('dialog:modal')); } catch (error) { modalOpen = false; }
+    if (!host.matches(':popover-open')) host.showPopover();
+    else if (modalOpen) {
+      // A modal opened after the stack sits above it; showing the stack again lifts it back on top.
+      edToasts.forEach((other) => other.settle());
+      host.hidePopover();
+      host.showPopover();
+    }
+  }
+  edToasts.add(item);
+  host.append(toast);
+  [...edToasts].slice(0, Math.max(0, edToasts.size - ED_TOAST_LIMIT)).forEach((old) => old.dismiss(true));
+  if (!host.classList.contains('is-paused')) item.run();
+  return item;
+};
+window.edToast = edToast;
+
 document.addEventListener('DOMContentLoaded', () => {
   installAdminDocumentPrefetching();
   if (document.querySelector('[data-admin-dashboard]')) return;

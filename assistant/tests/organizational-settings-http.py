@@ -71,7 +71,7 @@ require getenv('JG_TEST_ROOT').'/assistant/settings/index.php';
         check(not saved['tokens'] and not saved['refresh'] and not saved['codes'],'Source approval creates no credentials')
         check(grant['scopes']==['jg:dashboard:read'],'Source approval changes no OAuth scopes')
         cfg['organizational_diagnostics_approval_enabled']=False;configure();_,text=request()
-        check('Revoke all diagnostic access' in text and 'Save diagnostic permissions' not in text,'Disabled deployment retains emergency revocation')
+        check('Revoke diagnostics' in text and 'Save diagnostic access' not in text,'Disabled deployment retains emergency revocation')
         status,text=request(data=form(text,'revoke_organizational_sources'))
         check(status==200 and 'Organizational diagnostic access revoked' in text,'Source-only revoke succeeds with deployment off')
         grant=next(iter(state()['owner_grants'].values()))

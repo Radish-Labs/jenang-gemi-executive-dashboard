@@ -2,40 +2,72 @@ const root = document.querySelector('[data-pnl-expense-page]');
 
 if (root) {
   const endpoint = root.dataset.accountingEndpoint || '../../api/accounting/';
+  // The eight P&L treatments, in the board's words; the five operating costs sit under one heading.
   const bucketLabels = {
-    product_cost: 'Accounting product purchase (reconciliation)',
-    packing_cost: 'Accounting packing purchase (reconciliation)',
-    ad_cost: 'Marketing / platform ads',
+    product_cost: 'Purchase, reconciliation only',
+    packing_cost: 'Packing, reconciliation only',
+    ad_cost: 'Platform ads',
     marketing: 'Other marketing',
-    payroll: 'Payroll / labor',
-    operations: 'Operations / tax',
-    fees: 'Bank / payment fees',
-    exclude: 'Excluded from Net Profit'
+    payroll: 'Payroll',
+    operations: 'Operations and tax',
+    fees: 'Bank and payment fees',
+    exclude: 'Not in Profit & loss'
   };
+  const operatingBuckets = ['ad_cost', 'marketing', 'payroll', 'operations', 'fees'];
+  // Options for a treatment select: reconciliation buckets, then "Operating cost" as a group, then excluded.
+  const fillTreatments = (select, selected = '', excluded = bucketLabels.exclude) => {
+    const option = (value, label) => {
+      const node = document.createElement('option');
+      node.value = value;
+      node.textContent = label;
+      node.selected = selected === value;
+      return node;
+    };
+    select.append(option('product_cost', bucketLabels.product_cost), option('packing_cost', bucketLabels.packing_cost));
+    const group = document.createElement('optgroup');
+    group.label = 'Operating cost';
+    operatingBuckets.forEach((value) => group.append(option(value, bucketLabels[value])));
+    select.append(group, option('exclude', excluded));
+  };
+  // What "not in Profit & loss" means for this kind of category.
+  const excludedLabel = (category) => {
+    const type = String(category?.type || '').toLowerCase();
+    if (type === 'equity') return 'Not a cost (equity)';
+    if (type === 'transfer') return 'Ignored in P&L';
+    return bucketLabels.exclude;
+  };
+  const flowLabels = { expense: 'Money out', income: 'Money in', transfer: 'Transfer' };
   const currentYear = Number(new Intl.DateTimeFormat('en', { timeZone: 'Asia/Jakarta', year: 'numeric' }).format(new Date()));
   // Posted Accounting totals per category for the reporting year ("This year" column).
-  const state = { categories: [], dirty: false, year: currentYear, yearTotals: new Map(), yearStatus: 'loading', yearRequest: 0 };
+  // Like the board ("9 of 46 categories") and the other 4.0 tables: nine rows a page with a pager in the footer.
+  // Search and the Included / Treatment filters apply first; unsaved changes live in state.categories, so they
+  // survive page changes and the amber bar keeps counting them.
+  const PAGE_SIZE = 9;
+  const state = { page: 1, categories: [], saved: new Map(), dirty: false, year: currentYear, yearTotals: new Map(), yearStatus: 'loading', yearRequest: 0, notice: null, noticeTimer: 0 };
   const refs = {
+    bar: root.querySelector('[data-expense-bar]'),
     status: root.querySelector('[data-expense-status]'),
-    total: root.querySelector('[data-expense-total]'),
-    included: root.querySelector('[data-expense-included]'),
-    excluded: root.querySelector('[data-expense-excluded]'),
     save: root.querySelector('[data-expense-save]'),
+    undo: root.querySelector('[data-expense-undo]'),
     search: root.querySelector('[data-expense-search]'),
     inclusionFilter: root.querySelector('[data-expense-inclusion-filter]'),
     bucketFilter: root.querySelector('[data-expense-bucket-filter]'),
     visibleCount: root.querySelector('[data-expense-visible-count]'),
+    pager: root.querySelector('[data-expense-pager]'),
+    pageText: root.querySelector('[data-expense-page-text]'),
     rows: root.querySelector('[data-expense-rows]'),
-    year: root.querySelector('[data-expense-year]'),
-    yearHeading: root.querySelector('[data-expense-year-heading]')
+    year: root.querySelector('[data-expense-year]')
   };
-  const money = (value) => `Rp${Math.round(Number(value) || 0).toLocaleString('id-ID')}`;
+  const digits = (value) => Math.round(Math.abs(Number(value) || 0)).toLocaleString('id-ID');
+  const money = (value) => `${Number(value) < 0 ? '−' : ''}Rp ${digits(value)}`;
+  // Compact like the board's column (Rp 1.94B, Rp 0.40B, Rp 38.6M); small amounts in full.
   const compactMoney = (value) => {
     const amount = Math.abs(Number(value) || 0);
-    if (amount >= 1e9) return `Rp ${(amount / 1e9).toLocaleString('en-US', { maximumFractionDigits: 2 })}B`;
-    if (amount >= 1e6) return `Rp ${(amount / 1e6).toLocaleString('en-US', { maximumFractionDigits: 1 })}M`;
+    if (amount >= 1e8) return `Rp ${(amount / 1e9).toFixed(2)}B`;
+    if (amount >= 1e6) return `Rp ${(amount / 1e6).toFixed(1)}M`;
     return money(amount);
   };
+  const count = (value) => Number(value || 0).toLocaleString('id-ID');
 
   const requestJson = async (url, options = {}) => {
     const response = await fetch(url, {
@@ -89,17 +121,51 @@ if (root) {
       return true;
     });
   };
-  const setStatus = (message, isError = false) => {
-    if (!refs.status) return;
-    refs.status.textContent = message;
-    refs.status.classList.toggle('is-error', isError);
-  };
-  const updateSummary = () => {
-    const included = state.categories.filter((category) => category.include_in_net_profit).length;
-    if (refs.total) refs.total.textContent = state.categories.length.toLocaleString('id-ID');
-    if (refs.included) refs.included.textContent = included.toLocaleString('id-ID');
-    if (refs.excluded) refs.excluded.textContent = (state.categories.length - included).toLocaleString('id-ID');
+  const changedCategories = () => state.categories.filter((category) => {
+    const before = state.saved.get(String(category.category_id));
+    return before && (before.include_in_net_profit !== Boolean(category.include_in_net_profit) || before.pnl_bucket !== category.pnl_bucket);
+  });
+  // The bar above the list: unsaved changes with Undo and Save, then a short "Saved" or an error.
+  const renderBar = () => {
+    if (!refs.bar) return;
+    const changed = changedCategories().length;
+    state.dirty = changed > 0;
     if (refs.save) refs.save.disabled = !state.dirty;
+    if (state.notice) {
+      refs.bar.hidden = false;
+      refs.bar.className = `fin-expense-dirty is-${state.notice.kind}`;
+      if (refs.status) refs.status.textContent = state.notice.text;
+      return;
+    }
+    refs.bar.hidden = !state.dirty;
+    refs.bar.className = 'fin-expense-dirty';
+    if (refs.status) refs.status.textContent = `${count(changed)} ${changed === 1 ? 'category' : 'categories'} changed · Profit & loss recalculates when you save`;
+  };
+  const showNotice = (kind, text, holdMs = 0) => {
+    clearTimeout(state.noticeTimer);
+    state.notice = text ? { kind, text } : null;
+    renderBar();
+    if (holdMs) state.noticeTimer = setTimeout(() => { state.notice = null; renderBar(); }, holdMs);
+  };
+  const pageCount = (matching) => Math.max(1, Math.ceil(matching / PAGE_SIZE));
+  const updateFooter = (matching) => {
+    if (refs.pager) {
+      const pages = pageCount(matching);
+      refs.pager.hidden = matching <= PAGE_SIZE;
+      if (refs.pageText) refs.pageText.textContent = `${count(state.page)} / ${count(pages)}`;
+      refs.pager.querySelector('[data-expense-page="-1"]')?.toggleAttribute('disabled', state.page <= 1);
+      refs.pager.querySelector('[data-expense-page="1"]')?.toggleAttribute('disabled', state.page >= pages);
+    }
+    if (!refs.visibleCount) return;
+    if (!state.categories.length) return;
+    const included = state.categories.filter((category) => category.include_in_net_profit).length;
+    const shown = Math.max(0, Math.min(PAGE_SIZE, matching - (state.page - 1) * PAGE_SIZE));
+    const filtering = matching !== state.categories.length;
+    refs.visibleCount.textContent = filtering && !matching
+      ? `No matching categories · ${count(state.categories.length)} in all ·`
+      : filtering
+      ? `${count(shown)} of ${count(matching)} matching ${matching === 1 ? 'category' : 'categories'} · ${count(state.categories.length)} in all ·`
+      : `${count(shown)} of ${count(state.categories.length)} categories · ${count(included)} included · ${count(state.categories.length - included)} excluded ·`;
   };
   const makeText = (tag, className, value) => {
     const node = document.createElement(tag);
@@ -107,73 +173,74 @@ if (root) {
     node.textContent = value;
     return node;
   };
-  const createCategoryRow = (category) => {
+  const categoryPath = (category, display) => [
+    flowLabels[String(category.flow || 'expense')] || 'Money out',
+    display.parent,
+    display.code
+  ].filter(Boolean).join(' › ');
+  const createCategoryRow = (category, index) => {
     const display = categoryDisplay(category);
     const row = document.createElement('article');
     row.className = `pnl-expense-page-row${category.include_in_net_profit ? ' is-included' : ''}`;
     row.dataset.categoryId = String(category.category_id);
+    row.setAttribute('role', 'row');
+    if (index < 24) row.style.animationDelay = `${index * 12}ms`;
 
     const identity = document.createElement('div');
     identity.className = 'pnl-expense-page-identity';
+    identity.setAttribute('role', 'cell');
     identity.append(makeText('h3', '', display.title));
-    const details = [display.translation, display.code ? `Code ${display.code}` : '', category.is_active ? '' : 'Inactive'].filter(Boolean);
-    identity.append(makeText('p', '', details.join(' · ') || 'Accounting category'));
-    identity.title = `${display.rawParent}${display.rawParent ? ' · ' : ''}${display.rawName}`;
-
-    const group = document.createElement('div');
-    group.className = 'pnl-expense-page-group';
-    group.append(makeText('strong', '', display.parent));
-    group.append(makeText('small', '', String(category.type || 'other').replaceAll('_', ' ')));
+    const details = [categoryPath(category, display), display.translation, category.is_active ? '' : 'Inactive'].filter(Boolean);
+    identity.append(makeText('p', '', details.join(' · ')));
+    identity.title = [display.rawParent, display.rawName, String(category.type || '').replaceAll('_', ' ')].filter(Boolean).join(' · ');
 
     const toggle = document.createElement('label');
     toggle.className = 'pnl-expense-page-toggle';
+    toggle.setAttribute('role', 'cell');
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
     checkbox.setAttribute('role', 'switch');
     checkbox.setAttribute('aria-label', `Include ${display.title} in net profit`);
     checkbox.checked = Boolean(category.include_in_net_profit);
     checkbox.dataset.categoryInclude = String(category.category_id);
-    const toggleText = makeText('span', '', checkbox.checked ? 'Yes' : 'No');
-    toggle.append(checkbox, toggleText);
+    const track = document.createElement('span');
+    track.setAttribute('aria-hidden', 'true');
+    toggle.append(checkbox, track);
 
     const select = document.createElement('select');
     select.dataset.categoryBucket = String(category.category_id);
     select.setAttribute('aria-label', `P&L treatment for ${display.title}`);
-    Object.entries(bucketLabels).forEach(([value, label]) => {
-      const option = document.createElement('option');
-      option.value = value;
-      option.textContent = label;
-      option.selected = String(category.pnl_bucket) === value;
-      select.append(option);
-    });
+    fillTreatments(select, String(category.pnl_bucket), excludedLabel(category));
 
     const year = document.createElement('div');
     year.className = 'pnl-expense-page-year';
+    year.setAttribute('role', 'cell');
     year.dataset.yearLabel = state.year === currentYear ? 'This year' : String(state.year);
     if (state.yearStatus === 'ready') {
       const total = state.yearTotals.get(Number(category.category_id)) || { amount: 0, entry_count: 0, pnl_amount: 0 };
-      const amount = makeText('strong', '', compactMoney(total.amount));
-      amount.title = `${money(total.amount)} posted in ${state.year}`;
-      const count = Number(total.entry_count || 0);
-      year.append(amount, makeText('small', '', count ? `${count.toLocaleString('id-ID')} ${count === 1 ? 'entry' : 'entries'}` : 'No entries'));
+      const entries = Number(total.entry_count || 0);
+      const amount = makeText('strong', '', entries || total.amount ? compactMoney(total.amount) : '—');
+      amount.title = `${money(total.amount)} posted in ${state.year} · ${entries ? `${count(entries)} ${entries === 1 ? 'entry' : 'entries'}` : 'no entries'}`;
+      year.append(amount);
       if (category.include_in_net_profit && Number(total.pnl_amount || 0) !== Number(total.amount || 0)) {
         year.append(makeText('small', 'is-note', `P&L counts ${compactMoney(total.pnl_amount)}`));
       }
     } else if (state.yearStatus === 'error') {
-      year.append(makeText('small', 'is-error', 'Unavailable'));
+      year.append(makeText('small', '', 'Unavailable'));
     } else {
       const placeholder = makeText('span', 'ed-skel', '');
       placeholder.setAttribute('aria-hidden', 'true');
       year.append(placeholder);
     }
 
-    row.append(identity, group, toggle, select, year);
+    row.append(identity, toggle, select, year);
     return row;
   };
   const renderRows = () => {
     if (!refs.rows) return;
     const categories = filteredCategories();
-    if (refs.visibleCount) refs.visibleCount.textContent = `${categories.length.toLocaleString('id-ID')} shown`;
+    state.page = Math.min(Math.max(1, state.page), pageCount(categories.length));
+    updateFooter(categories.length);
     if (!categories.length) {
       const empty = makeText('p', 'pnl-expense-page-empty', state.categories.length
         ? 'No categories match those filters.'
@@ -184,19 +251,26 @@ if (root) {
     const fragment = document.createDocumentFragment();
     categories
       .sort((a, b) => categoryDisplay(a).title.localeCompare(categoryDisplay(b).title, undefined, { numeric: true }))
-      .forEach((category) => fragment.append(createCategoryRow(category)));
+      .slice((state.page - 1) * PAGE_SIZE, state.page * PAGE_SIZE)
+      .forEach((category, index) => fragment.append(createCategoryRow(category, index)));
     refs.rows.replaceChildren(fragment);
   };
-  const markDirty = () => {
-    state.dirty = true;
-    updateSummary();
-    setStatus('Unsaved changes');
+  const snapshot = () => {
+    state.saved = new Map(state.categories.map((category) => [String(category.category_id), {
+      include_in_net_profit: Boolean(category.include_in_net_profit),
+      pnl_bucket: category.pnl_bucket
+    }]));
+  };
+  const renderYearOptions = () => {
+    if (!refs.year) return;
+    refs.year.innerHTML = Array.from({ length: Math.max(1, currentYear - 2025 + 1) }, (_, index) => currentYear - index)
+      .map((year) => `<option value="${year}">${year === currentYear ? 'This year' : year}</option>`).join('');
+    refs.year.value = String(state.year);
   };
   const loadYearTotals = async () => {
     const requestId = ++state.yearRequest;
     const year = state.year;
     state.yearStatus = 'loading';
-    if (refs.yearHeading) refs.yearHeading.textContent = year === currentYear ? 'This year' : String(year);
     renderRows();
     try {
       const payload = await requestJson(`${endpoint}?action=category_year_totals&year=${encodeURIComponent(String(year))}`);
@@ -216,26 +290,25 @@ if (root) {
     renderRows();
   };
   const load = async () => {
-    setStatus('Loading Accounting categories…');
     try {
       const payload = await requestJson(`${endpoint}?action=pnl_category_settings`);
       const settings = Array.isArray(payload?.data?.category_settings) ? payload.data.category_settings : [];
       state.categories = settings.filter((category) => !category.is_group).map((category) => ({ ...category }));
-      state.dirty = false;
-      updateSummary();
+      snapshot();
+      showNotice('', '');
       renderRows();
-      setStatus(`${state.categories.length.toLocaleString('id-ID')} categories loaded`);
     } catch (error) {
       state.categories = [];
-      updateSummary();
+      snapshot();
       renderRows();
-      setStatus(error?.message || 'Unable to load Accounting categories.', true);
+      if (refs.visibleCount) refs.visibleCount.textContent = 'Categories could not be loaded ·';
+      showNotice('error', error?.message || 'Unable to load Accounting categories. Reload the page to try again.');
     }
   };
   const save = async () => {
     if (!state.dirty || !refs.save) return;
     refs.save.disabled = true;
-    setStatus('Saving category settings…');
+    if (refs.status) refs.status.textContent = 'Saving category settings…';
     try {
       await requestJson(endpoint, {
         method: 'POST',
@@ -249,34 +322,42 @@ if (root) {
           }))
         })
       });
-      state.dirty = false;
-      updateSummary();
-      setStatus('Saved. Profit & Loss will use these settings immediately.');
+      snapshot();
+      showNotice('saved', 'Saved. Profit & loss uses these settings now.', 4000);
     } catch (error) {
       refs.save.disabled = false;
-      setStatus(error?.message || 'Unable to save category settings.', true);
+      showNotice('error', `${error?.message || 'Unable to save category settings.'} Your changes are still here.`, 6000);
     }
   };
-
-  Object.entries(bucketLabels).forEach(([value, label]) => {
-    const option = document.createElement('option');
-    option.value = value;
-    option.textContent = label;
-    refs.bucketFilter?.append(option);
-  });
-  if (refs.year) {
-    refs.year.innerHTML = Array.from({ length: Math.max(1, currentYear - 2025 + 1) }, (_, index) => currentYear - index)
-      .map((year) => `<option value="${year}">${year}</option>`).join('');
-    refs.year.value = String(state.year);
-    refs.year.addEventListener('change', () => {
-      state.year = Number(refs.year.value) || currentYear;
-      loadYearTotals();
+  const undo = () => {
+    state.categories.forEach((category) => {
+      const before = state.saved.get(String(category.category_id));
+      if (!before) return;
+      category.include_in_net_profit = before.include_in_net_profit;
+      category.pnl_bucket = before.pnl_bucket;
     });
-  }
-  refs.search?.addEventListener('input', renderRows);
-  refs.inclusionFilter?.addEventListener('change', renderRows);
-  refs.bucketFilter?.addEventListener('change', renderRows);
+    showNotice('', '');
+    renderRows();
+  };
+
+  if (refs.bucketFilter) fillTreatments(refs.bucketFilter, 'all');
+  renderYearOptions();
+  refs.year?.addEventListener('change', () => {
+    state.year = Number(refs.year.value) || currentYear;
+    loadYearTotals();
+  });
+  const firstPage = () => { state.page = 1; renderRows(); };
+  refs.search?.addEventListener('input', firstPage);
+  refs.inclusionFilter?.addEventListener('change', firstPage);
+  refs.bucketFilter?.addEventListener('change', firstPage);
+  refs.pager?.addEventListener('click', (event) => {
+    const button = event.target instanceof Element ? event.target.closest('[data-expense-page]') : null;
+    if (!(button instanceof HTMLButtonElement) || button.disabled) return;
+    state.page += Number(button.dataset.expensePage || 0);
+    renderRows();
+  });
   refs.save?.addEventListener('click', save);
+  refs.undo?.addEventListener('click', undo);
   refs.rows?.addEventListener('change', (event) => {
     const control = event.target;
     if (!(control instanceof HTMLInputElement) && !(control instanceof HTMLSelectElement)) return;
@@ -293,14 +374,12 @@ if (root) {
     }
     const rowToggle = row?.querySelector('[data-category-include]');
     const rowSelect = row?.querySelector('[data-category-bucket]');
-    if (rowToggle instanceof HTMLInputElement) {
-      rowToggle.checked = Boolean(category.include_in_net_profit);
-      const label = rowToggle.nextElementSibling;
-      if (label) label.textContent = rowToggle.checked ? 'Yes' : 'No';
-    }
+    if (rowToggle instanceof HTMLInputElement) rowToggle.checked = Boolean(category.include_in_net_profit);
     if (rowSelect instanceof HTMLSelectElement) rowSelect.value = category.pnl_bucket;
     row?.classList.toggle('is-included', Boolean(category.include_in_net_profit));
-    markDirty();
+    if (state.notice?.kind === 'saved') showNotice('', '');
+    renderBar();
+    updateFooter(filteredCategories().length);
     if ((refs.inclusionFilter?.value || 'all') !== 'all' || (refs.bucketFilter?.value || 'all') !== 'all') renderRows();
   });
   window.addEventListener('beforeunload', (event) => {

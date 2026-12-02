@@ -19,7 +19,8 @@ const now = Date.now();
 const snapshot = (offset, total) => ({ year: 2026, generated_at: new Date(now + offset).toISOString(), sync_status: { status: 'ok', fresh: true }, totals: { orders: total } });
 const old = snapshot(-30000, 10), newest = snapshot(0, 12);
 scope.apply(old);
-assert.equal(scope.overviewRefs.freshnessLabel.textContent, 'Cached', 'A cached snapshot must not claim to be live.');
+// States board wording: a snapshot that is not verified fresh reads "Paused", never "Live".
+assert.equal(scope.overviewRefs.freshnessLabel.textContent, 'Paused', 'A cached snapshot must not claim to be live.');
 scope.apply(old, { verified: true });
 assert.equal(scope.overviewRefs.freshnessLabel.textContent, 'Live');
 scope.state.marketplaceRefresh.loading = true;
@@ -35,7 +36,7 @@ assert.equal(scope.apply(old, { verified: true }), false, 'A late older response
 assert.equal(scope.state.overview.data.totals.orders, 12);
 assert.equal(scope.overviewRefs.lastUpdated.textContent, `Updated ${newest.generated_at}`);
 scope.state.marketplaceRefresh.error = 'Database temporarily unavailable'; scope.draw();
-assert.equal(scope.overviewRefs.freshnessLabel.textContent, 'Cached');
+assert.equal(scope.overviewRefs.freshnessLabel.textContent, 'Paused');
 assert.equal(scope.overviewRefs.refreshLabel.textContent, 'Try again');
 assert.match(scope.overviewRefs.lastUpdated.textContent, /^Refresh failed/);
 assert.equal(scope.state.overview.data.totals.orders, 12, 'A failed refresh must preserve the last verified data.');

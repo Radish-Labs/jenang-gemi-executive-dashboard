@@ -19,7 +19,7 @@ assert.match(
 );
 assert.match(
   script,
-  /bridgeRow\('Seller-received sales'[\s\S]*?bridgeRow\('Partner payments'[\s\S]*?bridgeRow\('Net revenue'/,
+  /add\('head', 'Revenue'\);[\s\S]*?'Marketplace sales'[\s\S]*?add\('sub', 'Partner revenue', selected\.partnerPayments[\s\S]*?add\('total', 'Total revenue'/,
   'The statement must identify partner payments inside the revenue section.'
 );
 assert.match(

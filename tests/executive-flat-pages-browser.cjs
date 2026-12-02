@@ -24,7 +24,7 @@ const ops = {ok:true,filters:{date_from:'2026-09-09',date_to:'2026-09-09'},emplo
   return r.continue();});
  await page.goto(base+'/dashboard/?view=store-ops');
  await page.waitForFunction(()=>document.querySelector('[data-store-ops-metric="fulfilled_today"]').textContent==='48');
- assert.equal(new URL(await page.locator('[data-ed-back]').getAttribute('href'),base).search,'?view=orders','Direct entry has area parent');
+ assert(await page.locator('[data-ed-back]').isHidden(),'Area pages have no back link (Topbar board)');
  await page.locator('[data-store-ops-employee-summary]').click();await page.locator('[data-store-ops-employees]').selectOption(['a','b']);
  assert.equal(await page.locator('[data-store-ops-employee-summary]').textContent(),'2 employees');
  await page.locator('[data-store-ops-source]').fill('shopee');await page.locator('[data-store-ops-filters] button[type="submit"]').click();
@@ -32,11 +32,12 @@ const ops = {ok:true,filters:{date_from:'2026-09-09',date_to:'2026-09-09'},emplo
  assert(opsRequests.some(u=>u.searchParams.get('employees')==='a,b'&&u.searchParams.get('source')==='shopee'));
  await page.locator('[data-status-value="FULFILLED"]').click();await page.waitForURL('**/*status=FULFILLED*');
  const filtered=page.url();
- await page.locator('[data-ed-area="overview"]').click();await page.waitForURL('**/?view=overview*');
- await page.locator('[data-ed-back]').click();await page.waitForURL(filtered);
+ // Leave through a real page link (area rows open in place, as on the Sidebar board), then Back restores the filters.
+ await page.locator('[data-ed-area="finance"]').click();await page.locator('[data-ed-page="accounting"]').click();await page.waitForURL('**/profit-loss/**');
+ await page.goBack();await page.waitForURL(filtered);
  await page.waitForFunction(()=>document.querySelector('[data-store-ops-employees]').selectedOptions.length===2);
  await page.locator('[data-store-ops-reset]').click();await page.waitForURL('**/?view=store-ops');
- await page.waitForFunction(()=>document.querySelector('[data-store-ops-employee-summary]').textContent==='All employees');
+ await page.waitForFunction(()=>document.querySelector('[data-store-ops-employee-summary]').textContent==='Everyone');
  await page.locator('[data-store-ops-table-body] tr').click();await page.locator('[data-store-ops-drawer]').waitFor({state:'visible'});
  await page.waitForFunction(()=>document.querySelector('[data-store-ops-events]').textContent.includes('FULFILLED'));await page.locator('[data-store-ops-drawer-close]').first().click();
  for(const view of ['store-ops','daily','wallet']){
@@ -48,7 +49,8 @@ const ops = {ok:true,filters:{date_from:'2026-09-09',date_to:'2026-09-09'},emplo
    await page.locator('[data-daily-metric="revenue"]').click();
   }
   if(view==='wallet'){
-   assert.match(await page.locator('[data-wallet-total-balance]').textContent(),/6\.200\.000/);
+   // Wallets board: KPI values are compact (Rp 6.2M).
+   assert.match(await page.locator('[data-wallet-total-balance]').textContent(),/Rp 6\.2M|6\.200\.000/);
    await page.locator('[data-wallet-mode="api"]').click();assert(await page.locator('[data-wallet-api-panel]').isVisible());
    await page.locator('[data-wallet-mode="wallet"]').click();await page.locator('[data-wallet-balance-toggle]').first().click();
    assert(await page.locator('[data-wallet-balance-amount]').first().isVisible());await page.locator('[data-wallet-balance-toggle]').first().click();

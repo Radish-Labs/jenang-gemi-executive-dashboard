@@ -84,19 +84,20 @@ function layoutIssues() {
     await page.setViewportSize({width:320,height:568});
     await page.goto(base+'/dashboard/?view=orders');
     await page.locator('body.is-ready').waitFor();
-    await page.locator('[data-mobile-nav-more]').tap();
+    // Phone boards: the menu opens from the button beside the page title (the tab bar has four tabs and no More).
+    await page.locator('.ed-mobile-toggle').tap();
     assert.equal(await page.locator('.admin-shell-main').evaluate(e=>e.inert),true);
-    assert.equal(await page.locator('[data-mobile-nav-more]').getAttribute('aria-expanded'),'true');
+    assert.equal(await page.locator('.ed-mobile-toggle').getAttribute('aria-expanded'),'true');
     assert.equal(await page.locator('body').evaluate(e=>getComputedStyle(e).touchAction),'auto');
-    assert(await page.locator('.ed-navigation-columns').evaluate(e=>e.clientWidth>=e.parentElement.clientWidth-2),'Menu content fills the drawer');
+    assert(await page.locator('.ed-areas').evaluate(e=>e.clientWidth>=e.closest('.ed-nav').clientWidth-26),'Menu content fills the drawer');
     assert(await page.locator('.ed-toggle-close-icon').isVisible(),'Open menu shows a close control');
     const lastLink=page.locator('.ed-nav-footer a').last();
     await lastLink.scrollIntoViewIfNeeded();
     assert(await lastLink.evaluate(e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),'Menu footer is reachable above app bars');
     await page.locator('.ed-mobile-toggle').tap();
-    assert.equal(await page.locator('[data-mobile-nav-more]').evaluate(e=>e===document.activeElement),true);
+    assert.equal(await page.locator('.ed-mobile-toggle').evaluate(e=>e===document.activeElement),true);
     assert.equal(await page.locator('.admin-shell-main').evaluate(e=>e.inert),false);
-    await page.locator('[data-mobile-nav-more]').tap();
+    await page.locator('.ed-mobile-toggle').tap();
     await page.locator('.ed-search-open').tap();
     await page.locator('[data-ed-search-input]').fill('product');
     assert(await page.locator('.ed-search-result').count()>0);
@@ -111,17 +112,16 @@ function layoutIssues() {
     assert(await page.locator('.ed-nav [data-ed-area="settings"]').evaluate(e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),'All business areas remain reachable in landscape');
     await page.setViewportSize({width:320,height:568});
 
-    // A real, populated filter drawer retains reachable actions on the smallest phone.
-    await page.locator('[data-orders-filter-open]').tap();
-    const filter=page.locator('.admin-orders-filter-card');
+    // PhoneOrders board: the account chip opens a short list that fits the smallest phone and is not covered.
+    await page.locator('[data-orders-phone-chip="account"]').tap();
+    const filter=page.locator('[data-orders-phone-menu]');
     const bounds=await filter.boundingBox();
-    assert(bounds.x>=0 && bounds.x+bounds.width<=320 && bounds.y>=0 && bounds.y+bounds.height<=568,'Filter fits viewport');
-    assert.equal(await page.locator('.admin-mobile-tabbar').evaluate(e=>getComputedStyle(e).visibility),'hidden');
-    const done=filter.locator('[data-orders-filter-close]').last();
+    assert(bounds.x>=0 && bounds.x+bounds.width<=320 && bounds.y>=0,'Filter fits viewport');
+    const done=filter.locator('[data-orders-phone-option]').first();
     await done.scrollIntoViewIfNeeded();
     assert(await done.evaluate(e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),'Filter action is not covered by navigation or build badge');
     await done.tap();
-    assert.equal(await page.locator('.admin-mobile-tabbar').evaluate(e=>getComputedStyle(e).visibility),'visible');
+    assert(await filter.isHidden(),'Choosing an account closes the list');
 
     // Scrollable reports announce the gesture and can receive keyboard focus.
     await page.goto(base+'/dashboard/product-analytics/?product=syrup&scope=month&compare=drops-4x');
@@ -157,9 +157,10 @@ function layoutIssues() {
     await page.goto(base+'/whatsapp-orders/');
     await page.locator('[data-add-sku]').first().tap();
     assert.equal(await page.locator('[data-cart-row]').count(),1);
-    await page.locator('[data-cart-discount-toggle]').tap();
+    await page.locator('[data-cart-edit]').tap();
     await page.locator('[data-cart-discount]').fill('5');
-    await page.locator('[data-cart-discount-done]').tap();
+    assert.match(await page.locator('[data-cart-discount-label]').textContent(),/5%/,'The line shows its item discount');
+    await page.locator('[data-cart-edit]').tap();
     await page.locator('[data-channel-option="walk_in"]').tap();
     assert(await page.locator('[data-add-sku]').first().isVisible(),'Walk-in keeps product selection available');
     assert(await page.locator('[data-discount-value]').isVisible(),'Walk-in keeps order pricing available');

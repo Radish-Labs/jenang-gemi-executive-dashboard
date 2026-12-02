@@ -13,6 +13,8 @@ if (!jg_admin_is_authenticated()) {
 $categoryId = filter_var($_GET['category_id'] ?? $_GET['id'] ?? null, FILTER_VALIDATE_INT);
 $detail = null;
 $loadError = '';
+$pnlSetting = null;
+$yearTotal = null;
 try {
     if ($categoryId !== false && (int) $categoryId > 0) {
         $pdo = analyticsDb();
@@ -28,15 +30,58 @@ if ($detail === null && $loadError === '' && $hasRequest) {
     $loadError = 'That accounting category was not found.';
 }
 
+// The card's "In P&L" and "This year" lines: the category's P&L treatment and its posted entries
+// this year (the same totals as Expense categories). Either may be missing; its line is then left out.
+if ($detail !== null && isset($pdo) && $pdo instanceof PDO) {
+    $detailId = (int) ($detail['category']['id'] ?? 0);
+    try {
+        foreach (jg_accounting_pnl_category_settings($pdo) as $setting) {
+            if ((int) ($setting['category_id'] ?? 0) === $detailId) { $pnlSetting = $setting; break; }
+        }
+    } catch (Throwable) {
+        $pnlSetting = null;
+    }
+    try {
+        $guideYear = (int) (new DateTimeImmutable('now', new DateTimeZone('Asia/Jakarta')))->format('Y');
+        $yearTotal = ['amount' => 0, 'entry_count' => 0];
+        foreach ((array) (jg_accounting_category_year_totals($pdo, $guideYear)['totals'] ?? []) as $row) {
+            if ((int) ($row['category_id'] ?? 0) === $detailId) { $yearTotal = $row; break; }
+        }
+    } catch (Throwable) {
+        $yearTotal = null;
+    }
+}
+
 $category = is_array($detail['category'] ?? null) ? $detail['category'] : [];
 $guidance = is_array($detail['guidance'] ?? null) ? $detail['guidance'] : [];
 $name = trim((string) ($category['name'] ?? 'Category guide')) ?: 'Category guide';
-$parentName = trim((string) ($category['parent_name'] ?? 'General')) ?: 'General';
 $code = trim((string) ($guidance['account_code'] ?? ''));
 $adminCssVersion = (string) @filemtime(dirname(__DIR__) . '/admin.css');
 $guideJsVersion = (string) @filemtime(__DIR__ . '/category-guide.js');
-$flowLabel = (($category['flow'] ?? 'expense') === 'income') ? 'Money in' : ((($category['flow'] ?? '') === 'transfer') ? 'Transfer' : 'Money out');
 $entryBlockedReason = $category !== [] ? jg_accounting_category_entry_block_reason($category) : '';
+$pnlBucketLabels = [
+    'product_cost' => 'Product purchase, reconciliation only (COGS uses products sold)',
+    'packing_cost' => 'Packing purchase, reconciliation only (packing is counted per unit sold)',
+    'ad_cost' => 'Platform ads, under operating costs',
+    'marketing' => 'Other marketing, under operating costs',
+    'payroll' => 'Payroll, under operating costs',
+    'operations' => 'Operations and tax, under operating costs',
+    'fees' => 'Bank and payment fees, under operating costs',
+];
+$pnlLine = '';
+if (is_array($pnlSetting) && ($category['flow'] ?? 'expense') === 'expense') {
+    $bucket = (string) ($pnlSetting['pnl_bucket'] ?? 'exclude');
+    $pnlLine = empty($pnlSetting['include_in_net_profit']) || !isset($pnlBucketLabels[$bucket]) ? 'Not counted in profit' : $pnlBucketLabels[$bucket];
+}
+$yearLine = '';
+if (is_array($yearTotal)) {
+    $yearAmount = abs((int) round((float) ($yearTotal['amount'] ?? 0)));
+    $yearEntries = (int) ($yearTotal['entry_count'] ?? 0);
+    $yearCompact = $yearAmount >= 100000000 ? 'Rp ' . number_format($yearAmount / 1e9, 2, '.', '') . 'B'
+        : ($yearAmount >= 1000000 ? 'Rp ' . number_format($yearAmount / 1e6, 1, '.', '') . 'M'
+        : ($yearAmount >= 1000 ? 'Rp ' . round($yearAmount / 1000) . 'K' : 'Rp ' . $yearAmount));
+    $yearLine = $yearEntries > 0 ? $yearCompact . ' · ' . number_format($yearEntries, 0, ',', '.') . ' ' . ($yearEntries === 1 ? 'entry' : 'entries') : 'Rp 0 · no entries yet';
+}
 $canUseInEntry = $category !== [] && $entryBlockedReason === '';
 
 function jg_category_guide_text(mixed $value): string
@@ -81,7 +126,6 @@ function jg_category_guide_references(string $references): void
         <div class="admin-shell-main">
             <header class="admin-topbar admin-accounting-topbar admin-finance-page-head">
                 <div class="admin-topbar-brand">
-                    <a class="admin-category-guide-back" href="../profit-loss/">← Accounting</a>
                     <h1>Category guide</h1>
                 </div>
                 <?php render_admin_topbar_actions('accounting'); ?>
@@ -89,6 +133,7 @@ function jg_category_guide_references(string $references): void
 
             <main class="admin-category-guide fin-page fin-guide">
                 <label class="fin-guide-search">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
                     <span class="fin-sr">Find a category</span>
                     <input type="search" autocomplete="off" placeholder="Find a category, like “kardus” or “gaji”" data-category-guide-search>
                 </label>
@@ -112,15 +157,14 @@ function jg_category_guide_references(string $references): void
                         </section>
                     <?php else: ?>
                         <section class="admin-category-guide-hero fin-guide-detail" aria-labelledby="fin-guide-name">
-                            <span class="fin-guide-code"><?php echo $code !== '' ? jg_category_guide_text($code) : 'No account code'; ?></span>
-                            <h2 id="fin-guide-name"><?php echo jg_category_guide_text($name); ?></h2>
-                            <p><?php echo jg_category_guide_text($guidance['hover_summary'] ?? ''); ?></p>
+                            <div class="fin-guide-title"><span class="fin-guide-code"><?php echo $code !== '' ? jg_category_guide_text($code) : 'No account code'; ?></span>
+                            <h2 id="fin-guide-name"><?php echo jg_category_guide_text($name); ?></h2></div>
+                            <?php if (trim((string) ($guidance['hover_summary'] ?? '')) !== ''): ?><p><?php echo jg_category_guide_text($guidance['hover_summary']); ?></p><?php endif; ?>
                             <dl>
-                                <div><dt>Where it sits</dt><dd><?php echo jg_category_guide_text($flowLabel . ' › ' . $parentName); ?></dd></div>
-                                <div><dt>Use it for</dt><dd><?php echo jg_category_guide_text($guidance['when_to_use'] ?? ''); ?></dd></div>
-                                <div><dt>Not for</dt><dd><?php echo jg_category_guide_text($guidance['when_not_to_use'] ?? ''); ?></dd></div>
-                                <div><dt>Reporting type</dt><dd><?php echo jg_category_guide_text(str_replace('_', ' ', (string) ($category['type'] ?? 'other'))); ?></dd></div>
-                                <div><dt>Guidance</dt><dd><?php echo !empty($guidance['is_customized']) ? 'Accountant edited' : 'Researched default'; ?></dd></div>
+                                <dt>Use it for</dt><dd><?php echo jg_category_guide_text($guidance['when_to_use'] ?? '') ?: '—'; ?></dd>
+                                <dt>Not for</dt><dd><?php echo jg_category_guide_text($guidance['when_not_to_use'] ?? '') ?: '—'; ?></dd>
+                                <?php if ($pnlLine !== ''): ?><dt>In P&amp;L</dt><dd><?php echo jg_category_guide_text($pnlLine); ?></dd><?php endif; ?>
+                                <?php if ($yearLine !== ''): ?><dt>This year</dt><dd class="fin-mono"><?php echo jg_category_guide_text($yearLine); ?></dd><?php endif; ?>
                             </dl>
                             <div class="fin-guide-actions">
                                 <?php if ($canUseInEntry): ?>
@@ -129,13 +173,13 @@ function jg_category_guide_references(string $references): void
                                     <button type="button" class="admin-primary-btn" disabled title="<?php echo jg_category_guide_text($entryBlockedReason); ?>">Use in a new entry</button>
                                 <?php endif; ?>
                                 <a class="admin-ghost-btn" href="../profit-and-loss/expense-settings/">Change how it counts</a>
-                                <a class="admin-ghost-btn" href="../profit-loss/?settings=categories&amp;category_id=<?php echo (int) ($category['id'] ?? 0); ?>">Edit guidance</a>
                             </div>
                             <?php if (!$canUseInEntry): ?><p class="fin-guide-note"><?php echo jg_category_guide_text($entryBlockedReason); ?></p><?php endif; ?>
                         </section>
                     <?php endif; ?>
                 </div>
 
+                <div class="fin-guide-more" data-category-guide-more>
                 <?php if ($loadError === '' && $detail !== null): ?>
                     <div class="admin-category-guide-grid">
                         <article class="admin-category-guide-card is-wide"><h3>What it is and what it means</h3><p><?php echo jg_category_guide_text($guidance['definition'] ?? ''); ?></p></article>
@@ -153,10 +197,11 @@ function jg_category_guide_references(string $references): void
                     </aside>
 
                     <footer class="admin-category-guide-footer">
-                        <div><strong>See something outdated?</strong><p>Edit every section in Accounting → Settings → Categories. Changes update both this page and the hover explanation.</p></div>
+                        <div><strong>See something outdated?</strong><p><?php echo !empty($guidance['is_customized']) ? 'Your accountant edited this guidance.' : 'This is the researched default guidance.'; ?> Edit every section in Accounting → Settings → Categories; changes update both this page and the hover explanation.</p></div>
                         <a class="admin-ghost-btn" href="../profit-loss/?settings=categories&amp;category_id=<?php echo (int) ($category['id'] ?? 0); ?>">Open Accounting settings</a>
                     </footer>
                 <?php endif; ?>
+                </div>
             </main>
         </div>
     </div>

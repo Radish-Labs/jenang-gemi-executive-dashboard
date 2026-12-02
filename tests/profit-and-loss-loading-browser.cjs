@@ -52,7 +52,7 @@ const server = http.createServer((req, res) => {
     const profit = () => page.locator('[data-pnl-net-profit]').innerText();
     await open();
     assert.equal(await profit(), '—', 'Pending data must not appear as zero profit.');
-    assert.equal(await page.locator('.pnl-v2-story h3').isVisible(), false);
+    assert.equal(await page.locator('[data-pnl-bridge] .pnl-line.is-final').isVisible(), false);
     await page.clock.fastForward(8001);
     assert.match(await page.locator('[data-pnl-bottom-period]').innerText(), /longer than usual/);
     await page.clock.fastForward(22000);
@@ -70,15 +70,15 @@ const server = http.createServer((req, res) => {
     mode = 'success';
     await page.locator('[data-pnl-refresh]').click();
     await idle();
-    assert.equal(await profit(), 'Rp65.000', 'Retry must recover the calculated profit.');
-    assert.equal(await page.locator('.pnl-v2-story h3').isVisible(), true);
+    assert.equal(await profit(), 'Rp 65.000', 'Retry must recover the calculated profit.');
+    assert.equal(await page.locator('[data-pnl-bridge] .pnl-line.is-final').isVisible(), true);
     assert.equal(await page.locator('[data-pnl-edit-allocation]').isDisabled(), false);
     if (output) await page.screenshot({ path: path.join(output, 'pnl-loaded.png'), fullPage: true });
 
     mode = 'error';
     await page.locator('[data-pnl-refresh]').click();
     await idle();
-    assert.equal(await profit(), 'Rp65.000', 'A failed refresh must preserve the previous figures.');
+    assert.equal(await profit(), 'Rp 65.000', 'A failed refresh must preserve the previous figures.');
     assert.match(await page.locator('[data-pnl-bottom-period]').innerText(), /Showing the previous update/);
     await page.locator('[data-pnl-year]').selectOption('2025');
     await idle();
@@ -94,7 +94,7 @@ const server = http.createServer((req, res) => {
     mode = 'success';
     await page.locator('[data-pnl-refresh]').click();
     await idle();
-    assert.equal(await profit(), 'Rp65.000');
+    assert.equal(await profit(), 'Rp 65.000');
     assert.deepEqual(errors, []);
     console.log('P&L loading: timeout, slow feedback, retry, malformed/incomplete responses, refresh preservation, and year changes passed.');
   } finally {

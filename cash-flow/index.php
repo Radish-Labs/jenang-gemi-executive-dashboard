@@ -30,76 +30,96 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/cash-flow.js');
         <div class="admin-shell-main">
             <header class="admin-topbar admin-finance-page-head cash-flow-topbar">
                 <div class="admin-topbar-brand">
-                    <a class="cash-flow-back" href="../profit-loss/">← Accounting</a>
                     <h1>Cash flow</h1>
                 </div>
                 <div class="cash-flow-period-controls fin-topbar-actions" aria-label="Cash flow period">
-                    <label><span>Month</span><select data-cash-flow-month></select></label>
-                    <label><span>Year</span><select data-cash-flow-year></select></label>
-                    <button type="button" class="fin-frame-btn" data-cash-flow-refresh aria-label="Refresh cash flow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6v5h-5M4 18v-5h5M18.5 9A7 7 0 0 0 6 6.5L4 9m2 6a7 7 0 0 0 12 2.5L20 15"/></svg><span>Refresh</span></button>
+                    <label class="fin-frame-select"><span>Month</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5.5h12a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7.5a2 2 0 0 1 2-2zM4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg><select data-cash-flow-month></select></label>
+                    <button type="button" class="fin-frame-btn" data-cash-flow-refresh aria-label="Refresh cash flow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2-4.9M19 5v3.5h-3.5"/></svg><span>Refresh</span></button>
                 </div>
                 <?php render_admin_topbar_actions('cash-flow'); ?>
             </header>
 
             <main class="cash-flow-page fin-page fin-cash-flow">
-                <section class="cash-flow-kpis" aria-label="Cash flow totals">
-                    <div class="cash-flow-kpi is-income"><span>Income received</span><strong data-cash-flow-total="income">Rp0</strong><small data-cash-flow-count="income">0 received transactions</small></div>
-                    <div class="cash-flow-kpi is-cost"><span>Costs paid</span><strong data-cash-flow-total="cost">Rp0</strong><small data-cash-flow-count="cost">0 paid transactions</small></div>
-                    <div class="cash-flow-kpi is-net"><span>Net cash flow</span><strong data-cash-flow-total="net">Rp0</strong><small data-cash-flow-net-share>Income received − costs paid</small></div>
-                    <div class="cash-flow-kpi is-biggest"><span>Biggest single cost</span><strong data-cash-flow-biggest>—</strong><small data-cash-flow-biggest-note>No costs paid yet</small></div>
+                <section class="ed-kpis" aria-label="Cash flow totals">
+                    <div class="ed-kpi is-income"><span class="ed-kpi-label">Income</span><strong class="ed-kpi-value" data-cash-flow-total="income">—</strong><span class="ed-kpi-meta"><span class="ed-kpi-tone" data-cash-flow-change="income"></span><span data-cash-flow-count="income">Loading…</span><svg class="ed-kpi-spark" viewBox="0 0 86 30" aria-hidden="true" data-cash-flow-spark="income"></svg></span></div>
+                    <div class="ed-kpi is-cost"><span class="ed-kpi-label">Cost</span><strong class="ed-kpi-value" data-cash-flow-total="cost">—</strong><span class="ed-kpi-meta"><span class="ed-kpi-tone" data-cash-flow-change="cost"></span><span data-cash-flow-count="cost">Loading…</span><svg class="ed-kpi-spark" viewBox="0 0 86 30" aria-hidden="true" data-cash-flow-spark="cost"></svg></span></div>
+                    <div class="ed-kpi is-net"><span class="ed-kpi-label">Net cash</span><strong class="ed-kpi-value" data-cash-flow-total="net">—</strong><span class="ed-kpi-meta"><span data-cash-flow-net-share>Income minus cost</span></span></div>
+                    <div class="ed-kpi is-biggest"><span class="ed-kpi-label">Biggest single cost</span><strong class="ed-kpi-value" data-cash-flow-biggest>—</strong><span class="ed-kpi-meta"><span data-cash-flow-biggest-note>No costs paid yet</span></span></div>
                 </section>
 
                 <section class="cash-flow-section cash-flow-chart-section" aria-labelledby="cash-flow-chart-title">
                     <header>
-                        <div><h2 id="cash-flow-chart-title">Income and cost by payment date</h2><p><span data-cash-flow-period>Selected month</span><span data-cash-flow-status>Loading confirmed payments…</span></p></div>
-                        <div class="cash-flow-legend"><span class="is-income">Income</span><span class="is-cost">Cost</span></div>
+                        <h2 id="cash-flow-chart-title">Income and cost by payment date</h2>
+                        <p><span data-cash-flow-period>Selected month</span> · income in colour, cost in grey behind</p>
                     </header>
-                    <div class="cash-flow-chart-stage">
-                        <div class="cash-flow-chart-axis" data-cash-flow-chart-axis aria-hidden="true"></div>
-                        <div class="cash-flow-chart" data-cash-flow-chart role="img" aria-label="Daily income and paid cost chart">
-                            <p class="admin-empty">Loading chart…</p>
+                    <div class="cash-flow-legend" aria-hidden="true"><span class="is-income">Income</span><span class="is-cost">Cost</span></div>
+                    <div class="cash-flow-plot-wrap">
+                        <div class="cash-flow-plot" data-cash-flow-chart role="img" aria-label="Daily income and paid cost chart">
+                            <div class="cash-flow-axis" data-cash-flow-chart-axis aria-hidden="true"></div>
+                            <div class="cash-flow-bars" data-cash-flow-bars aria-hidden="true"></div>
+                            <div class="cash-flow-hover" data-cash-flow-hover hidden><i></i><div class="cash-flow-tip" role="status"></div></div>
+                            <p class="cash-flow-chart-empty" data-cash-flow-chart-empty>Loading chart…</p>
                         </div>
+                        <div class="cash-flow-xlabels" data-cash-flow-xlabels aria-hidden="true"></div>
                     </div>
+                    <p class="fin-sr" data-cash-flow-status role="status">Loading confirmed payments…</p>
                 </section>
 
                 <section class="cash-flow-breakdowns" aria-label="Cash flow breakdowns">
                     <article class="cash-flow-breakdown cash-flow-section" data-cash-flow-breakdown="income">
                         <header>
                             <div><h2>Where money came from</h2><p data-cash-flow-breakdown-caption="income">Income by source</p></div>
-                            <div class="ed-seg" role="group" aria-label="Group income by">
-                                <button type="button" aria-pressed="true" data-cash-flow-group="income:source">Source</button>
-                                <button type="button" aria-pressed="false" data-cash-flow-group="income:category">Category</button>
+                            <div class="fin-chart-seg" role="tablist" aria-label="Group income by">
+                                <i aria-hidden="true"></i>
+                                <button type="button" role="tab" aria-selected="true" data-cash-flow-group="income:source">Source</button>
+                                <button type="button" role="tab" aria-selected="false" data-cash-flow-group="income:category">Category</button>
                             </div>
                         </header>
-                        <div class="cash-flow-summary-list" data-cash-flow-sources><p class="admin-empty">Loading sources…</p></div>
+                        <div class="cash-flow-donut-card" data-cash-flow-sources><p class="cash-flow-chart-empty">Loading…</p></div>
                     </article>
                     <article class="cash-flow-breakdown cash-flow-section" data-cash-flow-breakdown="cost">
                         <header>
                             <div><h2>Where money went</h2><p data-cash-flow-breakdown-caption="cost">Cost by category</p></div>
-                            <div class="ed-seg" role="group" aria-label="Group costs by">
-                                <button type="button" aria-pressed="false" data-cash-flow-group="cost:source">Source</button>
-                                <button type="button" aria-pressed="true" data-cash-flow-group="cost:category">Category</button>
+                            <div class="fin-chart-seg" role="tablist" aria-label="Group costs by">
+                                <i aria-hidden="true"></i>
+                                <button type="button" role="tab" aria-selected="false" data-cash-flow-group="cost:source">Source</button>
+                                <button type="button" role="tab" aria-selected="true" data-cash-flow-group="cost:category">Category</button>
                             </div>
                         </header>
-                        <div class="cash-flow-summary-list" data-cash-flow-categories><p class="admin-empty">Loading categories…</p></div>
+                        <div class="cash-flow-donut-card" data-cash-flow-categories><p class="cash-flow-chart-empty">Loading…</p></div>
                     </article>
                 </section>
 
                 <section class="cash-flow-section cash-flow-ledger" aria-labelledby="cash-flow-ledger-title">
                     <header class="cash-flow-ledger-head">
-                        <div><h2 id="cash-flow-ledger-title">Every confirmed cash movement</h2><p data-cash-flow-ledger-count>0 transactions</p></div>
-                        <div class="cash-flow-ledger-filters">
-                            <label class="cash-flow-search"><span class="fin-sr">Find</span><input type="search" data-cash-flow-search placeholder="Transaction, category, reference…"></label>
-                            <label><span class="fin-sr">Show</span><select data-cash-flow-filter><option value="all">Income + cost</option><option value="income">Income only</option><option value="cost">Cost only</option></select></label>
-                            <a class="admin-ghost-btn cash-flow-export" href="../api/accounting/?action=export_cash_flow_csv" data-cash-flow-export data-no-prefetch><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5"/><path d="M5 17.5V20h14v-2.5"/></svg>Export CSV</a>
-                        </div>
+                        <h2 id="cash-flow-ledger-title">Every confirmed movement</h2>
+                        <span class="cash-flow-ledger-gap" aria-hidden="true"></span>
+                        <label class="cash-flow-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><span class="fin-sr">Find a movement</span><input type="search" data-cash-flow-search placeholder="Transaction, category, reference" autocomplete="off"></label>
+                        <label class="cash-flow-filter"><span>Show</span><select data-cash-flow-filter><option value="all">Income and cost</option><option value="income">Income only</option><option value="cost">Cost only</option></select></label>
+                        <a class="cash-flow-export" href="../api/accounting/?action=export_cash_flow_csv" data-cash-flow-export data-no-prefetch><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg>Export CSV</a>
                     </header>
                     <div class="cash-flow-table-wrap">
                         <table class="cash-flow-table">
-                            <thead><tr><th>Date</th><th>Flow</th><th>Transaction</th><th>Category</th><th>Source / account</th><th>Reference</th><th>Notes</th><th class="is-numeric">Amount</th></tr></thead>
-                            <tbody data-cash-flow-transactions><tr><td colspan="8" class="admin-empty">Loading transactions…</td></tr></tbody>
+                            <thead><tr>
+                                <th scope="col" aria-sort="none"><button type="button" data-cash-flow-sort="date">Date<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M7 13l5 5 5-5"/></svg></button></th>
+                                <th scope="col" aria-sort="none"><button type="button" data-cash-flow-sort="flow">Flow<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M7 13l5 5 5-5"/></svg></button></th>
+                                <th scope="col" aria-sort="none"><button type="button" data-cash-flow-sort="transaction">Transaction<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M7 13l5 5 5-5"/></svg></button></th>
+                                <th scope="col" aria-sort="none"><button type="button" data-cash-flow-sort="category">Category<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M7 13l5 5 5-5"/></svg></button></th>
+                                <th scope="col" aria-sort="none"><button type="button" data-cash-flow-sort="account">Account<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M7 13l5 5 5-5"/></svg></button></th>
+                                <th scope="col" aria-sort="none"><button type="button" data-cash-flow-sort="reference">Reference<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M7 13l5 5 5-5"/></svg></button></th>
+                                <th scope="col" class="is-numeric" aria-sort="none"><button type="button" data-cash-flow-sort="amount">Amount<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M7 13l5 5 5-5"/></svg></button></th>
+                            </tr></thead>
+                            <tbody data-cash-flow-transactions><tr><td colspan="7" class="cash-flow-table-empty">Loading movements…</td></tr></tbody>
                         </table>
                     </div>
+                    <footer class="cash-flow-foot">
+                        <span data-cash-flow-ledger-count role="status">Loading movements…</span>
+                        <span class="cash-flow-pager">
+                            <button type="button" data-cash-flow-page="-1" aria-label="Previous page" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+                            <span data-cash-flow-page-text>1 / 1</span>
+                            <button type="button" data-cash-flow-page="1" aria-label="Next page" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+                        </span>
+                    </footer>
                 </section>
 
                 <details class="cash-flow-methodology cash-flow-section">

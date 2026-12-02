@@ -55,19 +55,22 @@ document.addEventListener('DOMContentLoaded', () => {
     copyAddress: root.querySelector('[data-detail-copy-address]'),
     labelName: root.querySelector('[data-detail-label-name]'),
     labelNone: root.querySelector('[data-detail-label-none]'),
-    sendInvoice: root.querySelector('[data-detail-send-invoice]')
+    sendInvoice: root.querySelector('[data-detail-send-invoice]'),
+    retry: root.querySelector('[data-detail-retry]'),
+    openLabel: root.querySelector('[data-detail-open-label]'),
+    notesRow: root.querySelector('[data-detail-notes-row]')
   };
   let currentOrder = null;
   let archiveSaving = false;
   let editingQuantities = false;
+  // Unsaved quantities while editing, kept across re-renders.
+  const quantityDraft = new Map();
   let quantitySaving = false;
   let paymentSaving = false;
   const currency = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
   const integer = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
   const percentage = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
-  const dateTime = new Intl.DateTimeFormat('id-ID', {
-    dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta'
-  });
+  const dateTime = { format: (date) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Jakarta' }).format(date).replace('Sept', 'Sep').replace(/(\d{2}):(\d{2})$/, '$1.$2') };
   const escapeHtml = (value) => String(value ?? '')
     .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;').replaceAll("'", '&#039;');
@@ -76,15 +79,30 @@ document.addEventListener('DOMContentLoaded', () => {
     const parsed = value ? new Date(value) : null;
     return parsed && Number.isFinite(parsed.getTime()) ? dateTime.format(parsed) : '—';
   };
-  const statusLabel = (status) => ({
-    QUEUED: 'Queued · not in Store Ops', PENDING_PUBLISH: 'Sending', PUBLISH_FAILED: 'Needs retry', IS_LISTED: 'Listed',
-    IS_BEING_FULFILLED: 'Processing', FULFILLED: 'Fulfilled', CANCELLED: 'Cancelled'
-  }[status] || String(status || 'Unknown').replaceAll('_', ' '));
+  // Short record times read "02 Dec 10.31"; the year shows only when it is not this year.
+  const dayFormat = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', timeZone: 'Asia/Jakarta' });
+  const dayYearFormat = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta' });
+  const timeFormat = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Jakarta' });
+  const yearFormat = new Intl.DateTimeFormat('en-GB', { year: 'numeric', timeZone: 'Asia/Jakarta' });
+  const formatShort = (value) => {
+    const parsed = value ? new Date(value) : null;
+    if (!parsed || !Number.isFinite(parsed.getTime())) return '—';
+    const day = yearFormat.format(parsed) === yearFormat.format(new Date()) ? dayFormat.format(parsed) : dayYearFormat.format(parsed);
+    return `${day.replace('Sept', 'Sep')} ${timeFormat.format(parsed).replace(':', '.')}`;
+  };
+  const fulfillment = (order, status = order.lifecycle_status || order.status) => {
+    if (status === 'CANCELLED') return { text: order.archive_impact?.restore_stock ? 'Canceled · stock returned' : 'Canceled', tone: 'is-bad' };
+    if (order.sales_channel === 'walk_in') return { text: 'Completed', tone: 'is-good' };
+    return ({
+      QUEUED: { text: 'Queued · not sent', tone: '' },
+      PENDING_PUBLISH: { text: 'Sending to Store Ops', tone: '' },
+      PUBLISH_FAILED: { text: 'Failed to send', tone: 'is-bad' },
+      IS_LISTED: { text: 'Listed in Store Ops', tone: 'is-info' },
+      IS_BEING_FULFILLED: { text: 'Packing in Store Ops', tone: '' },
+      FULFILLED: { text: 'Shipped', tone: '' }
+    })[status] || { text: String(status || 'Unknown').replaceAll('_', ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase()), tone: '' };
+  };
   const statusClass = (status) => String(status || 'unknown').toLowerCase().replaceAll('_', '-');
-  const statusTone = (status) => ({
-    QUEUED: 'is-muted', PENDING_PUBLISH: 'is-muted', PUBLISH_FAILED: 'is-bad', IS_LISTED: 'is-info',
-    IS_BEING_FULFILLED: '', FULFILLED: 'is-good', CANCELLED: 'is-bad'
-  }[status] ?? '');
   const methodLabel = (method) => ({ cash: 'Cash', bank: 'Bank' }[String(method || '').toLowerCase()] || String(method || ''));
   const canMarkPaid = (order) => order?.pay_later === true && order?.can_confirm_payment === true
     && String(order?.payment_status || '').toLowerCase() === 'unpaid';
@@ -147,7 +165,6 @@ document.addEventListener('DOMContentLoaded', () => {
     setText('[data-detail-topbar-title]', order.order_id);
     setText('[data-detail-order-id]', order.order_id);
     setText('[data-detail-customer-name]', order.customer?.name || 'WhatsApp customer');
-    setText('[data-detail-created]', `Created ${formatDate(order.created_at)}`);
     const isWalkIn = order.sales_channel === 'walk_in';
     if (refs.avatar) refs.avatar.textContent = initials(order.customer?.name);
     if (refs.channel) {
@@ -172,44 +189,40 @@ document.addEventListener('DOMContentLoaded', () => {
     const lifecycleStatus = String(order.lifecycle_status || order.status || '');
     const status = root.querySelector('[data-detail-status]');
     if (status) {
-      status.textContent = statusLabel(lifecycleStatus);
-      status.className = `whatsapp-history-status ${statusClass(lifecycleStatus)} ${statusTone(lifecycleStatus)}`;
+      const state = fulfillment(order, lifecycleStatus);
+      status.textContent = state.text;
+      status.className = `whatsapp-history-status ${statusClass(lifecycleStatus)} ${state.tone}`;
     }
 
-    setText('[data-detail-metric="subtotal"]', money(subtotal));
-    setText('[data-detail-metric="discount"]', money(discount));
     setText('[data-detail-metric="merchandise"]', money(merchandise));
     setText('[data-detail-metric="shipping"]', money(shipping));
     setText('[data-detail-metric="customer_total"]', money(merchandise + shipping));
     const discountKind = order.discount_type === 'percentage'
-      ? `${percentage.format(Number(order.discount_value || 0))}% order discount · effective line allocation below`
-      : order.discount_type === 'sale_price'
-        ? `Order sale price ${money(order.discount_value)}`
-        : discount > 0 ? 'Item-level discounts' : 'No discount';
-    setText('[data-detail-discount-kind]', discountKind);
-
+      ? `${percentage.format(Number(order.discount_value || 0))}% order discount, spread over the lines`
+      : order.discount_type === 'sale_price' ? `Order sale price ${money(order.discount_value)}, spread over the lines` : '';
+    root.querySelector('[data-detail-metric="merchandise"]')?.closest('div')?.setAttribute('title', discount > 0 ? `${money(subtotal)} before ${money(discount)} of discounts${discountKind ? ` · ${discountKind}` : ''}` : '');
     ['name', 'phone', 'address'].forEach((key) => {
       setText(`[data-detail-customer="${key}"]`, order.customer?.[key] || '—');
     });
     setText('[data-detail-notes]', order.notes || '—');
-    setText('[data-detail-economics="cogs"]', money(cogs));
+    if (refs.notesRow) refs.notesRow.hidden = !String(order.notes || '').trim();
+    setText('[data-detail-economics="merchandise"]', money(merchandise));
+    setText('[data-detail-economics="cogs"]', `− ${money(cogs)}`);
     setText('[data-detail-economics="profit"]', money(profit));
-    setText('[data-detail-economics="margin"]', `${percentage.format(margin)}%`);
-    setText('[data-detail-time="created"]', formatDate(order.created_at));
-    setText('[data-detail-time="listed"]', formatDate(order.listed_at));
-    setText('[data-detail-time="deadline"]', formatDate(order.deadline_at));
-    setText('[data-detail-time="fulfilled"]', formatDate(order.fulfilled_at));
-    setText('[data-detail-time="paid"]', formatDate(order.paid_at));
+    root.querySelector('[data-detail-economics="profit"]')?.setAttribute('title', merchandise > 0 ? `${percentage.format(margin)}% margin` : '');
+    [['created', order.created_at], ['listed', order.listed_at], ['deadline', order.deadline_at], ['fulfilled', order.fulfilled_at], ['paid', order.paid_at]].forEach(([key, value]) => {
+      setText(`[data-detail-time="${key}"]`, formatShort(value));
+      root.querySelector(`[data-detail-time="${key}"]`)?.setAttribute('title', value ? formatDate(value) : '');
+    });
     const profitNode = root.querySelector('[data-detail-economics="profit"]');
     profitNode?.classList.toggle('is-good', profit > 0);
     profitNode?.classList.toggle('is-bad', profit < 0);
-    const paymentStatus = String(order.payment_status || 'unpaid').toLowerCase();
-    const paymentText = paymentStatus === 'paid'
-      ? `Paid${order.payment_method ? ` · ${methodLabel(order.payment_method)}` : ''}`
-      : paymentStatus === 'canceled' ? 'Canceled' : (order.pay_later ? 'Pay later' : 'Unpaid');
+    const paymentStatus = isCanceled(order) ? 'canceled' : String(order.payment_status || 'unpaid').toLowerCase() === 'paid' ? 'paid' : 'unpaid';
+    const paymentText = { paid: 'Paid', canceled: 'Canceled', unpaid: 'Unpaid' }[paymentStatus];
     if (refs.paymentPill) {
       refs.paymentPill.textContent = paymentText;
       refs.paymentPill.className = `ed-pill ${{ paid: 'is-good', unpaid: 'is-warn', canceled: 'is-bad' }[paymentStatus] || ''}`;
+      refs.paymentPill.title = paymentStatus === 'unpaid' && order.pay_later ? 'Pay later' : '';
       refs.paymentPill.hidden = false;
     }
     if (refs.paymentLabel) refs.paymentLabel.textContent = paymentStatus === 'paid' ? `Paid${order.payment_method ? ` by ${methodLabel(order.payment_method).toLowerCase()}` : ''}` : paymentStatus === 'canceled' ? 'Canceled' : 'Still to collect';
@@ -228,8 +241,9 @@ document.addEventListener('DOMContentLoaded', () => {
       refs.markPaid.disabled = editingQuantities;
     }
 
+    const labelUrl = `${endpoint}?${new URLSearchParams({ action: 'label', order: order.order_id })}`;
     if (refs.label) {
-      refs.label.href = `${endpoint}?${new URLSearchParams({ action: 'label', order: order.order_id })}`;
+      refs.label.href = labelUrl;
       refs.label.hidden = !order.has_label;
       if (refs.labelName) refs.labelName.textContent = order.label_original_name || 'shipping-label.pdf';
     }
@@ -244,21 +258,23 @@ document.addEventListener('DOMContentLoaded', () => {
       refs.invoice.href = invoiceUrl.toString();
       refs.invoice.hidden = false;
     }
-    if (refs.cancel) {
-      refs.cancel.hidden = order.can_cancel !== true || order.archived === true;
-      refs.cancel.disabled = false;
-      refs.cancel.classList.remove('is-loading');
-    }
+    // Actions by state (DirectDialogs board): queued, sent, failed to send.
+    const lifecycle = String(order.lifecycle_status || order.status || '');
     const needsLabel = order.queued === true && !order.has_label;
+    if (refs.retry) {
+      refs.retry.hidden = lifecycle !== 'PUBLISH_FAILED' || order.archived === true;
+      refs.retry.disabled = false;
+    }
     if (refs.send) {
-      refs.send.hidden = order.queued !== true || needsLabel || order.archived === true;
+      // Without a label the shipping dialog sends the order once the label is saved.
+      refs.send.hidden = order.queued !== true || order.archived === true;
       refs.send.disabled = false;
+      refs.send.title = needsLabel ? 'Add the shipping label first; it is sent once the label is saved' : '';
     }
     if (refs.attach) {
       // Stays available after the label is added so the shipping cost can still change.
       refs.attach.hidden = order.queued !== true || order.archived === true;
-      refs.attach.classList.toggle('is-send', needsLabel);
-      refs.attach.textContent = needsLabel ? 'Add label and shipping cost' : 'Edit shipping';
+      refs.attach.textContent = 'Edit shipping';
       refs.attach.title = needsLabel
         ? 'A shipping label is needed before this order can go to Store Ops'
         : 'Change the shipping cost or replace the label before sending';
@@ -267,10 +283,20 @@ document.addEventListener('DOMContentLoaded', () => {
       refs.queue.hidden = order.can_queue !== true;
       refs.queue.disabled = false;
     }
+    if (refs.openLabel) {
+      refs.openLabel.hidden = !order.has_label || order.queued === true || isWalkIn || order.archived === true;
+      refs.openLabel.href = labelUrl;
+    }
+    if (refs.cancel) {
+      refs.cancel.hidden = order.can_cancel !== true || order.archived === true;
+      refs.cancel.disabled = false;
+      refs.cancel.classList.remove('is-loading');
+    }
     if (refs.archive) {
       refs.archive.hidden = order.can_archive !== true;
       refs.archive.disabled = false;
       refs.archive.classList.remove('is-loading');
+      refs.archive.textContent = order.can_restore_stock === false ? 'Archive order' : 'Archive order and return stock';
     }
     if (refs.archived) {
       refs.archived.hidden = order.archived !== true;
@@ -281,14 +307,16 @@ document.addEventListener('DOMContentLoaded', () => {
         const quantity = Number(item.quantity || 0);
         const gross = quantity * Number(item.unit_price || 0);
         const itemDiscount = Number(item.discount_total || 0);
+        const name = escapeHtml(item.product_name || item.sku);
+        const draft = quantityDraft.get(item.sku) ?? quantity;
         return `<tr>
-          <td class="is-product"><strong>${escapeHtml(item.product_name || item.sku)}</strong><small><span class="mono">${escapeHtml(item.sku)}</span>${item.brand_name ? ` · ${escapeHtml(item.brand_name)}` : ''}</small></td>
+          <td class="is-product"><strong>${name}</strong><small class="mono">${escapeHtml(item.sku)}</small></td>
           <td class="is-num is-qty" data-label="Qty">${editingQuantities
-            ? `<input class="whatsapp-detail-quantity-input" type="number" min="1" max="9999" step="1" required inputmode="numeric" value="${quantity}" data-detail-quantity="${escapeHtml(item.sku)}" aria-label="Quantity for ${escapeHtml(item.product_name || item.sku)}">`
+            ? `<span class="ed-sales-stepper${draft !== quantity ? ' is-changed' : ''}"><button type="button" data-detail-step="-1" data-sku="${escapeHtml(item.sku)}" aria-label="One less ${name}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button><input class="ed-sales-bare whatsapp-detail-quantity-input" type="number" min="1" max="9999" step="1" required inputmode="numeric" value="${draft}" data-detail-quantity="${escapeHtml(item.sku)}" data-saved="${quantity}" aria-label="Quantity for ${name}"><button type="button" data-detail-step="1" data-sku="${escapeHtml(item.sku)}" aria-label="One more ${name}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button></span>`
             : escapeHtml(integer.format(quantity))}</td>
           <td class="is-num" data-label="Unit price">${escapeHtml(money(item.unit_price))}</td>
           <td class="is-num" data-label="Gross">${escapeHtml(money(gross))}</td>
-          <td class="is-num" data-label="Discount">${itemDiscount > 0 ? `<strong class="is-discount">−${escapeHtml(money(itemDiscount))}</strong><small>${escapeHtml(percentage.format(item.discount_rate || 0))}% effective</small>` : '<span class="is-dim">—</span>'}</td>
+          <td class="is-num is-discount" data-label="Discount"${itemDiscount > 0 ? ` title="${escapeHtml(percentage.format(item.discount_rate || 0))}% effective"` : ''}>${escapeHtml(money(itemDiscount))}</td>
           <td class="is-num is-total" data-label="Net"><strong>${escapeHtml(money(item.line_total))}</strong></td>
         </tr>`;
       }).join('') : '<tr class="ed-sales-empty-row"><td colspan="6"><div class="ed-sales-empty"><strong>No product rows were saved for this order.</strong></div></td></tr>';
@@ -296,10 +324,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (refs.editQuantities) refs.editQuantities.hidden = order.can_edit_quantities !== true || editingQuantities;
     if (refs.quantityActions) refs.quantityActions.hidden = !editingQuantities;
-    if (refs.quantityNote) refs.quantityNote.hidden = !editingQuantities;
     refs.quantityForm?.classList.toggle('is-editing-quantities', editingQuantities);
     // Finish or discard the edit before another action can send this order.
-    [refs.send, refs.attach, refs.queue, refs.cancel, refs.archive, refs.markPaid].forEach((button) => {
+    [refs.send, refs.attach, refs.queue, refs.cancel, refs.archive, refs.markPaid, refs.retry].forEach((button) => {
       if (button) button.disabled = editingQuantities;
     });
     if (refs.invoice) refs.invoice.hidden = editingQuantities;
@@ -309,14 +336,33 @@ document.addEventListener('DOMContentLoaded', () => {
 
   refs.editQuantities?.addEventListener('click', () => {
     if (currentOrder?.can_edit_quantities !== true) return;
+    quantityDraft.clear();
     editingQuantities = true;
     refs.quantityError.hidden = true;
     refs.quantityStatus.textContent = '';
     renderOrder(currentOrder);
     refs.items.querySelector('input')?.focus({ preventScroll: true });
   });
+  // The − / + buttons step the quantity field; a changed quantity reads in amber until it is saved.
+  const syncDraft = (input) => {
+    const value = Number(input.value);
+    quantityDraft.set(input.dataset.detailQuantity, value);
+    input.closest('.ed-sales-stepper')?.classList.toggle('is-changed', value !== Number(input.dataset.saved));
+  };
+  refs.items?.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-detail-step]');
+    if (!button || !editingQuantities || quantitySaving) return;
+    const input = button.parentElement.querySelector('[data-detail-quantity]');
+    if (!input) return;
+    input.value = String(Math.min(9999, Math.max(1, Math.trunc(Number(input.value) || 1) + Number(button.dataset.detailStep))));
+    syncDraft(input);
+  });
+  refs.items?.addEventListener('input', (event) => {
+    if (event.target.matches('[data-detail-quantity]')) syncDraft(event.target);
+  });
   refs.quantityCancel?.addEventListener('click', () => {
     if (quantitySaving) return;
+    quantityDraft.clear();
     editingQuantities = false;
     refs.quantityError.hidden = true;
     renderOrder(currentOrder);
@@ -330,7 +376,8 @@ document.addEventListener('DOMContentLoaded', () => {
     quantitySaving = true;
     refs.quantityError.hidden = true;
     refs.quantitySave.textContent = 'Saving…';
-    [refs.quantitySave, refs.quantityCancel, ...inputs].forEach((control) => { control.disabled = true; });
+    const steppers = [...refs.items.querySelectorAll('[data-detail-step]')];
+    [refs.quantitySave, refs.quantityCancel, ...inputs, ...steppers].forEach((control) => { control.disabled = true; });
     try {
       const response = await fetch(`${endpoint}?action=update_quantities`, {
         method: 'POST', credentials: 'same-origin', cache: 'no-store',
@@ -339,6 +386,7 @@ document.addEventListener('DOMContentLoaded', () => {
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || !payload.ok) throw new Error(payload.error || 'Unable to save quantities.');
+      quantityDraft.clear();
       editingQuantities = false;
       renderOrder({ ...currentOrder, ...payload.order, lifecycle_status: payload.order.status });
       refs.quantityStatus.textContent = 'Quantities saved. Order totals updated.';
@@ -350,7 +398,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } finally {
       quantitySaving = false;
       refs.quantitySave.textContent = 'Save quantities';
-      [refs.quantitySave, refs.quantityCancel, ...inputs].forEach((control) => { control.disabled = false; });
+      [refs.quantitySave, refs.quantityCancel, ...inputs, ...steppers].forEach((control) => { control.disabled = false; });
     }
   });
 
@@ -451,18 +499,21 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
   };
-  refs.send?.addEventListener('click', () => moveOrder('send', refs.send));
-  refs.queue?.addEventListener('click', () => moveOrder('queue', refs.queue));
-  refs.attach?.addEventListener('click', async () => {
+  const openShipping = async (focusSend = false) => {
     if (!currentOrder || currentOrder.queued !== true) return;
-    const result = await window.openWhatsappShippingDialog({ endpoint, order: currentOrder });
+    const result = await window.openWhatsappShippingDialog({ endpoint, order: currentOrder, focusSend });
     if (!result.saved) return;
     if (refs.error) {
       refs.error.textContent = result.error;
       refs.error.hidden = !result.error;
     }
     await loadOrder();
-  });
+  };
+  // Without a label, Send opens the shipping step; its "Save and send" sends once the label is saved.
+  refs.send?.addEventListener('click', () => (currentOrder?.queued === true && !currentOrder?.has_label ? openShipping(true) : moveOrder('send', refs.send)));
+  refs.queue?.addEventListener('click', () => moveOrder('queue', refs.queue));
+  refs.retry?.addEventListener('click', () => moveOrder('retry', refs.retry));
+  refs.attach?.addEventListener('click', () => openShipping(false));
 
   const closePaymentDialog = () => {
     if (paymentSaving) return;

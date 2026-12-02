@@ -52,6 +52,8 @@ const server = http.createServer((req, res) => {
    document.body.classList.remove('is-loading');
    document.querySelector('[data-admin-loader]')?.remove();
    document.querySelectorAll('[data-view-panel]').forEach(el => el.classList.toggle('is-active', el.dataset.viewPanel === 'shipment-arrangement'));
+   // Normally set by admin.js (stubbed here): shows this view's top-bar actions (live pill, Refresh).
+   document.querySelector('[data-admin-dashboard]')?.setAttribute('data-active-view', 'shipment-arrangement');
  }));
  await page.route('**/*', async route => {
    const url = new URL(route.request().url());
@@ -83,11 +85,14 @@ const server = http.createServer((req, res) => {
  assert.deepEqual(cursors.slice(0, 3), [0, 4, 8], 'The browser must retrieve every page before publishing counts.');
  assert.equal(await page.locator('[data-arrangement-metric="pending"]').textContent(), '9');
  assert.equal(await page.locator('.shipment-lane').count(), 4);
- assert.match(await page.locator('.shipment-lane').filter({ hasText: 'J&T Express' }).innerText(), /1\/3 picked up/);
- assert.match(await page.locator('.shipment-lane').filter({ hasText: 'J&T Express' }).innerText(), /2 awaiting · 1\/2 prepared/);
+ // Shipments board: each pickup window is a block showing its count and state; the full facts are its accessible name.
+ const lane = (carrier) => page.locator(`.shipment-lane[aria-label^="${carrier},"]`);
+ assert.match(await lane('J&T Express').getAttribute('aria-label'), /1 of 3 picked up/);
+ assert.match(await lane('J&T Express').getAttribute('aria-label'), /2 awaiting · 1 of 2 prepared/);
+ assert.match(await lane('J&T Express').innerText(), /^2\s/, 'The block shows how many parcels are still waiting.');
  assert(await page.getByText('260915-OVERDUE', { exact: true }).isVisible());
  assert.equal(await page.getByText('260917-CANCELLED', { exact: true }).count(), 0);
- assert.equal(await page.locator('.shipment-metrics .is-red strong').evaluate(el => { const probe = document.createElement('i'); probe.style.color = 'var(--ed-red)'; el.append(probe); const red = getComputedStyle(probe).color; probe.remove(); return getComputedStyle(el).color === red ? 'warning red' : getComputedStyle(el).color; }), 'warning red', 'Missed-handovers metric must keep its warning color under the shared theme.');
+ assert.equal(await page.locator('.shipment-metrics .is-red > span').evaluate(el => { const probe = document.createElement('i'); probe.style.color = 'var(--ed-red)'; el.append(probe); const red = getComputedStyle(probe).color; probe.remove(); const dot = getComputedStyle(el, '::before').backgroundColor; return dot === red ? 'warning red' : dot; }), 'warning red', 'Missed-handovers metric must keep its warning color under the shared theme.');
  await page.clock.runFor(500);
 
  await page.screenshot({ path: path.join(output, 'desktop-dark.png'), fullPage: true });
@@ -95,10 +100,11 @@ const server = http.createServer((req, res) => {
  await page.screenshot({ path: path.join(output, 'desktop-light.png'), fullPage: true });
  await page.evaluate(() => { document.documentElement.dataset.adminTheme = 'dark'; });
  // Details remain useful while the detail endpoint is unavailable.
- const firstLane = page.locator('.shipment-lane').filter({ hasText: 'J&T Express' });
+ const firstLane = lane('J&T Express');
  await firstLane.click();
  await page.locator('[data-retry-pickup-order]').waitFor();
- assert.match(await page.locator('.shipment-inspector-facts').innerText(), /Preparation/);
+ assert.match(await page.locator('.shipment-inspector-facts').innerText(), /Courier[\s\S]*Ship by[\s\S]*Status/);
+ assert.match(await page.locator('[data-pickup-event-order]').allInnerTexts().then(t => t.join(' ')), /Not packed yet/, 'Unprepared orders read "Not packed yet", as on the board.');
  assert.equal(await page.locator('[data-pickup-event-order]').count(), 3);
  detailFailure = false; await page.locator('[data-retry-pickup-order]').click();
  await page.locator('.admin-arrangement-order-breakdown').waitFor();
@@ -108,7 +114,7 @@ const server = http.createServer((req, res) => {
  await page.locator('[data-shipment-filter="attention"]').click();
  assert.equal(await page.locator('.shipment-lane').count(), 1);
  assert(await page.getByText('260915-OVERDUE', { exact: true }).isVisible());
- await page.locator('[data-shipment-filter="all"]').click();
+ await page.locator('[data-shipment-status]').selectOption('all');
  await page.locator('[data-shipment-search]').fill('TOMORROW');
  assert.equal(await page.locator('.shipment-order').count(), 1);
  await page.locator('[data-shipment-search]').fill('');
@@ -131,7 +137,7 @@ const server = http.createServer((req, res) => {
  // Unknown/old windows are readable on mobile without widening the document.
  await page.setViewportSize({ width: 390, height: 844 });
  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'The document must fit mobile.');
- assert(await page.locator('.shipment-lane-result').evaluateAll(nodes => nodes.every(el => el.getBoundingClientRect().right <= innerWidth)), 'Mobile must display status without horizontal scrolling.');
+ assert(await page.locator('.shipment-lane').evaluateAll(nodes => nodes.every(el => el.getBoundingClientRect().right <= innerWidth)), 'Mobile must display status without horizontal scrolling.');
  await page.screenshot({ path: path.join(output, 'mobile-dark.png'), fullPage: true });
  await page.evaluate(() => { document.documentElement.dataset.adminTheme = 'light'; });
  await page.screenshot({ path: path.join(output, 'mobile-light.png'), fullPage: true });
@@ -149,7 +155,11 @@ const server = http.createServer((req, res) => {
  // While rules are open, automatic polling must preserve unsaved inputs.
  branch = true; await refresh(); await page.locator('[data-arrangement-tab="rules"]').click();
  const rule = page.locator('[name="shopee-pickup-1"]'); await rule.selectOption('5');
- await refresh(); assert.equal(await rule.inputValue(), '5');
+ // A background poll (Refresh is not shown on the rules tab) must keep the unsaved edit.
+ const readsBefore = mapReads; await page.evaluate(() => window.dispatchEvent(new Event('jg-shipment-arrangement-refresh')));
+ await page.waitForFunction(() => document.querySelector('[data-arrangement-map]').getAttribute('aria-busy') === 'false'); await page.waitForTimeout(200);
+ assert(mapReads > readsBefore); assert.equal(await rule.inputValue(), '5');
+ assert.match(await page.locator('[data-arrangement-dirty]').innerText(), /1 unsaved change/);
  await page.locator('[data-arrangement-tab="schedule"]').click();
  // Larger lists: search and Show more retain every shipment.
  orders = Array.from({ length: 25 }, (_, i) => order(`many-${i}`, { pickup_start_at: null, pickup_end_at: null }));
@@ -162,21 +172,23 @@ const server = http.createServer((req, res) => {
  await refresh(); assert.match(await page.locator('[data-shipment-notice]').innerText(), /Counts may be incomplete/);
  legacy = false; orders = [...initial]; await refresh();
  // Courier confirmation updates progress and the inspector without losing focus.
- await page.locator('.shipment-lane').filter({hasText:'J&T Express'}).click();
+ await lane('J&T Express').click();
  await page.locator('.admin-arrangement-order-breakdown').waitFor();
  orders = orders.map(o => o.shipping_provider_name === 'J&T Express' && ['260917-PREPARE','260917-READY'].includes(o.order_id) ? {...o,pickup_confirmed:true,pickup_confirmed_at:at(10)} : o);
  await page.evaluate(() => window.dispatchEvent(new Event('jg-shipment-arrangement-refresh')));
- await page.waitForFunction(() => document.querySelector('.admin-arrangement-event-summary strong').textContent === '3/3');
+ await page.waitForFunction(() => /3 of 3 picked up/.test(document.querySelector('[data-arrangement-event-subtitle]').textContent));
  await page.keyboard.press('Escape');
- const collectedLane = page.locator('.shipment-lane').filter({hasText:'J&T Express'});
- assert.match(await collectedLane.innerText(), /All shipments collected/);
+ const collectedLane = lane('J&T Express');
+ assert.match(await collectedLane.innerText(), /Done/);
+ assert.match(await collectedLane.getAttribute('aria-label'), /3 of 3 picked up/);
  assert(await collectedLane.evaluate(el => el === document.activeElement));
  assert.equal(await page.locator('[data-arrangement-metric="pending"]').textContent(), '7');
  // Clock movement changes urgency even when the network is down.
  failure = true;
  await page.clock.setSystemTime(new Date('2026-09-17T06:30:00Z')); // 13:30 WIB
  await page.clock.runFor(31000);
- assert.match(await page.locator('.shipment-lane').filter({hasText:'J&T Cargo'}).innerText(), /Pickup window missed/);
+ assert.match(await lane('J&T Cargo').getAttribute('aria-label'), /Pickup window missed/);
+ assert.match(await lane('J&T Cargo').innerText(), /Missed/);
  await page.clock.setSystemTime(new Date('2026-09-17T03:00:00Z'));
  failure = false; orders = initial; await refresh();
  // HTML-looking carrier/order values are rendered as text.
@@ -184,7 +196,7 @@ const server = http.createServer((req, res) => {
  await refresh(); assert.equal(await page.locator('[data-arrangement-map] img, [data-arrangement-map] svg').count(), 0);
  assert.match(await page.locator('.shipment-order').innerText(), /<img src=x/);
  orders = [order('overnight', {pickup_start_at:at(23,'16'),pickup_end_at:at(11)})];
- await refresh(); assert.match(await page.locator('.shipment-window-time').innerText(), /Wed 23:00–11:00/);
+ await refresh(); assert.match(await page.locator('.shipment-window-time').innerText(), /Wed 23\.00 to 11\.00/);
  await page.locator('.shipment-lane').click();
  assert.match(await page.locator('[data-arrangement-event-title]').innerText(), /Wed 16 Sept.*Thu 17 Sept/);
  await page.keyboard.press('Escape');

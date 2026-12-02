@@ -656,7 +656,8 @@ function render_admin_mobile_sidebar_script(): void
         });
         backdrop?.addEventListener('click', () => setOpen(false));
         rail.addEventListener('click', (event) => {
-            const link = event.target instanceof Element ? event.target.closest('a') : null;
+            // An area row opens its pages in place; only a page link leaves the menu.
+            const link = event.target instanceof Element ? event.target.closest('a:not([data-ed-area])') : null;
             if (link) setOpen(false);
         });
         document.addEventListener('keydown', (event) => {
@@ -756,7 +757,7 @@ function render_admin_topbar_action_buttons(string $menuContext = ''): void
     render_admin_theme_button();
 }
 
-// One colour-mode switch in every top bar: a sun in dark mode, a moon in light mode (CSS picks).
+// One colour-mode switch in every top bar: a moon in dark mode, a sun in light mode (Topbar board; CSS picks).
 function render_admin_theme_button(): void
 {
     echo '<button type="button" class="ed-frame-btn is-icon ed-theme-btn" data-theme-toggle aria-label="Switch colour mode" title="Switch colour mode">';
@@ -884,17 +885,20 @@ function admin_topbar_menu_icon(string $icon): string
 // Every page that draws the shell's notification drawer gets it, from the same call.
 function render_admin_mobile_tabbar(): void
 {
+    // The four tabs of the phone boards; every other page is in the menu (the button left of the title).
+    require_once __DIR__ . '/navigation.php';
+    $current = ed_navigation_current();
+    $area = (array_column(ed_navigation_map()['pages'], 'area', 'id')[$current] ?? '');
     $tabs = [
-        ['/dashboard/?view=overview', 'Home', '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/><path d="M9.5 20v-6h5v6"/>'],
-        ['/dashboard/?view=orders', 'Orders', '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>'],
-        ['/dashboard/?view=inventory-recap', 'Inventory', '<path d="M16 16h6M19 13l3 3-3 3"/><path d="M21 10V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l2-1.14"/><path d="M3.29 7 12 12l8.71-5M12 22V12"/>'],
-        ['/dashboard/?view=daily', 'Daily', '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="M8 14h3M8 17h6"/>'],
+        ['overview', '/dashboard/?view=overview', 'Overview', '<path d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z"/>', $area === 'overview'],
+        ['orders', '/dashboard/?view=orders', 'Orders', '<path d="M6 4h12v16H6zM9 8h6M9 12h6M9 16h4"/>', $area === 'sales' && $current !== 'direct-new'],
+        ['new-order', '/whatsapp-orders/', 'New order', '<path d="M12 6v12M6 12h12"/>', $current === 'direct-new'],
+        ['money', '/profit-loss/', 'Money', '<path d="M5 7.5h12.5a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6.5A1.5 1.5 0 0 1 5.5 5H16M16 13.25h.01"/>', $area === 'finance'],
     ];
-    echo '<nav class="admin-mobile-tabbar" aria-label="Executive Dashboard mobile navigation">';
-    foreach ($tabs as [$href, $label, $icon]) {
-        echo '<a class="admin-mobile-tab" href="' . $href . '"><svg viewBox="0 0 24 24" aria-hidden="true">' . $icon . '</svg><span>' . $label . '</span></a>';
+    echo '<nav class="admin-mobile-tabbar" aria-label="Main" data-ed-tabs="4">';
+    foreach ($tabs as [$key, $href, $label, $icon, $active]) {
+        echo '<a class="admin-mobile-tab' . ($active ? ' is-active' : '') . '" href="' . $href . '" data-ed-tab="' . $key . '"' . ($active ? ' aria-current="page"' : '') . '><svg viewBox="0 0 24 24" aria-hidden="true">' . $icon . '</svg><span>' . $label . '</span></a>';
     }
-    echo '<button type="button" class="admin-mobile-tab" data-mobile-nav-more aria-label="Open all navigation" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg><span>More</span></button>';
     echo '</nav>';
 }
 

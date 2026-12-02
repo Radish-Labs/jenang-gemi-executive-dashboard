@@ -101,5 +101,8 @@ function ed4_transition_guard(): void
     if ($printed) return;
     $printed = true;
     echo "<script>for(const t of ['pageswap','pagereveal'])addEventListener(t,e=>{const v=e.viewTransition;if(v)for(const p of [v.ready,v.finished,v.updateCallbackDone])p&&p.catch(()=>{});});</script>\n";
+    // en-GB short months write September as "Sept"; the boards (and every other month) use three
+    // letters. Normalise it once for every formatter on the page; "September" is untouched.
+    echo "<script>(()=>{const fix=s=>typeof s==='string'?s.replace(/\\bSept\\b/g,'Sep'):s;const P=Intl.DateTimeFormat.prototype;const d=Object.getOwnPropertyDescriptor(P,'format');if(d&&d.get)Object.defineProperty(P,'format',{configurable:true,get(){const f=d.get.call(this);return v=>fix(f(v));}});const parts=P.formatToParts;if(parts)P.formatToParts=function(v){return parts.call(this,v).map(p=>p.type==='month'?{...p,value:fix(p.value)}:p);};const range=P.formatRange;if(range)P.formatRange=function(a,b){return fix(range.call(this,a,b));};for(const m of ['toLocaleDateString','toLocaleString']){const o=Date.prototype[m];Date.prototype[m]=function(...a){return fix(o.apply(this,a));};}})();</script>\n";
 }
 

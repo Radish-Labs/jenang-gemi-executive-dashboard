@@ -6,7 +6,7 @@ require_once dirname(__DIR__,2).'/auth.php';
 require_once dirname(__DIR__,2).'/sku-auth.php';
 header('Cache-Control: no-store');
 header('X-Frame-Options: DENY');
-header("Content-Security-Policy: default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+header("Content-Security-Policy: default-src 'none'; style-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 header('Referrer-Policy: same-origin');
 header('X-Content-Type-Options: nosniff');
 $e=static fn(mixed $v): string=>htmlspecialchars((string)$v,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
@@ -63,37 +63,67 @@ $details=$authenticated?JenangMcp\state($c,function(array &$s) use($c): array {
 }):['notes'=>[],'audit'=>[]];
 if(session_status()===PHP_SESSION_ACTIVE)session_write_close();
 $labels=[JenangMcp\SCOPE=>'Read product sales within the existing configured account and brand scope',JenangMcp\TABLE_SCOPE=>'Read dashboard business tables across configured brands, accounts and partners',JenangMcp\FINANCE_SCOPE=>'Read computed business P&L and allocations for the exact recipient and category names below',JenangMcp\NOTES_SCOPE=>'Read and write monthly report notes for this connection'];
+// Display only (4.0 board): a short title and one line per capability, short diagnostic names, Jakarta times.
+$capabilityCopy=[JenangMcp\SCOPE=>['Product sales','Read sales within the configured accounts and brands'],JenangMcp\TABLE_SCOPE=>['Business tables','Read dashboard tables across brands, accounts and partners'],JenangMcp\FINANCE_SCOPE=>['P&L and allocations','Read computed P&L and allocations for the names listed below'],JenangMcp\NOTES_SCOPE=>['Report notes','Read and write monthly notes for this connection']];
+$sourceTitles=['marketplace_sync_runs'=>'Marketplace sync runs and counts','marketplace_fulfillment_runtime'=>'Fulfillment worker heartbeats'];
+$when=static function(mixed $value, string $format): string { try { return (new DateTimeImmutable((string)$value))->setTimezone(new DateTimeZone('Asia/Jakarta'))->format($format); } catch(Throwable) { return (string)$value; } };
+$monthLabel=static fn(string $month): string => preg_match('/^(\d{4})-(\d{2})$/',$month,$m) ? date('F Y',mktime(0,0,0,(int)$m[2],1,(int)$m[1])) : $month;
+$humanize=static fn(string $value): string => ucfirst(str_replace(['_',':'],[' ',' · '],$value));
+// Recent activity in plain words (the board's "Token refreshed · Rotated on use"); unknown events fall back to their raw names.
+$activity=static function(string $action,string $outcome) use($humanize): array {
+    [$kind,$subject]=array_pad(explode(':',$action,2),2,'');
+    $words=static fn(string $v): string => strtolower(str_replace(['_','-'],' ',$v));
+    $month=static function(string $v): string { $d=DateTimeImmutable::createFromFormat('!Y-m',$v); return $d?$d->format('F Y'):$v; };
+    $map=[
+        'owner_grant'=>['approved'=>['Capabilities approved','By the owner'],'confirmation_failed'=>['Owner confirmation failed','Wrong owner password, nothing changed'],'revoked'=>['Access revoked','Every token ended']],
+        'consent'=>['approved'=>['Assistant connected','Consent given']],
+        'refresh'=>['rotated'=>['Token refreshed','Rotated on use'],'invalid_grant'=>['Token refresh refused','The refresh token was not valid'],'replay_revoked'=>['Old token reused','Every token was revoked to be safe']],
+        'revoke'=>['processed'=>['Tokens revoked','The assistant signed out']],
+        'token'=>['issued'=>['Token issued','Access lasts 15 minutes'],'invalid_client'=>['Token request refused','Unknown client'],'invalid_grant'=>['Token request refused','Invalid or expired code']],
+        'request'=>['denied'=>['Request denied','Not allowed for this connection']],
+    ];
+    if(isset($map[$kind][$outcome])) return $map[$kind][$outcome];
+    if($kind==='report_note') return [$outcome==='saved'?'Report note saved':'Report note · '.$words($outcome),$month($subject)];
+    if($kind==='organizational_source') return [['approved'=>'Diagnostic source approved','revoked'=>'Diagnostic source revoked','read'=>'Read '.$words($subject)][$outcome] ?? ucfirst($words($subject)),$outcome==='read'?'Organization-wide diagnostics':ucfirst($words($subject))];
+    if($kind==='tools/call') return ['Read '.$words($subject),$outcome==='failed'?'Failed':'Answered'];
+    if($outcome==='rate_limited') return ['Too many requests',ucfirst($words($action))];
+    return [$humanize($action),$humanize($outcome)];
+};
+$theme=($_COOKIE['jg-admin-theme'] ?? '')==='light'?'light':'dark';
 ?>
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Assistant connection · Jenang Gemi</title><link rel="stylesheet" href="connection.css"></head><body><main>
-<a href="../../dashboard/?view=settings">← Dashboard Settings</a><p class="eyebrow">Jenang Gemi · Settings</p><h1>Assistant connection</h1>
-<?php if($error): ?><p role="alert" class="notice"><?= $e($error) ?></p><?php endif ?>
-<?php if($message): ?><p role="status" class="notice"><?= $e($message) ?></p><?php endif ?>
+<!doctype html><html lang="en" data-theme="<?= $theme ?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Assistant connection · Jenang Gemi</title><link rel="stylesheet" href="connection.css"></head><body>
+<header class="bar"><a class="back" href="../../dashboard/?view=settings"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>Settings</a><h1>Assistant connection</h1><?php if($authenticated): ?><span class="who">Signed in · Jenang Gemi</span><?php endif ?></header>
+<main class="<?= $authenticated?'grid':'solo' ?>">
+<?php if($error||$message): ?><div class="notices"><?php if($error): ?><p role="alert" class="notice is-error"><?= $e($error) ?></p><?php endif ?><?php if($message): ?><p role="status" class="notice"><?= $e($message) ?></p><?php endif ?></div><?php endif ?>
 <?php if($ready&&!$authenticated): ?>
-<section><h2>Sign in to review access</h2><form method="post"><input type="hidden" name="csrf" value="<?= $e($csrf) ?>"><input type="hidden" name="action" value="login"><label>Dashboard security code<input type="password" name="code" required autocomplete="current-password"></label><button>Sign in</button></form></section>
+<section class="card"><div class="head"><h2>Sign in to review access</h2><p>Use the dashboard security code to see and change what the assistant can read.</p></div><form method="post" class="stack"><input type="hidden" name="csrf" value="<?= $e($csrf) ?>"><input type="hidden" name="action" value="login"><label class="field"><span class="sr">Dashboard security code</span><input type="password" name="code" required autocomplete="current-password" placeholder="Dashboard security code"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 10.5h10a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5.5a2 2 0 0 1 2-2zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg></label><div class="actions"><button class="primary">Sign in</button></div></form></section>
 <?php elseif($authenticated): ?>
-<section><h2><?= $grant?'Owner-approved connection':(!empty($c['_owner_managed'])?'Connection revoked':'Review assistant access') ?></h2><p>Assistant identity: <strong><?= $e($c['subject']) ?></strong></p><p>Client: <?= $e($c['client_id']) ?></p>
-<p><?= $grant?'Approved '.$e($grant['approved_at']).'.':(!empty($c['_owner_managed'])?'Access stays blocked until you approve again.':'Existing reporting access stays unchanged until you approve or revoke here.') ?></p>
-<?php if($grant): ?><ul><?php foreach($grant['scopes'] as $scope): ?><li><?= $e($labels[$scope] ?? $scope) ?></li><?php endforeach ?></ul><p>Approved allocation recipients and categories: <?= $e(implode(', ',$grant['recipients'])) ?></p><?php endif ?>
-<p>Access tokens expire after 15 minutes. Refresh tokens rotate on use and expire after 30 days without renewal. Active use can continue until you revoke; reuse of an old refresh token revokes its token family.</p>
-<p>New approval replaces previous tokens and requires reconnecting the assistant. This page does not create credentials. Grant changes and activity are recorded for up to 180 days (10,000 events).</p></section>
-<section><h2>Choose capabilities</h2><p>Only selected capabilities will be available. Report notes are annotations visible below; they cannot edit accounting entries, allocation rules, orders, or payments.</p>
-<form method="post"><input type="hidden" name="csrf" value="<?= $e($csrf) ?>">
-<?php foreach(JenangMcp\availableOwnerScopes($c) as $scope): ?><label class="check"><input type="checkbox" name="scopes[]" value="<?= $e($scope) ?>" <?= in_array($scope,$grant['scopes'] ?? [],true)?'checked':'' ?>> <span><?= $e($labels[$scope]) ?></span></label><?php endforeach ?>
-<label>Exact allocation recipients and categories (one per line; up to 100)<textarea name="allocation_recipients" rows="7" maxlength="12099"><?= $e(implode("\n",$grant['recipients'] ?? ['Branch'])) ?></textarea></label><p>These names select allocation data the assistant may read; they do not give people access to the app. Copy exact names from the saved allocation tree, including any reinvestment or group categories you want included. Nicknames are not aliases. Approving a group does not approve its children, and new or renamed categories are not added automatically. The report verifies the saved rule; no percentage is assumed.</p>
-<label>Branch-tier owner password<input type="password" name="owner_password" required autocomplete="current-password"></label>
-<label class="check"><input type="checkbox" name="confirm" value="yes" required><span>I personally approve the selected capabilities until revoked, or confirm revoking this connection.</span></label>
-<div class="actions"><button name="action" value="approve">Approve selected capabilities</button><button class="danger" name="action" value="revoke">Revoke all assistant access</button></div></form></section>
+<div class="col">
+<section class="card"><div class="head"><h2>Capabilities</h2><p>Only ticked capabilities are available. Report notes are annotations; they never change entries, rules, orders or payments.</p></div>
+<form method="post" class="stack caps-form"><input type="hidden" name="csrf" value="<?= $e($csrf) ?>">
+<div class="checks"><?php foreach(JenangMcp\availableOwnerScopes($c) as $scope): [$title,$sub]=$capabilityCopy[$scope] ?? [$labels[$scope] ?? $scope,'']; ?><label class="check<?= $scope===JenangMcp\FINANCE_SCOPE?' is-finance':'' ?>"><input type="checkbox" name="scopes[]" value="<?= $e($scope) ?>" <?= in_array($scope,$grant['scopes'] ?? [],true)?'checked':'' ?>><i aria-hidden="true"></i><span><strong><?= $e($title) ?></strong><?php if($sub!==''): ?><small><?= $e($sub) ?></small><?php endif ?></span></label><?php endforeach ?></div>
+<label class="recipients"><span class="lab">Allocation recipients and categories <em>· one per line, up to 100</em></span><textarea name="allocation_recipients" rows="4" maxlength="12099"><?= $e(implode("\n",$grant['recipients'] ?? ['Branch'])) ?></textarea><small>Copy names exactly from the saved allocation tree. A group does not include its children, and renamed categories are not added for you.</small></label>
+<div class="confirm"><label class="field"><span class="sr">Branch owner password</span><input type="password" name="owner_password" required autocomplete="current-password" placeholder="Branch owner password"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 10.5h10a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5.5a2 2 0 0 1 2-2zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg></label>
+<label class="check is-plain"><input type="checkbox" name="confirm" value="yes" required><i aria-hidden="true"></i><span>I personally approve these capabilities until I revoke them</span></label>
+<div class="actions"><button class="primary approve" name="action" value="approve">Approve <span class="count" aria-hidden="true"></span><span class="sr">the ticked</span> capabilities</button><button class="danger" name="action" value="revoke">Revoke all access</button></div></div></form></section>
 <?php if($grant&&(JenangMcp\organizationalSourceApprovalEnabled($c)||!empty($grant['organizational_sources']))): ?>
-<section><h2>Organization-wide diagnostics</h2><p>These sources span all stored accounts, including retired or unlisted accounts. They are not limited to this connection's configured account list. Only status, processing counts, timestamps and heartbeat staleness are available; no raw errors, people, credentials or security settings are included. Stored diagnostics do not prove complete sync or operational readiness.</p>
-<p>These permissions belong to the current owner grant for <strong><?= $e($c['subject']) ?></strong> and client <?= $e($c['client_id']) ?>. Revocation takes effect on existing tokens. Replacing or revoking the main grant removes these permissions. Deployment availability is separate from your approval.</p>
-<form method="post"><input type="hidden" name="csrf" value="<?= $e($csrf) ?>">
-<?php foreach(JenangMcp\organizationalSourceDefinitions() as $source=>$label): $binding=$grant['organizational_sources'][$source]??null;$active=$binding&&empty($binding['revoked_at'])&&($binding['grant_id']??null)===$grant['id']; ?>
-<label class="check"><input type="checkbox" name="organizational_sources[]" value="<?= $e($source) ?>" <?= $active?'checked':'' ?> <?= JenangMcp\organizationalSourceApprovalEnabled($c)?'':'disabled' ?>><span><?= $e($label) ?></span></label>
-<?php endforeach ?>
-<label>Branch-tier owner password<input type="password" name="owner_password" required autocomplete="current-password"></label>
-<label class="check"><input type="checkbox" name="confirm" value="yes" required><span>I personally approve the selected organization-wide diagnostic sources, or confirm revoking them.</span></label>
-<div class="actions"><?php if(JenangMcp\organizationalSourceApprovalEnabled($c)): ?><button name="action" value="organizational_sources">Save diagnostic permissions</button><?php endif ?><button class="danger" name="action" value="revoke_organizational_sources">Revoke all diagnostic access</button></div></form></section>
+<section class="card"><div class="head"><h2>Organization-wide diagnostics</h2><p>Status, counts, timestamps and heartbeat age across every stored account, including retired or unlisted accounts. No raw errors, people or credentials. Ends when the main approval is replaced or revoked.</p></div>
+<form method="post" class="stack"><input type="hidden" name="csrf" value="<?= $e($csrf) ?>">
+<div class="checks"><?php foreach(JenangMcp\organizationalSourceDefinitions() as $source=>$label): $binding=$grant['organizational_sources'][$source]??null;$active=$binding&&empty($binding['revoked_at'])&&($binding['grant_id']??null)===$grant['id']; ?>
+<label class="check is-row" title="<?= $e($label) ?>"><input type="checkbox" name="organizational_sources[]" value="<?= $e($source) ?>" <?= $active?'checked':'' ?> <?= JenangMcp\organizationalSourceApprovalEnabled($c)?'':'disabled' ?>><i aria-hidden="true"></i><span><?= $e($sourceTitles[$source] ?? $label) ?></span><b class="<?= $active?'is-on':'' ?>"><?= $active?'Approved':'Off' ?></b></label>
+<?php endforeach ?></div>
+<div class="confirm"><label class="field"><span class="sr">Branch owner password for diagnostics</span><input type="password" name="owner_password" required autocomplete="current-password" placeholder="Branch owner password"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 10.5h10a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5.5a2 2 0 0 1 2-2zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg></label>
+<label class="check is-plain"><input type="checkbox" name="confirm" value="yes" required><i aria-hidden="true"></i><span>I personally approve the ticked sources</span></label>
+<div class="actions"><?php if(JenangMcp\organizationalSourceApprovalEnabled($c)): ?><button class="secondary" name="action" value="organizational_sources">Save diagnostic access</button><?php endif ?><button class="danger" name="action" value="revoke_organizational_sources">Revoke diagnostics</button></div></div></form></section>
 <?php endif ?>
-<section><h2>Monthly report notes</h2><p>These annotations are not verified accounting records.</p><?php if(!$details['notes']): ?><p>No notes saved.</p><?php endif ?><?php foreach($details['notes'] as $note): ?><article><h3><?= $e($note['month']) ?> · revision <?= $e($note['revision']) ?></h3><p class="note"><?= $e($note['text']) ?></p><small><?= $e($note['updated_at']) ?></small></article><?php endforeach ?></section>
-<section><h2>Recent connection activity</h2><?php if(!$details['audit']): ?><p>No recorded activity.</p><?php endif ?><ul><?php foreach($details['audit'] as $event): ?><li><?= $e($event['at'].' · '.$event['action'].' · '.$event['outcome']) ?></li><?php endforeach ?></ul></section>
+</div>
+<div class="col">
+<section class="card"><div class="head row"><h2><?= $grant?'Owner-approved':(!empty($c['_owner_managed'])?'Connection revoked':'Review assistant access') ?></h2><span class="state<?= $grant?' is-on':(!empty($c['_owner_managed'])?' is-off':'') ?>"><i aria-hidden="true"></i><?= $grant?'Active':(!empty($c['_owner_managed'])?'Revoked':'Not approved') ?></span></div>
+<dl class="kv"><dt>Assistant</dt><dd class="mono"><?= $e($c['subject']) ?></dd>
+<dt>Approved</dt><dd><?= $grant?$e($when($grant['approved_at'],'j M Y, H.i').' WIB'):(!empty($c['_owner_managed'])?'Blocked until you approve again':'Existing access stays as it is until you approve or revoke') ?></dd>
+<dt>Tokens</dt><dd class="muted">Access lasts 15 minutes. Refresh rotates on use and lapses after 30 idle days.</dd></dl>
+<p class="foot">Approving again replaces every token, so reconnect the assistant afterwards. This page never creates credentials.</p></section>
+<section class="card"><div class="head row is-baseline"><h2>Monthly report notes</h2><span class="muted-label">Not verified records</span></div><?php if(!$details['notes']): ?><p class="empty">No notes saved.</p><?php endif ?><?php foreach($details['notes'] as $note): ?><article class="note"><span class="note-head"><b><?= $e($monthLabel((string)$note['month'])) ?></b>revision <?= $e($note['revision']) ?></span><span class="note-text"><?= $e($note['text']) ?></span></article><?php endforeach ?></section>
+<section class="card"><div class="head row is-baseline"><h2>Recent activity</h2><span class="muted-label">Kept 180 days</span></div><?php if(!$details['audit']): ?><p class="empty">No recorded activity.</p><?php endif ?><?php foreach($details['audit'] as $event): $outcome=(string)($event['outcome'] ?? ''); $bad=(bool)preg_match('/fail|invalid|denied|replay|rate_limited/',$outcome); ?><div class="event<?= $bad?' is-bad':'' ?>"><time class="mono"><?= $e($when($event['at'] ?? '','d M H.i')) ?></time><?php [$what,$detail]=$activity((string)($event['action'] ?? ''),$outcome); ?><span><?= $e($what) ?><small><?= $e($detail) ?></small></span></div><?php endforeach ?></section>
+</div>
 <?php endif ?></main></body></html>

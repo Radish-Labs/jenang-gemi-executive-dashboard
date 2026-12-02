@@ -8,7 +8,7 @@ const page = fs.readFileSync(path.join(root, 'profit-and-loss', 'index.php'), 'u
 const styles = fs.readFileSync(path.join(root, 'profit-and-loss', 'pnl.css'), 'utf8');
 const settingsPage = fs.readFileSync(path.join(root, 'profit-and-loss', 'expense-settings', 'index.php'), 'utf8');
 const settingsScript = fs.readFileSync(path.join(root, 'profit-and-loss', 'expense-settings', 'expense-settings.js'), 'utf8');
-const settingsStyles = fs.readFileSync(path.join(root, 'profit-and-loss', 'expense-settings', 'expense-settings.css'), 'utf8');
+const financeStyles = fs.readFileSync(path.join(root, 'ed4', 'pages-finance.css'), 'utf8');
 const accountingApi = fs.readFileSync(path.join(root, 'api', 'accounting', 'index.php'), 'utf8');
 
 assert.match(page, /href="\.\/expense-settings\/"/, 'Expense mix must link to a dedicated settings page.');
@@ -23,7 +23,7 @@ assert.match(settingsScript, /document\.createElement\('article'\)/, 'Category r
 assert.match(settingsScript, /data\.categoryInclude|dataset\.categoryInclude/, 'Every category must expose an include/exclude toggle.');
 assert.match(settingsScript, /dataset\.categoryBucket/, 'Every category must expose an editable P&L treatment.');
 assert.match(settingsScript, /action: 'save_pnl_category_settings'/, 'Category settings must persist through Accounting.');
-assert.match(settingsStyles, /\.pnl-expense-page-toggle input:checked \+ span[\s\S]*?#4ade80/, 'Included category toggles must display in green.');
+assert.match(financeStyles, /\.pnl-expense-page-toggle input:checked \+ span \{ background: var\(--ed-ink\); \}/, 'Included category switches must fill like the board (ink track, status colour stays out of controls).');
 assert.match(script, /shopee: 'Shopee Ads'/, 'Built-in and imported Shopee advertising categories must share one report title.');
 assert.match(script, /key: `platform-ads:/, 'Platform advertising categories must roll up to one expense row instead of rendering separately.');
 assert.match(script, /existing\.amount \+= category\.amount/, 'A rolled-up expense must sum every matching Accounting category amount.');
@@ -47,7 +47,9 @@ assert.match(page, /Purchase-order payments and actual packing purchases are not
 assert.match(script, /netProfit: revenue - productCosts - packingCosts - opex/, 'Net Profit must use the direct revenue-minus-product-costs-minus-assumed-packing formula.');
 assert.doesNotMatch(script, /netProfit: grossProfit - opex/, 'Net Profit must never be derived from Gross Profit.');
 assert.match(page, /It does not use an imported or estimated Gross Profit value\./, 'The page must disclose the direct Net Profit basis.');
-assert.match(settingsScript, /Accounting product purchase \(reconciliation\)/, 'Accounting product purchases must be labeled as reconciliation-only.');
-assert.match(settingsPage, /Product and packing purchases stay reconciliation-only/, 'Expense settings must explain that purchase payments do not drive Gross Profit.');
+assert.match(settingsScript, /product_cost: 'Purchase, reconciliation only'/, 'Accounting product purchases must be labeled as reconciliation-only.');
+assert.match(settingsScript, /packing_cost: 'Packing, reconciliation only'/, 'Packing purchases must be labeled as reconciliation-only too (P&L states the gross-profit formula).');
+assert.match(settingsScript, /group\.label = 'Operating cost'/, 'The five operating-cost treatments must sit under one Operating cost heading.');
+assert.match(settingsPage, /data-expense-undo/, 'Unsaved changes must be undoable from the changes bar.');
 
 console.log('Profit and loss expense category settings UI checks passed.');

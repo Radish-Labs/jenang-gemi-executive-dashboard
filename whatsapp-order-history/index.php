@@ -45,11 +45,11 @@ $historyJsVersion = (string) @filemtime(dirname(__DIR__) . '/whatsapp-order-hist
 
                 <main class="whatsapp-history-layout">
                     <h2 class="ed-sr admin-sr-only">All direct-order records</h2>
-                    <section class="whatsapp-history-metrics ed-kpis" aria-label="Direct order history summary">
-                        <article class="ed-kpi"><span class="ed-kpi-label">Orders</span><strong class="ed-kpi-value" data-history-summary="orders">0</strong><small class="ed-kpi-meta">Matching records</small></article>
-                        <article class="ed-kpi"><span class="ed-kpi-label">Customer totals</span><strong class="ed-kpi-value" data-history-summary="customer_total">Rp0</strong><small class="ed-kpi-meta">Merchandise, shipping and tax</small></article>
-                        <article class="ed-kpi"><span class="ed-kpi-label">Items</span><strong class="ed-kpi-value" data-history-summary="item_count">0</strong><small class="ed-kpi-meta">Units ordered</small></article>
-                        <article class="ed-kpi"><span class="ed-kpi-label">Discounts</span><strong class="ed-kpi-value" data-history-summary="discount_total">Rp0</strong><small class="ed-kpi-meta">Item and order discounts</small></article>
+                    <section class="whatsapp-history-metrics ed-kpis" aria-label="Direct order summary">
+                        <article class="ed-kpi"><span class="ed-kpi-label">Orders this month</span><strong class="ed-kpi-value" data-history-overview="month_orders">—</strong><small class="ed-kpi-meta" data-history-overview="month_split">WhatsApp 0 · walk-in 0</small></article>
+                        <article class="ed-kpi"><span class="ed-kpi-label">Customer totals</span><strong class="ed-kpi-value" data-history-overview="month_total">—</strong><small class="ed-kpi-meta">Merchandise + shipping</small></article>
+                        <article class="ed-kpi" data-history-unpaid-card><span class="ed-kpi-label"><i class="ed-sales-kpi-dot" aria-hidden="true"></i>Unpaid</span><strong class="ed-kpi-value" data-history-overview="unpaid_amount">—</strong><small class="ed-kpi-meta" data-history-overview="unpaid_count">0 orders waiting</small></article>
+                        <article class="ed-kpi"><span class="ed-kpi-label">Queued for Store Ops</span><strong class="ed-kpi-value" data-history-overview="queued">—</strong><small class="ed-kpi-meta">Sent when you release them</small></article>
                     </section>
 
                     <section class="whatsapp-history-ledger ed-sales-table-card" aria-labelledby="history-ledger-title">
@@ -94,21 +94,20 @@ $historyJsVersion = (string) @filemtime(dirname(__DIR__) . '/whatsapp-order-hist
                             <table class="whatsapp-history-table">
                                 <thead>
                                     <tr>
-                                        <th>Order</th>
-                                        <th>Customer</th>
-                                        <th>Fulfillment</th>
-                                        <th class="is-num">Items</th>
-                                        <th class="is-num">Merchandise</th>
-                                        <th class="is-num">Shipping</th>
-                                        <th class="is-num">Customer total</th>
-                                        <th>Payment</th>
-                                        <th>Created</th>
-                                        <th><span class="ed-sr admin-sr-only">Order actions</span></th>
+                                        <th scope="col" class="ed-sales-th" aria-sort="none"><button type="button" class="ed-sales-sort" data-history-sort="order">Order<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M7 13l5 5 5-5"/></svg></button></th>
+                                        <th scope="col" class="ed-sales-th" aria-sort="none"><button type="button" class="ed-sales-sort" data-history-sort="customer">Customer<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M7 13l5 5 5-5"/></svg></button></th>
+                                        <th scope="col" class="ed-sales-th" aria-sort="none"><button type="button" class="ed-sales-sort" data-history-sort="fulfillment">Fulfillment<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M7 13l5 5 5-5"/></svg></button></th>
+                                        <th scope="col" class="ed-sales-th" aria-sort="none"><button type="button" class="ed-sales-sort" data-history-sort="items">Items<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M7 13l5 5 5-5"/></svg></button></th>
+                                        <th scope="col" class="ed-sales-th is-num" aria-sort="none"><button type="button" class="ed-sales-sort" data-history-sort="merchandise">Merchandise<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M7 13l5 5 5-5"/></svg></button></th>
+                                        <th scope="col" class="ed-sales-th is-num" aria-sort="none"><button type="button" class="ed-sales-sort" data-history-sort="shipping">Shipping<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M7 13l5 5 5-5"/></svg></button></th>
+                                        <th scope="col" class="ed-sales-th is-num" aria-sort="none"><button type="button" class="ed-sales-sort" data-history-sort="total">Customer total<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M7 13l5 5 5-5"/></svg></button></th>
+                                        <th scope="col" class="ed-sales-th" aria-sort="none"><button type="button" class="ed-sales-sort" data-history-sort="payment">Payment<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M7 13l5 5 5-5"/></svg></button></th>
+                                        <th scope="col" class="ed-sales-th" aria-sort="none"><button type="button" class="ed-sales-sort" data-history-sort="created">Created<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M7 13l5 5 5-5"/></svg></button></th>
                                     </tr>
                                 </thead>
                                 <tbody data-history-body>
                                     <?php for ($row = 0; $row < 6; $row++): ?>
-                                    <tr class="ed-sales-skeleton-row" aria-hidden="true"><td colspan="10"><span class="ed-skel"></span></td></tr>
+                                    <tr class="ed-sales-skeleton-row" aria-hidden="true"><td colspan="9"><span class="ed-skel"></span></td></tr>
                                     <?php endfor; ?>
                                 </tbody>
                             </table>
@@ -139,47 +138,6 @@ $historyJsVersion = (string) @filemtime(dirname(__DIR__) . '/whatsapp-order-hist
                 </div>
             </div>
             <div class="whatsapp-history-invoice-body" data-history-invoice-content aria-live="polite"></div>
-        </dialog>
-        <dialog class="admin-hard-set-dialog admin-order-payment-dialog whatsapp-history-payment-dialog ed-sales-dialog" data-history-payment-dialog aria-labelledby="history-payment-title">
-            <form method="dialog" data-history-payment-form>
-                <div class="ed-sales-dialog-head">
-                    <div>
-                        <h2 id="history-payment-title">Mark <span class="mono" data-history-payment-id>-</span> as paid</h2>
-                        <p><span data-history-payment-amount>This order</span> goes into Accounting once you confirm how the customer paid.</p>
-                    </div>
-                </div>
-                <div class="admin-order-payment-methods ed-sales-choice-grid">
-                    <label class="ed-sales-choice"><input type="radio" name="payment_method" value="cash"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6.5 9.5v.01M17.5 14.5v.01"/></svg><span><strong>Cash</strong><small>Added to the cash office</small></span></label>
-                    <label class="ed-sales-choice"><input type="radio" name="payment_method" value="bank" checked><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M4 10h16M12 3l8 5H4l8-5ZM6 10v8M10 10v8M14 10v8M18 10v8"/></svg><span><strong>Bank</strong><small>Added to the bank balance</small></span></label>
-                </div>
-                <p class="admin-form-error ed-sales-alert" data-history-payment-error role="alert" hidden></p>
-                <div class="admin-modal-actions">
-                    <button type="button" class="admin-ghost-btn" data-history-payment-cancel>Cancel</button>
-                    <button type="submit" class="admin-primary-btn" data-history-payment-confirm>Confirm paid</button>
-                </div>
-            </form>
-        </dialog>
-
-        <dialog class="whatsapp-archive-dialog ed-sales-dialog" data-history-archive-dialog aria-labelledby="history-archive-title">
-            <form method="dialog" data-history-archive-form>
-                <div class="whatsapp-archive-dialog-head ed-sales-dialog-head">
-                    <div>
-                        <h2 id="history-archive-title">Archive <span class="mono" data-history-archive-id>order</span></h2>
-                        <p class="whatsapp-archive-dialog-copy">Choose what to correct. The order leaves the active ledger; its record and fulfillment status stay available for audit.</p>
-                    </div>
-                </div>
-                <div class="whatsapp-archive-options">
-                    <label class="ed-sales-check-card"><input type="checkbox" name="hide_charts" checked><span><strong>Hide from charts</strong><small>Remove its revenue, orders, units, COGS and customer numbers from analytics.</small></span></label>
-                    <label class="ed-sales-check-card"><input type="checkbox" name="hide_financials" checked><span><strong>Remove financial impact</strong><small>Leave it out of Bank, Cash and unpaid receivable totals.</small></span></label>
-                    <label class="ed-sales-check-card"><input type="checkbox" name="restore_stock"><span><strong>Redeem stock</strong><small data-default-text="Put back the stock Store Ops took out when it packed this order. Retrying never adds stock twice.">Put back the stock Store Ops took out when it packed this order. Retrying never adds stock twice.</small></span></label>
-                </div>
-                <p class="whatsapp-archive-notice">This does not cancel the order in Store Ops or change its fulfillment state.</p>
-                <p class="admin-form-error ed-sales-alert" data-history-archive-error role="alert" hidden></p>
-                <div class="admin-modal-actions">
-                    <button type="button" class="admin-ghost-btn" data-history-archive-cancel>Keep active</button>
-                    <button type="submit" class="admin-danger-btn is-archive" data-history-archive-confirm>Archive order</button>
-                </div>
-            </form>
         </dialog>
     </div>
 

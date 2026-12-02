@@ -109,6 +109,38 @@ function jg_orders_handle_request(): void
             echo json_encode($response, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
             return;
         }
+        if ($method === 'GET' && $action === 'product_performance') {
+            // Product performance in one request: every catalog product (and each of its flavours)
+            // for the period and, optionally, the period before, by the product_analytics rules.
+            $pdo = analyticsDb();
+            jg_orders_ensure_mirror_schema($pdo);
+            $grain = jg_orders_analytics_grain($_GET['grain'] ?? 'day');
+            $previous = null;
+            if (trim((string) ($_GET['previous_start_date'] ?? '')) !== '' || trim((string) ($_GET['previous_end_date'] ?? '')) !== '') {
+                $previous = [
+                    'start_date' => jg_orders_date($_GET['previous_start_date'] ?? null, '-1 day'),
+                    'end_date' => jg_orders_date($_GET['previous_end_date'] ?? null, '-1 day'),
+                ];
+                if ($previous['start_date'] > $previous['end_date']) {
+                    throw new InvalidArgumentException('The previous period must start before it ends.');
+                }
+            }
+            if ($startDate > $endDate) {
+                throw new InvalidArgumentException('The period must start before it ends.');
+            }
+            $skuPdo = jg_sku_db();
+            $response = jg_orders_product_performance_payload(
+                jg_orders_product_breakdown_catalog_payload($skuPdo)['products'],
+                jg_orders_sku_lookup($skuPdo),
+                static fn (string $start, string $end): array => jg_orders_product_analytics_source_rows($pdo, $start, $end, $grain),
+                $grain,
+                $startDate,
+                $endDate,
+                $previous
+            );
+            echo json_encode($response, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            return;
+        }
 
         $payload = [];
         if ($method === 'POST') {
@@ -2468,6 +2500,26 @@ function jg_orders_product_analytics_payload(
     string $grain,
     array $selection
 ): array {
+    return jg_orders_aggregate_product_analytics_rows(
+        jg_orders_product_analytics_source_rows($pdo, $startDate, $endDate, $grain),
+        jg_orders_sku_lookup(jg_sku_db()),
+        $product,
+        $grain,
+        $startDate,
+        $endDate,
+        $selection
+    );
+}
+
+/**
+ * Every sale product analytics counts for a period: marketplace orders from the mirror, paid
+ * website orders, direct (WhatsApp) orders and partner orders. product_analytics and
+ * product_performance both read their rows here, so both count exactly the same sales.
+ *
+ * @return array<int, array<string, mixed>>
+ */
+function jg_orders_product_analytics_source_rows(PDO $pdo, string $startDate, string $endDate, string $grain): array
+{
     $rows = jg_orders_product_analytics_marketplace_rows($pdo, $startDate, $endDate, $grain);
 
     try {
@@ -2488,15 +2540,178 @@ function jg_orders_product_analytics_payload(
         error_log('Partner rows unavailable for product analytics: ' . $error->getMessage());
     }
 
-    return jg_orders_aggregate_product_analytics_rows(
-        $rows,
-        jg_orders_sku_lookup(jg_sku_db()),
-        $product,
+    return $rows;
+}
+
+/**
+ * Product performance for the whole catalog in one request. The period's sales are read once
+ * (and the previous period's once), each sale is matched to its SKU once, and the sales are then
+ * split by product and by flavour. Every product and flavour figure comes from
+ * jg_orders_aggregate_product_analytics_rows over the same sales the per-product
+ * product_analytics action would count, so the numbers are identical to that action's.
+ *
+ * @param array<int, array<string, mixed>> $catalogProducts products from the breakdown catalog (key, flavors)
+ * @param array<string, array<string, mixed>> $skuLookup
+ * @param callable(string, string): array<int, array<string, mixed>> $rowsFor reads a period's sales
+ * @param array{start_date: string, end_date: string}|null $previous
+ * @return array<string, mixed>
+ */
+function jg_orders_product_performance_payload(
+    array $catalogProducts,
+    array $skuLookup,
+    callable $rowsFor,
+    string $grain,
+    string $startDate,
+    string $endDate,
+    ?array $previous = null,
+    ?DateTimeImmutable $asOf = null
+): array {
+    $asOf ??= new DateTimeImmutable('now', new DateTimeZone('Asia/Jakarta'));
+    $products = [];
+    foreach ($catalogProducts as $catalogProduct) {
+        $key = jg_orders_breakdown_slug($catalogProduct['key'] ?? '');
+        if ($key === '' || isset($products[$key])) {
+            continue;
+        }
+        $flavors = [];
+        foreach ((array) ($catalogProduct['flavors'] ?? []) as $flavor) {
+            $flavorKey = jg_orders_breakdown_slug(is_array($flavor) ? ($flavor['key'] ?? '') : $flavor);
+            if ($flavorKey !== '') {
+                $flavors[$flavorKey] = $flavorKey;
+            }
+        }
+        $products[$key] = array_values($flavors);
+    }
+
+    $current = jg_orders_product_performance_period($products, $skuLookup, $rowsFor($startDate, $endDate), $grain, $startDate, $endDate, $asOf, true);
+    $before = $previous === null ? null : jg_orders_product_performance_period(
+        $products,
+        $skuLookup,
+        $rowsFor((string) $previous['start_date'], (string) $previous['end_date']),
         $grain,
-        $startDate,
-        $endDate,
-        $selection
+        (string) $previous['start_date'],
+        (string) $previous['end_date'],
+        $asOf,
+        false
     );
+
+    $result = [];
+    foreach ($products as $key => $flavorKeys) {
+        $flavors = [];
+        foreach ($flavorKeys as $flavorKey) {
+            $flavors[] = [
+                'key' => $flavorKey,
+                'current' => $current[$key]['flavors'][$flavorKey],
+                'previous' => $before === null ? null : $before[$key]['flavors'][$flavorKey],
+            ];
+        }
+        $result[] = [
+            'key' => $key,
+            'current' => $current[$key]['product'],
+            'previous' => $before === null ? null : $before[$key]['product'],
+            'flavors' => $flavors,
+        ];
+    }
+
+    return [
+        'ok' => true,
+        'action' => 'product_performance',
+        'grain' => $grain,
+        'start_date' => $startDate,
+        'end_date' => $endDate,
+        'previous' => $previous === null ? null : ['start_date' => (string) $previous['start_date'], 'end_date' => (string) $previous['end_date']],
+        'timezone' => 'Asia/Jakarta',
+        'products' => $result,
+        'generated_at' => gmdate(DATE_ATOM),
+    ];
+}
+
+/**
+ * One period of product performance. Each product gets the full product_analytics payload for
+ * its sales; each of its flavours gets that payload's totals, its volumes and (for the current
+ * period) its history, which the page draws as the flavour trend line.
+ *
+ * @param array<string, array<int, string>> $products product key => flavour keys
+ * @param array<int, array<string, mixed>> $rows
+ * @return array<string, array{product: array<string, mixed>, flavors: array<string, array<string, mixed>>}>
+ */
+function jg_orders_product_performance_period(
+    array $products,
+    array $skuLookup,
+    array $rows,
+    string $grain,
+    string $startDate,
+    string $endDate,
+    DateTimeImmutable $asOf,
+    bool $withHistory
+): array {
+    // Split the sales by product with the product_analytics product rule. A SKU can belong to more
+    // than one product key (the rule also accepts a key contained in the product name), so a sale
+    // goes to every product whose per-product request would count it.
+    $byProduct = array_fill_keys(array_keys($products), []);
+    $byFlavor = [];
+    $matchCache = [];
+    foreach ($rows as $row) {
+        if (!is_array($row)) {
+            continue;
+        }
+        $sku = jg_orders_match_sku($row, $skuLookup);
+        if (!is_array($sku)) {
+            continue;
+        }
+        $skuKey = (string) ($sku['sku'] ?? '') . '|' . (string) ($sku['base_product_name'] ?? '') . '|' . (string) ($sku['flavor_name'] ?? '');
+        if (!isset($matchCache[$skuKey])) {
+            $matches = [];
+            foreach (array_keys($products) as $product) {
+                if (jg_orders_breakdown_sku_matches_product($sku, $product)) {
+                    $matches[] = $product;
+                }
+            }
+            $matchCache[$skuKey] = [$matches, jg_orders_breakdown_slug($sku['flavor_name'] ?? 'unspecified') ?: 'unspecified'];
+        }
+        [$matches, $flavorKey] = $matchCache[$skuKey];
+        foreach ($matches as $product) {
+            $byProduct[$product][] = $row;
+            $byFlavor[$product][$flavorKey][] = $row;
+        }
+    }
+
+    $productSelection = ['dimension' => 'product', 'flavor' => '', 'volume' => ''];
+    $periods = [];
+    foreach ($products as $product => $flavorKeys) {
+        $payload = jg_orders_aggregate_product_analytics_rows($byProduct[$product], $skuLookup, $product, $grain, $startDate, $endDate, $productSelection, $asOf);
+        unset($payload['generated_at']);
+        if (!$withHistory) {
+            unset($payload['history'], $payload['forecast'], $payload['forecast_method']);
+        }
+        $flavors = [];
+        foreach ($flavorKeys as $flavorKey) {
+            $flavorPayload = jg_orders_aggregate_product_analytics_rows(
+                $byFlavor[$product][$flavorKey] ?? [],
+                $skuLookup,
+                $product,
+                $grain,
+                $startDate,
+                $endDate,
+                ['dimension' => 'flavor', 'flavor' => $flavorKey, 'volume' => ''],
+                $asOf
+            );
+            $flavor = [
+                'totals' => $flavorPayload['totals'],
+                'breakdowns' => ['volumes' => $flavorPayload['breakdowns']['volumes']],
+            ];
+            if ($withHistory) {
+                $flavor['history'] = array_map(static fn (array $period): array => [
+                    'key' => (string) ($period['key'] ?? ''),
+                    'quantity' => (int) ($period['quantity'] ?? 0),
+                    'revenue' => (int) ($period['revenue'] ?? 0),
+                ], $flavorPayload['history']);
+            }
+            $flavors[$flavorKey] = $flavor;
+        }
+        $periods[$product] = ['product' => $payload, 'flavors' => $flavors];
+    }
+    return $periods;
 }
 
 function jg_orders_daily_normalize_key(string $value): string

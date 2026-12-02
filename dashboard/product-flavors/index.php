@@ -51,8 +51,8 @@ $jsVersion = $buildVersion . '-' . (string) @filemtime(__DIR__ . '/product-flavo
                     </div>
                 </div>
                 <div class="admin-topbar-actions" data-admin-home-chrome>
-                    <span class="pp-status product-flavor-live-status" aria-live="polite"><i aria-hidden="true"></i><span data-load-status>Loading sales…</span></span>
-                    <button type="button" class="ed-frame-btn product-flavor-export" data-export-csv><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5M5 19.5h14"/></svg><span>Export CSV</span></button>
+                    <span class="pp-status product-flavor-live-status product-flavors-status" aria-live="polite"><i aria-hidden="true"></i><span data-load-status>Loading sales…</span></span>
+                    <button type="button" class="ed-frame-btn product-flavor-export" data-export-csv disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5M5 19.5h14"/></svg><span>Export CSV</span></button>
                     <?php render_admin_topbar_action_buttons(); ?>
                 </div>
             </header>
@@ -68,8 +68,8 @@ $jsVersion = $buildVersion . '-' . (string) @filemtime(__DIR__ . '/product-flavo
                     </div>
                     <div class="pp-seg is-big product-flavor-segment" role="group" aria-label="Group by" data-grain-controls>
                         <button type="button" data-grain="day">Day</button>
-                        <button type="button" data-grain="week">Week</button>
-                        <button type="button" class="is-active" data-grain="month">Month</button>
+                        <button type="button" class="is-active" data-grain="week">Week</button>
+                        <button type="button" data-grain="month">Month</button>
                     </div>
                     <div class="pp-seg is-big product-flavor-segment" role="group" aria-label="Measure" data-metric-controls>
                         <button type="button" class="is-active" data-metric="quantity">Units</button>
@@ -85,7 +85,7 @@ $jsVersion = $buildVersion . '-' . (string) @filemtime(__DIR__ . '/product-flavo
                 <section class="pp-card pp-chart-card pp-flavor-chart" aria-labelledby="product-flavor-chart-title" data-flavor-chart-card>
                     <div class="pp-card-head">
                         <div>
-                            <h2 id="product-flavor-chart-title" data-flavor-chart-title>Units by month</h2>
+                            <h2 id="product-flavor-chart-title" data-flavor-chart-title>Units by week</h2>
                             <p data-flavor-chart-sub>Top five flavours and the rest</p>
                         </div>
                     </div>
@@ -97,14 +97,9 @@ $jsVersion = $buildVersion . '-' . (string) @filemtime(__DIR__ . '/product-flavo
                     <div class="pp-card-head product-flavor-sheet-heading">
                         <div>
                             <h2 id="product-flavor-sheet-title">Flavour × size</h2>
-                            <p data-sheet-eyebrow>Showing this year · grouped by month</p>
+                            <p data-sheet-eyebrow>Units this year; the bar shows each cell against the biggest seller</p>
                         </div>
                         <span class="pp-grow"></span>
-                        <div class="pp-trend-legend product-flavor-performance-guide" aria-label="Bar colour compares each cell with the previous period">
-                            <span class="is-up"><i aria-hidden="true"></i>Increase</span>
-                            <span class="is-down"><i aria-hidden="true"></i>Decrease</span>
-                            <span class="is-flat"><i aria-hidden="true"></i>No comparison</span>
-                        </div>
                         <a class="ed-btn is-small" href="../product-analytics/?product=<?php echo urlencode($productKey); ?>&amp;dimension=product">Open <?php echo htmlspecialchars($productLabel, ENT_QUOTES); ?> analytics</a>
                     </div>
                     <div class="pp-table-wrap pp-sheet-scroll product-flavor-sheet-scroll" data-sheet-scroll>
@@ -120,7 +115,7 @@ $jsVersion = $buildVersion . '-' . (string) @filemtime(__DIR__ . '/product-flavo
                         <strong>No matching sales in this period</strong>
                         <p>Try a wider date range or switch to All time.</p>
                     </div>
-                    <div class="pp-card-foot" data-sheet-footnote>Click a flavour, a size or any cell to open its analytics.</div>
+                    <div class="pp-card-foot" data-sheet-footnote title="Click a flavour, a size or any cell to open its analytics">Loading flavours…</div>
                 </section>
             </main>
         </div>

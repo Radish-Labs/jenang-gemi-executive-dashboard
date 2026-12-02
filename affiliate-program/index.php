@@ -31,8 +31,7 @@ $affiliateJsVersion = (string) @filemtime(dirname(__DIR__) . '/affiliate-program
             <div class="admin-shell-main">
                 <header class="admin-topbar">
                     <div class="admin-topbar-left g-titletab">
-                        <a class="g-back admin-back-icon-link" href="../dashboard/?view=website" aria-label="Back to Websites and storefronts" title="Back to Websites and storefronts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a>
-                        <div class="admin-topbar-brand g-titlestack"><a class="g-crumb" href="../dashboard/?view=website">Websites &amp; storefronts</a><h1>Affiliate performance</h1></div>
+                        <div class="admin-topbar-brand"><h1>Affiliate performance</h1></div>
                     </div>
                     <div class="admin-topbar-actions" data-admin-home-chrome>
                         <span class="ed-live g-live" title="Live: new visits arrive as they happen"><i aria-hidden="true"></i>Live <small data-last-updated></small></span>
@@ -44,7 +43,6 @@ $affiliateJsVersion = (string) @filemtime(dirname(__DIR__) . '/affiliate-program
                                 </select>
                             </label>
                             <a class="ed-frame-btn" href="../affiliate-profiles/">Directory</a>
-                            <a class="ed-frame-btn g-hide-phone" href="../dashboard/?view=campaigns">Campaigns</a>
                         </div>
                         <?php render_admin_topbar_action_buttons(); ?>
                     </div>
@@ -52,30 +50,29 @@ $affiliateJsVersion = (string) @filemtime(dirname(__DIR__) . '/affiliate-program
 
                 <main class="admin-layout">
                     <div class="g-control-row">
-                        <div class="ed-seg admin-sliding-chart-toggle" data-timeframe-controls role="group" aria-label="Timeframe">
+                        <div class="ed-seg admin-sliding-chart-toggle g-seg-56" data-timeframe-controls role="group" aria-label="Period">
                             <button type="button" class="admin-toggle-pill" data-timeframe="1h">1H</button>
-                            <button type="button" class="admin-toggle-pill is-active" data-timeframe="24h">24H</button>
+                            <button type="button" class="admin-toggle-pill" data-timeframe="24h">24H</button>
                             <button type="button" class="admin-toggle-pill" data-timeframe="7d">7D</button>
-                            <button type="button" class="admin-toggle-pill" data-timeframe="30d">30D</button>
+                            <button type="button" class="admin-toggle-pill is-active" data-timeframe="30d">30D</button>
                             <button type="button" class="admin-toggle-pill" data-timeframe="90d">90D</button>
                             <button type="button" class="admin-toggle-pill" data-timeframe="all">All</button>
                         </div>
-                        <div class="ed-seg admin-sliding-chart-toggle" data-metric-controls role="group" aria-label="Metric">
-                            <button type="button" class="admin-toggle-pill is-active" data-metric="views">Views</button>
+                        <div class="ed-seg admin-sliding-chart-toggle g-seg-96" data-metric-controls role="group" aria-label="Measure">
+                            <button type="button" class="admin-toggle-pill" data-metric="views">Views</button>
                             <button type="button" class="admin-toggle-pill" data-metric="order_now_clicks">Order Now</button>
-                            <button type="button" class="admin-toggle-pill" data-metric="checkout_clicks">Checkout</button>
+                            <button type="button" class="admin-toggle-pill is-active" data-metric="checkout_clicks">Checkout</button>
                         </div>
-                        <div class="ed-seg admin-sliding-chart-toggle" data-affiliate-series-controls role="group" aria-label="Product line">
+                        <div class="ed-seg admin-sliding-chart-toggle g-seg-72" data-affiliate-series-controls role="group" aria-label="Product">
                             <button type="button" class="admin-toggle-pill is-active" data-affiliate-series="both">Both</button>
                             <button type="button" class="admin-toggle-pill" data-affiliate-series="bubur">Bubur</button>
                             <button type="button" class="admin-toggle-pill" data-affiliate-series="jamu">Jamu</button>
                         </div>
                     </div>
 
-                    <section class="ed-kpis g-kpis-5" aria-label="Affiliate totals">
+                    <section class="ed-kpis" aria-label="Affiliate totals">
                         <article class="ed-kpi"><span class="ed-kpi-label">Checkouts</span><strong class="ed-kpi-value" data-summary-checkout-clicks>–</strong><span class="ed-kpi-meta"><span class="ed-kpi-tone" data-kpi-checkout-delta></span><span data-kpi-checkout-meta>WhatsApp chats started</span></span></article>
                         <article class="ed-kpi"><span class="ed-kpi-label">Revenue from affiliates</span><strong class="ed-kpi-value" data-kpi-revenue>–</strong><span class="ed-kpi-meta" data-kpi-revenue-meta>&nbsp;</span></article>
-                        <article class="ed-kpi"><span class="ed-kpi-label">Views</span><strong class="ed-kpi-value" data-summary-total-views>–</strong><span class="ed-kpi-meta"><span><b data-summary-order-clicks>–</b> Order Now · <b data-summary-time-spent>–</b> per visit</span></span></article>
                         <article class="ed-kpi"><span class="ed-kpi-label" data-kpi4-label>Active affiliates</span><strong class="ed-kpi-value" data-kpi4-value>–</strong><span class="ed-kpi-meta" data-kpi4-meta>&nbsp;</span></article>
                         <article class="ed-kpi"><span class="ed-kpi-label" data-kpi5-label>Best converting</span><strong class="ed-kpi-value g-kpi-name" data-kpi5-value>–</strong><span class="ed-kpi-meta" data-kpi5-meta>&nbsp;</span></article>
                     </section>
@@ -83,12 +80,11 @@ $affiliateJsVersion = (string) @filemtime(dirname(__DIR__) . '/affiliate-program
                     <div class="ed-row ed-row-8-4">
                         <article class="g-card g-chart-card">
                             <div class="g-card-head">
-                                <div><h2 data-trend-title>Views over time</h2><p data-trend-meta>Loading affiliates</p></div>
+                                <div><h2 data-trend-title>Checkouts over time</h2><p data-trend-meta>Loading affiliates</p></div>
                             </div>
                             <div class="g-legend" data-trend-legend aria-hidden="true">
-                                <span class="g-legend-item is-total"><i></i>Total</span>
                                 <span class="g-legend-item" data-legend-series="bubur"><i style="background:var(--ed-p1)"></i>Bubur</span>
-                                <span class="g-legend-item" data-legend-series="jamu"><i style="background:var(--ed-p2)"></i>Jamu</span>
+                                <span class="g-legend-item" data-legend-series="jamu"><i style="background:var(--ed-p3)"></i>Jamu</span>
                             </div>
                             <div class="admin-chart-surface g-chart-surface">
                                 <canvas class="admin-chart-canvas" data-trend-chart role="img" aria-label="Affiliate trend chart"></canvas>
@@ -106,8 +102,9 @@ $affiliateJsVersion = (string) @filemtime(dirname(__DIR__) . '/affiliate-program
                     <div class="ed-row g-row-5-7">
                         <article class="g-card g-chart-card">
                             <div class="g-card-head">
-                                <div><h2>Activity by hour</h2><p data-hour-meta>When their audiences visit · Jakarta time</p></div>
+                                <div><h2>Activity by hour</h2><p>When their audiences buy</p></div>
                             </div>
+                            <div class="g-legend is-bars" aria-hidden="true"><span class="g-legend-item"><i style="background:var(--ed-p1)"></i><span data-hour-legend>Checkouts</span></span></div>
                             <div class="admin-chart-surface g-chart-surface">
                                 <canvas class="admin-chart-canvas" data-hour-chart role="img" aria-label="Activity by hour of day"></canvas>
                             </div>
@@ -115,15 +112,14 @@ $affiliateJsVersion = (string) @filemtime(dirname(__DIR__) . '/affiliate-program
                         <article class="g-table-card admin-product-cart-panel">
                             <div class="g-table-head">
                                 <h2>Added to cart</h2>
-                                <span class="g-grow"></span>
-                                <span class="g-caption" data-product-cart-meta>Share of cart adds</span>
                             </div>
                             <div class="g-table-scroll">
                                 <table class="g-table">
-                                    <thead><tr><th scope="col">Product</th><th scope="col" class="is-num">Added</th><th scope="col" class="is-num">Checked out</th><th scope="col" class="is-num">Rate</th></tr></thead>
+                                    <thead data-cart-head><tr><th scope="col" aria-sort="none"><button type="button" class="g-th" data-sort="label">Product</button></th><th scope="col" class="is-num" aria-sort="none"><button type="button" class="g-th" data-sort="added">Added</button></th><th scope="col" class="is-num" aria-sort="none"><button type="button" class="g-th" data-sort="checked">Checked out</button></th><th scope="col" class="is-num" aria-sort="none"><button type="button" class="g-th" data-sort="rate">Rate</button></th></tr></thead>
                                     <tbody data-product-cart-rundown><tr class="g-skel-row"><td colspan="4"><span class="ed-skel"></span></td></tr></tbody>
                                 </table>
                             </div>
+                            <div class="g-table-foot"><span data-product-cart-foot></span></div>
                         </article>
                     </div>
                 </main>

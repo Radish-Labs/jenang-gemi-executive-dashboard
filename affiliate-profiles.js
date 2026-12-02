@@ -70,19 +70,27 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const PLATFORM_LABELS = { youtube: 'YouTube', facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok' };
   const platformLabel = (value) => PLATFORM_LABELS[String(value || '').toLowerCase()] || toTitleCase(value);
-  const initials = (name) => String(name || '?').replace(/^(dr|drs|ir|hj|h)\.?\s+/i, '').split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || '?';
+  // The board's initials: the first letter of the first two words ("dr. Rani Fit" -> "DR").
+  const initials = (name) => String(name || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || '?';
   const searchInput = document.querySelector('[data-affiliate-search]');
 
   // Checkouts in the last 30 days and a daily sparkline, from ?action=affiliate_leaderboard.
   const statsFor = (code) => (state.stats?.affiliates || []).find((row) => String(row.code || '').toUpperCase() === String(code || '').toUpperCase()) || null;
+  // The board's 110 x 34 sparkline: twelve points (the 30 days averaged into twelve buckets), 2px inset.
   const sparkline = (values) => {
     if (!values.length) return '';
-    const max = Math.max(1, ...values);
-    const width = 108;
-    const height = 30;
-    const step = values.length > 1 ? width / (values.length - 1) : width;
-    const points = values.map((value, index) => `${(index * step).toFixed(1)},${(height - 2 - (value / max) * (height - 4)).toFixed(1)}`).join(' ');
-    return `<svg class="g-spark" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${points}"/></svg>`;
+    const count = Math.min(12, values.length);
+    const buckets = Array.from({ length: count }, (_, i) => {
+      const from = Math.floor((i * values.length) / count);
+      const to = Math.max(from + 1, Math.floor(((i + 1) * values.length) / count));
+      const slice = values.slice(from, to);
+      return slice.reduce((sum, value) => sum + value, 0) / slice.length;
+    });
+    const max = Math.max(...buckets);
+    const min = Math.min(...buckets);
+    // The board's sparks swing about 15px inside the 34px box (y 8 to 23), not the full height.
+    const points = buckets.map((value, index) => `${((index / Math.max(1, buckets.length - 1)) * 106 + 2).toFixed(1)},${(max === min ? (max ? 15.5 : 26) : 23 - ((value - min) / (max - min)) * 15).toFixed(1)}`).join(' ');
+    return `<svg class="g-spark" width="110" height="34" viewBox="0 0 110 34" aria-hidden="true"><polyline points="${points}"/></svg>`;
   };
   const statsMarkup = (stats) => {
     if (state.statsError) return '<div class="g-affiliate-stats"><span><strong>–</strong><small>Checkouts unavailable</small></span></div>';
@@ -113,19 +121,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const query = String(searchInput?.value || '').trim().toLowerCase();
     const visible = state.affiliates.filter((affiliate) => !query || [affiliate.name, affiliate.code, ...(affiliate.platforms || []), ...(affiliate.products || [])].join(' ').toLowerCase().includes(query));
     if (!visible.length) {
-      affiliateList.innerHTML = '<div class="g-empty-card"><strong>No affiliates match</strong><span>Try a name, code, platform or product.</span></div>';
+      affiliateList.innerHTML = '<div class="g-empty-card"><strong>No affiliates match</strong><span>Try a name, code or social handle.</span></div>';
       return;
     }
 
     affiliateList.innerHTML = visible.map((affiliate, index) => {
-      const urls = affiliate.urls && typeof affiliate.urls === 'object' ? affiliate.urls : {};
       const profileHref = `../affiliate-profile/?code=${encodeURIComponent(affiliate.code || '')}`;
-      const urlLinks = Object.entries(urls).map(([platform, url]) => `
-        <a class="admin-affiliate-url" href="https://jenanggemi.com${escapeHtml(String(url || ''))}" target="_blank" rel="noopener">
-          <span>${escapeHtml(platformLabel(platform))}</span>
-          <code>jenanggemi.com${escapeHtml(String(url || ''))}</code>
-        </a>
-      `).join('');
       const platforms = (Array.isArray(affiliate.platforms) ? affiliate.platforms : []).map(platformLabel).join(' · ');
       const stats = statsFor(affiliate.code);
       const products = (Array.isArray(affiliate.products) ? affiliate.products : []).map((product) => `<span class="ed-chip">${escapeHtml(toTitleCase(product))}</span>`).join('');
@@ -142,7 +143,6 @@ document.addEventListener('DOMContentLoaded', () => {
           </div>
           ${statsMarkup(stats)}
           <div class="g-chip-row">${products || '<span class="g-caption">No products</span>'}</div>
-          <div class="admin-affiliate-url-list">${urlLinks || '<span class="g-caption">No landing pages yet</span>'}</div>
         </article>
       `;
     }).join('');

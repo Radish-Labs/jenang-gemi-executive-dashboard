@@ -19,7 +19,7 @@ expect(html.includes('data-accounting-marketplace-open'), 'Expected receivables 
 expect(html.includes('data-accounting-liquidity-assets-bar'), 'Accounting must expose a liquid-assets composition bar.');
 expect(!html.includes('data-accounting-liquidity-outflow-bar'), 'Going Out must not be rendered as a misleading full-width second bar.');
 expect(html.includes('data-accounting-kpi="liquid-assets"'), 'Accounting must lead with total liquid assets.');
-expect(html.includes('unpaid partner bills'), 'Accounting must explain that unpaid partner bills are expected money.');
+expect(html.includes('unpaid bills owed to us') && script.includes("label: 'Partner bills unpaid'"), 'Accounting must explain that unpaid partner bills are expected money (board copy: unpaid bills owed to us).');
 expect(html.includes('data-accounting-ledger-body'), 'Accounting must expose the unified activity ledger.');
 expect(html.includes('data-accounting-receipt-file') && html.includes('name="receipt_files[]"') && html.includes('multiple') && html.includes('up to 5 PDF or image files'), 'Expense entry must accept up to five PDF or image proof uploads.');
 expect(html.includes('data-accounting-receipt-selection') && script.includes('renderReceiptSelection') && script.includes('admin-accounting-receipt-selection-grid'), 'Receipt selection must show every pending file before the payment is saved.');
@@ -46,9 +46,10 @@ expect(script.includes('restorePendingEntry()'), 'Refreshes must preserve an ent
 expect(script.includes("field.type === 'file'") && script.includes("field.type !== 'file'"), 'Entry refreshes must never read and restore the protected value of a file input.');
 expect(script.includes('if (entrySubmissionPending) return;') && script.includes("'Saved · refresh needed'"), 'A completed entry save must block duplicate submits and remain reported as saved if the follow-up refresh fails.');
 expect(script.includes("buildUrl('activity_ledger'"), 'The UI must load manual and automatic ledger rows together.');
-expect(script.includes('admin-accounting-ledger-field admin-accounting-ledger-category'), 'Ledger rows must show the bookkeeping category in a dedicated column.');
-expect(script.includes('admin-accounting-ledger-field admin-accounting-ledger-note'), 'Ledger rows must show the saved note in a dedicated column.');
-expect(script.includes('data-accounting-receipt-open') && script.includes('Review ${escapeHtml(countLabel)}') && script.includes('Open gallery'), 'Ledger receipts must show the exact stored count and open the receipt gallery.');
+expect(script.includes('<td class="fin-ledger-category">') && html.includes('data-accounting-ledger-sort="category"'), 'Ledger rows must show the bookkeeping category in a dedicated column.');
+expect(script.includes('[row.title, row.subtitle, row.account, row.category, row.note') && script.includes('<textarea name="notes" rows="4">'), 'Saved notes must stay searchable in the ledger and editable in the entry drawer (the Activity ledger board has no note column).');
+expect(script.includes('data-accounting-receipt-open') && script.includes('receipts attached') && script.includes('Review ${escapeHtml(countLabel)}') && script.includes('Open gallery'), 'Ledger receipts must show the exact stored count and open the receipt gallery.');
+expect(script.includes('const LEDGER_PAGE_SIZE = 8;') && html.includes('data-accounting-ledger-pager') && script.includes('entries in ${monthLabel(state.month)}'), 'The Activity ledger must page eight entries at a time with the board\'s "8 of 412 entries in December" footer.');
 expect(script.includes('renderReceiptGalleryControls') && script.includes('receiptGalleryItems[nextIndex]') && script.includes("openDrawer('transaction', String(transactionId))"), 'The receipt gallery must navigate all proofs and let the user add another proof to the payment.');
 expect(script.includes("['http:', 'https:'].includes(parsed.protocol)"), 'Receipt previews must reject unsafe URL protocols.');
 expect(script.includes('const blob = await response.blob()') && script.includes('URL.createObjectURL(blob)'), 'Same-origin receipts must be fetched into a blob preview so frame-blocking headers cannot break the popup.');
@@ -56,8 +57,8 @@ expect(script.includes("multipartBody.append('receipt_files[]'"), 'All receipt f
 expect(script.includes('data-accounting-direct-order-receipt-add') && script.includes("body.set('action', 'attach_direct_order_receipts')"), 'Walk-in and direct-order ledger rows must allow receipts to be attached to the original order.');
 expect(script.includes('data-accounting-edit-receipt-file'), 'The transaction correction drawer must allow a missing receipt to be uploaded.');
 expect(script.includes("kind === 'transaction' && receiptInput instanceof HTMLInputElement"), 'Correction uploads must be limited to transaction receipts.');
-expect(script.includes('receiptButtonsMarkup(row, true)') && script.includes('receiptButtonsMarkup(item)'), 'Every stored receipt must remain visible in both the ledger and correction drawer.');
-expect(script.includes("isBillRecord ? '' : receiptButtonsMarkup(row, true)"), 'Bill-received ledger rows must never expose payment receipt actions.');
+expect(script.includes('ledgerReceiptMarkup(row)') && script.includes('const items = receiptItems(row);') && script.includes('receiptButtonsMarkup(item)'), 'Every stored receipt must remain visible in both the ledger and correction drawer.');
+expect(script.includes("if (String(row.kind || '') === 'bill' || isVoided(row)) return '';"), 'Bill-received ledger rows must never expose payment receipt actions.');
 expect(backend.includes("'entry_type' => 'bill'") && backend.includes("'receipt_url' => ''") && backend.includes("$receiptStatus = 'not_required';"), 'Bill records must be receipt-free in the ledger and persistence layer.');
 expect(script.includes("['expense_paid', 'pay_bill', 'customer_refund']"), 'Proof uploads must be available when a supplier bill is actually paid, not when it is merely received.');
 expect(html.includes('data-accounting-receipt-management-form') && html.includes('Admin login key') && script.includes("action: 'delete_receipt'") && script.includes("body.set('action', 'replace_receipt')"), 'Stored receipts must expose admin-key-protected delete and replacement controls.');
@@ -87,8 +88,8 @@ expect(script.includes("menu.classList.toggle('aligns-left'"), 'Category menus m
 expect(script.includes("--accounting-category-results-max-height"), 'Category menus must cap their list to the visible drawer space.');
 expect(script.includes('payload.bill_allocations = selectedBillRows()'), 'Bill payments must submit each selected invoice allocation.');
 expect(script.includes('A combined transfer can only contain bills from one vendor.'), 'The bill picker must prevent combining unrelated vendors.');
-expect(script.includes('Amount to pay') && script.includes('is-paid-bill'), 'Paid bill records must remain visible as zero-outstanding, visually muted obligations.');
-expect(script.includes('is-bill-payment') && script.includes('admin-accounting-ledger-kind is-payment'), 'Bill payments must be visually distinct from the original bill records.');
+expect(script.includes("['obligation', 'baseline'].includes(impact) ? 'is-muted'") && script.includes('is-paid-bill'), 'Paid bill records must remain visible as zero-outstanding, visually muted obligations.');
+expect(script.includes('is-bill-payment') && script.includes("bill_payment: 'Bill paid'") && script.includes('Bill received · due'), 'Bill payments must be visually distinct from the original bill records.');
 expect(script.includes('focusLedgerEntry') && script.includes('View in ledger'), 'Review actions must reveal and highlight their exact activity-ledger row.');
 expect(script.includes('Is money coming in or going out?') && script.includes('Which big group?') && script.includes('What exactly was it?'), 'Category settings must use the three plain-language hierarchy steps.');
 expect(script.includes('Available for new entries') && script.includes('existing records and reports stay unchanged'), 'Exact categories must expose one clearly named availability control near the top of the editor.');
@@ -127,9 +128,9 @@ expect(css.includes('.admin-accounting-bill-menu') && css.includes('.admin-accou
 expect(/\.admin-accounting-breakdown-body\s*\{[^}]*overflow-y:\s*auto/.test(css), 'Long Accounting breakdowns must scroll inside the modal.');
 
 const flowHtml = fs.readFileSync(path.join(root, 'accounting-flow', 'index.php'), 'utf8');
-expect(flowHtml.includes('How money becomes one trustworthy number'), 'The private Accounting flow page must explain the complete system.');
+expect(flowHtml.includes('Every rupiah comes in from a few places, lands in one ledger'), 'The private Accounting flow page must explain the complete system.');
 expect(flowHtml.includes('Bills are obligations') && flowHtml.includes('Bill payments are cash movements'), 'The flow page must explain why bills and payments are not counted twice.');
-expect(flowHtml.includes('Profit &amp; Loss') && flowHtml.includes('Executive Dashboard') && flowHtml.includes('Wallet operations'), 'The flow page must map Accounting effects onto connected pages.');
+expect(flowHtml.includes('Profit &amp; loss') && flowHtml.includes('Overview') && flowHtml.includes('Wallet operations'), 'The flow page must map Accounting effects onto connected pages.');
 expect(!html.includes('accounting-flow'), 'The standalone Accounting flow URL must not be linked from the Accounting navigation or page.');
 
 process.stdout.write('accounting-overhaul-ui-test: ok\n');

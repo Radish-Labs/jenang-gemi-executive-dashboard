@@ -26,7 +26,7 @@ $adminJsVersion = (string) @filemtime(dirname(__DIR__) . '/partner-admin.js');
     <?php ed4_head(['partner-access.css'], ['ed4/pages-growth.css']); ?>
 </head>
 <body class="admin-body is-dashboard ed-growth g-partner-page">
-    <div class="admin-app admin-app-suite" data-partner-profiles data-partners-endpoint="../api/partners/">
+    <div class="admin-app admin-app-suite" data-partner-profiles data-partners-endpoint="../api/partners/" data-sales-endpoint="../api/partner-sales/">
         <div class="admin-shell">
             <?php render_admin_sidebar('partner'); ?>
 
@@ -47,20 +47,20 @@ $adminJsVersion = (string) @filemtime(dirname(__DIR__) . '/partner-admin.js');
                     <section class="g-table-card partner-directory-shell">
                         <div class="g-table-head">
                             <div class="ed-seg g-tabs" role="group" aria-label="Filter by class">
-                                <button type="button" class="is-active" aria-pressed="true" data-partner-class-filter="all">All <b data-partner-class-count="all">0</b></button>
-                                <button type="button" aria-pressed="false" data-partner-class-filter="B">Stock partners <b data-partner-class-count="B">0</b></button>
-                                <button type="button" aria-pressed="false" data-partner-class-filter="A">Dropshippers <b data-partner-class-count="A">0</b></button>
+                                <button type="button" class="is-active" aria-pressed="true" data-partner-class-filter="all" style="min-width:64px">All <b data-partner-class-count="all">0</b></button>
+                                <button type="button" aria-pressed="false" data-partner-class-filter="B" style="min-width:132px">Stock partners <b data-partner-class-count="B">0</b></button>
+                                <button type="button" aria-pressed="false" data-partner-class-filter="A" style="min-width:118px">Dropshippers <b data-partner-class-count="A">0</b></button>
                             </div>
                             <span class="g-grow"></span>
-                            <label class="g-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input type="search" placeholder="Name, code, brand, SKU" aria-label="Search partners" data-partner-search></label>
+                            <label class="g-search is-300"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input type="search" placeholder="Name, code, brand, SKU" aria-label="Name, code, brand, SKU" data-partner-search></label>
                         </div>
                         <div class="g-table-scroll">
                             <table class="g-table is-stack partner-directory-table">
-                                <thead><tr><th scope="col">Partner</th><th scope="col">Code</th><th scope="col">Class</th><th scope="col">Billing</th><th scope="col">Brands</th><th scope="col" class="is-num">Products</th><th scope="col" class="is-num">SKUs</th><th scope="col"><span class="ed-sr">Actions</span></th></tr></thead>
+                                <thead data-partner-head><tr><th scope="col" aria-sort="none"><button type="button" class="g-th" data-sort="name">Partner</button></th><th scope="col" aria-sort="none"><button type="button" class="g-th" data-sort="code">Code</button></th><th scope="col" aria-sort="none"><button type="button" class="g-th" data-sort="cls">Class</button></th><th scope="col" aria-sort="none"><button type="button" class="g-th" data-sort="billing">Billing</button></th><th scope="col" class="is-num" aria-sort="none"><button type="button" class="g-th" data-sort="skus">SKUs</button></th><th scope="col" class="is-num" aria-sort="none"><button type="button" class="g-th" data-sort="owed">Balance</button></th><th scope="col" aria-sort="none"><button type="button" class="g-th" data-sort="last">Last order</button></th><th scope="col"><span class="ed-sr">Open</span></th></tr></thead>
                                 <tbody class="partner-directory-list" data-partner-list><tr class="g-skel-row"><td colspan="8"><span class="ed-skel"></span></td></tr><tr class="g-skel-row"><td colspan="8"><span class="ed-skel"></span></td></tr></tbody>
                             </table>
                         </div>
-                        <div class="g-table-foot"><span data-partner-foot></span><span class="ed-sr" data-partner-count>0</span></div>
+                        <div class="g-table-foot"><span data-partner-foot></span><span class="ed-sr" data-partner-count>0</span><span class="g-grow"></span><div class="g-pager" data-partner-pager hidden><button type="button" class="g-page-btn" data-partner-page="-1" aria-label="Previous page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button><span data-partner-page-text>1 / 1</span><button type="button" class="g-page-btn" data-partner-page="1" aria-label="Next page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div></div>
                     </section>
                 </main>
             </div>

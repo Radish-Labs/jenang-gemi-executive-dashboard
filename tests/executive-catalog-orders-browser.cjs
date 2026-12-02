@@ -29,15 +29,17 @@ const orders=[1,2,3].map(i=>({order_id:`SAMPLE-${i}`,order_create_time:'2026-09-
  for(const theme of ['dark','light']){await page.evaluate(t=>document.documentElement.dataset.adminTheme=t,theme);await page.waitForTimeout(800);await page.screenshot({path:path.join(__dirname,`../verification/ui/catalog-${theme}.png`)});}
  await page.setViewportSize({width:390,height:844});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Catalog mobile width');await page.screenshot({path:path.join(__dirname,'../verification/ui/catalog-mobile.png')});
  await page.setViewportSize({width:1440,height:1050});await page.goto(base+'/dashboard/?view=orders');await page.locator('[data-order-detail-url]').first().waitFor();
- assert.equal(await page.locator('[data-order-detail-url]').count(),3);assert(await page.locator('[data-confirm-order-payment="SAMPLE-2"]').count()===1,'Unpaid direct order action retained');
+ assert.equal(await page.locator('[data-order-detail-url]').count(),2,'Orders board: the Not canceled tab is selected on open');assert(await page.locator('[data-confirm-order-payment="SAMPLE-2"]').count()===1,'Unpaid direct order action retained');
  await page.locator('[data-orders-cancellation-quick] [data-toggle-order-cancellation="canceled"]').click();await page.waitForFunction(()=>document.querySelectorAll('[data-order-detail-url]').length===1);
  assert.match(await page.locator('[data-order-detail-url]').getAttribute('data-order-detail-url'),/SAMPLE-3/);
- await page.locator('[data-orders-cancellation-quick] [data-toggle-order-cancellation="canceled"]').click();
- await page.locator('[data-orders-filter-open]').click();await page.locator('[data-orders-filter-modal]').waitFor({state:'visible'});assert(await page.locator('.admin-orders-filter-card').evaluate(e=>e.scrollWidth<=e.clientWidth),'Filter dialog fits its container');
- await page.locator('[data-orders-quick-range="month"]').click();await page.locator('[data-orders-filter-close][aria-label="Close order filters"]').last().click();
+ await page.locator('[data-orders-cancellation-quick] [data-toggle-order-cancellation="active"]').click();await page.waitForFunction(()=>document.querySelectorAll('[data-order-detail-url]').length===2);
+ // Orders board: the Date filter opens the shared date picker; "This month" sets the range the CSV export needs.
+ await page.locator('[data-orders-date-range]').click();await page.locator('[data-dr-preset]').filter({hasText:'This month'}).click();await page.locator('[data-dr-apply]').click();
+ assert.match(await page.locator('[data-orders-date-range-label]').innerText(),/–|Today/,'The Date filter names the chosen range');
+ await page.locator('[data-orders-product-filter]').click();await page.locator('[data-orders-product-pop]').waitFor({state:'visible'});assert(await page.locator('[data-orders-product-pop]').evaluate(e=>e.getBoundingClientRect().right<=innerWidth),'Product filter fits the window');await page.keyboard.press('Escape');
  const csv=page.waitForEvent('download');await page.locator('[data-orders-export]').click();assert.match((await csv).suggestedFilename(),/\.csv$/);
  for(const theme of ['dark','light']){await page.evaluate(t=>document.documentElement.dataset.adminTheme=t,theme);await page.waitForTimeout(800);await page.screenshot({path:path.join(__dirname,`../verification/ui/all-orders-${theme}.png`)});}
- await page.locator('[data-orders-filter-open]').click();await page.screenshot({path:path.join(__dirname,'../verification/ui/all-orders-filters.png')});await page.keyboard.press('Escape');
+ await page.locator('[data-orders-product-filter]').click();await page.screenshot({path:path.join(__dirname,'../verification/ui/all-orders-filters.png')});await page.keyboard.press('Escape');
  await page.setViewportSize({width:390,height:844});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Orders mobile width');await page.screenshot({path:path.join(__dirname,'../verification/ui/all-orders-mobile.png')});
  await page.setViewportSize({width:1440,height:1050});await page.goto(base+'/dashboard/?view=store-ops');await page.waitForFunction(()=>document.querySelector('[data-store-ops-metric="fulfilled_today"]').textContent==='1');
  opsCount=2;await page.waitForFunction(()=>document.querySelector('[data-store-ops-metric="fulfilled_today"]').textContent==='2');assert(opsReads>=2,'Automatic refresh reads new activity');

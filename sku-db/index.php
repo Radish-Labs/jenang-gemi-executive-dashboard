@@ -126,7 +126,6 @@ $iconClose = $icon('<path d="M6 6l12 12M18 6 6 18"/>');
                     </div>
                     <div class="admin-topbar-actions" data-admin-home-chrome>
                         <?php if (!$createView): ?>
-                            <a class="ed-frame-btn admin-sku-costs-link" href="../product-costs/" aria-label="Open Product Costs"><?php echo $iconBox; ?><span>Product costs</span></a>
                             <button type="button" class="ed-frame-btn admin-download-pdf-btn" data-download-approved-live-pdf disabled><?php echo $iconDownload; ?><span>Export PDF</span></button>
                             <a class="ed-frame-btn is-primary" href="./?create=1"><?php echo $iconPlus; ?><span>Create SKU</span></a>
                         <?php endif; ?>
@@ -191,7 +190,6 @@ $iconClose = $icon('<path d="M6 6l12 12M18 6 6 18"/>');
                                             <th scope="col">Volume</th>
                                             <th scope="col" class="is-num">Astra</th>
                                             <th scope="col">Shipping</th>
-                                            <th scope="col" title="Skip scan: Store Ops packs it without scanning">Skip</th>
                                             <th scope="col" class="is-num">Stock</th>
                                             <th scope="col" class="is-num">Trigger</th>
                                             <th scope="col" class="is-num">COGS</th>
@@ -200,14 +198,18 @@ $iconClose = $icon('<path d="M6 6l12 12M18 6 6 18"/>');
                                         </tr>
                                         </thead>
                                         <tbody data-sku-table-body>
-                                        <tr><td colspan="14" class="pp-table-empty"><span class="ed-spin" aria-hidden="true"></span> Loading SKUs…</td></tr>
+                                        <tr><td colspan="13" class="pp-table-empty"><span class="ed-spin" aria-hidden="true"></span> Loading SKUs…</td></tr>
                                         </tbody>
                                     </table>
                                 </div>
                                 <div class="pp-card-foot">
                                     <span><span data-sku-visible-count>0</span> of <span data-sku-total-count>0</span> SKUs</span>
                                     <span class="pp-grow"></span>
-                                    <span>Click a SKU or tag to copy it</span>
+                                    <span class="pp-pager" data-sku-pager hidden>
+                                        <button type="button" class="pp-page-btn" data-sku-page-prev aria-label="Previous page" disabled><?php echo $icon('<path d="M15 6l-6 6 6 6"/>'); ?></button>
+                                        <span data-sku-page-text>1 / 1</span>
+                                        <button type="button" class="pp-page-btn" data-sku-page-next aria-label="Next page"><?php echo $icon('<path d="m9 6 6 6-6 6"/>'); ?></button>
+                                    </span>
                                 </div>
                             </div>
 
@@ -282,7 +284,7 @@ $iconClose = $icon('<path d="M6 6l12 12M18 6 6 18"/>');
                                     <label class="pp-field"><span>Flavour</span><select class="admin-select" name="flavor_id" data-flavor-select required></select></label>
                                     <label class="pp-field"><span>Unit</span><select class="admin-select" name="unit_id" data-unit-select required></select></label>
                                     <label class="pp-field"><span>Volume</span><input type="text" name="volume" inputmode="decimal" placeholder="500" required class="is-mono"><small>Whole or one decimal, like 15 or 15.2</small></label>
-                                    <label class="pp-field"><span>ASTRA</span><input type="number" name="astra" min="0.01" step="0.01" placeholder="15" required><small>The base stock unit this size draws from</small></label>
+                                    <label class="pp-field"><span>ASTRA</span><input type="number" name="astra" min="0.01" step="0.01" placeholder="15" required class="is-mono"><small>The base stock unit this size draws from</small></label>
                                     <label class="pp-field is-wide admin-sku-builder-tag"><span>Tag</span><input type="text" name="tag" maxlength="50" placeholder="SYRUP_MATCHA_500" required class="is-mono"><small>Shown on pick lists and labels</small></label>
                                 </div>
                                 <p class="admin-form-error" data-setup-error hidden></p>
@@ -293,10 +295,10 @@ $iconClose = $icon('<path d="M6 6l12 12M18 6 6 18"/>');
                                     <h2>Stock and money</h2>
                                 </div>
                                 <div class="pp-fields is-4">
-                                    <label class="pp-field"><span>Starting stock</span><input type="number" name="starting_stock" min="0" step="1" placeholder="100" required></label>
-                                    <label class="pp-field"><span>Stock trigger</span><input type="number" name="stock_trigger" min="0" step="1" placeholder="20" required><small>Warn when stock falls below</small></label>
-                                    <label class="pp-field"><span>COGS</span><span class="pp-affix"><b>Rp</b><input type="number" name="cogs" min="0" step="0.01" placeholder="0"></span></label>
-                                    <label class="pp-field"><span>Sale price</span><span class="pp-affix"><b>Rp</b><input type="number" name="sale_price" min="0" step="0.01" placeholder="0"></span></label>
+                                    <label class="pp-field"><span>COGS</span><span class="pp-affix"><b>Rp</b><input type="text" name="cogs" inputmode="decimal" autocomplete="off" placeholder="0" class="is-mono" data-rupiah-input></span></label>
+                                    <label class="pp-field"><span>Sale price</span><span class="pp-affix"><b>Rp</b><input type="text" name="sale_price" inputmode="decimal" autocomplete="off" placeholder="0" class="is-mono" data-rupiah-input></span></label>
+                                    <label class="pp-field"><span>Stock trigger</span><input type="number" name="stock_trigger" min="0" step="1" placeholder="20" required class="is-mono"><small>Warn when stock falls below</small></label>
+                                    <label class="pp-field"><span>Starting stock</span><input type="number" name="starting_stock" min="0" step="1" placeholder="100" required class="is-mono"></label>
                                 </div>
                                 <p class="admin-form-error" data-apply-error hidden></p>
                             </form>
@@ -304,13 +306,13 @@ $iconClose = $icon('<path d="M6 6l12 12M18 6 6 18"/>');
                             <section class="pp-card pp-form-card" aria-labelledby="sku-shipping-title">
                                 <div class="pp-form-head">
                                     <h2 id="sku-shipping-title">Shipping size</h2>
-                                    <p>Used for courier rates on the websites. Enter all three sizes or leave them empty.</p>
+                                    <p>Used for courier rates on the websites</p>
                                 </div>
                                 <div class="pp-fields is-4">
                                     <label class="pp-field"><span>Length</span><span class="pp-affix"><b>cm</b><input form="sku-setup-form" type="number" name="package_length_cm" min="0.01" step="0.01" placeholder="24"></span></label>
                                     <label class="pp-field"><span>Width</span><span class="pp-affix"><b>cm</b><input form="sku-setup-form" type="number" name="package_width_cm" min="0.01" step="0.01" placeholder="16"></span></label>
                                     <label class="pp-field"><span>Height</span><span class="pp-affix"><b>cm</b><input form="sku-setup-form" type="number" name="package_height_cm" min="0.01" step="0.01" placeholder="8"></span></label>
-                                    <label class="pp-field"><span>Packed weight</span><span class="pp-affix"><b>g</b><input form="sku-setup-form" type="number" name="astra_weight_grams" min="1" step="1" placeholder="Inherit"></span><small>For the base SKU; others inherit it</small></label>
+                                    <label class="pp-field"><span>Weight</span><span class="pp-affix"><b>g</b><input form="sku-setup-form" type="number" name="astra_weight_grams" min="1" step="1" placeholder="Inherit" title="Packed weight of the base SKU; sizes on the same ASTRA inherit it"></span></label>
                                 </div>
                             </section>
                         </div>
@@ -381,8 +383,7 @@ $iconClose = $icon('<path d="M6 6l12 12M18 6 6 18"/>');
             </div>
             <div class="admin-sku-actions admin-barcode-modal-actions">
                 <button type="button" class="admin-primary-btn admin-barcode-download-button" data-download-selected-barcode>
-                    <?php echo $iconDownload; ?>
-                    <span>Download barcode</span>
+                    <span>Download SVG</span>
                 </button>
                 <button type="button" class="admin-ghost-btn" data-close-barcode-modal>Close</button>
             </div>
@@ -602,12 +603,12 @@ $iconClose = $icon('<path d="M6 6l12 12M18 6 6 18"/>');
                 <div class="admin-modal-head">
                     <div>
                         <h3 id="sku-shipping-dialog-title" data-shipping-title>Shipping profile</h3>
-                        <p>Enter the packed weight represented by this SKU's existing ASTRA value. Shipping settings never change ASTRA.</p>
+                        <p data-shipping-sub>Weight is shared with SKUs on the same ASTRA</p>
                     </div>
                 </div>
                 <form class="admin-sku-form-grid pp-form-grid is-3" data-shipping-form>
                     <input type="hidden" name="sku">
-                    <div class="pp-facts admin-sku-full-span">
+                    <div class="pp-facts admin-sku-full-span" hidden>
                         <label class="pp-fact">
                             <span>SKU</span>
                             <input type="text" name="sku_display" readonly>
@@ -626,7 +627,7 @@ $iconClose = $icon('<path d="M6 6l12 12M18 6 6 18"/>');
                         </label>
                     </div>
                     <label class="admin-sku-full-span">
-                        <span>Base SKU packed weight</span>
+                        <span>Packed weight of the base SKU</span>
                         <span class="pp-affix is-suffix"><b>g</b><input type="number" name="astra_weight_grams" min="1" step="1" required></span>
                     </label>
                     <label class="admin-sku-full-span pp-fact is-inline">
@@ -634,18 +635,17 @@ $iconClose = $icon('<path d="M6 6l12 12M18 6 6 18"/>');
                         <input type="text" name="unit_weight_display" readonly>
                     </label>
                     <label>
-                        <span>Length · optional</span>
+                        <span>Length</span>
                         <span class="pp-affix is-suffix"><b>cm</b><input type="number" name="package_length_cm" min="0.01" step="0.01"></span>
                     </label>
                     <label>
-                        <span>Width · optional</span>
+                        <span>Width</span>
                         <span class="pp-affix is-suffix"><b>cm</b><input type="number" name="package_width_cm" min="0.01" step="0.01"></span>
                     </label>
                     <label>
-                        <span>Height · optional</span>
+                        <span>Height</span>
                         <span class="pp-affix is-suffix"><b>cm</b><input type="number" name="package_height_cm" min="0.01" step="0.01"></span>
                     </label>
-                    <p class="admin-muted-copy admin-sku-full-span">Packed weight is shared only with related SKUs that already have the same ASTRA. For example, a 30-sachet SKU with ASTRA 15 weighs twice the configured 15-sachet packed weight. Dimensions apply only to the matching package volume. If you use dimensions, enter all three.</p>
                     <div class="admin-sku-actions">
                         <button type="submit" class="admin-primary-btn">Save shipping</button>
                         <button type="button" class="admin-ghost-btn" data-close-shipping-modal>Cancel</button>
@@ -666,7 +666,7 @@ $iconClose = $icon('<path d="M6 6l12 12M18 6 6 18"/>');
             </div>
             <form class="admin-sku-form-grid pp-form-grid" data-inventory-form>
                 <input type="hidden" name="sku">
-                <div class="pp-facts admin-sku-full-span">
+                <div class="pp-facts admin-sku-full-span" hidden>
                     <label class="pp-fact">
                         <span>SKU</span>
                         <input type="text" name="sku_display" readonly>
@@ -685,8 +685,8 @@ $iconClose = $icon('<path d="M6 6l12 12M18 6 6 18"/>');
                     </label>
                 </div>
                 <div class="admin-sku-full-span pp-seg is-fill" role="radiogroup" aria-label="Change type" data-inventory-modes>
-                    <button type="button" role="radio" aria-checked="true" data-inventory-mode="set_total">Set</button>
-                    <button type="button" role="radio" aria-checked="false" data-inventory-mode="add_stock">Add</button>
+                    <button type="button" role="radio" aria-checked="false" data-inventory-mode="set_total">Set</button>
+                    <button type="button" role="radio" aria-checked="true" data-inventory-mode="add_stock">Add</button>
                     <button type="button" role="radio" aria-checked="false" data-inventory-mode="subtract_stock">Subtract</button>
                 </div>
                 <label class="ed-sr">
@@ -698,7 +698,7 @@ $iconClose = $icon('<path d="M6 6l12 12M18 6 6 18"/>');
                     </select>
                 </label>
                 <label class="pp-inventory-qty">
-                    <span>New base stock units</span>
+                    <span>New base stock</span>
                     <input type="number" name="new_stock" min="0" step="1" required>
                 </label>
                 <label class="pp-inventory-qty" data-inventory-add-wrap hidden>

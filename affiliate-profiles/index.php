@@ -45,7 +45,7 @@ $profilesJsVersion = (string) @filemtime(dirname(__DIR__) . '/affiliate-profiles
                 <main class="admin-layout">
                     <label class="g-search is-wide">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
-                        <input type="search" data-affiliate-search placeholder="Name, code, platform or product" aria-label="Search affiliates">
+                        <input type="search" data-affiliate-search placeholder="Name, code or social handle" aria-label="Find an affiliate">
                     </label>
                     <section class="g-affiliate-grid" data-affiliate-list aria-live="polite">
                         <div class="g-affiliate-card is-skeleton"><span class="ed-skel"></span><span class="ed-skel"></span><span class="ed-skel"></span></div>

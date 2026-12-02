@@ -39,4 +39,7 @@ expect(styles.includes('.product-catalog-result-icon') && styles.includes('backg
 expect(!page.includes('<p>'), 'The new workspace must avoid body-copy paragraphs.');
 expect(styles.includes('@media (max-width: 620px)'), 'The catalog must adapt to mobile screens.');
 
+// Product performance loads the whole catalog with one product_performance request and keeps the
+// per-product product_analytics requests only as the fallback when that request fails.
+expect(script.includes("action: 'product_performance'") && script.includes('previous_start_date') && script.includes("action: 'product_analytics'") && script.includes('const missing = state.catalog.filter((product) => !stats.has(product.key))'), 'Product performance must use the batch request with the per-product fallback.');
 console.log('product-breakdown-catalog-ui-test: ok');

@@ -140,6 +140,13 @@ try {
             'metrics' => jg_website_metrics($pdo),
         ]);
     }
+    if ($method === 'GET' && $action === 'recent') {
+        jg_website_orders_json(['ok' => true] + jg_website_recent_orders(
+            $pdo,
+            trim((string) ($_GET['platform'] ?? '')),
+            (int) ($_GET['limit'] ?? 5)
+        ));
+    }
     if ($method === 'GET' && $action === 'metrics') {
         $platform = trim((string) ($_GET['platform'] ?? ''));
         $year = (int) ($_GET['year'] ?? 0);

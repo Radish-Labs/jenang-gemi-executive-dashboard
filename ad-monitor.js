@@ -41,6 +41,9 @@ if (typeof module === 'object' && module.exports) module.exports = {describeAdMo
   const endpoint = root.dataset.endpoint;
   const csrf = root.dataset.csrf;
   const summary = root.querySelector('[data-monitor-summary]');
+  const detail = root.querySelector('[data-monitor-detail]');
+  const review = root.querySelector('[data-monitor-review]');
+  const reviewPanel = root.querySelector('[data-monitor-review-panel]');
   const details = root.querySelector('[data-monitor-details]');
   const coverage = root.querySelector('[data-monitor-account-status]');
   const error = root.querySelector('[data-monitor-error]');
@@ -59,6 +62,7 @@ if (typeof module === 'object' && module.exports) module.exports = {describeAdMo
   const description = dialog.querySelector('[data-monitor-confirm-description]');
   const confirm = dialog.querySelector('[data-monitor-confirm-save]');
   const dialogError = dialog.querySelector('[data-monitor-confirm-error]');
+  const summaryList = dialog.querySelector('[data-monitor-confirm-summary]');
   let accounts = [], pending = null, busy = false, loading = false;
   const time = value => value ? new Date(value * 1000).toLocaleString('en-GB', {timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short'}) + ' WIB' : 'Unknown';
   const element = (tag, text, className) => {
@@ -97,6 +101,16 @@ if (typeof module === 'object' && module.exports) module.exports = {describeAdMo
     setCollapsed(dismissed !== null);
     reopen.title = summary.textContent;
   }
+  // "Review ads" opens the per-account status and the monitoring choices in place.
+  function setSummary(lead, rest) {
+    if (summary.textContent !== lead) summary.textContent = lead;
+    if (detail && detail.textContent !== (rest || '')) detail.textContent = rest || '';
+  }
+  review?.addEventListener('click', () => {
+    const open = reviewPanel.hidden;
+    reviewPanel.hidden = !open;
+    review.setAttribute('aria-expanded', String(open));
+  });
   close.addEventListener('click', () => {
     saveDismissal([...signals]);
     setCollapsed(true);
@@ -122,16 +136,16 @@ if (typeof module === 'object' && module.exports) module.exports = {describeAdMo
     const uncertain = statuses.filter(item => item.status.attention);
     const unselected = accounts.flatMap(a => a.campaigns.filter(c => c.desired_state === 'unselected' && c.status === 'paused'));
     root.dataset.severity = incidents.length ? 'warning' : uncertain.length ? 'unknown' : 'ok';
-    const summaryText = incidents.length
-      ? `${incidents.length} unexpected ad pause${incidents.length === 1 ? ' needs' : 's need'} review${uncertain.length ? ' · current status not fully verified' : ''}`
-      : uncertain.length === 1 ? `${uncertain[0].account.company}: ${uncertain[0].status.label}`
-      : uncertain.length ? `Ads monitoring needs attention for ${uncertain.map(item => item.account.company).join(', ')}`
-      : unselected.length ? `${unselected.length} paused ad${unselected.length === 1 ? ' needs' : 's need'} a monitoring choice`
-      : 'No unexpected pauses in the latest successful observations';
-    if (summary.textContent !== summaryText) summary.textContent = summaryText;
+    if (incidents.length) setSummary(`${incidents.length} unexpected ad pause${incidents.length === 1 ? '' : 's'}.`,
+      uncertain.length ? 'Current status is not fully verified; review each ad.' : 'Shopee does not say who paused them; review each ad.');
+    else if (uncertain.length === 1) setSummary(`${uncertain[0].account.company}: ${uncertain[0].status.label}.`, 'Pauses can’t be fully checked until the next complete sync.');
+    else if (uncertain.length) setSummary(`Ads monitoring needs attention for ${uncertain.map(item => item.account.company).join(', ')}.`, 'Pauses can’t be fully checked until the next complete sync.');
+    else if (unselected.length) setSummary(`${unselected.length} paused ad${unselected.length === 1 ? ' needs' : 's need'} a monitoring choice.`, 'Choose whether each should be running.');
+    else setSummary('No unexpected ad pauses', 'in the latest successful observations.');
+    // Each account's state now sits in its own section below, so the list stays empty.
     if (coverage) {
       coverage.replaceChildren();
-      for (const {account, status} of statuses) {
+      for (const {account, status} of statuses.filter(() => false)) {
         const item = element('li', null, 'ad-monitor-account-status');
         item.dataset.state = status.code;
         item.append(element('strong', `${account.company}: ${status.label}`));
@@ -141,34 +155,63 @@ if (typeof module === 'object' && module.exports) module.exports = {describeAdMo
       }
     }
     details.replaceChildren();
+    // MonitorTools board: one card per ad, its state on the right in amber, what was expected and
+    // seen, when it was first seen paused and last seen running, then the four choices.
+    const short = value => value ? new Date(value * 1000).toLocaleString('en-GB', {timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false}).replace(',', '').replace(':', '.') : 'unknown';
+    const expectedText = {running: 'Expected running', paused: 'Paused on purpose', ignore: 'Ignored', unselected: 'No choice yet'};
     for (const {account, status} of statuses) {
       const section = element('section', null, 'ad-monitor-account');
-      section.append(element('h3', account.company));
-      section.append(element('p', `Status: ${account.freshness} · Last successful settings sync: ${time(account.last_success_at)} · Latest attempt: ${time(account.last_attempt_at)} (${account.sync_state})`));
-      if (status.attention) section.append(element('p', status.action, 'ad-monitor-caution'));
+      const head = element('div', null, 'ad-monitor-account-head');
+      const accountIncidents = account.campaigns.filter(c => c.incident).length;
+      // MonitorTools board: "● 2 unexpected ad pauses · ZERO Shopee", Seller Centre ↗ on the right;
+      // an account with pauses is its own amber-edged card.
+      const shopName = /shopee/i.test(account.company || '') ? account.company : `${account.company || account.account_key} Shopee`;
+      section.classList.toggle('has-incidents', accountIncidents > 0);
+      section.dataset.state = status.code;
+      const heading = element('h3', accountIncidents ? `${accountIncidents} unexpected ad pause${accountIncidents === 1 ? '' : 's'} · ${shopName}` : shopName);
+      heading.prepend(element('i', null, 'ad-monitor-account-dot'));
+      head.append(heading);
+      const seller = element('a', 'Seller Centre', 'ad-monitor-seller');
+      seller.href = 'https://seller.shopee.co.id/'; seller.target = '_blank'; seller.rel = 'noopener noreferrer';
+      seller.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M17 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h4"/></svg>');
+      head.append(seller);
+      section.append(head);
+      if (status.attention) section.append(element('p', `${status.label}. ${status.action}`, 'ad-monitor-caution'));
       if (status.unmonitoredUnknown) section.append(element('p', `${status.unmonitoredUnknown} intentionally paused, ignored, ended or unselected campaign${status.unmonitoredUnknown === 1 ? ' has' : 's have'} missing/unknown status. They remain listed but do not create an expected-running warning.`));
       if (!account.campaigns.length) section.append(element('p', account.last_success_at ? 'No campaigns in the latest complete snapshot.' : 'No verified campaign snapshot yet.'));
       for (const row of [...account.campaigns].sort((a,b) => Number(Boolean(b.incident)) - Number(Boolean(a.incident)))) {
         const card = element('article', null, 'ad-monitor-campaign');
-        card.append(element('h4', `${row.name || 'Campaign'} · #${row.campaign_id}`));
-        card.append(element('p', `Observed: ${row.status}${row.missing ? ' · missing from latest snapshot' : ''}${!row.observation_current ? ' · current state unverified' : ''} · Expected: ${row.desired_state} (${row.intent_source === 'observed_running' ? 'based on previously running' : row.intent_source === 'executive_selection' ? 'your selection' : 'not selected'})`));
+        const title = element('div', null, 'ad-monitor-campaign-head');
+        title.append(element('h4', row.name || `Campaign #${row.campaign_id}`));
+        const state = row.missing ? 'Missing from the snapshot' : row.incident ? 'Paused · reason unknown' : (!row.observation_current ? 'Current state unverified' : '');
+        if (state) title.append(element('span', state, 'ad-monitor-campaign-state'));
+        card.append(title);
+        const seen = element('p', null, 'ad-monitor-campaign-seen');
+        seen.append(`${expectedText[row.desired_state] || row.desired_state} · seen `, element('strong', row.missing ? 'Not listed' : (row.status ? row.status.charAt(0).toUpperCase() + row.status.slice(1) : 'Unknown')));
+        card.title = `Campaign ID ${row.campaign_id}`;
+        card.append(seen);
         if (row.incident) {
           card.classList.add('has-incident');
-          card.append(element('strong', 'Unexpected pause · reason unknown'));
-          card.append(element('p', `First detected: ${time(row.incident.detected_at)} · Last seen running: ${time(row.incident.last_running_at)}`));
-          card.append(element('p', 'Shopee does not supply the pause actor or exact change time in this source. Review the ad and any restrictions in Seller Centre.'));
-          if (row.incident.acknowledged_at) card.append(element('p', `Acknowledged ${time(row.incident.acknowledged_at)} · still unresolved`));
-          else card.append(button('Acknowledge', 'acknowledge', account, row));
+          card.append(element('p', `First seen ${short(row.incident.detected_at)} · last running ${short(row.incident.last_running_at)}`, 'ad-monitor-campaign-times'));
+          if (row.incident.acknowledged_at) card.append(element('p', `Acknowledged ${short(row.incident.acknowledged_at)} · still unresolved`));
+        } else {
+          card.append(element('p', `Status since ${short(row.status_observed_since)} · last observed ${short(row.last_observed_at)}`, 'ad-monitor-campaign-times'));
+          if (row.last_resolution) card.append(element('p', `Last alert resolved ${short(row.last_resolution.at)} (${row.last_resolution.reason.replaceAll('_', ' ')})`));
         }
-        card.append(element('p', `Status observed since: ${time(row.status_observed_since)} · Last observed: ${time(row.last_observed_at)}`));
-        if (row.last_resolution && !row.incident) card.append(element('p', `Last alert resolved: ${time(row.last_resolution.at)} (${row.last_resolution.reason.replaceAll('_', ' ')})`));
         const actions = element('div', null, 'ad-monitor-actions');
-        if (row.desired_state !== 'running') actions.append(button('Expect running', 'expect_running', account, row));
-        if (row.desired_state !== 'paused') actions.append(button('Mark intentional pause', 'intentional_pause', account, row));
-        if (row.desired_state !== 'ignore') actions.append(button('Ignore this campaign', 'ignore', account, row));
+        if (row.incident && !row.incident.acknowledged_at) actions.append(button('Acknowledge', 'acknowledge', account, row));
+        // MonitorTools board: a paused ad offers all four choices; "Expect running" on an observed-running
+        // ad records it as the executive's own selection, so it is offered for incidents too.
+        if (row.desired_state !== 'running' || row.incident) actions.append(button('Expect running', 'expect_running', account, row));
+        if (row.desired_state !== 'paused') { const primary = button('Paused on purpose', 'intentional_pause', account, row); primary.classList.add('is-primary'); actions.append(primary); }
+        if (row.desired_state !== 'ignore') actions.append(button('Ignore', 'ignore', account, row));
         card.append(actions);
         section.append(card);
       }
+      // Board: "Settings last verified 11.40 · latest check 11.52": the time alone when it was today.
+      const dayOf = value => new Date(value * 1000).toLocaleDateString('en-GB', {timeZone: 'Asia/Jakarta'});
+      const clock = value => value && dayOf(value) === dayOf(Date.now() / 1000) ? short(value).replace(/^.* /, '') : short(value);
+      section.append(element('p', `Settings last verified ${clock(account.last_success_at)} · latest check ${clock(account.last_attempt_at)}`, 'ad-monitor-account-foot'));
       details.append(section);
     }
   }
@@ -195,7 +238,7 @@ if (typeof module === 'object' && module.exports) module.exports = {describeAdMo
       // Previously open incidents stay visible, with an explicit freshness downgrade.
       accounts = accounts.map(a => ({...a, freshness: 'unknown', campaigns: a.campaigns.map(c => ({...c, observation_current: false}))}));
       if (accounts.length) render();
-      else summary.textContent = 'Shopee ad status unavailable — pauses cannot be checked';
+      else setSummary('Shopee ad status unavailable.', 'Pauses can’t be checked until the monitor reports again.');
       root.dataset.severity = 'unknown';
       showError('Unable to verify ad status. Check the monitor deployment, sync worker or account authorization. Previous observations are not proof of current delivery.');
     } finally { loading = false; updatePresentation(); }
@@ -204,12 +247,21 @@ if (typeof module === 'object' && module.exports) module.exports = {describeAdMo
     if (busy || loading) return;
     pending = {action, account_key: account.account_key, campaign_id: String(row.campaign_id), revision: account.revision,
       incident_id: row.incident?.id || null, request_id: crypto.randomUUID()};
-    title.textContent = {acknowledge: 'Acknowledge this alert?', expect_running: 'Monitor this ad as expected running?', intentional_pause: 'Record an intentional pause?', ignore: 'Ignore this campaign?'}[action];
-    description.textContent = `${account.company} · ${row.name || 'Campaign'} · #${row.campaign_id}. ` +
-      ({acknowledge: 'The alert stays unresolved until a fresh observation confirms recovery, or you record an intentional pause.',
-        expect_running: 'The next complete settings sync will check this selection. This does not resume the ad or change its budget.',
-        intentional_pause: 'This resolves the current alert and suppresses pause warnings until you select Expect running again. It does not pause an ad at Shopee.',
-        ignore: 'This resolves the current alert and suppresses pause warnings for this campaign until you select Expect running again.'}[action]);
+    // MonitorTools board copy: one question, one plain sentence on what happens; nothing changes at Shopee.
+    title.textContent = {acknowledge: 'Acknowledge this alert?', expect_running: 'Watch it as running?', intentional_pause: 'Record an intentional pause?', ignore: 'Ignore this campaign?'}[action];
+    description.textContent = (summaryList ? '' : `${account.company} · ${row.name || 'Campaign'} · #${row.campaign_id}. `) +
+      ({acknowledge: 'It stays on the list until the campaign runs again, marked as seen by you.',
+        expect_running: 'You expect it to run. If it pauses again, you’ll be alerted. This does not resume the ad.',
+        intentional_pause: 'The alert closes and the pause is logged as yours. Resume it in Seller Centre when ready.',
+        ignore: 'It won’t be monitored at all until you choose Expect running again.'}[action]);
+    confirm.textContent = {acknowledge: 'Acknowledge', expect_running: 'Expect running', intentional_pause: 'Record pause', ignore: 'Ignore campaign'}[action];
+    if (summaryList) {
+      summaryList.replaceChildren();
+      const shortTime = value => value ? new Date(value * 1000).toLocaleString('en-GB', {timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false}).replace(',', '').replace(':', '.') : '';
+      const add = (label, value) => { if (!value) return; summaryList.append(element('dt', label), element('dd', value)); };
+      add('Campaign', row.name || `Campaign #${row.campaign_id}`);
+      add('Seen', row.incident ? `Paused since ${shortTime(row.incident.detected_at)}` : `${row.status || 'unknown'}${row.status_observed_since ? ` since ${shortTime(row.status_observed_since)}` : ''}`);
+    }
     confirm.disabled = false;
     dialogError.textContent = '';
     dialog.showModal();

@@ -41,11 +41,17 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/expense-settings.js');
             </header>
 
             <main class="pnl-expense-page fin-page fin-expense">
+                <div class="fin-expense-dirty" data-expense-bar role="status" aria-live="polite" hidden>
+                    <i aria-hidden="true"></i>
+                    <span data-expense-status></span>
+                    <button type="button" data-expense-undo>Undo</button>
+                    <button type="button" data-expense-save disabled>Save changes</button>
+                </div>
                 <section class="pnl-expense-page-list" aria-labelledby="expense-category-list-title">
                     <header class="fin-expense-head">
                         <div>
                             <h2 id="expense-category-list-title">How each category counts in Profit &amp; loss</h2>
-                            <p>Changes apply to every month, past and future. Product and packing purchases stay reconciliation-only because Gross Profit uses sold-product COGS and fixed packing.</p>
+                            <p>Changes apply to every month, past and future</p>
                         </div>
                         <div class="pnl-expense-page-controls" role="search" aria-label="Find and filter categories">
                             <label class="pnl-expense-page-search">
@@ -56,8 +62,8 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/expense-settings.js');
                                 <span>Included</span>
                                 <select data-expense-inclusion-filter>
                                     <option value="all">All</option>
-                                    <option value="included">Yes — included</option>
-                                    <option value="excluded">No — excluded</option>
+                                    <option value="included">Yes</option>
+                                    <option value="excluded">No</option>
                                 </select>
                             </label>
                             <label class="fin-select-label">
@@ -66,22 +72,12 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/expense-settings.js');
                                     <option value="all">All</option>
                                 </select>
                             </label>
-                            <label class="fin-select-label">
-                                <span>Year</span>
-                                <select data-expense-year aria-label="Year for the posted totals"></select>
-                            </label>
                         </div>
                     </header>
 
-                    <div class="pnl-expense-page-summary" aria-label="Category setting totals">
-                        <p><span><strong data-expense-total>0</strong> categories</span><span class="is-included"><strong data-expense-included>0</strong> included in net profit</span><span><strong data-expense-excluded>0</strong> excluded</span></p>
-                        <p class="pnl-expense-status" data-expense-status role="status">Loading Accounting categories…</p>
-                        <button type="button" class="admin-primary-btn" data-expense-save disabled>Save changes</button>
-                    </div>
-
-                    <div class="pnl-expense-page-columns" aria-hidden="true"><span>Category</span><span>Accounting group</span><span>Included</span><span>Treatment</span><span data-expense-year-heading>This year</span></div>
-                    <div class="pnl-expense-page-rows" data-expense-rows><p class="pnl-expense-page-empty">Loading categories…</p></div>
-                    <footer class="pnl-expense-page-foot"><strong data-expense-visible-count>0 shown</strong><span>A category that is not included never reduces net profit, whatever its treatment. Totals add the posted entries of the year in the category’s own direction.</span><a href="/accounting-category/">Category guide</a></footer>
+                    <div class="pnl-expense-page-columns" role="row"><span role="columnheader">Category</span><span role="columnheader">Included</span><span role="columnheader">Treatment</span><label class="fin-expense-year" role="columnheader"><span class="fin-sr">Posted totals for the year</span><select data-expense-year aria-label="Year for the posted totals" title="Posted entries of the year, in each category’s own direction"></select></label></div>
+                    <div class="pnl-expense-page-rows" data-expense-rows role="rowgroup"><p class="pnl-expense-page-empty">Loading categories…</p></div>
+                    <footer class="pnl-expense-page-foot"><span data-expense-visible-count role="status">Loading categories…</span><a href="/accounting-category/">Category guide</a><div class="ed-pager" data-expense-pager hidden><button type="button" data-expense-page="-1" aria-label="Previous page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button><span data-expense-page-text>1 / 1</span><button type="button" data-expense-page="1" aria-label="Next page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div></footer>
                 </section>
             </main>
         </div>

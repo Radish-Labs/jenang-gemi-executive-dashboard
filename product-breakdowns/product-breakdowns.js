@@ -40,6 +40,7 @@
     openTouched: false,
     stats: new Map(),
     variantStats: new Map(),
+    flavourTrends: new Map(),
     stock: null,
     stockState: 'loading',
     range: null,
@@ -57,12 +58,12 @@
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
-  const number = (value) => new Intl.NumberFormat('en-US').format(Math.round(Number(value || 0)));
+  const number = (value) => new Intl.NumberFormat('id-ID').format(Math.round(Number(value || 0)));
   const rupiah = (value) => {
     const amount = Number(value || 0);
     if (Math.abs(amount) >= 1e9) return `Rp ${(amount / 1e9).toFixed(2)}B`;
     if (Math.abs(amount) >= 1e6) return `Rp ${(amount / 1e6).toFixed(1)}M`;
-    return `Rp ${Math.round(amount).toLocaleString('en-US')}`;
+    return `Rp ${Math.round(amount).toLocaleString('id-ID')}`;
   };
   const percent = (value) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value).toFixed(1)}%`;
   const analyticsUrl = (product, dimension, flavor = '', volume = '') => {
@@ -238,23 +239,60 @@
       if (requestId !== state.requestId) return;
       state.range = range;
       const stats = new Map();
-      await pool(state.catalog, 4, async (product) => {
+      const variantStats = new Map();
+      const flavourTrends = new Map();
+      // One request for the whole catalog (action=product_performance): every product for this
+      // period and the one before, each flavour's sizes and trend line, by the product_analytics rules.
+      const batch = await fetchJson(ordersUrl({
+        action: 'product_performance', grain: range.current.grain, start_date: range.current.start, end_date: range.current.end,
+        previous_start_date: range.previous?.start || '', previous_end_date: range.previous?.end || ''
+      })).catch(() => null);
+      if (requestId !== state.requestId) return;
+      if (batch && Array.isArray(batch.products)) {
+        const byKey = new Map(batch.products.map((entry) => [entry.key, entry]));
+        state.catalog.forEach((product) => {
+          const entry = byKey.get(product.key);
+          if (!entry?.current) return;
+          stats.set(product.key, { current: entry.current, previous: range.previous ? entry.previous || null : null, failed: false, previousFailed: Boolean(range.previous && !entry.previous) });
+          (entry.flavors || []).forEach((flavour) => {
+            const key = variantKey(product.key, flavour.key);
+            if (flavour.current?.history) flavourTrends.set(key, { history: flavour.current.history });
+            variantStats.set(key, { current: flavour.current || null, previous: range.previous ? flavour.previous || null : null, failed: !flavour.current });
+          });
+        });
+      }
+      // If the batch fails, or leaves a product out, fall back to one product_analytics request per
+      // product. Each of those reads every order in the period, so they run two at a time (the live
+      // host times out when eight run at once), and failures are tried again, one at a time.
+      const fetchProduct = async (product, previousEntry = null) => {
         const [current, previous] = await Promise.allSettled([
-          analytics(product.key, range.current),
-          range.previous ? analytics(product.key, range.previous) : Promise.resolve(null)
+          previousEntry?.current ? Promise.resolve(previousEntry.current) : analytics(product.key, range.current),
+          !range.previous ? Promise.resolve(null) : previousEntry?.previous ? Promise.resolve(previousEntry.previous) : analytics(product.key, range.previous)
         ]);
         stats.set(product.key, {
           current: current.status === 'fulfilled' ? current.value : null,
           previous: previous.status === 'fulfilled' ? previous.value : null,
-          failed: current.status === 'rejected'
+          failed: current.status === 'rejected',
+          previousFailed: previous.status === 'rejected'
         });
-      });
+      };
+      const missing = state.catalog.filter((product) => !stats.has(product.key));
+      if (missing.length) await pool(missing, 2, (product) => fetchProduct(product));
       if (requestId !== state.requestId) return;
+      for (let attempt = 1; attempt <= 2; attempt += 1) {
+        const retry = state.catalog.filter((product) => stats.get(product.key)?.failed || stats.get(product.key)?.previousFailed);
+        if (!retry.length) break;
+        await new Promise((resolve) => window.setTimeout(resolve, 400 * attempt));
+        await pool(retry, 1, (product) => fetchProduct(product, stats.get(product.key)));
+        if (requestId !== state.requestId) return;
+      }
       state.stats = stats;
-      state.variantStats = new Map();
+      state.variantStats = variantStats;
+      state.flavourTrends = flavourTrends;
       state.loading = false;
       if (state.catalog.length && [...stats.values()].every((entry) => entry.failed)) state.error = 'Sales could not be loaded for any product.';
       render();
+      loadOpenTrends();
       loadMatchedVariants();
     } catch (error) {
       if (requestId !== state.requestId) return;
@@ -295,11 +333,43 @@
     const span = max - min || 1;
     return values.map((value, index) => `${(2 + (index / (values.length - 1)) * 92).toFixed(1)},${(21 - ((value - min) / span) * 18).toFixed(1)}`).join(' ');
   };
+  // Adds product histories point by point (they share the period's grain and dates).
+  const sumHistories = (histories) => {
+    const lists = histories.filter((history) => Array.isArray(history) && history.length);
+    if (!lists.length) return [];
+    const length = Math.max(...lists.map((list) => list.length));
+    return Array.from({ length }, (_, index) => ({
+      quantity: lists.reduce((sum, list) => sum + Number(list[index]?.quantity || 0), 0),
+      revenue: lists.reduce((sum, list) => sum + Number(list[index]?.revenue || 0), 0)
+    }));
+  };
+  // Flavour trend lines: the flavour's own history for the current period, fetched when its product opens.
+  const loadFlavourTrends = (product) => {
+    if (!state.range || !product) return;
+    const range = state.range;
+    const missing = (product.flavors || []).filter((flavor) => !state.flavourTrends.has(variantKey(product.key, flavor.key)));
+    if (!missing.length) return;
+    missing.forEach((flavor) => state.flavourTrends.set(variantKey(product.key, flavor.key), { loading: true }));
+    let pending = 0;
+    // One at a time: every request reads the whole period's orders on the server.
+    pool(missing, 1, async (flavor) => {
+      try {
+        const data = await analytics(product.key, range.current, { dimension: 'flavor', flavor: flavor.key });
+        if (range !== state.range) return;
+        state.flavourTrends.set(variantKey(product.key, flavor.key), { history: data?.history || [] });
+      } catch (_error) {
+        if (range === state.range) state.flavourTrends.set(variantKey(product.key, flavor.key), { failed: true });
+      }
+      pending += 1;
+      if (pending % 3 === 0 && range === state.range) render();
+    }).then(() => { if (range === state.range) render(); });
+  };
   const node = (fields) => ({ children: [], sub: '', href: '', spark: '', prevQuantity: null, prevRevenue: null, cover: null, search: '', lazy: null, ...fields });
   const withChange = (item) => {
     const metric = changeMetric();
     const previous = metric === 'quantity' ? item.prevQuantity : item.prevRevenue;
-    item.change = previous === null ? null : changeOf(metric === 'quantity' ? item.quantity : item.revenue, previous);
+    const current = metric === 'quantity' ? item.quantity : item.revenue;
+    item.change = previous === null || current === null ? null : changeOf(current, previous);
     return item;
   };
   const productSkus = (product, flavor = '', volume = '') => (product.variants || [])
@@ -375,7 +445,10 @@
         failed: Boolean(stats?.failed)
       }));
       if (state.open.has(item.id)) item.children = variantNodes(product, flavor, level + 1);
-      item.hasKids = sizes.length > 0 || Boolean(row);
+      // The board stops at the flavour: its sizes show only when a search names a size, tag or SKU.
+      item.hasKids = false;
+      const trend = state.flavourTrends.get(variantKey(product.key, flavor.key));
+      item.spark = trend && trend.history ? sparkFrom(trend.history) : '';
       return item;
     });
   };
@@ -416,8 +489,8 @@
       hasKids: children.length > 0,
       quantity: known('quantity') ? children.reduce((sum, child) => sum + Number(child.quantity || 0), 0) : null,
       revenue: known('revenue') ? children.reduce((sum, child) => sum + Number(child.revenue || 0), 0) : null,
-      prevQuantity: known('prevQuantity') ? children.reduce((sum, child) => sum + Number(child.prevQuantity || 0), 0) : null,
-      prevRevenue: known('prevRevenue') ? children.reduce((sum, child) => sum + Number(child.prevRevenue || 0), 0) : null,
+      prevQuantity: children.some((child) => child.quantity !== null && child.prevQuantity !== null) ? children.reduce((sum, child) => sum + (child.quantity !== null ? Number(child.prevQuantity || 0) : 0), 0) : null,
+      prevRevenue: children.some((child) => child.revenue !== null && child.prevRevenue !== null) ? children.reduce((sum, child) => sum + (child.revenue !== null ? Number(child.prevRevenue || 0) : 0), 0) : null,
       cover: children.reduce((best, child) => (child.cover && (!best || child.cover.days < best.days) ? child.cover : best), null),
       search: children.map((child) => child.search).join(' ')
     }));
@@ -482,6 +555,7 @@
       const skuCount = state.catalog.filter((product) => brandOf(product) === brand).reduce((sum, product) => sum + Number(product.variant_count ?? (product.variants || []).length), 0);
       const item = aggregate({ id: `b:${normalize(brand)}`, level: 0, type: 'brand', name: brand, sub: `${products.length} product${products.length === 1 ? '' : 's'} · ${number(skuCount)} SKU${skuCount === 1 ? '' : 's'}` }, products);
       item.coverText = `Across ${products.length} product${products.length === 1 ? '' : 's'}`;
+      item.spark = sparkFrom(sumHistories(state.catalog.filter((product) => brandOf(product) === brand).map((product) => state.stats.get(product.key)?.current?.history)));
       return item;
     });
   };
@@ -525,6 +599,11 @@
       if (!state.open.has(id)) state.open.add(id);
       loadVariants(entry.product, entry.flavor);
     });
+  };
+
+  const loadOpenTrends = () => {
+    if (state.group !== 'product') return;
+    state.catalog.forEach((product) => { if (state.open.has(`p:${product.key}`)) loadFlavourTrends(product); });
   };
 
   // ---------- render ----------
@@ -621,7 +700,7 @@
     cards.push(rising && rising.change > 0
       ? moverMarkup('Rising fastest', 'var(--ed-mint)', rising.fullName, percent(rising.change), ` ${compare}`, rising.href, 'is-up')
       : moverMarkup('Rising fastest', 'var(--ed-mint)', hasPrevious() ? 'Nothing is rising' : 'Pick a shorter period', '—', hasPrevious() ? ` ${compare}` : ' to compare', ''));
-    const fallingCover = falling?.cover && Number.isFinite(falling.cover.days) ? ` · ${Math.round(falling.cover.days)} days of stock left` : ` ${compare}`;
+    const fallingCover = falling?.cover && Number.isFinite(falling.cover.days) ? ` and ${number(Math.round(falling.cover.days))} days of stock left` : ` ${compare}`;
     cards.push(falling
       ? moverMarkup('Falling', 'var(--ed-red)', falling.fullName, percent(falling.change), fallingCover, falling.href, 'is-down')
       : moverMarkup('Falling', 'var(--ed-red)', hasPrevious() ? 'Nothing is falling' : 'Pick a shorter period', '—', hasPrevious() ? ` ${compare}` : ' to compare', ''));
@@ -687,6 +766,9 @@
     refs.empty.hidden = filtered.length > 0 || state.loading;
     refs.tree.hidden = !filtered.length && !state.loading;
     if (refs.emptyText) refs.emptyText.textContent = state.query ? `Nothing matches “${state.query.trim()}”. Try a flavour, a size like 500 ml, or a SKU.` : 'No products are in the SKU database yet.';
+    if (refs.emptyReset) refs.emptyReset.hidden = !state.query;
+    const emptyTitle = refs.empty?.querySelector('strong');
+    if (emptyTitle) emptyTitle.textContent = state.query ? 'No matching products' : 'No products yet';
     const allProducts = state.catalog.filter((product) => state.stats.get(product.key)?.current);
     const units = allProducts.reduce((sum, product) => sum + Number(state.stats.get(product.key).current.totals?.quantity || 0), 0);
     const revenue = allProducts.reduce((sum, product) => sum + Number(state.stats.get(product.key).current.totals?.revenue || 0), 0);
@@ -736,6 +818,7 @@
       state.open.add(id);
       const [kind, product, flavor] = id.split(':');
       if (kind === 'f') loadVariants(product, flavor);
+      if (kind === 'p') loadFlavourTrends(state.catalog.find((entry) => entry.key === product));
     }
     render();
     refs.rows.querySelector(`[data-perf-toggle="${CSS.escape(id)}"]`)?.focus();
@@ -757,6 +840,7 @@
     state.open = new Set();
     state.openTouched = false;
     render();
+    loadOpenTrends();
   }));
   refs.periods.forEach((button) => button.addEventListener('click', () => {
     if (state.period === button.dataset.perfPeriod) return;
@@ -776,9 +860,17 @@
       item.children.forEach((child) => { if (child.hasKids && child.type !== 'flavor') state.open.add(child.id); });
     });
     render();
+    if (!allOpen) loadOpenTrends();
   });
   let searchTimer = 0;
   refs.search.value = state.query;
+  // Phones get the shorter placeholder so it is not cut off (the board's text is for desktop).
+  const narrowSearch = window.matchMedia('(max-width: 480px)');
+  const syncSearchPlaceholder = () => {
+    refs.search.placeholder = narrowSearch.matches ? 'Product, flavour, size or SKU' : 'Find any product, flavour, size, tag or SKU';
+  };
+  syncSearchPlaceholder();
+  narrowSearch.addEventListener?.('change', syncSearchPlaceholder);
   refs.search.addEventListener('input', () => {
     state.query = refs.search.value;
     render();

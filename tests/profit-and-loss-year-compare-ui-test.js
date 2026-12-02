@@ -20,16 +20,16 @@ assert.match(script, /periodRows\.some\(\(current\) => current\.month === row\.m
 (async () => {
   const { yearOverYear } = await import(pathToFileURL(path.join(root, 'profit-and-loss', 'pnl.js')).href);
   assert.deepEqual(yearOverYear(126.3, 100), { text: '+26.3%', tone: 'good', change: 26.299999999999997 }, 'Revenue growth is good.');
-  assert.equal(yearOverYear(90, 100).text, '−10%', 'A fall shows a minus sign.');
+  assert.equal(yearOverYear(90, 100).text, '−10.0%', 'A fall shows a minus sign.');
   assert.equal(yearOverYear(90, 100).tone, 'bad', 'Falling revenue is bad.');
-  assert.equal(yearOverYear(-118, -100, { cost: true }).text, '+18%', 'Costs compare by size.');
+  assert.equal(yearOverYear(-118, -100, { cost: true }).text, '+18.0%', 'Costs compare by size.');
   assert.equal(yearOverYear(-118, -100, { cost: true }).tone, 'bad', 'A growing cost is bad.');
   assert.equal(yearOverYear(-80, -100, { cost: true }).tone, 'good', 'A shrinking cost is good.');
-  assert.equal(yearOverYear(50, -100).text, '+150%', 'A loss turning into profit is measured against the size of the loss.');
+  assert.equal(yearOverYear(50, -100).text, '+150.0%', 'A loss turning into profit is measured against the size of the loss.');
   assert.equal(yearOverYear(50, -100).tone, 'good', 'Moving from loss to profit is good.');
   assert.deepEqual(yearOverYear(5, 0), { text: 'new', tone: 'none', change: null }, 'Nothing last year means no percentage.');
   assert.deepEqual(yearOverYear(0, 0), { text: '—', tone: 'none', change: null }, 'Nothing in either year shows a dash.');
-  assert.equal(yearOverYear(100.04, 100).text, '0%', 'Tiny changes round to zero.');
+  assert.equal(yearOverYear(100.04, 100).text, '0.0%', 'Tiny changes round to zero.');
   assert.equal(yearOverYear(100.04, 100).tone, 'none', 'A zero change has no colour.');
   console.log('Profit and loss year comparison checks passed.');
 })().catch((error) => {

@@ -9,8 +9,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const partnerModal = document.querySelector('[data-partner-modal]');
   const partnerForm = document.querySelector('[data-partner-form]');
   const partnerFormError = document.querySelector('[data-partner-form-error]');
-  const partnerSiteOrigin = 'https://partner.jenanggemi.com';
-  const partnerFaviconEndpoint = `${partnerSiteOrigin}/api/partners/favicon/`;
+  const salesEndpoint = root.dataset.salesEndpoint || '../api/partner-sales/';
+  const PAGE_SIZE = 9;
   const partnerNameInput = document.querySelector('[data-partner-name-input]');
   const partnerSlugInput = document.querySelector('[data-partner-slug-input]');
   const partnerPasswordInput = document.querySelector('[data-partner-password-input]');
@@ -50,6 +50,10 @@ document.addEventListener('DOMContentLoaded', () => {
       products: ''
     },
     activeStep: 'brands',
+    totals: new Map(),
+    page: 0,
+    sort: '',
+    dir: 1,
     activeProductId: '',
     slugManuallyEdited: false,
     classFilter: 'all'
@@ -445,24 +449,34 @@ document.addEventListener('DOMContentLoaded', () => {
     if (partnerCount) partnerCount.textContent = String(partners.length);
   };
 
-  const partnerFaviconUrl = (partner, theme) => {
-    const params = new URLSearchParams({
-      partner_code: String(partner.code || ''),
-      theme
-    });
-    return `${partnerFaviconEndpoint}?${params.toString()}`;
+  // Balance and last order come from the program summary (same settlement rules as Partner Sales).
+  const compactMoney = (value) => {
+    const abs = Math.abs(Number(value || 0));
+    const unit = (divisor, suffix) => { const x = abs / divisor; return `Rp ${x >= 100 ? Math.round(x) : x.toFixed(1)}${suffix}`; };
+    if (abs >= 1e9) return unit(1e9, 'B');
+    if (abs >= 1e6) return unit(1e6, 'M');
+    if (abs >= 1e3) return `Rp ${Math.round(abs / 1e3)}K`;
+    return `Rp ${Math.round(abs)}`;
   };
-
-  const initializePartnerFavicons = () => {
-    partnerList?.querySelectorAll('[data-partner-favicon-image]').forEach((image) => {
-      const updateLoadState = () => {
-        image.classList.toggle('is-loaded', image.complete && image.naturalWidth > 0);
-      };
-      image.addEventListener('load', updateLoadState, { once: true });
-      image.addEventListener('error', updateLoadState, { once: true });
-      if (image.complete) updateLoadState();
-    });
+  const dayMonth = (iso) => {
+    const date = iso ? new Date(iso) : null;
+    return date && !Number.isNaN(date.getTime()) ? new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', timeZone: 'Asia/Jakarta' }).format(date).replace('Sept', 'Sep') : '–';
   };
+  const directoryRow = (partner) => {
+    const totals = state.totals.get(String(partner.code || '').toUpperCase()) || {};
+    return {
+      partner,
+      name: String(partner.name || ''),
+      code: String(partner.code || ''),
+      cls: String(partner.partner_class || 'B') === 'A' ? 'A' : 'B',
+      billing: partner.billing_period_type === 'calendar_week' ? 'Weekly' : 'Monthly',
+      skus: partnerSkuRecords(partner).length,
+      owed: Number(totals.outstanding_amount || 0),
+      last: String(totals.last_order_at || '')
+    };
+  };
+  const TEXT_SORT = ['name', 'code', 'cls', 'billing'];
+  const sortKey = (row, key) => (['skus', 'owed'].includes(key) ? row[key] : key === 'last' ? row.last : String(row[key] || '').toLowerCase());
 
   const renderPartners = (partners = state.partners) => {
     if (!partnerList) return;
@@ -471,56 +485,75 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('[data-partner-class-count]').forEach((node) => { node.textContent = String(classCounts[node.dataset.partnerClassCount] ?? 0); });
     const visiblePartners = partners.filter(partnerMatchesDirectorySearch).filter((partner) => state.classFilter === 'all' || (state.classFilter === 'A') === (String(partner.partner_class || 'B') === 'A'));
     renderDirectoryTotals(visiblePartners);
+    const rows = visiblePartners.map(directoryRow);
+    if (state.sort) {
+      // First click: numbers and dates largest first, text A to Z; a second click flips it.
+      rows.sort((a, b) => {
+        const x = sortKey(a, state.sort);
+        const y = sortKey(b, state.sort);
+        return (TEXT_SORT.includes(state.sort) ? String(x).localeCompare(String(y)) : (y > x ? 1 : y < x ? -1 : 0)) * state.dir;
+      });
+    }
+    const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+    state.page = Math.min(state.page, pages - 1);
+    const shown = rows.slice(state.page * PAGE_SIZE, state.page * PAGE_SIZE + PAGE_SIZE);
     const foot = document.querySelector('[data-partner-foot]');
-    if (foot) foot.textContent = `${visiblePartners.length} of ${partners.length} partners`;
+    if (foot) foot.textContent = `${shown.length} of ${partners.length} partners`;
+    const pager = document.querySelector('[data-partner-pager]');
+    if (pager) {
+      pager.hidden = pages < 2;
+      pager.querySelector('[data-partner-page-text]').textContent = `${state.page + 1} / ${pages}`;
+      pager.querySelector('[data-partner-page="-1"]').disabled = state.page === 0;
+      pager.querySelector('[data-partner-page="1"]').disabled = state.page >= pages - 1;
+    }
+    document.querySelectorAll('[data-partner-head] th').forEach((th) => {
+      const key = th.querySelector('[data-sort]')?.dataset.sort;
+      th.setAttribute('aria-sort', key && key === state.sort ? ((state.dir > 0) === TEXT_SORT.includes(key) ? 'ascending' : 'descending') : 'none');
+    });
 
-    if (!visiblePartners.length) {
-      partnerList.innerHTML = `<tr class="g-empty-row"><td colspan="8"><div class="g-table-empty"><strong>${partners.length ? 'No partners match' : 'No partners yet'}</strong><span>${partners.length ? 'Try another name, code, brand or SKU.' : 'Add the first partner to open their portal.'}</span></div></td></tr>`;
+    if (!rows.length) {
+      const term = state.search.partners.trim();
+      partnerList.innerHTML = `<tr class="g-empty-row"><td colspan="8"><div class="g-table-empty"><strong>${partners.length ? (term ? `Nothing matches “${escapeHtml(term)}”` : 'No partners in this class') : 'No partners yet'}</strong><span>${partners.length ? 'Try another name, code, brand or SKU.' : 'Add the first partner to open their portal.'}</span></div></td></tr>`;
       return;
     }
 
-    partnerList.innerHTML = visiblePartners.map((partner, index) => {
-      const brands = partnerBrands(partner);
-      const products = partnerProductEntries(partner);
-      const skus = partnerSkuRecords(partner);
-      const classB = String(partner.partner_class || 'B') !== 'A';
+    partnerList.innerHTML = shown.map((row, index) => {
+      const { partner } = row;
       const city = String(partner.contact_address || '').split(',').map((part) => part.trim()).filter(Boolean).pop() || '';
       const contact = [partner.contact_email || partner.contact_phone || '', city].filter(Boolean).join(' · ');
       return `
-        <tr class="partner-directory-row" data-partner-sales-url="../partner-sales/?code=${encodeURIComponent(partner.code || '')}" tabindex="0" role="link" aria-label="View sales breakdown for ${escapeHtml(partner.name || 'partner')}" style="animation-delay:${Math.min(index, 12) * 18}ms">
-          <td class="g-cell-title">
-            <span class="partner-directory-partner">
-              <span class="partner-directory-favicon" aria-hidden="true">
-                <svg class="partner-directory-favicon-fallback" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"></circle><path d="M4.5 21a7.5 7.5 0 0 1 15 0"></path></svg>
-                <img data-partner-favicon-image data-favicon-theme="light" src="${escapeHtml(partnerFaviconUrl(partner, 'light'))}" alt="" loading="lazy" referrerpolicy="no-referrer">
-                <img data-partner-favicon-image data-favicon-theme="dark" src="${escapeHtml(partnerFaviconUrl(partner, 'dark'))}" alt="" loading="lazy" referrerpolicy="no-referrer">
-              </span>
-              <span class="partner-directory-identity"><strong>${escapeHtml(partner.name || 'Partner')}</strong><small>${escapeHtml(contact || 'No contact yet')}</small></span>
-            </span>
-          </td>
-          <td class="g-cell-mono">${escapeHtml(partner.code || '')}</td>
-          <td><span class="ed-pill ${classB ? 'is-info' : ''}">Class ${classB ? 'B · stocks' : 'A · dropship'}</span></td>
-          <td class="g-cell-muted">${partner.billing_period_type === 'calendar_week' ? 'Weekly' : 'Monthly'}</td>
-          <td><span class="partner-directory-brand-strip">${brands.length ? brands.map((company) => `<span class="ed-chip">${escapeHtml(company)}</span>`).join('') : '<span class="g-caption">No brands</span>'}</span></td>
-          <td class="is-num"><span class="g-num-pair"><b>${products.length}</b><small>products</small></span></td>
-          <td class="is-num"><span class="g-num-pair"><b>${skus.length}</b><small>SKUs</small></span></td>
-          <td class="partner-directory-row-actions">
-            <a class="ed-btn is-small" href="${escapeHtml(`${partnerSiteOrigin}${partner.store_path || '/'}`)}" target="_blank" rel="noopener" title="Open their storefront">Open</a>
-            <a class="g-icon-btn partner-edit-button" href="../partner-profile/?code=${encodeURIComponent(partner.code || '')}" aria-label="Edit ${escapeHtml(partner.name || 'partner')}" title="Edit partner">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"></path><path d="m13.5 6.5 4 4"></path></svg>
-            </a>
-            <button type="button" class="g-icon-btn is-danger partner-delete-button" data-delete-partner="${escapeHtml(partner.code || '')}" data-delete-name="${escapeHtml(partner.name || 'Partner')}" aria-label="Delete ${escapeHtml(partner.name || 'partner')}" title="Delete partner">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M18 7l-1 13H7L6 7M10 11v5M14 11v5"></path></svg>
-            </button>
-          </td>
+        <tr class="partner-directory-row" data-partner-sales-url="../partner-sales/?code=${encodeURIComponent(row.code)}" tabindex="0" role="link" aria-label="View sales breakdown for ${escapeHtml(row.name || 'partner')}" style="animation-delay:${index * 20}ms">
+          <td class="g-cell-title"><strong class="partner-directory-name">${escapeHtml(row.name || 'Partner')}</strong><span class="g-cell-sub">${escapeHtml(contact || 'No contact yet')}</span></td>
+          <td class="g-cell-mono">${escapeHtml(row.code)}</td>
+          <td><span class="ed-pill ${row.cls === 'B' ? 'is-info' : ''}">Class ${row.cls === 'B' ? 'B · stocks' : 'A · dropship'}</span></td>
+          <td>${row.billing}</td>
+          <td class="is-num" data-label="SKUs">${row.skus.toLocaleString('id-ID')}</td>
+          <td class="is-num ${row.owed > 0.005 ? 'is-warn-text' : ''}">${state.totalsError ? '–' : row.owed > 0.005 ? `owes ${escapeHtml(compactMoney(row.owed))}` : 'Rp 0'}</td>
+          <td class="g-cell-mono" data-label="Last order">${escapeHtml(dayMonth(row.last))}</td>
+          <td class="partner-directory-row-actions"><a class="g-row-btn" href="../partner-profile/?code=${encodeURIComponent(row.code)}">Open</a></td>
         </tr>
       `;
     }).join('');
-    initializePartnerFavicons();
   };
+
+  document.querySelector('[data-partner-head]')?.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-sort]');
+    if (!button) return;
+    state.dir = state.sort === button.dataset.sort ? -state.dir : 1;
+    state.sort = button.dataset.sort;
+    state.page = 0;
+    renderPartners();
+  });
+  document.querySelector('[data-partner-pager]')?.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-partner-page]');
+    if (!button || button.disabled) return;
+    state.page += Number(button.dataset.partnerPage);
+    renderPartners();
+  });
 
   document.querySelectorAll('[data-partner-class-filter]').forEach((button) => button.addEventListener('click', () => {
     state.classFilter = button.dataset.partnerClassFilter;
+    state.page = 0;
     document.querySelectorAll('[data-partner-class-filter]').forEach((item) => {
       item.classList.toggle('is-active', item === button);
       item.setAttribute('aria-pressed', String(item === button));
@@ -530,6 +563,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   partnerSearch?.addEventListener('input', () => {
     state.search.partners = partnerSearch.value || '';
+    state.page = 0;
     renderPartners();
   });
 
@@ -549,8 +583,20 @@ document.addEventListener('DOMContentLoaded', () => {
     openPartnerSalesFromRow(event);
   });
 
+  const loadTotals = async () => {
+    try {
+      const year = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric' }).format(new Date());
+      const response = await fetch(`${salesEndpoint}?action=program_summary&year=${encodeURIComponent(year)}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || payload.ok === false) throw new Error(payload.error || `HTTP ${response.status}`);
+      state.totals = new Map((payload.partners || []).map((row) => [String(row.code || '').toUpperCase(), row]));
+      state.totalsError = '';
+    } catch (error) {
+      state.totalsError = error.message || 'Could not load balances';
+    }
+  };
   const loadPartners = async () => {
-    const payload = await requestJson();
+    const [payload] = await Promise.all([requestJson(), loadTotals()]);
     state.partners = payload.database?.partners || [];
     state.skuCatalog = payload.sku_catalog || state.skuCatalog;
     renderPartners();
@@ -709,30 +755,6 @@ document.addEventListener('DOMContentLoaded', () => {
     renderSelectionUi();
   });
 
-  partnerList?.addEventListener('click', async (event) => {
-    const button = event.target instanceof Element ? event.target.closest('[data-delete-partner]') : null;
-    if (!(button instanceof HTMLButtonElement)) return;
-
-    const confirmed = window.confirm(`Delete ${button.dataset.deleteName || 'this partner'}? This will remove the partner record.`);
-    if (!confirmed) return;
-
-    try {
-      button.disabled = true;
-      await requestJson({
-        method: 'POST',
-        body: {
-          action: 'delete',
-          code: button.dataset.deletePartner || ''
-        }
-      });
-      await loadPartners();
-    } catch (error) {
-      setError(error instanceof Error ? error.message : 'Unable to delete partner.');
-    } finally {
-      button.disabled = false;
-    }
-  });
-
   partnerForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
     setError('');
@@ -790,8 +812,26 @@ document.addEventListener('DOMContentLoaded', () => {
     if (event.key === 'Escape' && partnerModal && !partnerModal.hidden) closePartnerModal();
   });
 
+  // "Copy as new" on a partner profile: open Add partner with that partner's class, SKUs and prices.
+  const prefillFromPartner = (code) => {
+    const source = state.partners.find((partner) => String(partner.code || '').toUpperCase() === String(code || '').toUpperCase());
+    if (!source || !(partnerForm instanceof HTMLFormElement)) return;
+    partnerForm.elements.partner_class.value = String(source.partner_class || 'B') === 'A' ? 'A' : 'B';
+    state.selections.skus = [...new Set(source.selected_skus || [])];
+    state.selections.brands = catalogBrands().filter((brand) => catalogSkus().some((sku) => sku.brand_id === brand.id && state.selections.skus.includes(sku.sku))).map((brand) => brand.id);
+    state.pricing = { ...(source.pricing || {}) };
+    syncSelectedProductsFromSkus();
+    syncContactRequirements();
+    renderSelectionUi();
+    updateCreatePreview();
+  };
+
   loadPartners().then(() => {
-    if (window.location.hash === '#add') openPartnerModal();
+    if (window.location.hash === '#add') {
+      openPartnerModal();
+      const copy = new URLSearchParams(window.location.search).get('copy');
+      if (copy) prefillFromPartner(copy);
+    }
   }).catch((error) => {
     setError(error instanceof Error ? error.message : 'Unable to load partners.');
     if (partnerList) partnerList.innerHTML = `<tr class="g-empty-row"><td colspan="8"><div class="g-table-empty is-error"><strong>Partners could not be loaded</strong><span>${escapeHtml(error instanceof Error ? error.message : 'Unable to load partners.')}</span></div></td></tr>`;

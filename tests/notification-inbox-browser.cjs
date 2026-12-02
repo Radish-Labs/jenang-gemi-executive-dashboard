@@ -72,11 +72,11 @@ let events = [
    const list=el.querySelector('.admin-partner-billing-list');
    return {scrolls:list.scrollHeight>list.clientHeight,rows:[...list.querySelectorAll('.admin-billing-notification-row')].map(row=>{
     const r=row.getBoundingClientRect();const copy=row.querySelector('.admin-billing-notification-copy').getBoundingClientRect();
-    return {height:r.height,fits:copy.bottom<=r.bottom-10&&copy.top>=r.top+10};
+    return {height:r.height,fits:copy.bottom<=r.bottom-8&&copy.top>=r.top+8};
    })};
   });
   assert(layout.scrolls,'Long inbox scrolls');assert.equal(layout.rows.length,30);
-  // 4.0 rows are compact (66px minimum) but always keep 10px or more around their full text.
+  // 4.0 rows are compact (66px minimum) but always keep the board's 8px or more around their full text.
   assert(layout.rows.every(row=>row.height>=64&&row.fits),'Every notification retains padding and full content height');
   await drawer.locator('[data-billing-event-id="payment:129"]').scrollIntoViewIfNeeded();
   assert(await drawer.locator('[data-billing-event-id="payment:129"]').isVisible(),'Oldest entry reachable');

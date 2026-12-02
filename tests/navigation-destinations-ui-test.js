@@ -29,7 +29,7 @@ expect(settings.includes('href="../api-health/"'), 'Settings must provide the AP
 expect(settings.includes('Open API health'), 'Settings must label the API Health action clearly.');
 expect(accounting.includes('href="../dashboard/?view=wallet"'), 'Accounting must provide the Wallet destination.');
 expect(
-  accounting.indexOf('admin-accounting-wallet-destination') > accounting.indexOf('admin-accounting-workspace'),
+  accounting.indexOf('fin-acc-wallets') > accounting.indexOf('admin-accounting-workspace'),
   'The Wallet destination must sit after the Accounting workspace.'
 );
 expect(!dashboard.includes('data-view-switch="wallet" aria-label="Open wallet"'), 'Wallet must not remain in the mobile primary navigation.');

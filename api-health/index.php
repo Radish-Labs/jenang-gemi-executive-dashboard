@@ -48,23 +48,23 @@ $dashboardPrefetchYear = (new DateTimeImmutable('now', new DateTimeZone('Asia/Ja
                     <section class="ed-kpis" aria-label="Health totals">
                         <article class="ed-kpi"><span class="ed-kpi-label">Checks</span><strong class="ed-kpi-value" data-health-total>–</strong><span class="ed-kpi-meta">Configured probes</span></article>
                         <article class="ed-kpi g-kpi-alert" data-health-failing-card><span class="ed-kpi-label">Failing now</span><strong class="ed-kpi-value" data-health-failing>–</strong><span class="ed-kpi-meta" data-health-failing-names>&nbsp;</span></article>
-                        <article class="ed-kpi"><span class="ed-kpi-label">Logged failures</span><strong class="ed-kpi-value" data-health-logged>–</strong><span class="ed-kpi-meta">Last failure <span data-health-last>none</span></span></article>
+                        <article class="ed-kpi"><span class="ed-kpi-label">Logged failures</span><strong class="ed-kpi-value" data-health-logged>–</strong><span class="ed-kpi-meta">Last 24 hours</span></article>
                         <article class="ed-kpi"><span class="ed-kpi-label">Slowest passing</span><strong class="ed-kpi-value" data-health-slowest>–</strong><span class="ed-kpi-meta" data-health-slowest-name>&nbsp;</span></article>
                     </section>
 
                     <section class="g-table-card">
                         <div class="g-table-head">
-                            <div><h2>Checks</h2><p data-api-health-summary>Ingest, Store Ops and dashboard databases</p></div>
-                            <span class="g-grow"></span>
+                            <div><h2>Checks</h2><p data-api-health-summary>Ingest, Store Ops and dashboard databases · refreshes every minute while this page is open</p></div>
                             <div class="ed-seg g-tabs" role="group" aria-label="Filter checks">
                                 <button type="button" class="is-active" aria-pressed="true" data-health-filter="all">All <b data-health-count="all">0</b></button>
                                 <button type="button" aria-pressed="false" data-health-filter="failing">Failing <b data-health-count="failing">0</b></button>
                                 <button type="button" aria-pressed="false" data-health-filter="passing">Passing <b data-health-count="passing">0</b></button>
                             </div>
+                            <span class="g-grow"></span>
                         </div>
                         <div class="g-table-scroll">
                             <table class="g-table is-stack admin-health-table">
-                                <thead><tr><th scope="col">Status</th><th scope="col">Check</th><th scope="col">HTTP</th><th scope="col">Latency</th><th scope="col">Details</th></tr></thead>
+                                <thead><tr><th scope="col" class="g-col-status">Status</th><th scope="col">Check</th><th scope="col" class="g-col-http">HTTP</th><th scope="col" class="g-col-latency">Latency</th><th scope="col">Details</th></tr></thead>
                                 <tbody data-api-health-checks>
                                     <tr class="g-skel-row"><td colspan="5"><span class="ed-skel"></span></td></tr>
                                     <tr class="g-skel-row"><td colspan="5"><span class="ed-skel"></span></td></tr>
@@ -75,7 +75,7 @@ $dashboardPrefetchYear = (new DateTimeImmutable('now', new DateTimeZone('Asia/Ja
                         <div class="g-table-foot"><span data-api-health-updated>Waiting for the first run</span></div>
                     </section>
 
-                    <section class="g-card">
+                    <section class="g-card g-failed-calls">
                         <div class="g-card-head"><div><h2>Failed calls</h2></div><small>Newest first · URLs are redacted</small></div>
                         <div class="admin-api-log" data-api-health-failures><span class="ed-skel g-skel-line"></span></div>
                     </section>

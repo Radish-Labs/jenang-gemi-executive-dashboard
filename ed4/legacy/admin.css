@@ -1222,8 +1222,6 @@ body::after {top: 60px;right: 8vw;width: 24vw;height: 24vw}
 .admin-legend-item::before,
 .admin-affiliate-card::before,
 .admin-sku-preview::before,
-.admin-request-card::before,
-.admin-sku-master-card::before {content: '';position: absolute;inset: 0}
 .admin-hero-panel,
 .admin-control-strip,
 .admin-panel,

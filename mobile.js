@@ -64,3 +64,47 @@ const updateDialogs = () => {
 };
 new MutationObserver(updateDialogs).observe(document.body, {subtree:true, childList:true, attributes:true, attributeFilter:['hidden', 'open', 'aria-hidden', 'class']});
 updateDialogs();
+
+// Phone tab bar: the four tabs of the phone boards (Overview, Orders, New order, Money). Standalone
+// pages print them (admin-nav.php); the dashboard's own bar is reshaped here, keeping its two view
+// buttons so admin.js still switches views in place. Every other page is in the menu.
+const tabbar = document.querySelector('.admin-mobile-tabbar:not([data-ed-tabs])');
+const overviewTab = tabbar?.querySelector('[data-view-switch="overview"]');
+const ordersTab = tabbar?.querySelector('[data-view-switch="orders"]');
+if (tabbar && overviewTab && ordersTab) {
+  const icons = {
+    overview: '<path d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z"/>',
+    orders: '<path d="M6 4h12v16H6zM9 8h6M9 12h6M9 16h4"/>',
+    plus: '<path d="M12 6v12M6 12h12"/>',
+    money: '<path d="M5 7.5h12.5a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6.5A1.5 1.5 0 0 1 5.5 5H16M16 13.25h.01"/>'
+  };
+  const relabel = (element, key, label, icon) => {
+    element.dataset.edTab = key;
+    element.removeAttribute('aria-label');
+    element.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg><span>${label}</span>`;
+    return element;
+  };
+  const link = (key, href, label, icon) => {
+    const a = document.createElement('a');
+    a.className = 'admin-mobile-tab';
+    a.href = href;
+    return relabel(a, key, label, icon);
+  };
+  tabbar.replaceChildren(
+    relabel(overviewTab, 'overview', 'Overview', icons.overview),
+    relabel(ordersTab, 'orders', 'Orders', icons.orders),
+    link('new-order', '/whatsapp-orders/', 'New order', icons.plus),
+    link('money', '/profit-loss/', 'Money', icons.money)
+  );
+  tabbar.dataset.edTabs = '4';
+  tabbar.setAttribute('aria-label', 'Main');
+}
+
+// Range sliders fill the track up to the thumb (Controls board); base.css draws the fill from this.
+const fillRange = input => {
+  const min = Number(input.min || 0), max = Number(input.max || 100);
+  input.style.setProperty('--ed-range-fill', `${max > min ? ((Number(input.value) - min) / (max - min)) * 100 : 0}%`);
+};
+document.addEventListener('input', event => { if (event.target instanceof HTMLInputElement && event.target.type === 'range') fillRange(event.target); });
+new MutationObserver(() => document.querySelectorAll('input[type="range"]').forEach(fillRange)).observe(document.body, {childList: true, subtree: true});
+document.querySelectorAll('input[type="range"]').forEach(fillRange);

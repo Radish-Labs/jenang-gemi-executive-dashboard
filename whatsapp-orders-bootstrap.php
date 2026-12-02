@@ -1551,22 +1551,30 @@ function jg_whatsapp_order_history(PDO $pdo, int $page = 1, int $perPage = 50, s
     if ($includeWalkIns) {
         $skuPdo = null;
         $warnings = [];
-        if ($channel !== 'whatsapp' && $archive !== 'archived' && in_array(strtoupper(trim($status)), ['', 'FULFILLED', 'PAID'], true)) {
-            try {
-                $config = jg_sku_db_config();
-                $skuPdo = new PDO(
-                    sprintf('mysql:host=%s;port=%s;dbname=%s;charset=%s', $config['host'], $config['port'], $config['name'], $config['charset']),
-                    $config['user'], $config['pass'],
-                    [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES => false]
-                );
-                $skuPdo->query('SELECT invoice_number FROM store_ops_walkin_invoices LIMIT 0');
-            } catch (Throwable $error) {
-                error_log('Direct order counter source unavailable [' . $error->getCode() . ']');
-                $skuPdo = null;
-                $warnings[] = 'Counter sales could not be loaded. These records and totals only include dashboard orders. Please retry.';
-            }
+        // The counter source feeds the month tiles on every view, and the ledger when the filters include completed walk-ins.
+        $ledgerUsesCounter = $channel !== 'whatsapp' && $archive !== 'archived' && in_array(strtoupper(trim($status)), ['', 'FULFILLED', 'PAID'], true);
+        try {
+            $config = jg_sku_db_config();
+            $skuPdo = new PDO(
+                sprintf('mysql:host=%s;port=%s;dbname=%s;charset=%s', $config['host'], $config['port'], $config['name'], $config['charset']),
+                $config['user'], $config['pass'],
+                [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES => false]
+            );
+            $skuPdo->query('SELECT invoice_number FROM store_ops_walkin_invoices LIMIT 0');
+        } catch (Throwable $error) {
+            error_log('Direct order counter source unavailable [' . $error->getCode() . ']');
+            $skuPdo = null;
+            if ($ledgerUsesCounter) $warnings[] = 'Counter sales could not be loaded. These records and totals only include dashboard orders. Please retry.';
         }
-        return jg_direct_order_history($pdo, $skuPdo, $page, $perPage, $query, $status, $archive, $channel) + ['warnings' => $warnings];
+        $history = jg_direct_order_history($pdo, $ledgerUsesCounter ? $skuPdo : null, $page, $perPage, $query, $status, $archive, $channel);
+        try {
+            $history['overview'] = jg_direct_order_overview($pdo, $skuPdo);
+        } catch (Throwable $error) {
+            // The tiles are optional; the ledger still answers without them.
+            error_log('Direct order overview unavailable [' . $error->getCode() . ']');
+            $history['overview'] = null;
+        }
+        return $history + ['warnings' => $warnings];
     }
     $page = max(1, $page);
     $perPage = max(10, min(100, $perPage));

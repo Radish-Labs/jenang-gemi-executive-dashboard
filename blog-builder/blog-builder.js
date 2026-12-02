@@ -10,7 +10,17 @@ if (root) {
     'diabetes-remission': { label: 'Diabetes remission' }
   };
   const statusTones = { draft: '', in_review: 'is-warn', scheduled: 'is-info', ready: 'is-ink', archived: '' };
-  const PAGE_SIZE = 10;
+  const PAGE_SIZE = 7;
+  // The Publish at field reads "4 Dec 2026, 09.00" (the board's mono text) over the native picker.
+  const syncScheduleText = () => {
+    const input = root.querySelector('[data-schedule-input]');
+    const text = root.querySelector('[data-schedule-text]');
+    if (!input || !text) return;
+    const match = String(input.value || '').match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+    text.textContent = match ? `${Number(match[3])} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(match[2]) - 1]} ${match[1]}, ${match[4]}.${match[5]}` : 'Pick a time';
+  };
+  root.querySelector('[data-schedule-input]')?.addEventListener('input', syncScheduleText);
+  root.querySelector('[data-schedule-input]')?.addEventListener('click', (event) => { try { event.currentTarget.showPicker?.(); } catch (_) { /* the browser opens its own picker */ } });
   const statusLabels = { draft: 'Draft', in_review: 'In review', scheduled: 'Scheduled', ready: 'Ready in queue', archived: 'Archived' };
 
   const elements = {
@@ -33,6 +43,7 @@ if (root) {
     author: root.querySelector('[data-author-input]'),
     slug: root.querySelector('[data-slug-input]'),
     schedule: root.querySelector('[data-schedule-input]'),
+    scheduleText: root.querySelector('[data-schedule-text]'),
     seoTitle: root.querySelector('[data-seo-title]'),
     seoDescription: root.querySelector('[data-seo-description]'),
     coverInput: root.querySelector('[data-cover-input]'),
@@ -56,7 +67,6 @@ if (root) {
     slugPreview: root.querySelector('[data-slug-preview]'),
     saveState: root.querySelector('[data-save-state]'),
     saveStateWrap: root.querySelector('.blog-topbar-state'),
-    toast: root.querySelector('[data-toast]'),
     moreMenu: root.querySelector('[data-more-menu]'),
     previewDialog: root.querySelector('[data-preview-dialog]'),
     shareDialog: root.querySelector('[data-share-dialog]'),
@@ -96,7 +106,6 @@ if (root) {
     changeRevision: 0,
     slugTouched: false,
     saveTimer: 0,
-    toastTimer: 0,
     loadSequence: 0,
     editorRange: null,
     selectedFigure: null,
@@ -250,14 +259,17 @@ if (root) {
     return payload;
   };
 
+  // The shared toast (admin-chrome.js, Dialogs board).
   const showToast = (message, type = 'success') => {
-    window.clearTimeout(state.toastTimer);
-    elements.toast.textContent = message;
-    elements.toast.classList.toggle('is-error', type === 'error');
-    elements.toast.hidden = false;
-    state.toastTimer = window.setTimeout(() => { elements.toast.hidden = true; }, type === 'error' ? 5000 : 2600);
+    window.edToast?.({ title: message, tone: type === 'error' ? 'error' : (type === 'info' ? 'info' : 'success') });
   };
 
+  // The board's footer: "Saved 12.31 · saves after each change" (Jakarta time).
+  const savedAt = (value) => {
+    const date = value ? new Date(String(value).replace(' ', 'T') + (/[zZ]|[+-]\d\d:?\d\d$/.test(String(value)) ? '' : 'Z')) : new Date();
+    const time = Number.isNaN(date.getTime()) ? new Date() : date;
+    return `Saved ${new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(time).replace(':', '.')}`;
+  };
   const setSaveState = (label, mode = 'ready') => {
     elements.saveState.textContent = label;
     elements.saveStateWrap.classList.toggle('is-saving', mode === 'saving');
@@ -284,7 +296,7 @@ if (root) {
       button.disabled = state.deliverySaving;
     });
     elements.sandboxLink.href = delivery.sandbox_url || 'https://zerofoods.id/articles/sandbox/';
-    elements.sandboxLink.hidden = delivery.mode === 'off';
+    elements.sandboxLink.hidden = delivery.mode !== 'sandbox'; // the board shows it only while publishing goes to the sandbox
     if (state.posts.length) {
       renderStats();
       renderLibrary();
@@ -351,7 +363,7 @@ if (root) {
     if (!value) return '';
     const date = new Date(`${value}:00+07:00`);
     if (Number.isNaN(date.getTime())) return '';
-    return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }).format(date) + ' WIB';
+    return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }).format(date).replace('Sept', 'Sep') + ' WIB';
   };
 
   const currentEffectiveStatus = () => {
@@ -391,7 +403,7 @@ if (root) {
     const date = new Date(`${value}:00+07:00`);
     if (Number.isNaN(date.getTime())) return '';
     const parts = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Jakarta' }).formatToParts(date);
-    const part = (type) => parts.find((item) => item.type === type)?.value || '';
+    const part = (type) => (parts.find((item) => item.type === type)?.value || '').replace('Sept', 'Sep');
     return withTime ? `${part('day')} ${part('month')} ${part('hour')}.${part('minute')}` : `${part('day')} ${part('month')}`;
   };
 
@@ -429,7 +441,7 @@ if (root) {
       elements.historyList.innerHTML = '<p class="blog-muted">No earlier versions yet. A version is added whenever saved content changes.</p>';
       return;
     }
-    elements.historyList.innerHTML = state.revisions.map((revision) => `<div class="blog-history-item"><span><strong>Saved ${escapeHtml(new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Jakarta' }).format(new Date(revision.created_at)).replace(':', '.'))}</strong><small>Version ${revision.version} · ${escapeHtml(relativeTime(revision.created_at))}</small></span><button type="button" class="ed-btn is-small" data-restore-revision="${revision.id}">Restore</button></div>`).join('');
+    elements.historyList.innerHTML = state.revisions.map((revision) => `<div class="blog-history-item"><span><strong>Saved ${escapeHtml(new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Jakarta' }).format(new Date(revision.created_at)).replace(':', '.').replace('Sept', 'Sep'))}</strong><small>Version ${revision.version} · ${escapeHtml(relativeTime(revision.created_at))}</small></span><button type="button" class="ed-btn is-small" data-restore-revision="${revision.id}">Restore</button></div>`).join('');
   };
 
   const resizeTitle = () => {
@@ -781,6 +793,7 @@ if (root) {
     elements.author.value = post.author || 'ZERO Editorial';
     elements.slug.value = post.slug || '';
     elements.schedule.value = post.scheduled_at || '';
+    syncScheduleText();
     elements.seoTitle.value = post.seo_title || '';
     elements.seoDescription.value = post.seo_description || '';
     setCover(post.featured_asset_id, post.featured_image_url);
@@ -793,7 +806,7 @@ if (root) {
     setMode('editor', post.id || 'new');
     state.dirty = false;
     resetHistory();
-    setSaveState(post.id ? 'All changes saved' : 'New draft');
+    setSaveState(post.id ? savedAt(post.updated_at) : 'New draft');
     updateDerived();
     renderLibrary();
     renderHistory();
@@ -888,6 +901,7 @@ if (root) {
     elements.slug.value = snapshot.slug;
     state.slugTouched = snapshot.slugTouched;
     elements.schedule.value = snapshot.schedule;
+    syncScheduleText();
     elements.seoTitle.value = snapshot.seoTitle;
     elements.seoDescription.value = snapshot.seoDescription;
     setCover(snapshot.assetId, snapshot.coverUrl);
@@ -961,7 +975,7 @@ if (root) {
       renderShareState(response.post);
       renderHistory();
       updateDerived();
-      setSaveState(hasNewerChanges ? 'Saving latest changes…' : 'All changes saved', hasNewerChanges ? 'saving' : 'ready');
+      setSaveState(hasNewerChanges ? 'Saving latest changes…' : savedAt(), hasNewerChanges ? 'saving' : 'ready');
       if (announce) showToast(response.post.status === 'scheduled' ? `Scheduled for ${formatSchedule(response.post.scheduled_at)}.` : 'Draft saved.');
       return response.post;
     } catch (error) {
@@ -1237,6 +1251,7 @@ if (root) {
     }
     const formatter = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
     elements.schedule.value = formatter.format(local).replace(' ', 'T');
+    syncScheduleText();
     markDirty();
   };
 

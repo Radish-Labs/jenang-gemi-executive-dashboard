@@ -64,12 +64,22 @@ if (root) {
       hour: '2-digit',
       minute: '2-digit',
       hour12: false
-    }).format(date).replace(',', '').replace(':', '.');
+    }).format(date).replace(',', '').replace(':', '.').replace('Sept', 'Sep');
   };
 
   const statusLabel = (check) => check.ok
     ? '<span class="ed-pill is-good admin-health-badge admin-health-badge-ok">Passing</span>'
     : '<span class="ed-pill is-bad admin-health-badge admin-health-badge-fail">Failing</span>';
+  // The account a check belongs to: "ZERO Shopee · API Ingest" -> "ZERO Shopee".
+  const accountOf = (check) => (String(check.category || '').includes(' · ') ? String(check.category).split(' · ')[0] : '');
+  // Database probes have no HTTP status: the board shows "ping".
+  const httpText = (check) => (/(^|-)db$|database|mysql/i.test(`${check.id} ${check.category}`) ? 'ping' : (check.status_code ? String(check.status_code) : '–'));
+  const failureCode = (failure) => (failure.status_code ? `HTTP ${failure.status_code}` : /timeout|timed out/i.test(`${failure.error} ${failure.details}`) ? 'Timeout' : 'Error');
+  const clockTime = (value) => {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(date).replaceAll(':', '.');
+  };
   const latencyCell = (check, maxMs) => {
     const ms = Number(check.duration_ms ?? 0);
     const share = maxMs > 0 ? Math.max(2, Math.min(100, (ms / maxMs) * 100)) : 0;
@@ -94,18 +104,13 @@ if (root) {
     checksBody.innerHTML = [...visible].sort((a, b) => Number(a.ok) - Number(b.ok)).map((check, index) => `
       <tr class="${check.ok ? '' : 'is-health-failed'}" style="animation-delay:${Math.min(index, 14) * 16}ms">
         <td>${statusLabel(check)}</td>
-        <td class="g-cell-title">
+        <td class="g-cell-title" title="${escapeHtml(check.url || '')}">
           <strong>${escapeHtml(check.label || check.id)}</strong>
           <small class="g-cell-sub">${escapeHtml(check.category || '')}</small>
-          ${check.url ? `<code class="g-cell-url">${escapeHtml(check.url)}</code>` : ''}
         </td>
-        <td class="g-cell-mono${check.ok ? '' : ' is-bad-text'}">${check.status_code ? escapeHtml(check.status_code) : '–'}</td>
+        <td class="g-cell-mono${check.ok ? '' : ' is-bad-text'}" data-label="HTTP">${escapeHtml(httpText(check))}</td>
         <td>${latencyCell(check, maxMs)}</td>
-        <td class="g-health-details">
-          <span>${escapeHtml(check.details || check.error || '')}</span>
-          ${check.error && check.details ? `<small>${escapeHtml(check.error)}</small>` : ''}
-          ${check.response_excerpt ? `<pre>${escapeHtml(check.response_excerpt)}</pre>` : ''}
-        </td>
+        <td class="g-health-details"><span>${escapeHtml(check.details || check.error || '')}</span></td>
       </tr>
     `).join('');
   };
@@ -115,42 +120,56 @@ if (root) {
       failuresNode.innerHTML = '<div class="g-table-empty"><strong>No failures logged</strong><span>Failed calls appear here with their redacted request and response.</span></div>';
       return;
     }
-    failuresNode.innerHTML = failures.map((failure, index) => `
+    // The board's log: time, check · account, code; the newest opens to its request and response.
+    failuresNode.innerHTML = failures.map((failure, index) => {
+      const account = accountOf(failure);
+      return `
       <details class="admin-api-log-item"${index === 0 ? ' open' : ''}>
         <summary>
           <span class="g-mono g-log-time">${escapeHtml(formatTime(failure.recorded_at))}</span>
-          <strong>${escapeHtml(failure.label || failure.id)}</strong>
-          <span class="g-mono is-bad-text">${failure.status_code ? `HTTP ${escapeHtml(failure.status_code)}` : escapeHtml(failure.error ? 'Error' : 'Failed')}</span>
+          <strong>${escapeHtml(failure.label || failure.id)}${account && !String(failure.label || '').includes(account) ? ` · ${escapeHtml(account)}` : ''}</strong>
+          <span class="g-mono is-bad-text">${escapeHtml(failureCode(failure))}</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg>
         </summary>
         <dl>
           <dt>Request</dt><dd><code>GET ${escapeHtml(failure.url || '')}</code></dd>
-          <dt>Details</dt><dd>${escapeHtml(failure.details || failure.error || '')}</dd>
-          ${failure.response_excerpt ? `<dt>Response</dt><dd><pre>${escapeHtml(failure.response_excerpt)}</pre></dd>` : ''}
+          <dt>Response</dt><dd><pre>${escapeHtml(failure.response_excerpt || failure.details || failure.error || 'No response')}</pre></dd>
         </dl>
-      </details>
-    `).join('');
+      </details>`;
+    }).join('');
   };
   const render = (payload) => {
     const summary = payload.summary || {};
     const failing = Number(summary.failing || 0);
     if (totalNode) totalNode.textContent = String(summary.checked || 0);
     if (failingNode) failingNode.textContent = String(failing);
-    if (loggedNode) loggedNode.textContent = String(summary.logged_failures || 0);
+    // Logged failures in the last 24 hours, from the redacted log the endpoint returns.
+    const dayAgo = Date.now() - 864e5;
+    const recent = (payload.failures || []).filter((failure) => new Date(failure.recorded_at).getTime() >= dayAgo).length;
+    if (loggedNode) loggedNode.textContent = `${recent}${recent >= 80 ? '+' : ''}`;
     if (lastNode) lastNode.textContent = formatTime(summary.last_failure_at || '');
-    if (updatedNode) updatedNode.textContent = `Last run ${formatTime(payload.generated_at)} WIB${payload.duration_ms ? ` · took ${(Number(payload.duration_ms) / 1000).toFixed(1)} s` : ''}`;
+    if (updatedNode) updatedNode.textContent = `Last run ${clockTime(payload.generated_at)} WIB${payload.duration_ms ? ` · took ${(Number(payload.duration_ms) / 1000).toFixed(1)} s` : ''}`;
     if (statusNode) {
       statusNode.textContent = failing ? `${failing} failing` : 'Healthy';
       statusNode.classList.toggle('is-bad', failing > 0);
       statusNode.classList.toggle('is-good', failing === 0);
     }
-    if (summaryNode) summaryNode.textContent = failing ? `${failing} check${failing === 1 ? '' : 's'} failing · ingest, Store Ops and dashboard databases` : 'All checks pass · ingest, Store Ops and dashboard databases';
     const failingChecks = (payload.checks || []).filter((check) => !check.ok);
-    if (failingNamesNode) failingNamesNode.textContent = failingChecks.length ? failingChecks.map((check) => check.label || check.id).join(', ') : 'Everything answers';
+    // "ZERO Shopee" + "Shopee listed orders" reads "ZERO Shopee listed orders", not "Shopee Shopee".
+    const checkName = (check) => {
+      const account = accountOf(check);
+      const label = String(check.label || check.id || '');
+      if (!account) return label;
+      const last = account.split(' ').pop();
+      return label.toLowerCase().startsWith(`${last.toLowerCase()} `) ? `${account} ${label.slice(last.length + 1)}` : `${account} ${label}`;
+    };
+    if (failingNamesNode) failingNamesNode.textContent = failingChecks.length ? failingChecks.map(checkName).join(', ') : 'Everything answers';
+    if (failingNamesNode) failingNamesNode.title = failingNamesNode.textContent;
     failingCard?.classList.toggle('is-alert', failingChecks.length > 0);
     const passing = (payload.checks || []).filter((check) => check.ok);
     const slowest = passing.reduce((max, check) => (Number(check.duration_ms || 0) > Number(max?.duration_ms || -1) ? check : max), null);
     if (slowestNode) slowestNode.textContent = slowest ? `${Number(slowest.duration_ms || 0).toLocaleString('en-US')} ms` : '–';
-    if (slowestNameNode) slowestNameNode.textContent = slowest ? [slowest.label || slowest.id, slowest.category].filter(Boolean).join(' · ') : 'No passing checks';
+    if (slowestNameNode) slowestNameNode.textContent = slowest ? [slowest.label || slowest.id, accountOf(slowest).split(' ')[0] || slowest.category].filter(Boolean).join(' · ') : 'No passing checks';
     if (dotNode) dotNode.classList.toggle('is-health-failing', failing > 0);
     renderChecks(payload.checks || []);
     renderFailures(payload.failures || []);
@@ -209,6 +228,8 @@ if (root) {
   });
 
   refreshButton?.addEventListener('click', () => loadHealth({ force: true }));
+  // Refresh every minute while the page is open and visible.
+  window.setInterval(() => { if (document.visibilityState === 'visible' && !refreshButton?.disabled) loadHealth({ force: true }); }, 60000);
   document.querySelectorAll('[data-health-filter]').forEach((button) => button.addEventListener('click', () => {
     healthFilter = button.dataset.healthFilter || 'all';
     document.querySelectorAll('[data-health-filter]').forEach((item) => {

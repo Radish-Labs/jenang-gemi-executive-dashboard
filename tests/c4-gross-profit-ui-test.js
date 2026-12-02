@@ -47,8 +47,10 @@ assert(
   !js.includes('_grossProfitComplete'),
   'C4 must keep plotting known hourly profit instead of blanking a bucket when cost coverage is incomplete.'
 );
+// Main board: "124 orders so far · 10.00 still counting" — the selected metric's total for today
+// and the hour still counting, nothing else.
 assert(
-  /overviewRefs\.hourlyMeta\.textContent = formatFullMetricValue\([\s\S]*?state\.overview\.hourlyMetric,[\s\S]*?hourlyTotal,[\s\S]*?OVERVIEW_METRIC_UNITS[\s\S]*?\);/.test(js),
+  /const hourlyTotal = state\.overview\.hourlyRows\.reduce\([\s\S]*?row\[hourlyMetric\][\s\S]*?overviewRefs\.hourlyMeta\.textContent = [\s\S]*?so far · \$\{hh\(currentHour\)\} still counting/.test(js),
   'C4 subheader must contain only the selected metric total for today.'
 );
 assert(
@@ -58,7 +60,7 @@ assert(
   'C4 must not crowd its subheader with coverage and live-status copy.'
 );
 assert(
-  page.includes('data-overview-hourly-meta>0 orders</span>'),
+  page.includes('data-overview-hourly-meta>0 orders so far</span>'),
   'C4 initial markup must use the same total-only subheader.'
 );
 assert(

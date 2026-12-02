@@ -70,8 +70,7 @@ if (root) {
     metricsForm: root.querySelector('[data-pl-metrics-form]'),
     metricsList: root.querySelector('[data-pl-metrics-list]'),
     metricsError: root.querySelector('[data-pl-metrics-error]'),
-    addMetric: root.querySelector('[data-pl-add-metric]'),
-    toast: root.querySelector('[data-pl-toast]')
+    addMetric: root.querySelector('[data-pl-add-metric]')
   };
 
   const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
@@ -159,13 +158,9 @@ if (root) {
     return payload;
   };
 
+  // The shared toast (admin-chrome.js, Dialogs board).
   const showToast = (message, isError = false) => {
-    if (!refs.toast) return;
-    refs.toast.textContent = message;
-    refs.toast.classList.toggle('is-error', isError);
-    refs.toast.hidden = false;
-    window.clearTimeout(showToast.timer);
-    showToast.timer = window.setTimeout(() => { refs.toast.hidden = true; }, 3200);
+    window.edToast?.({ title: message, tone: isError ? 'error' : 'success' });
   };
 
   let helpPopover = null;

@@ -10,7 +10,8 @@ const upstream = fs.readFileSync(path.join(root, 'marketplace-auth-bootstrap.php
 
 assert(html.includes('data-marketplace-auth-card'), 'Settings must contain the Shopee authorization card.');
 assert(html.includes('data-marketplace-auth-dialog'), 'Renewal must include a guided Shopee handoff.');
-assert(html.includes('API Ingest verifies the shop before changing its connection'), 'The walkthrough must explain safe token replacement.');
+assert(html.includes('API Ingest checks the shop before switching'), 'The walkthrough must explain safe token replacement.');
+assert(html.includes('A mismatch is rejected'), 'The walkthrough must warn that a different shop is rejected.');
 assert(html.includes('data-marketplace-auth-endpoint="../api/marketplace-auth/"'), 'Dashboard must use its authenticated same-origin proxy.');
 assert(js.includes("'X-JG-CSRF-Token': marketplaceAuthCsrf"), 'Starting authorization must require a dashboard CSRF token.');
 assert(js.includes('window.location.assign(destination.href)'), 'The dynamic button must navigate to the freshly generated Shopee URL.');

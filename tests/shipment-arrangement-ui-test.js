@@ -54,7 +54,12 @@ assert(
   shipmentMarkup.includes('data-arrangement-event-overlay')
     && shipmentMarkup.includes('data-arrangement-event-orders')
     && shipmentMarkup.includes('data-arrangement-order-detail')
-    && shipmentMarkup.includes('<nav aria-label="Orders in this pickup"')
+    && shipmentMarkup.includes('aria-label="Orders in this pickup" data-arrangement-event-orders')
+    && shipmentMarkup.includes('data-arrangement-move')
+    && script.includes("'Not packed yet'")
+    && script.includes('schedule.prepared(order)')
+    && script.includes("action: 'pickup-options'")
+    && script.includes('After ship-by · not allowed')
     && script.includes('data-shipment-group')
     && script.includes('data-shipment-order')
     && script.includes("openPickupInspector('window'")
@@ -65,12 +70,12 @@ assert(
     && script.includes('data-retry-pickup-order')
     && script.includes("action: 'order-detail'")
     && endpoint.includes('/fulfillment/order-detail'),
-  'Every window and individual shipment must open the shared inspector with order details, preparation and retry.'
+  'Every window and individual shipment must open the shared inspector (ShipmentDialogs board) with order details, preparation, retry and the Change pickup dialog.'
 );
 assert(
-  dashboard.includes('See the complete decision path')
-    && dashboard.includes('Editing these rules never un-pauses Hard Set')
-    && dashboard.includes('Instant orders remain manual only')
+  dashboard.includes('The highlighted path updates as you change the controls, before you save')
+    && dashboard.includes('These rules never turn website order activation back on, and Instant orders always stay manual.')
+    && dashboard.includes('data-arrangement-day-map')
     && script.includes('pickup_days[key]'),
   'The editor must expose the pickup-day mapping and explain its permanent safety boundary.'
 );
@@ -110,7 +115,7 @@ assert(
 assert(
   !shipmentMarkup.includes('admin-modal-shell')
     && !shipmentMarkup.includes('admin-icon-action')
-    && shipmentMarkup.includes('data-arrangement-refresh>Refresh</button>'),
+    && /data-ed-view-actions="shipment-arrangement"[\s\S]*?data-arrangement-refresh data-arrangement-schedule-action>[\s\S]*?Refresh<\/button>/.test(dashboard),
   'Shipment Arrangement must avoid scrolling modals, icon-only pills, and irrelevant attention panels.'
 );
 assert(

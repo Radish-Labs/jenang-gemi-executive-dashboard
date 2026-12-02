@@ -36,11 +36,16 @@ const shots = path.join(__dirname, '../verification/ui');
   assert.equal(await page.locator('[data-ed-area="products"]').getAttribute('href'), '/product-breakdowns/');
   assert(await page.locator('[data-ed-page="accounting"][aria-current="page"]').isVisible());
   assert.equal(await page.locator('[data-ed-page="ads"]').isVisible(), false);
-  // The chevron opens another area in place; the area name still navigates.
+  // Sidebar board: the chevron and the area row both open another area in place.
   await page.locator('[data-ed-group="growth"] [data-ed-group-toggle]').click();
   assert(await page.locator('[data-ed-page="ads"]').isVisible());
   assert.equal(await page.locator('[data-ed-group="growth"] [data-ed-group-toggle]').getAttribute('aria-expanded'), 'true');
   assert(page.url().endsWith('/profit-loss/'), 'Opening an area does not navigate');
+  await page.locator('[data-ed-area="partners"]').click();
+  assert(await page.locator('[data-ed-page="partner-profiles"]').isVisible(), 'The area row opens its pages');
+  assert(page.url().endsWith('/profit-loss/'), 'The area row does not navigate');
+  await page.locator('[data-ed-area="partners"]').click();
+  assert.equal(await page.locator('[data-ed-page="partner-profiles"]').isVisible(), false, 'A second click folds the area again');
   await page.screenshot({path: path.join(shots, 'sidebar-full-dark.png')});
   // Type and sidebar grow with the window, and Accounting no longer scrolls sideways.
   assert.equal(await rootSize(page), 18);
@@ -61,8 +66,9 @@ const shots = path.join(__dirname, '../verification/ui');
   assert(await page.locator('.ed-brand').isVisible());
   await page.context().close();
 
-  page = await open(1440, 900, 'cash-flow/');
-  const mark = await page.locator('.cash-flow-back').boundingBox();
+  // Cash flow's board has no back link; a record page (Category guide) shows its parent above the title.
+  page = await open(1440, 900, 'accounting-category/');
+  const mark = await page.locator('.admin-topbar .ed-back-caption').boundingBox();
   const title = await page.locator('.admin-topbar h1').boundingBox();
   assert(Math.abs(mark.x - title.x) < 2, 'The back link above the title lines up with it');
   await page.context().close();

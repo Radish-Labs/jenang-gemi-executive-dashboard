@@ -8,6 +8,7 @@ const page = fs.readFileSync(path.join(root, 'partner-sales', 'index.php'), 'utf
 const script = fs.readFileSync(path.join(root, 'partner-sales.js'), 'utf8');
 const styles = fs.readFileSync(path.join(root, 'partner-access.css'), 'utf8');
 const adminStyles = fs.readFileSync(path.join(root, 'admin.css'), 'utf8');
+const growthStyles = fs.readFileSync(path.join(root, 'ed4', 'pages-growth.css'), 'utf8');
 const api = fs.readFileSync(path.join(root, 'api', 'partner-sales', 'index.php'), 'utf8');
 
 assert.match(directory, /data-partner-sales-url="\.\.\/partner-sales\/\?code=/, 'Partner directory rows should link to the sales breakdown.');
@@ -17,13 +18,13 @@ assert.match(page, /data-sales-channels[\s\S]*data-sales-products[\s\S]*data-sal
 assert.match(page, /data-settlement-detail-modal[\s\S]*data-settlement-detail-body/, 'Recent settlements should have a clickable breakdown modal.');
 assert.match(page, /data-sales-status-filter[\s\S]*Partially paid/, 'The order ledger should support settlement filtering.');
 assert.match(page, /data-open-disputes[\s\S]*See disputes/, 'The order ledger should expose dispute history.');
-assert.match(page, /Choose a weekly window[\s\S]*data-disputes-window-form[\s\S]*data-disputes-list/, 'Dispute history should ask for a weekly window before showing the archive.');
+assert.match(page, /data-disputes-window-form[\s\S]*data-disputes-week[\s\S]*data-disputes-summary[\s\S]*data-disputes-list/, 'Dispute history should open on a billing week, with a week picker, outcomes and the archive.');
 assert.match(script, /record_payment[\s\S]*payment_method[\s\S]*reference_no/, 'Admins should be able to record auditable order payments.');
 assert.match(script, /data-edit-order-prices[\s\S]*data-order-price-input[\s\S]*update_order_prices/, 'Expanded ledger orders should support inline product-price editing and saving.');
 assert.match(script, /renderChart[\s\S]*renderBreakdowns[\s\S]*renderPayments[\s\S]*renderOrders/, 'The sales page should render all analytical sections.');
 assert.match(script, /settlementGroups[\s\S]*partner_weekly_bill[\s\S]*data-settlement-open/, 'Confirmed bill order rows should group into one clickable settlement.');
-assert.match(script, /openSettlementDetail[\s\S]*Proof submitted by partner[\s\S]*What was updated/, 'Settlement breakdowns should show the submitted/confirmed timeline and affected orders.');
-assert.match(script, /proof\?\.url[\s\S]*Open original[\s\S]*application\/pdf/, 'Settlement breakdowns should preview private image and PDF proofs.');
+assert.match(script, /openSettlementDetail[\s\S]*Proof submitted by[\s\S]*Confirmed by finance[\s\S]*What was updated/, 'Settlement breakdowns should show the submitted/confirmed timeline and affected orders.');
+assert.match(script, /application\/pdf[\s\S]*proof\?\.url[\s\S]*Open original/, 'Settlement breakdowns should preview private image and PDF proofs and open the original.');
 assert.match(script, /dispute_history[\s\S]*disputeAttachmentMarkup[\s\S]*Attachments[\s\S]*renderDisputeHistory/, 'The sales page should render weekly dispute messages and every attached screenshot.');
 assert.match(api, /partner_order_payments[\s\S]*outstanding_amount/, 'The API should reconcile order values against settlement records.');
 assert.match(api, /update_order_prices[\s\S]*jg_partner_sales_update_order_prices/, 'The authenticated Partner Sales API should persist direct order-price edits.');
@@ -37,7 +38,7 @@ assert.match(adminStyles, /\.admin-back-icon-link,[\s\S]*border-radius: 50%;[\s\
 assert.match(styles, /\.partner-sales-stat-grid[\s\S]*grid-template-columns: repeat\(5/, 'The desktop summary should use a dense metric grid.');
 assert.match(styles, /\.partner-sales-order\.is-cancelled[\s\S]*#ef4444/, 'Cancelled order rows should receive a full-width red treatment.');
 assert.match(styles, /\.partner-sales-price-actions[\s\S]*\.partner-sales-price-editor/, 'Inline price editing should use visible controls in the expanded order row.');
-assert.match(styles, /\.partner-settlement-detail-modal[\s\S]*\.partner-settlement-proof-frame[\s\S]*\.partner-settlement-updates/, 'Settlement breakdowns should have dedicated responsive proof and order-update styling.');
-assert.match(styles, /\.partner-disputes-card-grid[\s\S]*\.partner-disputes-message[\s\S]*\.partner-disputes-evidence-link/, 'Dispute history should have polished order, conversation, and evidence layouts.');
+assert.match(growthStyles, /\.psd-proof-grid[\s\S]*\.psd-proof img[\s\S]*\.psd-rows[\s\S]*\.psd-bar/, 'Settlement breakdowns should have dedicated proof, order-update and accounting styling.');
+assert.match(growthStyles, /\.psd-outcomes[\s\S]*\.psd-dispute-meta[\s\S]*\.psd-msg[\s\S]*\.psd-thumb/, 'Dispute history should have outcome, order, conversation and evidence layouts.');
 
 console.log('Partner Sales UI tests passed.');

@@ -43,7 +43,9 @@
     compareMessage: root.querySelector('[data-compare-message]'),
     compareRetry: root.querySelector('[data-compare-retry]'),
     comparison: root.querySelector('[data-comparison]'),
-    mixContext: root.querySelector('[data-mix-context]')
+    comparePill: root.querySelector('[data-compare-pill]'),
+    exportBoth: root.querySelector('[data-export-both]'),
+    historyFoot: root.querySelector('[data-history-foot]')
   };
 
   const jakartaDate = () => new Intl.DateTimeFormat('en-CA', {
@@ -109,7 +111,7 @@
   const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'
   }[character]));
-  const integer = (value) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(Number(value || 0));
+  const integer = (value) => new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(Number(value || 0));
   const currency = (value) => `Rp ${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(Number(value || 0))}`;
   const compact = (value, metric = state.metric) => {
     const number = Number(value || 0);
@@ -120,7 +122,22 @@
     return new Intl.NumberFormat('en-US', { notation: Math.abs(number) >= 10000 ? 'compact' : 'standard', maximumFractionDigits: 1 }).format(number);
   };
   const metricValue = (value, metric = state.metric) => metric === 'revenue' ? currency(value) : `${integer(value)} units`;
-  const percent = (value) => `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 1, signDisplay: 'exceptZero' }).format(Number(value || 0))}%`;
+  const percent = (value) => {
+    const number = Number(value || 0);
+    return `${number > 0 ? '+' : number < 0 ? '−' : ''}${new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 }).format(Math.abs(number))}%`;
+  };
+  // The board's period words: "this year", "this month", "today", "all time" or the custom range.
+  const periodPhrase = () => ({ today: 'today', month: 'this month', year: 'this year', all: 'all time' })[state.scope]
+    || `${longDate(state.data?.start_date || state.startDate)} – ${longDate(state.data?.end_date || state.endDate)}`;
+  const periodName = () => ({ today: 'Today', month: 'This month', year: 'This year', all: 'All time' })[state.scope] || 'Custom dates';
+  const shortRange = (start, end) => {
+    const a = new Date(`${String(start).slice(0, 10)}T00:00:00Z`);
+    const b = new Date(`${String(end).slice(0, 10)}T00:00:00Z`);
+    if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) return '';
+    const day = (date, withYear) => date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(withYear ? { year: 'numeric' } : {}), timeZone: 'UTC' });
+    if (start === end) return day(b, true);
+    return `${day(a, a.getUTCFullYear() !== b.getUTCFullYear())} to ${day(b, true)}`;
+  };
   const dateLabel = (value) => {
     const date = new Date(`${String(value).slice(0, 10)}T00:00:00+07:00`);
     return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta' }).format(date);
@@ -159,7 +176,7 @@
     refs.compareProduct.innerHTML = options(state.catalog, 'Choose a product…');
     refs.compareProduct.value = state.compare;
     refs.compareProduct.disabled = false;
-    refs.compareFlavor.innerHTML = options(product?.flavors, 'All flavors');
+    refs.compareFlavor.innerHTML = options(product?.flavors, 'All flavours');
     refs.compareFlavor.value = state.compareFlavor;
     refs.compareFlavor.disabled = !product;
     const volumes = (product?.volumes || []).filter((volume) => !state.compareFlavor || (product.variants || []).some((variant) => variant.flavor_key === state.compareFlavor && variant.volume_key === volume.key));
@@ -262,33 +279,49 @@
     });
   };
 
+  // Change of the latest period (or the projected month-end) against the one before, as on the KPI strip.
+  const latestChange = (data, metric) => {
+    const rows = data?.history || [];
+    const latest = data?.forecast?.[0] || rows.at(-1) || null;
+    const previous = rows.at(-2) || null;
+    return latest && previous && Number(previous[metric]) > 0 ? ((Number(latest[metric]) - Number(previous[metric])) / Number(previous[metric])) * 100 : null;
+  };
+  const changeLabel = (data) => (data?.forecast?.[0] ? 'projected month-end' : `latest ${({ hour: 'hour', day: 'day', month: 'month' })[data?.grain] || 'month'}`);
+
+  // Compare state (board): A units, A revenue, revenue per unit (B's beside it) and A vs B.
   const renderComparison = () => {
-    const datasets = [state.data, state.comparison];
-    const first = Number(state.data.totals?.[state.metric] || 0);
-    const second = Number(state.comparison.totals?.[state.metric] || 0);
-    const difference = Math.abs(first - second);
-    const leader = first > second ? state.data.selection.title : state.comparison.selection.title;
-    const smaller = Math.min(first, second);
-    const note = first === second ? `Both selections have the same ${state.metric === 'revenue' ? 'revenue' : 'unit sales'}.`
-      : `${leader} has ${metricValue(difference)} more${smaller > 0 ? ` (${percent(difference / smaller * 100)})` : ''} in this period.`;
-    const cards = datasets.map((data, index) => {
-      const totals = data.totals || {};
-      const quantity = Number(totals.quantity || 0);
-      const revenue = Number(totals.revenue || 0);
-      return `<article class="ed-kpi pp-compare-kpi product-analytics-comparison-card ${index ? 'is-comparison' : 'is-primary'}">
-        <span class="ed-kpi-label"><i class="pp-swatch" style="--pp-c:var(--ed-p${index + 1})" aria-hidden="true"></i>${escapeHtml(data.selection.title)}</span>
-        <strong class="ed-kpi-value">${escapeHtml(state.metric === 'revenue' ? compact(revenue, 'revenue') : integer(quantity))}</strong>
-        <span class="ed-kpi-meta">${quantity === 0 && revenue === 0 ? 'No sales in this period.' : `${escapeHtml(state.metric === 'revenue' ? `${integer(quantity)} units` : currency(revenue))} · ${quantity > 0 ? escapeHtml(currency(revenue / quantity)) : '—'} per unit`}</span>
-      </article>`;
-    });
-    const ratio = second > 0 && first > 0 ? `${(Math.max(first, second) / Math.min(first, second)).toFixed(2)}×` : '—';
-    cards.push(`<article class="ed-kpi pp-compare-kpi is-wide product-analytics-comparison-difference"><span class="ed-kpi-label">${escapeHtml(state.data.selection.title)} vs ${escapeHtml(state.comparison.selection.title)}</span><strong class="ed-kpi-value">${escapeHtml(ratio)}</strong><span class="ed-kpi-meta">${escapeHtml(note)}</span></article>`);
-    refs.comparison.innerHTML = cards.join('');
+    const a = state.data;
+    const b = state.comparison;
+    const titleA = a.selection.title;
+    const titleB = b.selection.title;
+    const qa = Number(a.totals?.quantity || 0);
+    const qb = Number(b.totals?.quantity || 0);
+    const ra = Number(a.totals?.revenue || 0);
+    const rb = Number(b.totals?.revenue || 0);
+    const tone = (value) => (value === null ? '' : value > 0 ? 'is-up' : value < 0 ? 'is-down' : '');
+    const changeMeta = (value) => (value === null
+      ? `<span class="ed-kpi-meta">No earlier ${escapeHtml(({ hour: 'hour', day: 'day', month: 'month' })[a.grain] || 'month')} to compare</span>`
+      : `<span class="ed-kpi-meta"><span class="${tone(value)}">${escapeHtml(percent(value))}</span> ${escapeHtml(changeLabel(a))}</span>`);
+    const first = state.metric === 'revenue' ? ra : qa;
+    const second = state.metric === 'revenue' ? rb : qb;
+    const ratio = first > 0 && second > 0 ? `${(first / second).toFixed(2)}×` : '—';
+    const ratioMeta = !qa && !ra && !qb && !rb ? 'No sales in this period'
+      : !first || !second ? `${!first ? titleA : titleB} has no sales in this period`
+        : `${state.metric === 'revenue' ? 'revenue' : 'units sold'} ${periodPhrase()}`;
+    const perUnit = (quantity, revenue) => (quantity > 0 ? currency(revenue / quantity) : '—');
+    refs.comparison.innerHTML = `
+      <article class="ed-kpi product-analytics-comparison-card is-primary"><span class="ed-kpi-label">${escapeHtml(titleA)} units</span><strong class="ed-kpi-value">${escapeHtml(integer(qa))}</strong>${changeMeta(latestChange(a, 'quantity'))}</article>
+      <article class="ed-kpi product-analytics-comparison-card"><span class="ed-kpi-label">${escapeHtml(titleA)} revenue</span><strong class="ed-kpi-value">${escapeHtml(compact(ra, 'revenue'))}</strong>${changeMeta(latestChange(a, 'revenue'))}</article>
+      <article class="ed-kpi product-analytics-comparison-card"><span class="ed-kpi-label">Revenue per unit</span><strong class="ed-kpi-value">${escapeHtml(perUnit(qa, ra))}</strong><span class="ed-kpi-meta">${escapeHtml(titleB)}: ${escapeHtml(perUnit(qb, rb))}</span></article>
+      <article class="ed-kpi product-analytics-comparison-difference"><span class="ed-kpi-label">${escapeHtml(titleA)} vs ${escapeHtml(titleB)}</span><strong class="ed-kpi-value">${escapeHtml(ratio)}</strong><span class="ed-kpi-meta">${escapeHtml(ratioMeta)}</span></article>`;
   };
 
-  // Shares are donuts: the top five in the one deep palette by order, then Others in grey.
+  // Shares are donuts like the Chart board: a 136px ring, the top five in the deep palette by order, then
+  // Others in grey. Hovering a slice or its legend row thickens that slice (14 → 18), fades the rest to
+  // .35, lights the row and names it in the middle.
   const donutPalette = ['var(--ed-p1)', 'var(--ed-p2)', 'var(--ed-p3)', 'var(--ed-p4)', 'var(--ed-p5)'];
   const renderRanking = (target, rows, type) => {
+    if (!target) return;
     if (!rows?.length) {
       target.innerHTML = `<div class="pp-donut-empty product-analytics-ranking-empty">${type === 'partner' ? 'No partner sales match this selection yet.' : 'No breakdown data is available.'}</div>`;
       return;
@@ -301,32 +334,68 @@
     }
     const top = rankedRows.slice(0, 5).map((row, index) => ({ row, value: Number(row[state.metric] || 0), color: donutPalette[index] }));
     const rest = rankedRows.slice(5);
-    if (rest.length) top.push({ row: { label: `${rest.length} other${rest.length === 1 ? '' : 's'}`, key: '' }, value: rest.reduce((sum, row) => sum + Number(row[state.metric] || 0), 0), color: 'var(--ed-p0)', other: true });
-    const radius = 42;
+    if (rest.length) top.push({ row: { label: 'Others', key: '' }, value: rest.reduce((sum, row) => sum + Number(row[state.metric] || 0), 0), color: 'var(--ed-p0)', other: true, count: rest.length });
+    const radius = 46;
     const circumference = 2 * Math.PI * radius;
     let offset = 0;
-    const arcs = top.map((slice) => {
+    const share = (slice) => `${Math.round((slice.value / total) * 100)}%`;
+    const visibleLabel = (row) => (type === 'account' ? (row.account_label || row.label) : row.label);
+    const arcs = top.map((slice, index) => {
       const length = (slice.value / total) * circumference;
       const gap = top.length > 1 ? Math.min(2, length / 3) : 0;
-      const arc = `<circle r="${radius}" cx="60" cy="60" fill="none" stroke="${slice.color}" stroke-width="14" stroke-dasharray="${Math.max(0.5, length - gap).toFixed(2)} ${(circumference - Math.max(0.5, length - gap)).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}"><title>${escapeHtml(slice.row.label)}: ${escapeHtml(compact(slice.value))}</title></circle>`;
+      const arc = `<circle class="pp-arc" data-slice="${index}" r="${radius}" cx="60" cy="60" fill="none" stroke="${slice.color}" stroke-width="14" stroke-dasharray="${Math.max(0.5, length - gap).toFixed(2)} ${(circumference - Math.max(0.5, length - gap)).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}"><title>${escapeHtml(visibleLabel(slice.row))}: ${escapeHtml(compact(slice.value))}</title></circle>`;
       offset += length;
       return arc;
     }).join('');
     const lead = top[0];
-    const visibleLabel = (row) => (type === 'account' ? (row.account_label || row.label) : row.label);
     target.innerHTML = `
-      <div class="pp-donut" role="img" aria-label="${escapeHtml(`${visibleLabel(lead.row)} leads with ${Math.round((lead.value / total) * 100)}%`)}">
+      <div class="pp-donut" role="img" aria-label="${escapeHtml(`${visibleLabel(lead.row)} leads with ${share(lead)}`)}" data-lead-value="${escapeHtml(share(lead))}" data-lead-label="${escapeHtml(visibleLabel(lead.row))}">
         <svg viewBox="0 0 120 120" aria-hidden="true"><circle r="${radius}" cx="60" cy="60" fill="none" stroke="var(--ed-card2)" stroke-width="14"/><g transform="rotate(-90 60 60)">${arcs}</g></svg>
-        <span><b>${Math.round((lead.value / total) * 100)}%</b><small>${escapeHtml(visibleLabel(lead.row))}</small></span>
+        <span><b data-donut-value>${escapeHtml(share(lead))}</b><small data-donut-label>${escapeHtml(visibleLabel(lead.row))}</small></span>
       </div>
-      <ul class="pp-donut-legend">${top.map((slice) => {
+      <ul class="pp-donut-legend">${top.map((slice, index) => {
         const row = slice.row;
         const href = !slice.other && type === 'flavor' ? selectedUrl('flavor', row.key) : !slice.other && type === 'volume' ? selectedUrl('volume', '', row.key) : '';
+        const tip = `${visibleLabel(row)}${slice.other ? ` (${slice.count})` : ''}: ${compact(slice.value)}${type === 'account' && row.platform_label ? ` · ${row.platform_label}` : ''}`;
         const label = href
-          ? `<a href="${escapeHtml(href)}" title="Open ${escapeHtml(row.label)} analytics">${escapeHtml(visibleLabel(row))}</a>`
-          : `<span title="${escapeHtml(visibleLabel(row))}${type === 'account' && row.platform_label ? ` · ${escapeHtml(row.platform_label)}` : ''}">${escapeHtml(visibleLabel(row))}</span>`;
-        return `<li${slice.other ? ' class="is-other"' : ''}><i style="background:${slice.color}" aria-hidden="true"></i>${label}<em>${escapeHtml(compact(slice.value))}</em><b>${Math.round((slice.value / total) * 100)}%</b></li>`;
+          ? `<a href="${escapeHtml(href)}" title="${escapeHtml(tip)}">${escapeHtml(visibleLabel(row))}</a>`
+          : `<span title="${escapeHtml(tip)}">${escapeHtml(visibleLabel(row))}</span>`;
+        return `<li data-slice="${index}" data-slice-label="${escapeHtml(visibleLabel(row))}" data-slice-value="${escapeHtml(share(slice))}"${slice.other ? ' class="is-other"' : ''}><i style="background:${slice.color}" aria-hidden="true"></i>${label}<b>${share(slice)}</b></li>`;
       }).join('')}</ul>`;
+  };
+  // One delegated hover for every donut card (slice or legend row).
+  const setDonutFocus = (body, index) => {
+    const donut = body?.querySelector('.pp-donut');
+    if (!donut) return;
+    const focused = index === null ? null : String(index);
+    body.classList.toggle('is-focused', focused !== null);
+    body.querySelectorAll('[data-slice]').forEach((node) => node.classList.toggle('is-on', node.dataset.slice === focused));
+    const row = focused === null ? null : body.querySelector(`li[data-slice="${focused}"]`);
+    donut.querySelector('[data-donut-value]').textContent = row ? row.dataset.sliceValue : donut.dataset.leadValue;
+    donut.querySelector('[data-donut-label]').textContent = row ? row.dataset.sliceLabel : donut.dataset.leadLabel;
+  };
+  root.addEventListener('pointerover', (event) => {
+    const target = event.target instanceof Element ? event.target.closest('.pp-donut-body [data-slice]') : null;
+    if (target) setDonutFocus(target.closest('.pp-donut-body'), target.dataset.slice);
+  });
+  root.addEventListener('pointerout', (event) => {
+    const from = event.target instanceof Element ? event.target.closest('.pp-donut-body [data-slice]') : null;
+    const to = event.relatedTarget instanceof Element ? event.relatedTarget.closest('.pp-donut-body [data-slice]') : null;
+    if (from && !to) setDonutFocus(from.closest('.pp-donut-body'), null);
+  });
+  root.addEventListener('focusin', (event) => {
+    const row = event.target instanceof Element ? event.target.closest('.pp-donut-legend li') : null;
+    if (row) setDonutFocus(row.closest('.pp-donut-body'), row.dataset.slice);
+  });
+  root.addEventListener('focusout', (event) => {
+    const row = event.target instanceof Element ? event.target.closest('.pp-donut-legend li') : null;
+    if (row) setDonutFocus(row.closest('.pp-donut-body'), null);
+  });
+  // Accounts (board): each Shopee and TikTok account, then the other channels from the platform list.
+  const accountRows = (data) => {
+    const accounts = data.breakdowns?.accounts || [];
+    const others = (data.breakdowns?.platforms || []).filter((row) => !['shopee', 'tiktok'].includes(String(row.key || '').toLowerCase()));
+    return [...accounts, ...others.map((row) => ({ ...row, key: `platform:${row.key}` }))];
   };
 
   const changeCell = (value, percentageValue) => {
@@ -349,10 +418,28 @@
   const renderHistory = () => {
     const period = ({ hour: 'Hour (WIB)', day: 'Day', month: 'Month' })[state.data.grain] || 'Month';
     if (state.comparison) {
-      const first = escapeHtml(state.data.selection.title);
-      const second = escapeHtml(state.comparison.selection.title);
-      refs.historyHead.innerHTML = `<tr><th scope="col">${period}</th><th scope="col" class="is-num">${first} · units</th><th scope="col" class="is-num">${second} · units</th><th scope="col" class="is-num">${first} · revenue</th><th scope="col" class="is-num">${second} · revenue</th></tr>`;
-      refs.history.innerHTML = comparisonHistory().reverse().map(({ first, second }) => `<tr><td>${escapeHtml(first.label)}</td>${comparisonCell(first.quantity, second.quantity, 'quantity')}${comparisonCell(second.quantity, first.quantity, 'quantity')}${comparisonCell(first.revenue, second.revenue, 'revenue')}${comparisonCell(second.revenue, first.revenue, 'revenue')}</tr>`).join('');
+      // Side by side (board): one row per measure, the difference in mint when the first is higher.
+      const a = state.data;
+      const b = state.comparison;
+      const qa = Number(a.totals?.quantity || 0); const qb = Number(b.totals?.quantity || 0);
+      const ra = Number(a.totals?.revenue || 0); const rb = Number(b.totals?.revenue || 0);
+      const pa = qa > 0 ? ra / qa : null; const pb = qb > 0 ? rb / qb : null;
+      const signed = (value, format) => (value === 0 ? format(0) : `${value > 0 ? '+' : '−'}${format(Math.abs(value))}`);
+      const diff = (value, format) => (value === null ? '<td class="is-num pp-muted">—</td>' : `<td class="is-num ${value > 0 ? 'is-up' : value < 0 ? 'is-down' : ''}">${escapeHtml(signed(value, format))}</td>`);
+      const best = (data) => {
+        const top = [...(data.history || [])].sort((left, right) => Number(right.quantity || 0) - Number(left.quantity || 0))[0];
+        if (!top || !Number(top.quantity)) return '—';
+        const label = data.grain === 'hour' ? String(top.label || '').slice(0, 5) : data.grain === 'day' ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Jakarta' }).format(new Date(`${top.start_date}T00:00:00+07:00`)) : new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'Asia/Jakarta' }).format(new Date(`${top.start_date}T00:00:00+07:00`));
+        return `${label} · ${integer(top.quantity)}`;
+      };
+      const bestLabel = ({ hour: 'Best hour', day: 'Best day', month: 'Best month' })[a.grain] || 'Best month';
+      refs.historyHead.innerHTML = `<tr><th scope="col">Measure</th><th scope="col" class="is-num">${escapeHtml(a.selection.title)}</th><th scope="col" class="is-num">${escapeHtml(b.selection.title)}</th><th scope="col" class="is-num">Difference</th></tr>`;
+      refs.history.innerHTML = [
+        `<tr><th scope="row">Units sold</th><td class="is-num">${escapeHtml(integer(qa))}</td><td class="is-num">${escapeHtml(integer(qb))}</td>${diff(qa - qb, integer)}</tr>`,
+        `<tr><th scope="row">Seller revenue</th><td class="is-num">${escapeHtml(compact(ra, 'revenue'))}</td><td class="is-num">${escapeHtml(compact(rb, 'revenue'))}</td>${diff(ra - rb, (value) => compact(value, 'revenue').replace(/^Rp /, 'Rp '))}</tr>`,
+        `<tr><th scope="row">Revenue per unit</th><td class="is-num">${pa === null ? '—' : escapeHtml(currency(pa))}</td><td class="is-num">${pb === null ? '—' : escapeHtml(currency(pb))}</td>${diff(pa === null || pb === null ? null : Math.round(pa - pb), currency)}</tr>`,
+        `<tr><th scope="row">${bestLabel}</th><td class="is-num">${escapeHtml(best(a))}</td><td class="is-num">${escapeHtml(best(b))}</td><td class="is-num pp-muted">—</td></tr>`
+      ].join('');
       return;
     }
     refs.historyHead.innerHTML = `<tr><th scope="col">${period}</th><th scope="col" class="is-num">Units</th><th scope="col" class="is-num">Unit change</th><th scope="col" class="is-num">Revenue</th><th scope="col" class="is-num">Revenue change</th><th scope="col">Status</th></tr>`;
@@ -387,6 +474,8 @@
   // tooltip; the canvas is redrawn on data, metric, theme and size changes.
   const drawChart = () => {
     const canvas = refs.canvas;
+    const staleGuide = canvas.parentElement.querySelector('.pp-chart-guide');
+    if (staleGuide) staleGuide.hidden = true;
     const bounds = canvas.getBoundingClientRect();
     if (!bounds.width || !bounds.height || !state.data) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -407,10 +496,12 @@
     const pairs = state.comparison ? comparisonHistory() : [];
     const rows = (state.comparison ? pairs.map((pair) => pair.first) : state.data.history || []).map((row) => ({ ...row, predicted: false }));
     const comparisonValues = pairs.map((pair) => Number(pair.second[state.metric] || 0));
-    const projection = !state.comparison && state.data.forecast?.[0] ? { ...state.data.forecast[0], predicted: true } : null;
+    const projection = state.data.forecast?.[0] ? { ...state.data.forecast[0], predicted: true } : null;
+    const compareProjection = state.comparison?.forecast?.[0] ? { ...state.comparison.forecast[0], predicted: true } : null;
     const values = rows.map((row) => Number(row[state.metric] || 0));
     const projectionValue = Number(projection?.[state.metric] || 0);
-    const peak = Math.max(1, ...values, ...comparisonValues, projectionValue) * 1.06;
+    const compareProjectionValue = Number(compareProjection?.[state.metric] || 0);
+    const peak = Math.max(1, ...values, ...comparisonValues, projectionValue, compareProjectionValue) * 1.06;
     const rawStep = peak / 4;
     const magnitude = 10 ** Math.floor(Math.log10(rawStep));
     const step = [1, 2, 2.5, 5, 10].map((factor) => factor * magnitude).find((candidate) => candidate >= rawStep) || rawStep;
@@ -435,14 +526,30 @@
       context.beginPath(); context.moveTo(padding.left, tickY); context.lineTo(width - padding.right, tickY); context.stroke();
       context.textAlign = 'right'; context.fillText(tickLabel(tickValue), padding.left - 8, tickY);
     }
-    const labelEvery = Math.max(1, Math.ceil(rows.length / (width < 600 ? 5 : 9)));
-    rows.forEach((row, index) => {
-      if (index % labelEvery !== 0 && index !== rows.length - 1) return;
-      if (index !== rows.length - 1 && rows.length - 1 - index < labelEvery / 2) return;
-      context.textAlign = rows.length === 1 ? 'center' : index === 0 ? 'left' : index === rows.length - 1 ? 'right' : 'center';
-      const label = state.data.grain === 'hour' ? new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Jakarta' }).format(new Date(row.start_at))
-        : state.data.grain === 'day' ? new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'Asia/Jakarta' }).format(new Date(`${row.start_date}T00:00:00+07:00`)) : dateLabel(row.start_date);
-      context.fillText(label, x(index), height - 12);
+    // One calendar year reads Jan … Dec like the board; longer ranges keep the year.
+    const oneYear = rows.length > 0 && String(rows[0].start_date || '').slice(0, 4) === String(rows.at(-1).start_date || '').slice(0, 4);
+    const labelEvery = Math.max(1, Math.ceil(rows.length / (width < 600 ? 5 : 12)));
+    const axisLabel = (row) => (state.data.grain === 'hour' ? new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Jakarta' }).format(new Date(row.start_at))
+      : state.data.grain === 'day' ? new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'Asia/Jakarta' }).format(new Date(`${row.start_date}T00:00:00+07:00`))
+        : oneYear ? new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'Asia/Jakarta' }).format(new Date(`${String(row.start_date).slice(0, 10)}T00:00:00+07:00`)) : dateLabel(row.start_date));
+    // Labels never touch: the last one is always drawn, and any label that would run into the one
+    // before it (or into the last) is skipped, so narrow phones do not print "NovDec 2026".
+    const boxes = rows.map((row, index) => {
+      const text = axisLabel(row);
+      const w = context.measureText(text).width;
+      const align = rows.length === 1 ? 'center' : index === 0 ? 'left' : index === rows.length - 1 ? 'right' : 'center';
+      const left = align === 'left' ? x(index) : align === 'right' ? x(index) - w : x(index) - w / 2;
+      return { text, align, left, right: left + w };
+    });
+    const last = boxes.length - 1;
+    let previousRight = -Infinity;
+    boxes.forEach((box, index) => {
+      if (index !== last && index % labelEvery !== 0) return;
+      if (index !== last && (box.left < previousRight + 10 || box.right > boxes[last].left - 10)) return;
+      if (index === last && box.left < previousRight + 10 && last > 0) return;
+      context.textAlign = box.align;
+      context.fillText(box.text, x(index), height - 12);
+      previousRight = box.right;
     });
 
     const actualCount = rows.length;
@@ -473,17 +580,32 @@
         context.strokeStyle = forecastInk; context.lineWidth = 2; context.lineCap = 'round';
         context.setLineDash([4, 5]); context.stroke(); context.setLineDash([]);
       }
-      state.chartPoints.push({ row: projection, x: forecastX, y: forecastY });
+      state.chartPoints.push({ row: projection, title: state.data.selection.title, x: forecastX, y: forecastY });
     }
-    const showDots = actualCount <= 40;
+    // Compare state (board): the second series is dotted to its own month-end pace too.
+    if (compareProjection && state.comparison && actualCount > 0) {
+      const forecastX = x(actualCount - 1);
+      const forecastY = y(compareProjectionValue);
+      if (actualCount > 1) {
+        context.beginPath();
+        context.moveTo(x(actualCount - 2), y(comparisonValues[actualCount - 2]));
+        context.lineTo(forecastX, forecastY);
+        context.strokeStyle = compareInk; context.lineWidth = 2; context.lineCap = 'round';
+        context.setLineDash([4, 5]); context.stroke(); context.setLineDash([]);
+      }
+      state.chartPoints.push({ row: compareProjection, title: state.comparison.selection.title, comparison: true, x: forecastX, y: forecastY });
+    }
+    // Board: plain lines with a ring at each month-end pace point; a lone point still gets a dot.
+    const showDots = actualCount === 1;
     state.chartPoints.forEach((point) => {
       if (!showDots && !point.row.predicted) return;
       context.beginPath();
       if (point.comparison) context.rect(point.x - 2.5, point.y - 2.5, 5, 5);
       else context.arc(point.x, point.y, point.row.predicted ? 4 : 2.5, 0, Math.PI * 2);
       if (point.row.predicted) {
+        if (point.comparison) { context.beginPath(); context.arc(point.x, point.y, 4, 0, Math.PI * 2); }
         context.fillStyle = surface; context.fill();
-        context.strokeStyle = forecastInk; context.lineWidth = 2; context.stroke();
+        context.strokeStyle = point.comparison ? compareInk : forecastInk; context.lineWidth = 2; context.stroke();
       } else {
         context.fillStyle = point.comparison ? compareInk : primaryInk; context.fill();
       }
@@ -502,18 +624,44 @@
     const hourly = data.grain === 'hour';
     const periodLabel = hourly ? 'Hourly' : daily ? 'Daily' : 'Monthly';
     const comparing = Boolean(state.comparison);
-    refs.chartTitle.textContent = `${periodLabel} sales ${comparing ? 'comparison' : 'pace'}`;
-    refs.chartEyebrow.textContent = comparing ? 'Same dates · recorded sales' : daily || hourly ? 'Recorded sales' : 'Actual + run rate';
-    refs.historyTitle.textContent = comparing ? 'Sales side by side' : `${periodLabel} increase & decrease`;
-    refs.historyNote.textContent = hourly ? 'Sales per hour in Jakarta time (WIB). The current hour is still in progress.' : comparing ? 'Both products use the same dates and sales channels.' : daily ? 'Recorded sales for each day in the selected range.' : 'The current month projection is separated from recorded sales.';
-    if (comparing) refs.historyNote.textContent += ' Green ✓ marks the higher units or revenue in each row. Ties stay neutral.';
+    const unitWord = hourly ? 'hour' : daily ? 'day' : 'month';
+    // Board: "Units by month" / "Revenue by month", the dotted line is this month on pace.
+    refs.chartTitle.textContent = `${state.metric === 'revenue' ? 'Revenue' : 'Units'} by ${unitWord}`;
+    const projectedMonth = (data.forecast?.[0] || state.comparison?.forecast?.[0]) ? new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'Asia/Jakarta' }).format(new Date(`${String((data.forecast?.[0] || state.comparison.forecast[0]).start_date || data.end_date).slice(0, 10)}T00:00:00+07:00`)) : '';
+    refs.chartEyebrow.textContent = comparing
+      ? `Same dates for both${projectedMonth ? ` · dotted is ${projectedMonth} on pace` : ''}`
+      : hourly ? 'Recorded sales per hour, Jakarta time' : daily ? 'Recorded sales' : projectedMonth ? `Actual to date · dotted is ${projectedMonth} on pace` : 'Recorded sales';
+    refs.historyTitle.textContent = comparing ? 'Side by side' : `${periodLabel} increase & decrease`;
+    refs.historyNote.textContent = comparing ? '' : hourly ? 'Sales per hour in Jakarta time (WIB). The current hour is still in progress.' : daily ? 'Recorded sales for each day in the selected range.' : 'The current month projection is separated from recorded sales.';
+    refs.historyNote.hidden = comparing;
+    refs.history.closest('table')?.classList.toggle('is-compare', comparing);
+    if (refs.exportBoth) refs.exportBoth.hidden = !comparing;
+    if (refs.historyFoot) {
+      refs.historyFoot.hidden = !comparing;
+      refs.historyFoot.textContent = `${periodName()} · ${shortRange(data.start_date, data.end_date)}`;
+    }
     refs.legend.innerHTML = comparing
       ? `<span class="is-actual is-p1"><i></i>${escapeHtml(selection.title)}</span><span class="is-comparison is-p2"><i></i>${escapeHtml(state.comparison.selection.title)}</span>`
       : `<span class="is-actual"><i></i>Actual to date</span>${data.forecast?.length ? '<span class="is-forecast"><i></i>Projected month-end</span>' : ''}`;
     refs.legend.classList.toggle('is-comparing', comparing);
-    root.querySelectorAll('[data-mix-sub]').forEach((node) => { node.textContent = `${selection.title} ${state.metric === 'revenue' ? 'revenue' : 'units'} · ${longDate(data.start_date)} – ${longDate(data.end_date)}`; });
+    const measure = state.metric === 'revenue' ? 'revenue' : 'units';
+    root.querySelectorAll('[data-mix-sub]').forEach((node) => {
+      node.textContent = node.dataset.mixSub === 'account' ? `Where ${selection.title} sells` : `${selection.title} ${measure} ${periodPhrase()}`;
+    });
+    if (refs.comparePill) {
+      refs.comparePill.hidden = !comparing;
+      if (comparing) {
+        const other = state.comparison.selection;
+        const flavour = other.flavor_label || (state.compareFlavor ? state.compareFlavor : '');
+        const size = other.volume_label || (state.compareVolume ? state.compareVolume : '');
+        const narrowed = [flavour ? flavour : 'all flavours', size ? size : 'all sizes'].join(', ');
+        refs.comparePill.innerHTML = `<i class="is-p1" aria-hidden="true"></i>${escapeHtml(selection.title)}<span>vs</span><i class="is-p2" aria-hidden="true"></i>${escapeHtml(state.comparison.selection.title)} · ${escapeHtml(narrowed)}`;
+      }
+    }
     refs.canvas.setAttribute('aria-label', `${refs.chartTitle.textContent}: ${selection.title}${comparing ? ` and ${state.comparison.selection.title}` : ''}, ${state.metric === 'revenue' ? 'revenue' : 'units'}. Values are in the table below.`);
-    refs.forecastMethod.textContent = hourly ? `Hourly sales · ${longDate(data.start_date)} · Jakarta time (WIB). The current hour is still in progress.` : comparing || daily ? `Recorded sales · ${longDate(data.start_date)} – ${longDate(data.end_date)} · Asia/Jakarta` : `Forecast note: ${data.forecast_method || 'Directional estimate based on recent history.'}`;
+    refs.forecastMethod.textContent = hourly ? `Hourly sales · ${longDate(data.start_date)} · Jakarta time (WIB). The current hour is still in progress.` : comparing || daily ? '' : `Forecast note: ${data.forecast_method || 'Directional estimate based on recent history.'}`;
+    // The board's chart card ends at the month labels; the dates already show in the table's foot.
+    refs.forecastMethod.hidden = !hourly && (comparing || daily);
     const hasSales = Number(data.totals?.quantity || 0) > 0 || Number(data.totals?.revenue || 0) > 0;
     refs.content.hidden = !hasSales && !comparing;
     refs.empty.hidden = hasSales || comparing;
@@ -522,14 +670,10 @@
     if (!hasSales && !comparing) return;
     refs.kpis.hidden = comparing;
     refs.comparison.hidden = !comparing;
-    refs.mixContext.hidden = !comparing;
-    refs.mixContext.textContent = `Sales mix · ${selection.title}`;
     if (comparing) renderComparison(); else renderKpis();
     renderRanking(refs.flavors, data.breakdowns?.flavors, 'flavor');
     renderRanking(refs.volumes, data.breakdowns?.volumes, 'volume');
-    renderRanking(refs.platforms, data.breakdowns?.platforms, 'platform');
-    renderRanking(refs.partners, data.breakdowns?.partners, 'partner');
-    renderRanking(refs.accounts, data.breakdowns?.accounts, 'account');
+    renderRanking(refs.accounts, accountRows(data), 'account');
     renderHistory();
     window.requestAnimationFrame(drawChart);
   };
@@ -660,20 +804,34 @@
     await load();
   });
   refs.export.addEventListener('click', exportCsv);
+  refs.exportBoth?.addEventListener('click', exportCsv);
   // The shared top-bar button switches the theme; the chart repaints in the new colours.
   new MutationObserver(() => window.requestAnimationFrame(drawChart)).observe(document.documentElement, { attributes: true, attributeFilter: ['data-admin-theme'] });
   refs.back.addEventListener('click', (event) => {
     if (window.history.length <= 1 || !document.referrer.startsWith(window.location.origin)) return;
     event.preventDefault(); window.history.back();
   });
+  // Hover marks (board): a thin guide at the hovered point and a ringed dot on each series.
+  const guide = document.createElement('div');
+  guide.className = 'pp-chart-guide';
+  guide.hidden = true;
+  guide.setAttribute('aria-hidden', 'true');
+  refs.canvas.parentElement.append(guide);
+  const drawHoverMarks = (points) => {
+    if (!points?.length) { guide.hidden = true; return; }
+    guide.hidden = false;
+    guide.style.left = `${points[0].x}px`;
+    guide.innerHTML = points.map((point) => `<i style="top:${point.y.toFixed(1)}px;background:${point.comparison ? 'var(--ed-p2)' : state.comparison ? 'var(--ed-p1)' : point.row.predicted ? 'var(--ed-ink2)' : 'var(--ed-ink)'}"></i>`).join('');
+  };
   const showChartTooltip = (event) => {
     const bounds = refs.canvas.getBoundingClientRect();
     const mouseX = event.clientX - bounds.left;
     const mouseY = event.clientY - bounds.top;
     const distance = (point) => event.pointerType === 'touch' ? Math.abs(point.x - mouseX) : Math.hypot(point.x - mouseX, point.y - mouseY);
     const nearest = state.chartPoints.reduce((best, point) => !best || distance(point) < distance(best) ? point : best, null);
-    if (!nearest || distance(nearest) > 32) { refs.tooltip.hidden = true; return; }
+    if (!nearest || distance(nearest) > 32) { refs.tooltip.hidden = true; guide.hidden = true; return; }
     const points = state.comparison ? state.chartPoints.filter((point) => point.row.key === nearest.row.key) : [nearest];
+    drawHoverMarks(points);
     refs.tooltip.innerHTML = `<strong>${escapeHtml(nearest.row.label || dateLabel(nearest.row.start_date))}</strong>${points.map((point) => `<span class="pp-tip-row"><i style="background:${point.comparison ? 'var(--ed-p2)' : state.comparison ? 'var(--ed-p1)' : point.row.predicted ? 'var(--ed-ink2)' : 'var(--ed-ink)'}"></i>${state.comparison ? `${escapeHtml(point.title)}` : point.row.predicted ? 'Projected month-end' : 'Actual to date'}<b>${escapeHtml(metricValue(point.row[state.metric]))}</b></span>`).join('')}`;
     refs.tooltip.hidden = false;
     const left = Math.max(8, Math.min(bounds.width - refs.tooltip.offsetWidth - 8, nearest.x + 12));
@@ -682,9 +840,9 @@
   };
   refs.canvas.addEventListener('pointermove', showChartTooltip);
   refs.canvas.addEventListener('pointerdown', showChartTooltip);
-  refs.canvas.addEventListener('pointerleave', (event) => { if (event.pointerType !== 'touch') refs.tooltip.hidden = true; });
-  refs.canvas.addEventListener('pointercancel', () => { refs.tooltip.hidden = true; });
-  document.addEventListener('pointerdown', (event) => { if (event.target !== refs.canvas) refs.tooltip.hidden = true; });
+  refs.canvas.addEventListener('pointerleave', (event) => { if (event.pointerType !== 'touch') { refs.tooltip.hidden = true; guide.hidden = true; } });
+  refs.canvas.addEventListener('pointercancel', () => { refs.tooltip.hidden = true; guide.hidden = true; });
+  document.addEventListener('pointerdown', (event) => { if (event.target !== refs.canvas) { refs.tooltip.hidden = true; guide.hidden = true; } });
   // Redraw when the colour mode changes (the shared top bar button switches it).
   new MutationObserver(() => window.requestAnimationFrame(drawChart)).observe(document.documentElement, { attributes: true, attributeFilter: ['data-admin-theme'] });
   let resizeFrame = 0;

@@ -13,19 +13,24 @@
   // Tick text follows the root size, which grows up to 112.5% on wide windows.
   const tickFont = () => `${+(10.5 * Math.min(1.125, Math.max(1, (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16))).toFixed(2)}px ${MONO}`;
 
-  const niceMax = (value) => {
-    if (!(value > 0)) return 4;
-    const exponent = 10 ** Math.floor(Math.log10(value));
-    const fraction = value / exponent;
-    const nice = fraction <= 1 ? 1 : fraction <= 1.2 ? 1.2 : fraction <= 1.5 ? 1.5 : fraction <= 2 ? 2 : fraction <= 2.5 ? 2.5 : fraction <= 3 ? 3 : fraction <= 4 ? 4 : fraction <= 5 ? 5 : fraction <= 6 ? 6 : fraction <= 8 ? 8 : 10;
-    return nice * exponent;
+  // The boards' axis: 4% headroom, then a round step (1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8 or 10 × 10^n) times the tick count,
+  // so every gridline lands on a round number.
+  const niceMax = (value, ticks = 4) => {
+    if (!(value > 0)) return ticks;
+    const raw = (value * 1.04) / ticks;
+    const exponent = 10 ** Math.floor(Math.log10(raw));
+    const fraction = raw / exponent;
+    const step = ([1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((x) => x >= fraction - 1e-9) || 10) * exponent;
+    // Below 10 a step is a whole number, so counts read 0, 2, 4 and never 0.3, 0.6.
+    return (step < 10 ? Math.ceil(step) : step) * ticks;
   };
   const compact = (value) => {
     const abs = Math.abs(value);
     if (abs >= 1e9) return `${+(value / 1e9).toFixed(1)}B`;
     if (abs >= 1e6) return `${+(value / 1e6).toFixed(1)}M`;
+    if (abs >= 1e4) return `${Math.round(value / 1e3)}K`;
     if (abs >= 1e3) return `${+(value / 1e3).toFixed(1)}K`;
-    return String(Math.round(value));
+    return String(Math.round(value * 10) / 10);
   };
 
   // Size the canvas to its box at the device pixel ratio and hand back a 2D context in CSS pixels.
@@ -67,13 +72,14 @@
     return { box, y: (value) => box.bottom - ((box.bottom - box.top) * Math.max(0, value)) / max };
   };
 
-  const xLabels = (ctx, xs, labels, box, every) => {
+  // Labels every `every` columns; the last column only when `last` asks for it (the board's label-last).
+  const xLabels = (ctx, xs, labels, box, every, last = true) => {
     ctx.font = tickFont();
     ctx.fillStyle = token('--ed-ink3');
     ctx.textBaseline = 'alphabetic';
     let lastRight = -Infinity;
     xs.forEach((x, i) => {
-      if (i % every !== 0 && i !== xs.length - 1) return;
+      if (i % every !== 0 && !(last && i === xs.length - 1)) return;
       const text = String(labels[i] ?? '');
       const w = ctx.measureText(text).width;
       const left = Math.min(Math.max(x - w / 2, box.left), box.right - w);
@@ -84,11 +90,13 @@
     });
   };
 
-  /* Lines: { labels, series: [{ label, color, values, width }], format } */
+  /* Lines: { labels, series: [{ label, color, values, width }], format, ticks, labelEvery }.
+     Returns the columns and each series' y per column, so hover can put a dot on every line. */
   const lines = (canvas, data) => {
     const { ctx, width, height } = prepare(canvas);
     const series = data.series.filter((s) => s.values?.length);
-    const max = niceMax(Math.max(1, ...series.flatMap((s) => s.values.map(Number))));
+    // Counts never get fractional gridlines: an empty or tiny series still spans 0 to the tick count.
+    const max = Math.max(niceMax(Math.max(0, ...series.flatMap((s) => s.values.map((v) => Number(v) || 0))), data.ticks || 4), data.ticks || 4);
     const { box, y } = axes(ctx, width, height, max, data.labels, data);
     const count = data.labels.length;
     const xs = data.labels.map((_, i) => box.left + 6 + ((box.right - box.left - 12) * i) / Math.max(1, count - 1));
@@ -101,22 +109,42 @@
       s.values.forEach((value, i) => (i ? ctx.lineTo(xs[i], y(Number(value) || 0)) : ctx.moveTo(xs[i], y(Number(value) || 0))));
       ctx.stroke();
     });
-    xLabels(ctx, xs, data.labels, box, Math.max(1, Math.ceil(count / Math.max(2, Math.floor((box.right - box.left) / 70)))));
-    return { xs, box };
+    xLabels(ctx, xs, data.labels, box, data.labelEvery || Math.max(1, Math.ceil(count / Math.max(2, Math.floor((box.right - box.left) / 70)))), !data.labelEvery);
+    return { xs, box, points: series.map((s) => ({ color: s.color, ys: s.values.map((value) => y(Number(value) || 0)) })) };
   };
 
-  /* Bars, stacked when there is more than one stack: { labels, stacks: [{ label, color, values }], format } */
+  /* Bars, stacked when there is more than one stack: { labels, stacks: [{ label, color, values }], format, labelEvery, labelLast }.
+     data.active fades every other column to 55%, the board's hover state. */
   const bars = (canvas, data) => {
     const { ctx, width, height } = prepare(canvas);
     const count = data.labels.length;
-    const totals = data.labels.map((_, i) => data.stacks.reduce((sum, s) => sum + Math.max(0, Number(s.values[i]) || 0), 0));
-    const max = niceMax(Math.max(1, ...totals));
+    // grouped: the series stand side by side in each column (3px apart) instead of stacking.
+    const totals = data.labels.map((_, i) => (data.grouped
+      ? Math.max(0, ...data.stacks.map((s) => Number(s.values[i]) || 0))
+      : data.stacks.reduce((sum, s) => sum + Math.max(0, Number(s.values[i]) || 0), 0)));
+    const max = Math.max(niceMax(Math.max(0, ...totals), data.ticks || 4), data.ticks || 4);
     const { box, y } = axes(ctx, width, height, max, data.labels, data);
     const slot = (box.right - box.left) / Math.max(1, count);
     const barWidth = Math.max(2, Math.min(data.maxBar || 34, slot * (data.fill || 0.64)));
     const xs = data.labels.map((_, i) => box.left + slot * i + slot / 2);
     xs.forEach((x, i) => {
       let base = 0;
+      ctx.globalAlpha = data.active >= 0 && data.active !== i ? 0.55 : 1;
+      if (data.grouped) {
+        const n = data.stacks.length;
+        const each = Math.max(2, (barWidth - 3 * (n - 1)) / n);
+        data.stacks.forEach((s, j) => {
+          const value = Math.max(0, Number(s.values[i]) || 0);
+          if (!value) return;
+          const top = y(value);
+          const r = Math.min(3, each / 2, box.bottom - top);
+          ctx.fillStyle = s.color;
+          ctx.beginPath();
+          ctx.roundRect(x - barWidth / 2 + j * (each + 3), top, each, box.bottom - top, [r, r, 0, 0]);
+          ctx.fill();
+        });
+        return;
+      }
       const visible = data.stacks.filter((s) => Number(s.values[i]) > 0);
       visible.forEach((s, j) => {
         const value = Number(s.values[i]) || 0;
@@ -130,8 +158,9 @@
         base += value;
       });
     });
-    xLabels(ctx, xs, data.labels, box, data.labelEvery || Math.max(1, Math.ceil(count / Math.max(2, Math.floor((box.right - box.left) / 46)))));
-    return { xs, box };
+    ctx.globalAlpha = 1;
+    xLabels(ctx, xs, data.labels, box, data.labelEvery || Math.max(1, Math.ceil(count / Math.max(2, Math.floor((box.right - box.left) / 46)))), !data.labelEvery || data.labelLast);
+    return { xs, box, highlight: (index) => bars(canvas, { ...data, active: index }) };
   };
 
   /* Donut for shares: { items: [{ value, color }] } */
@@ -198,12 +227,19 @@
     const tooltip = document.createElement('div');
     tooltip.className = 'admin-chart-tooltip';
     tooltip.setAttribute('role', 'tooltip');
-    surface.append(guide, tooltip);
+    // Line charts: a dot on every series at the hovered column (the board's hover marks).
+    const dots = document.createElement('span');
+    dots.className = 'g-hover-dots';
+    dots.setAttribute('aria-hidden', 'true');
+    surface.append(guide, dots, tooltip);
     let active = -1;
+    let lit = -1;
     const hide = () => {
       active = -1;
       guide.classList.remove('is-visible');
       tooltip.classList.remove('is-visible');
+      dots.classList.remove('is-visible');
+      if (lit !== -1) { lit = -1; columns()?.highlight?.(-1); }
     };
     const escape = (value) => String(value ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const move = (event) => {
@@ -222,6 +258,8 @@
         tooltip.innerHTML = `<strong>${escape(content.title)}</strong><div class="admin-chart-tooltip-body">${content.rows.map((row) => `<div class="admin-chart-tooltip-row${row.total ? ' is-total' : ''}">${row.color ? `<span class="admin-chart-tooltip-dot" style="background:${row.color}"></span>` : ''}<span>${escape(row.label)}</span><strong>${escape(row.value)}</strong></div>`).join('')}</div>`;
         guide.style.height = `${layout.box.bottom - layout.box.top}px`;
         guide.style.transform = `translate3d(${Math.round(offsetX + layout.xs[index])}px, ${Math.round(offsetY + layout.box.top)}px, 0)`;
+        dots.innerHTML = (layout.points || []).map((point) => `<i style="background:${point.color};transform:translate3d(${Math.round(offsetX + layout.xs[index])}px, ${Math.round(offsetY + point.ys[index])}px, 0)"></i>`).join('');
+        if (layout.highlight && lit !== index) { lit = index; layout.highlight(index); }
       }
       const tipWidth = tooltip.offsetWidth;
       const tipHeight = tooltip.offsetHeight;
@@ -232,11 +270,12 @@
       tooltip.style.transform = `translate3d(${Math.round(Math.max(0, left))}px, ${Math.round(top)}px, 0)`;
       guide.classList.add('is-visible');
       tooltip.classList.add('is-visible');
+      dots.classList.toggle('is-visible', Boolean(layout.points?.length));
     };
     canvas.addEventListener('pointermove', move);
     canvas.addEventListener('pointerleave', hide);
     canvas.addEventListener('pointerdown', move);
-    return { hide, reset: () => { active = -1; } };
+    return { hide, reset: () => { active = -1; lit = -1; } };
   };
 
   window.GrowthCharts = { token, palette, compact, niceMax, lines, bars, donut, mount, hover };

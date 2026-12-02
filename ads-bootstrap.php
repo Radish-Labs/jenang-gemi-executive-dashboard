@@ -99,8 +99,26 @@ function jgAdViewApplyCreditAlerts(array $accounts, array $thresholds): array
     return $accounts;
 }
 
+/**
+ * Today's ad spend of one account, summed from the campaign metrics the summary already carries
+ * (the phone ad alert estimates when the credit runs out from it). Read-only; no extra queries.
+ *
+ * @param array<string, mixed> $account
+ */
+function jgAdViewSpentToday(array $account, ?string $today = null): float
+{
+    $spent = 0.0;
+    foreach (is_array($account['metrics'] ?? null) ? $account['metrics'] : [] as $metric) {
+        if (!is_array($metric)) continue;
+        $date = (string) ($metric['metric_date'] ?? $metric['date'] ?? '');
+        if ($today !== null && $date !== '' && substr($date, 0, 10) !== $today) continue;
+        $spent += max(0, (float) ($metric['expense'] ?? 0));
+    }
+    return $spent;
+}
+
 /** @param array<string, mixed> $payload @return array<string, mixed> */
-function jgAdViewCreditAlertStatusPayload(PDO $pdo, array $payload): array
+function jgAdViewCreditAlertStatusPayload(PDO $pdo, array $payload, ?string $today = null): array
 {
     $thresholds = jgAdViewCreditAlertThresholds($pdo);
     $accounts = jgAdViewApplyCreditAlerts(
@@ -117,6 +135,7 @@ function jgAdViewCreditAlertStatusPayload(PDO $pdo, array $payload): array
             ],
             'credit_alert_threshold' => (float) ($account['credit_alert_threshold'] ?? 0),
             'credit_alert_active' => (bool) ($account['credit_alert_active'] ?? false),
+            'spent_today' => jgAdViewSpentToday($account, $today),
         ], $accounts),
         'credit_alerts' => $thresholds,
         'credit_alert_active' => count(array_filter(
@@ -958,7 +977,7 @@ function jgAdViewHandle(): void
             'start_date' => $today->format('Y-m-d'),
             'end_date' => $today->format('Y-m-d'),
         ]);
-        analyticsJsonResponse(jgAdViewCreditAlertStatusPayload($pdo, $payload));
+        analyticsJsonResponse(jgAdViewCreditAlertStatusPayload($pdo, $payload, $today->format('Y-m-d')));
     }
     $account = jgAdViewAccount($_GET['account'] ?? 'all');
     $startDate = jgAdViewDate($_GET['start_date'] ?? '', $today->format('Y-m-d'));

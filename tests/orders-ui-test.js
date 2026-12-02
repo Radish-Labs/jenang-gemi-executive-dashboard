@@ -17,8 +17,8 @@ const ordersActivation = admin.slice(
 );
 
 assert(
-  admin.includes('formatCellCurrency(orderNetRevenue(row))'),
-  'The Orders table must display the recalculated item-level revenue.'
+  admin.includes('formatCurrency(orderNetRevenue(row))') && admin.includes('formatCurrency(row.cogs || 0)'),
+  'The Orders table must display the recalculated item-level revenue and COGS as full Rupiah (Orders board).'
 );
 assert(
   /const orderNetRevenue = \(row\) => \{[\s\S]*?Number\(row\?\.revenue \?\? row\?\.net_revenue\)[\s\S]*?: 0;/.test(admin)
@@ -30,8 +30,9 @@ assert(
   'The Orders revenue column must identify the displayed amount as net revenue.'
 );
 assert(
-  /<th[^>]*>Funds<\/th>/.test(dashboard)
-    && dashboard.includes('data-toggle-order-payment="unpaid"')
+  /<th[^>]*>(<button[^>]*data-orders-sort="funds"[^>]*>)?Funds/.test(dashboard)
+    && /<select data-orders-paid-select[\s\S]*?value="unpaid"/.test(dashboard)
+    && dashboard.includes('data-orders-phone-chip="unpaid"')
     && dashboard.includes('data-order-payment-dialog'),
   'Orders must expose payment status, paid/unpaid filtering, and the direct-order payment confirmation dialog.'
 );
@@ -131,16 +132,31 @@ assert(
   'Net Revenue and COGS columns must have independent width and spacing.'
 );
 assert(
-  dashboard.includes('Find the exact orders you need')
-    && dashboard.includes('data-orders-filter-open-label>Filters')
-    && dashboard.includes('data-orders-catalog-search')
-    && dashboard.includes('data-orders-quick-range="30-days"'),
-  'The Orders filter must expose a discoverable, searchable workspace with quick date ranges.'
+  // Orders board: Date ▾, Paid ▾ and Product ▾ toolbar filters, channel chips, no separate filter screen.
+  !dashboard.includes('data-orders-filter-open')
+    && !dashboard.includes('data-orders-filter-modal')
+    && /data-orders-date-range[^>]*><span>Date<\/span><b data-orders-date-range-label>All time</.test(dashboard)
+    && /data-orders-product-filter[^>]*><span>Product<\/span><b data-orders-product-label>Any</.test(dashboard)
+    && /data-orders-product-pop[\s\S]*?data-orders-catalog-search[\s\S]*?data-orders-company-tree/.test(dashboard)
+    && /ordersRefs\.dateRangeButton\?\.addEventListener\('click'[\s\S]*?edDateRange\.open\(/.test(admin)
+    && /const edDateRange = \(\(\) => \{[\s\S]*?'Last 7 days'[\s\S]*?'Last 30 days'[\s\S]*?'This month'[\s\S]*?'Last month'[\s\S]*?'This year'[\s\S]*?'Custom'/.test(admin)
+    && /<span>Paid<\/span><select data-orders-paid-select[\s\S]*value="paid"[\s\S]*value="unpaid"/.test(dashboard)
+    && dashboard.includes('data-orders-search placeholder="Order ID, product, buyer, address"')
+    && admin.includes("state.orders.filters.companies = [];")
+    && admin.includes('const sortOrderRows = (rows) =>')
+    && /data-orders-sort="time"/.test(dashboard)
+    && dashboard.includes('data-orders-page="1"')
+    && admin.includes('const ORDER_PAGE_SIZE = 12;')
+    && admin.includes('await loadNextOrderWindow();')
+    && dashboard.includes('data-orders-phone-more')
+    && admin.includes('const ORDER_PHONE_BATCH = 20;'),
+  'The Orders filters must sit in the toolbar as on the board (Date, Paid, searchable Product catalog), with sortable headers, a pager that loads older windows, and "Load 20 more" on phones.'
 );
 assert(
   dashboard.includes('Loading marketplace, partner, WhatsApp, website, and walk-in orders')
-    && dashboard.includes('Filter by marketplace, partner, website, WhatsApp, walk-in, or a specific shop.'),
-  'The Orders view must state that partner orders are part of its all-channel scope.'
+    && admin.includes("label: name === 'Partner' ? 'Partners' : name")
+    && admin.includes("const ORDER_DIRECT_CHANNELS = new Set(['WhatsApp', 'Website', 'Walk-in']);"),
+  'The Orders view must state that partner orders are part of its all-channel scope, with Direct and Partners chips as on the board.'
 );
 assert(
   admin.includes('accounts: []')

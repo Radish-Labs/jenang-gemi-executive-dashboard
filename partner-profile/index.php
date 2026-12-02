@@ -37,13 +37,13 @@ $adminJsVersion = (string) @filemtime(dirname(__DIR__) . '/partner-admin.js');
                     <div class="admin-topbar-left g-titletab">
                         <a class="g-back admin-back-icon-link" href="../partner-profiles/" aria-label="Back to partner directory" title="Back to partner directory"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a>
                         <div class="admin-topbar-brand g-titlestack"><a class="g-crumb" href="../partner-profiles/">Partner directory</a><h1 data-partner-name>Partner</h1></div>
-                        <span class="ed-pill g-code-pill" data-partner-code-badge><?php echo htmlspecialchars($partnerCode !== '' ? $partnerCode : 'Partner', ENT_QUOTES); ?></span>
+                        <span class="ed-pill" data-partner-class-pill hidden>Class B</span>
                     </div>
                     <div class="admin-topbar-actions" data-admin-home-chrome>
                         <div class="g-top-actions">
                             <a class="ed-frame-btn" href="../partner-sales/?code=<?php echo urlencode($partnerCode); ?>" data-partner-sales-link>Sales</a>
-                            <a class="ed-frame-btn g-hide-phone" href="https://partner.jenanggemi.com" target="_blank" rel="noopener" data-partner-portal-link>Open portal <span aria-hidden="true">↗</span></a>
-                            <button type="submit" form="partner-profile-form" class="ed-frame-btn is-primary" data-save-profile>Save profile</button>
+                            <a class="ed-frame-btn" href="../partner-stock-orders/?partner=<?php echo urlencode($partnerCode); ?>" data-partner-orders-link>Orders &amp; balance</a>
+                            <a class="ed-frame-btn g-hide-phone" href="../partner-profiles/?copy=<?php echo urlencode($partnerCode); ?>#add" data-partner-copy-link>Copy as new</a>
                         </div>
                         <?php render_admin_topbar_action_buttons(); ?>
                     </div>
@@ -52,210 +52,87 @@ $adminJsVersion = (string) @filemtime(dirname(__DIR__) . '/partner-admin.js');
                     <p class="admin-form-error partner-profile-error" data-profile-error role="alert" hidden></p>
                     <div class="g-card g-profile-loading" data-profile-loading><span class="ed-skel g-skel-line"></span><span class="ed-skel g-skel-line"></span><span class="ed-skel g-skel-line"></span></div>
 
-                    <form class="partner-profile-editor" id="partner-profile-form" data-profile-form hidden>
+                    <form class="partner-profile-editor g-profile-grid" id="partner-profile-form" data-profile-form hidden>
                         <input type="hidden" name="code">
+                        <input type="hidden" name="partner_code">
+                        <input type="hidden" name="notes">
 
-                        <section class="partner-profile-stat-grid">
-                            <article class="partner-profile-stat partner-profile-code-card">
-                                <span>Partner code</span>
-                                <div class="partner-profile-code-row">
-                                    <input type="text" name="partner_code" maxlength="64" required>
-                                    <button type="button" class="ed-btn is-small partner-profile-icon-btn" data-copy-partner-code aria-label="Copy partner code">Copy</button>
-                                    <button type="button" class="ed-btn is-small partner-profile-icon-btn" data-regenerate-partner-code aria-label="Generate new partner code">New</button>
-                                </div>
-                            </article>
-                            <article class="partner-profile-stat">
-                                <span>Access</span>
-                                <strong data-partner-access-count>0</strong>
-                                <small>backend SKU links selected</small>
-                            </article>
-                            <article class="partner-profile-stat">
-                                <span>Products</span>
-                                <strong data-partner-product-count>0</strong>
-                                <small data-partner-brand-count>across 0 brands</small>
-                            </article>
-                        </section>
-
-                        <section class="partner-profile-workspace">
-                            <aside class="partner-profile-panel partner-profile-left-rail">
-                                <section class="partner-profile-section">
-                                    <div class="partner-profile-panel-head">
-                                        <span>Profile settings</span>
-                                    </div>
-                                    <div class="partner-profile-field-stack">
-                                        <label>
-                                            <span>Partner name</span>
-                                            <input type="text" name="name" maxlength="160" required>
-                                        </label>
-                                        <label>
-                                            <span>Partner page slug</span>
-                                            <input type="text" name="partner_slug" maxlength="160">
-                                        </label>
-                                        <label>
-                                            <span>Partner class</span>
-                                            <select name="partner_class" data-partner-class>
-                                                <option value="B">Class B · stocks products</option>
-                                                <option value="A">Class A · dropshipper</option>
-                                            </select>
-                                            <small>Class B prepays from a balance. Class A is billed for dropship sales.</small>
-                                        </label>
-                                        <label>
-                                            <span>Email address</span>
-                                            <input type="email" name="contact_email" maxlength="190" placeholder="orders@partner.com">
-                                        </label>
-                                        <label>
-                                            <span>Phone number</span>
-                                            <input type="tel" name="contact_phone" maxlength="64" placeholder="+62 812 3456 7890">
-                                        </label>
-                                        <label>
-                                            <span>Full shipping address</span>
-                                            <textarea name="contact_address" maxlength="2000" rows="4" placeholder="Street, district, city, province and postal code"></textarea>
-                                        </label>
-                                        <label data-class-a-only>
-                                            <span>Billing period</span>
-                                            <select name="billing_period_type">
-                                                <option value="calendar_week">Calendar Week (Monday–Sunday)</option>
-                                                <option value="calendar_month">Calendar Month</option>
-                                            </select>
-                                            <small>Changing this automatically reorganizes unpaid orders into new POs.</small>
-                                        </label>
-                                        <label>
-                                            <span>Portal password</span>
-                                            <div class="partner-profile-password-row">
-                                                <input type="text" name="portal_password" maxlength="160" placeholder="Unlock Branch-tier access" autocomplete="new-password" data-branch-protected-control disabled>
-                                                <button type="button" class="partner-profile-icon-btn" data-generate-portal-password data-branch-protected-control aria-label="Generate portal password" disabled>Key</button>
-                                                <button type="button" class="partner-profile-branch-unlock" data-unlock-branch-tier aria-label="Unlock Branch-tier password controls" title="Unlock Branch-tier password controls">
-                                                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4m-5 4v2"/><circle cx="12" cy="15" r="1"/></svg>
-                                                </button>
-                                            </div>
-                                            <button type="button" class="ed-btn is-small" data-create-password-reset-key data-branch-protected-control disabled>Create one-time reset key</button>
-                                            <small data-note-password>Not configured</small>
-                                        </label>
-                                        <label>
-                                            <span>Notes</span>
-                                            <input type="text" name="notes" maxlength="300" placeholder="Internal note">
-                                        </label>
-                                    </div>
-                                </section>
-
-                                <section class="partner-profile-section">
-                                    <div class="partner-profile-panel-head">
-                                        <span>Pricing strategy</span>
-                                    </div>
-                                    <div class="partner-profile-discount-card" data-partner-discount-card>
-                                        <div class="partner-profile-discount-heading">
-                                            <div>
-                                                <strong>Partner discount</strong>
-                                                <span data-partner-discount-status>Custom SKU pricing</span>
-                                            </div>
-                                            <button type="button" class="partner-profile-switch" role="switch" aria-checked="false" data-partner-discount-toggle>
-                                                <span class="partner-profile-switch-track" aria-hidden="true"><span></span></span>
-                                                <span class="partner-profile-switch-label">Off</span>
-                                            </button>
+                        <div class="g-stack">
+                            <section class="g-card">
+                                <div class="g-card-head"><div><h2>Partner details</h2></div></div>
+                                <div class="g-form-grid">
+                                    <label class="g-field"><span>Partner name</span><input type="text" name="name" maxlength="160" required></label>
+                                    <label class="g-field"><span>Page slug</span><input type="text" name="partner_slug" maxlength="160" class="g-mono-input"><small><a class="g-quiet-link" href="https://partner.jenanggemi.com" target="_blank" rel="noopener" data-partner-portal-link><span data-note-url>partner.jenanggemi.com</span> <span aria-hidden="true">↗</span></a></small></label>
+                                    <fieldset class="g-field is-span2">
+                                        <legend>Class</legend>
+                                        <div class="g-choice-cards">
+                                            <label class="g-choice-card"><input type="radio" name="partner_class" value="A" data-partner-class><span><strong>Class A · dropshipper</strong><small>We ship to their customers</small></span></label>
+                                            <label class="g-choice-card"><input type="radio" name="partner_class" value="B" data-partner-class><span><strong>Class B · stocks products</strong><small>They buy stock and sell it</small></span></label>
                                         </div>
-                                        <label class="partner-profile-discount-input">
-                                            <span>Discount percentage</span>
-                                            <span class="partner-profile-percent-field">
-                                                <input type="number" name="discount_percent" min="0" max="100" step="0.01" inputmode="decimal" value="0" disabled data-partner-discount-percent>
-                                                <strong>%</strong>
-                                            </span>
-                                        </label>
-                                        <small>When enabled, every approved SKU uses this discount against its current sale price. Custom prices are kept for later.</small>
-                                    </div>
-                                </section>
-
-                                <section class="partner-profile-section">
-                                    <div class="partner-profile-panel-head">
-                                        <span>Brand filter</span>
-                                    </div>
-                                    <div class="partner-profile-filter-list" data-brand-filter-list>
-                                        <div class="partner-access-empty">Loading brands.</div>
-                                    </div>
-                                </section>
-                            </aside>
-
-                            <section class="partner-profile-panel partner-profile-sku-editor">
-                                <div class="partner-profile-sku-head">
-                                    <div>
-                                        <span>Approved SKU access</span>
-                                        <h3>Select what this partner can order</h3>
-                                    </div>
-                                    <label class="partner-profile-search">
-                                        <span>Search SKU access</span>
-                                        <input type="search" placeholder="Search SKU, product, flavor" data-sku-search>
-                                    </label>
-                                </div>
-
-                                <div class="partner-profile-bulk-toolbar" data-partner-bulk-toolbar>
-                                    <div class="partner-profile-bulk-copy">
-                                        <strong>Bulk price editor</strong>
-                                        <span data-partner-bulk-summary>Select SKUs to edit their prices together.</span>
-                                    </div>
-                                    <div class="partner-profile-bulk-actions">
-                                        <button type="button" class="ed-btn is-small partner-profile-toggle-all" data-toggle-all-visible>Toggle All</button>
-                                        <label class="partner-profile-bulk-price">
-                                            <span>Set selected price</span>
-                                            <input type="number" min="0" step="100" inputmode="decimal" placeholder="Rp 0" data-partner-bulk-price>
-                                        </label>
-                                        <button type="button" class="ed-btn is-primary is-small" data-apply-bulk-price disabled>Apply</button>
-                                    </div>
-                                </div>
-
-                                <div class="partner-profile-sku-layout">
-                                    <nav class="partner-profile-product-list" data-product-filter-list>
-                                        <div class="partner-access-empty">Select a brand filter.</div>
-                                    </nav>
-                                    <div class="partner-profile-sku-table-shell">
-                                        <div class="partner-profile-sku-table-head">
-                                            <span></span>
-                                            <span>SKU</span>
-                                            <span>Variant</span>
-                                            <span>Unit</span>
-                                            <span>Partner price</span>
-                                        </div>
-                                        <div class="partner-profile-sku-list" data-sku-list>
-                                            <div class="partner-access-empty">Loading SKU records.</div>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div class="partner-profile-editor-footer">
-                                    <span data-partner-selected-summary>Product toggles select all matching SKUs.</span>
-                                    <button type="button" class="ed-btn is-quiet is-small" data-clear-selection>Clear selection</button>
+                                    </fieldset>
+                                    <label class="g-field"><span>Email</span><input type="email" name="contact_email" maxlength="190" placeholder="orders@partner.com"></label>
+                                    <label class="g-field"><span>Phone</span><span class="g-icon-field"><input type="tel" name="contact_phone" maxlength="64" placeholder="+62 812 3456 7890"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 17.5h2"/></svg></span></label>
+                                    <label class="g-field is-span2"><span>Shipping address</span><textarea name="contact_address" maxlength="2000" rows="2" placeholder="Street, district, city, province and postal code"></textarea></label>
+                                    <fieldset class="g-field is-span2" data-class-a-only>
+                                        <legend>Billing period</legend>
+                                        <div class="g-radio-seg"><label><input type="radio" name="billing_period_type" value="calendar_week"><span>Weekly (Mon–Sun)</span></label><label><input type="radio" name="billing_period_type" value="calendar_month"><span>Calendar month</span></label></div>
+                                        <small>Changing this reorganizes unpaid orders into new bills.</small>
+                                    </fieldset>
                                 </div>
                             </section>
 
-                            <aside class="partner-profile-panel partner-profile-selected-rail">
-                                <div class="partner-profile-panel-head partner-profile-selected-head">
-                                    <div>
-                                        <span>Selected access</span>
-                                        <strong data-partner-selected-count>0</strong>
+                            <section class="g-card">
+                                <div class="g-card-head"><div><h2>Portal and pricing</h2><p>What the partner sees when they sign in</p></div></div>
+                                <div class="g-form-grid">
+                                    <div class="g-field">
+                                        <span id="partner-portal-password-label">Portal password</span>
+                                        <span class="g-icon-field">
+                                            <input type="text" name="portal_password" maxlength="160" placeholder="••••••••" autocomplete="new-password" aria-labelledby="partner-portal-password-label" data-branch-protected-control disabled>
+                                            <button type="button" class="g-field-icon partner-profile-branch-unlock" data-unlock-branch-tier aria-label="Unlock Branch-tier password controls" title="Unlock Branch-tier password controls"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
+                                            <button type="button" class="g-field-icon" data-generate-portal-password data-branch-protected-control aria-label="Generate portal password" title="Generate a new password" disabled hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 8.2-8.2M16 7l2 2M14 9l2 2"/></svg></button>
+                                        </span>
+                                        <small data-note-password>Not configured</small>
                                     </div>
-                                    <small>backend SKU links</small>
-                                </div>
-
-                                <div class="partner-profile-selected-list" data-partner-selected-skus>
-                                    <div class="partner-access-empty">Selected SKU links will show here.</div>
-                                </div>
-
-                                <div class="partner-profile-selected-footer">
-                                    <div class="partner-profile-summary-lines">
-                                        <span>Brands <strong data-partner-brand-summary>0</strong></span>
-                                        <span>Products <strong data-partner-product-summary>0</strong></span>
-                                        <span>Selected SKUs <strong data-partner-sku-summary>0</strong></span>
+                                    <div class="g-field">
+                                        <span>Reset</span>
+                                        <button type="button" class="g-select-btn" data-create-password-reset-key><span>New reset key</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></button>
                                     </div>
-                                    <span class="partner-profile-portal-note" data-note-url>Partner URL pending</span>
-                                    <button type="submit" class="ed-btn is-primary" data-save-profile>Save profile</button>
-                                    <a class="ed-btn" href="https://partner.jenanggemi.com" target="_blank" rel="noopener" data-partner-portal-link>Open partner portal</a>
-                                    <button type="button" class="ed-btn is-danger" data-delete-profile hidden>Delete partner</button>
+                                    <div class="g-field">
+                                        <span>Partner discount</span>
+                                        <button type="button" class="g-switch-btn partner-profile-switch" role="switch" aria-checked="false" data-partner-discount-toggle><span class="partner-profile-switch-track" aria-hidden="true"><span></span></span><span class="partner-profile-switch-label">Discount off</span></button>
+                                    </div>
+                                    <label class="g-field" data-partner-discount-card>
+                                        <span>Discount</span>
+                                        <span class="g-prefix-field"><b>%</b><input type="number" name="discount_percent" min="0" max="100" step="0.01" inputmode="decimal" value="0" disabled data-partner-discount-percent aria-label="Discount percentage"></span>
+                                    </label>
                                 </div>
-                            </aside>
-                        </section>
+                            </section>
 
-                        <div class="partner-profile-toast" data-profile-toast hidden>
-                            <strong>Profile saved</strong>
-                            <span>Partner access and pricing updated.</span>
+                            <section class="g-card g-delete-strip">
+                                <span>Deleting removes portal access. Orders and bills stay in the reports.</span>
+                                <button type="button" class="ed-btn is-danger" data-delete-profile hidden>Delete partner</button>
+                            </section>
                         </div>
+
+                        <section class="g-sku-card partner-profile-sku-editor">
+                            <div class="g-sku-head">
+                                <div class="g-sku-title"><h2 data-partner-access-title>What this partner can order</h2><span data-partner-access-count>0 allowed</span></div>
+                                <label class="g-search is-full"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input type="search" placeholder="SKU, product or flavour" aria-label="Search SKU access" data-sku-search></label>
+                                <div class="g-sku-tools" data-partner-bulk-toolbar>
+                                    <button type="button" class="g-head-btn" data-toggle-all-visible>Allow all</button>
+                                    <span class="g-grow"></span>
+                                    <label class="g-prefix-field is-small"><b>Rp</b><input type="text" inputmode="numeric" autocomplete="off" placeholder="Price" aria-label="Price for ticked SKUs" data-partner-bulk-price></label>
+                                    <button type="button" class="g-head-btn is-primary" data-apply-bulk-price disabled>Apply</button>
+                                </div>
+                            </div>
+                            <div class="g-sku-list" role="list" data-sku-list>
+                                <div class="partner-access-empty">Loading SKU records.</div>
+                            </div>
+                            <div class="g-sku-foot">
+                                <span data-partner-selected-summary>0 SKUs shown</span>
+                                <button type="submit" class="ed-btn is-primary" data-save-profile>Save profile</button>
+                            </div>
+                        </section>
                     </form>
                 </main>
             </div>

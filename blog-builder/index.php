@@ -108,11 +108,11 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/blog-builder.js');
                         <section class="g-table-card blog-library" aria-label="Article library">
                             <div class="g-table-head">
                                 <div class="ed-seg g-tabs" role="group" aria-label="Filter by status">
-                                    <button type="button" class="is-active" aria-pressed="true" data-library-status=""><span>All</span><b data-stat="total">0</b></button>
-                                    <button type="button" aria-pressed="false" data-library-status="draft"><span>Drafts</span><b data-stat="draft">0</b></button>
-                                    <button type="button" aria-pressed="false" data-library-status="in_review"><span>In review</span><b data-stat="in_review">0</b></button>
-                                    <button type="button" aria-pressed="false" data-library-status="scheduled"><span>Scheduled</span><b data-stat="scheduled">0</b></button>
-                                    <button type="button" aria-pressed="false" data-library-status="ready"><span>Queue</span><b data-stat="ready">0</b></button>
+                                    <button type="button" class="is-active" aria-pressed="true" data-library-status="" style="min-width:64px"><span>All</span><b data-stat="total">0</b></button>
+                                    <button type="button" aria-pressed="false" data-library-status="draft" style="min-width:76px"><span>Drafts</span><b data-stat="draft">0</b></button>
+                                    <button type="button" aria-pressed="false" data-library-status="in_review" style="min-width:97px"><span>In review</span><b data-stat="in_review">0</b></button>
+                                    <button type="button" aria-pressed="false" data-library-status="scheduled" style="min-width:97px"><span>Scheduled</span><b data-stat="scheduled">0</b></button>
+                                    <button type="button" aria-pressed="false" data-library-status="ready" style="min-width:69px"><span>Queue</span><b data-stat="ready">0</b></button>
                                 </div>
                                 <span class="g-grow"></span>
                                 <label class="g-search">
@@ -261,7 +261,7 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/blog-builder.js');
                                     <footer class="blog-writing-footer">
                                         <span><strong data-word-count>0</strong> words</span>
                                         <span><strong data-read-time>1</strong> min read</span>
-                                        <span data-article-meta>New article</span>
+                                        <span data-article-meta hidden>New article</span>
                                         <span class="blog-topbar-state" aria-live="polite"><i class="blog-save-dot" data-save-dot aria-hidden="true"></i><strong data-save-state>Ready</strong><span class="g-save-note">· saves after each change</span></span>
                                     </footer>
                                 </div>
@@ -300,12 +300,11 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/blog-builder.js');
                                 </div>
                                 <div class="blog-field blog-schedule-card" data-schedule-card>
                                     <label for="blog-schedule-at">Publish at · Jakarta time</label>
-                                    <input id="blog-schedule-at" type="datetime-local" name="scheduled_at" data-schedule-input>
+                                    <span class="g-date-field"><span class="g-date-text" data-schedule-text>Pick a time</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5.5h12a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7.5a2 2 0 0 1 2-2zM4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg><input id="blog-schedule-at" class="g-date-native" type="datetime-local" name="scheduled_at" data-schedule-input></span>
                                     <div class="blog-schedule-shortcuts">
                                         <button type="button" class="ed-btn is-small" data-schedule-shortcut="tomorrow">Tomorrow 09.00</button>
                                         <button type="button" class="ed-btn is-small" data-schedule-shortcut="monday">Next Monday</button>
                                     </div>
-                                    <small>After this time the article waits in the ready queue.</small>
                                 </div>
                                 <div class="blog-distribution-note" role="note">
                                     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
@@ -435,7 +434,6 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/blog-builder.js');
             </div>
         </dialog>
 
-        <div class="blog-toast" data-toast role="status" aria-live="polite" hidden></div>
         <?php render_admin_notification_drawer(); ?>
     </div>
     <?php render_admin_chrome_script('../'); ?>

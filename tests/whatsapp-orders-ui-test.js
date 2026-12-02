@@ -11,9 +11,10 @@ const nav = fs.readFileSync(path.join(root, 'admin-nav.php'), 'utf8');
 
 assert.match(nav, /'overview' => \['whatsapp-orders'/, 'The homepage hamburger menu must lead with WhatsApp Orders.');
 assert.match(dashboardScript, /overview: \['whatsapp-orders'/, 'The dashboard client must preserve WhatsApp Orders when rebuilding the hamburger menu.');
-assert.match(page, /name="shipping_cost"[\s\S]*?Saved for metrics and the customer invoice total/, 'The builder must capture shipping cost for metrics and customer invoices.');
-assert.match(page, /data-discount-mode="sale_price"[\s\S]*?data-discount-mode="percentage"/, 'The builder must offer sale-price and percentage discounts.');
-assert.match(page, /data-merchandise-subtotal[\s\S]*?data-discount-total[\s\S]*?data-merchandise-total/, 'The totals must show subtotal, discount, and net merchandise.');
+assert.match(page, /name="shipping_cost"[\s\S]*?Added to the customer total and metrics/, 'The builder must capture shipping cost for metrics and customer invoices.');
+assert.match(page, /data-discount-mode="percentage"[\s\S]*?data-discount-mode="sale_price"/, 'The builder must offer sale-price and percentage discounts.');
+assert.match(page, /data-merchandise-subtotal[\s\S]*?data-shipping-total[\s\S]*?data-discount-total[\s\S]*?data-customer-total/, 'The totals follow the board: merchandise, shipping, discount, customer pays.');
+assert.match(page, /name="deadline_hours" value="12"[\s\S]*?name="deadline_hours" value="24" checked[\s\S]*?name="deadline_hours" value="48"/, 'The Store Ops deadline is the board\'s 12 / 24 / 48 hours choice.');
 assert.match(page, /name="label"[\s\S]*?deadline_hours/, 'The order must follow the Partner label and deadline flow.');
 assert.match(page, /name="payment_method" value="cash"[\s\S]*?name="payment_method" value="bank"[\s\S]*?data-pay-later/, 'Direct orders must choose Cash or Bank unless Pay Later is enabled.');
 assert.match(page, /data-pay-later checked/, 'Pay Later must be on by default for every new direct order.');
@@ -21,13 +22,13 @@ assert.match(page, /data-company-filter[\s\S]*?data-product-filter[\s\S]*?data-f
 assert.match(script, /items: \[\.\.\.state\.cart\.values\(\)\][\s\S]*?action=create/, 'The builder must submit constructed SKU lines.');
 assert.match(script, /pay_later: Boolean\(payLaterInput\?\.checked\)[\s\S]*?payment_method:/, 'The builder must submit explicit payment timing and routing.');
 assert.match(script, /discount: values\.discount\.type[\s\S]*?value: values\.discount\.value/, 'The builder must persist the selected order discount.');
-assert.match(script, /data-cart-discount-toggle[\s\S]*?data-cart-discount-label[\s\S]*?data-cart-discount/, 'Each order-preview line must expose a compact percentage discount editor.');
+assert.match(script, /data-cart-edit[\s\S]*?data-cart-discount-label[\s\S]*?data-cart-discount=/, 'Each order-preview line must open a compact quantity, price and percentage discount editor.');
 assert.match(script, /discount_rate: itemDiscountRate\(item\)/, 'The builder must submit each item percentage to the server.');
 assert.match(script, /unit_price: itemListPrice\(item\), sale_price: itemSalePrice\(item\)/, 'The builder must submit catalog gross price separately from the edited item sale price.');
 assert.match(script, /data-cart-price[\s\S]*?setItemSalePrice/, 'Editing an item sale price must synchronize its discount.');
 assert.match(script, /data-cart-delta[\s\S]*?renderFilters/, 'The order preview must provide quantity steppers and filtered SKU entry.');
-assert.match(script, /sku\.brand_name === company[\s\S]*?whatsapp-product-company-group/, 'Product options must be grouped by company.');
-assert.match(script, /class="whatsapp-sku-add"[\s\S]*?\+<\/span> Add/, 'SKU actions must use an inline + Add control.');
+assert.match(script, /state\.company && sku\.brand_name !== state\.company[\s\S]*?state\.product && sku\.base_product_name !== state\.product/, 'Products follow the company chip, flavours follow the product chip.');
+assert.match(script, /class="whatsapp-sku-add"[\s\S]*?\$\{plusIcon\}Add/, 'SKU actions must use an inline + Add control.');
 assert.match(script, /class="whatsapp-remove-sku"[\s\S]*?class="whatsapp-trash-icon"/, 'Cart removal must use the real Lucide trash icon asset.');
 assert.match(page, /render_admin_favicons\('whatsapp'\)/, 'The page must use the WhatsApp favicon rather than the generic orders icon.');
 assert.match(nav, /'whatsapp' => \[[\s\S]*?favicon-whatsapp-light\.svg[\s\S]*?favicon-whatsapp-dark\.svg/, 'The favicon registry must include theme-aware WhatsApp assets.');
@@ -72,14 +73,13 @@ assert.match(ordersApi, /jg_whatsapp_metric_order_rows/, 'WhatsApp order facts m
 assert.match(bootstrap, /'username' => \(string\) \$row\['customer_name'\][\s\S]*?'address' => \(string\) \$row\['customer_address'\][\s\S]*?'phone' => \(string\) \$row\['customer_phone'\]/, 'Direct-order customer details must populate the central Orders columns.');
 
 assert.match(page, /data-pay-later[\s\S]*?class="whatsapp-queue-toggle"[\s\S]*?data-queue-order>[\s\S]*?data-submit-order/, 'The Queue toggle must sit beside the submit action and be off by default.');
-assert.match(page, /data-queue-notice[^>]*hidden/, 'The queue warning must stay hidden until Queue is switched on.');
+assert.match(page, /data-queue-hint>Queue order · off, sends to Store Ops now/, 'The Queue switch says what it does, as on the board.');
 assert.match(script, /queue: isQueueing\(\)/, 'The builder must tell the server when an order is queued.');
 assert.match(script, /state\.salesChannel === 'whatsapp' && Boolean\(queueInput\?\.checked\)/, 'Walk-in sales must never be queued.');
 assert.match(script, /data-send-order=[\s\S]*?Send to Store Ops/, 'Queued orders must offer a Send to Store Ops action.');
-assert.match(script, /order\.status === 'IS_LISTED'[\s\S]*?data-queue-order-id=[\s\S]*?Move to queue/, 'Listed orders must offer a way back to the queue.');
+assert.match(fs.readFileSync(path.join(root, 'whatsapp-order', 'index.php'), 'utf8'), /data-detail-queue[^>]*>Move back to queue/, 'Listed orders must offer a way back to the queue on the order page.');
 assert.match(script, /const needsLabel = isWhatsapp && !isQueueing\(\)/, 'The shipping label must be optional while Queue is on.');
-assert.match(script, /needsLabel \? `[^`]*data-order-shipping=[^`]*Add label and shipping cost[\s\S]*?isQueued && !needsLabel[\s\S]*?data-send-order=/, 'A queued order without a label must ask for the label and shipping cost before offering Send to Store Ops.');
-assert.match(script, /isQueued && !needsLabel \? `[^`]*data-order-shipping=[^`]*Edit shipping/, 'A queued order that already has its label must still let the shipping cost change.');
+assert.match(script, /needsLabel\s*\? `[^`]*data-order-shipping=[^`]*Add label and shipping cost[^`]*`\s*: `[^`]*data-send-order=[^`]*Send to Store Ops[^`]*data-order-shipping=[^`]*Edit shipping/, 'A queued order without a label asks for the label and cost first; one with a label offers Send to Store Ops and Edit shipping.');
 assert.match(script, /shippingInput\.required = state\.salesChannel === 'whatsapp' && !queueing/, 'Shipping cost must be optional while Queue is on.');
 assert.match(page, /whatsapp-shipping-dialog\.js[\s\S]*?whatsapp-orders\.js/, 'The shipping dialog must load before the builder script that opens it.');
 const shippingDialog = fs.readFileSync(path.join(root, 'whatsapp-shipping-dialog.js'), 'utf8');
@@ -91,7 +91,7 @@ const detailScript = fs.readFileSync(path.join(root, 'whatsapp-order-detail.js')
 assert.match(detailPage, /whatsapp-shipping-dialog\.js[\s\S]*?whatsapp-order-detail\.js/, 'The order page must load the shipping dialog before its own script.');
 assert.match(detailScript, /refs\.attach\.hidden = order\.queued !== true \|\| order\.archived === true/, 'The order page must keep shipping editable for every queued order.');
 assert.match(detailScript, /refs\.invoice\.hidden = false/, 'The order page must always offer invoice printing, including for queued orders.');
-assert.match(script, /whatsapp-queue-reminder/, 'The recent orders list must remind the user about unsent queued orders.');
+assert.match(script, /actionStrip[\s\S]*?Store Ops can’t see it yet/, 'Queued recent orders carry their state and next step.');
 assert.match(whatsappStyles, /\.whatsapp-shipping-dialog \{[\s\S]*?background: var\(--admin-surface\)/, 'The shipping dialog must follow the active dashboard theme.');
 assert.match(whatsappStyles, /\.whatsapp-queue-toggle \{[\s\S]*?border: 2px dashed #f59e0b;/, 'The Queue toggle must stand out from the neighbouring payment controls.');
 assert.match(whatsappStyles, /body:has\(#admin-rail-nav\.ed-nav\) \.admin-primary-btn\.is-queue/, 'The queue accent must survive the executive theme button override.');

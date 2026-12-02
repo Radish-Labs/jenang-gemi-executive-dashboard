@@ -7,7 +7,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const form = document.querySelector('[data-profile-form]');
   const loadingNode = document.querySelector('[data-profile-loading]');
   const errorNode = document.querySelector('[data-profile-error]');
-  const toastNode = document.querySelector('[data-profile-toast]');
   const branchTierModal = document.querySelector('[data-branch-tier-modal]');
   const branchTierForm = document.querySelector('[data-branch-tier-form]');
   const branchTierPasswordInput = document.querySelector('[data-branch-tier-password]');
@@ -15,6 +14,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const branchProtectedControls = document.querySelectorAll('[data-branch-protected-control]');
   const partnerName = document.querySelector('[data-partner-name]');
   const partnerCodeBadge = document.querySelector('[data-partner-code-badge]');
+  const classPill = document.querySelector('[data-partner-class-pill]');
+  const accessTitle = document.querySelector('[data-partner-access-title]');
   const passwordNote = document.querySelector('[data-note-password]');
   const urlNote = document.querySelector('[data-note-url]');
   const deleteButton = document.querySelector('[data-delete-profile]');
@@ -37,6 +38,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const discountStatus = document.querySelector('[data-partner-discount-status]');
   const bulkSummary = document.querySelector('[data-partner-bulk-summary]');
   const bulkPriceInput = document.querySelector('[data-partner-bulk-price]');
+  const groupDigits = (value) => { const digits = String(value ?? '').replace(/\D/g, '').replace(/^0+(?=\d)/, ''); return digits ? Number(digits).toLocaleString('id-ID') : ''; };
+  const rupiahValue = (value) => Number(String(value ?? '').replace(/\D/g, '') || 0);
   const applyBulkPriceButton = document.querySelector('[data-apply-bulk-price]');
   const toggleAllVisibleButton = document.querySelector('[data-toggle-all-visible]');
 
@@ -76,6 +79,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const syncContactRequirements = () => {
     if (!(form instanceof HTMLFormElement)) return;
     const partnerClass = form.elements.partner_class?.value === 'A' ? 'A' : 'B';
+    if (classPill) { classPill.hidden = false; classPill.textContent = `Class ${partnerClass}`; }
+    // Orders & balance (stock orders and deposits) only exists for Class B partners.
+    document.querySelectorAll('[data-partner-orders-link]').forEach((link) => { link.hidden = partnerClass !== 'B'; });
     const required = partnerClass === 'B';
     ['contact_email', 'contact_phone', 'contact_address'].forEach((name) => {
       const field = form.elements[name];
@@ -183,11 +189,14 @@ document.addEventListener('DOMContentLoaded', () => {
     if (form instanceof HTMLFormElement) {
       const passwordInput = form.elements.portal_password;
       if (passwordInput instanceof HTMLInputElement) {
-        passwordInput.placeholder = state.branchUnlocked ? 'Configured' : 'Unlock Branch-tier access';
+        passwordInput.placeholder = state.branchUnlocked ? 'Type or generate a new password' : (state.partner?.password_configured ? '••••••••' : 'Unlock to set a password');
       }
     }
+    // The lock in the password field unlocks; once unlocked it gives way to the key that generates a password.
+    if (generatePortalPasswordButton instanceof HTMLButtonElement) generatePortalPasswordButton.hidden = !state.branchUnlocked;
 
     if (branchUnlockButton instanceof HTMLButtonElement) {
+      branchUnlockButton.hidden = state.branchUnlocked;
       branchUnlockButton.disabled = state.branchUnlocked;
       branchUnlockButton.classList.toggle('is-unlocked', state.branchUnlocked);
       branchUnlockButton.setAttribute('aria-label', state.branchUnlocked ? 'Branch-tier password controls unlocked' : 'Unlock Branch-tier password controls');
@@ -216,17 +225,9 @@ document.addEventListener('DOMContentLoaded', () => {
     setBranchError('');
   };
 
+  // The shared toast (admin-chrome.js, Dialogs board).
   const showToast = (title = 'Profile saved', message = 'Partner access and pricing updated.') => {
-    if (!toastNode) return;
-    const titleNode = toastNode.querySelector('strong');
-    const messageNode = toastNode.querySelector('span');
-    if (titleNode) titleNode.textContent = title;
-    if (messageNode) messageNode.textContent = message;
-    toastNode.hidden = false;
-    window.clearTimeout(showToast.timer);
-    showToast.timer = window.setTimeout(() => {
-      toastNode.hidden = true;
-    }, 1500);
+    window.edToast?.({ title, message });
   };
 
   const setSaving = (saving) => {
@@ -317,7 +318,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (discountToggle instanceof HTMLButtonElement) {
       discountToggle.setAttribute('aria-checked', String(enabled));
       const label = discountToggle.querySelector('.partner-profile-switch-label');
-      if (label) label.textContent = enabled ? 'On' : 'Off';
+      if (label) label.textContent = enabled ? 'Discount on' : 'Discount off';
     }
     if (discountPercentInput instanceof HTMLInputElement) {
       discountPercentInput.disabled = !enabled;
@@ -344,12 +345,13 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (toggleAllVisibleButton instanceof HTMLButtonElement) {
       toggleAllVisibleButton.disabled = rows.length === 0;
+      toggleAllVisibleButton.textContent = allInViewSelected ? 'Clear all' : 'Allow all';
       toggleAllVisibleButton.classList.toggle('is-active', allInViewSelected);
       toggleAllVisibleButton.title = allInViewSelected ? 'Clear every SKU in the current view' : 'Select every SKU in the current view';
     }
     if (bulkPriceInput instanceof HTMLInputElement) {
       bulkPriceInput.disabled = state.discount.enabled || selectedInView === 0;
-      bulkPriceInput.placeholder = state.discount.enabled ? 'Discount active' : 'Rp 0';
+      bulkPriceInput.placeholder = state.discount.enabled ? 'Discount on' : 'Price';
     }
     if (applyBulkPriceButton instanceof HTMLButtonElement) {
       applyBulkPriceButton.disabled = state.discount.enabled || selectedInView === 0 || !(bulkPriceInput instanceof HTMLInputElement) || bulkPriceInput.value === '';
@@ -380,18 +382,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const renderStats = () => {
     const skuCount = state.selections.skus.length;
-    if (accessCount) accessCount.textContent = skuCount.toLocaleString('id-ID');
+    if (accessCount) accessCount.textContent = `${skuCount.toLocaleString('id-ID')} of ${catalogSkus().length.toLocaleString('id-ID')} allowed`;
     if (selectedCount) selectedCount.textContent = skuCount.toLocaleString('id-ID');
     if (productCount) productCount.textContent = selectedProductCount().toLocaleString('id-ID');
     if (brandCount) brandCount.textContent = `across ${selectedBrandCount().toLocaleString('id-ID')} brands`;
     if (brandSummary) brandSummary.textContent = selectedBrandCount().toLocaleString('id-ID');
     if (productSummary) productSummary.textContent = selectedProductCount().toLocaleString('id-ID');
     if (skuSummary) skuSummary.textContent = skuCount.toLocaleString('id-ID');
-    if (selectedSummary) {
-      selectedSummary.textContent = skuCount
-        ? `${skuCount.toLocaleString('id-ID')} selected SKU links. Product toggles can still adjust groups.`
-        : 'Product toggles select all matching SKUs. Individual SKUs and prices can still be adjusted.';
-    }
+    if (selectedSummary) selectedSummary.textContent = `${visibleSkus().length.toLocaleString('id-ID')} of ${catalogSkus().length.toLocaleString('id-ID')} SKUs shown`;
   };
 
   const renderBrandFilters = () => {
@@ -455,24 +453,20 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
+    // The board's rows: a checkbox, the name over "SKU · list price", and the partner price with an Rp prefix.
+    // Rows that are not allowed fade to 60% and show no price.
     skuList.innerHTML = rows.map((sku) => {
       const isSelected = selected.has(sku.sku);
       const price = effectiveSkuPrice(sku);
+      const name = sku.label || sku.product_name || sku.sku || '';
       const discountTitle = state.discount.enabled
         ? `${formatNumber(state.discount.percent)}% off ${formatCurrency(sku.sale_price || 0)}`
-        : `Custom partner price for ${sku.label || sku.sku || 'SKU'}`;
+        : `Partner price for ${name}`;
       return `
-        <div class="partner-profile-sku-row${isSelected ? ' is-selected' : ''}${state.discount.enabled ? ' has-global-discount' : ''}">
-          <button type="button" class="partner-profile-check-btn${isSelected ? ' is-selected' : ''}" data-toggle-sku="${escapeHtml(sku.sku || '')}" aria-label="Toggle ${escapeHtml(sku.label || sku.sku || 'SKU')}">${isSelected ? '&#10003;' : ''}</button>
-          <div class="partner-profile-sku-main">
-            <strong>${escapeHtml(sku.label || sku.product_name || sku.sku || '')}</strong>
-            <small>${escapeHtml(sku.sku || '')}</small>
-          </div>
-          <span>${escapeHtml(sku.flavor_name || 'Default')}</span>
-          <span>${escapeHtml(skuUnitLabel(sku))}</span>
-          <label class="partner-profile-price">
-            <input type="number" min="0" step="100" inputmode="decimal" value="${escapeHtml(price)}" data-partner-sku-price="${escapeHtml(sku.sku || '')}" aria-label="Partner SKU price for ${escapeHtml(sku.label || sku.sku || 'SKU')}" title="${escapeHtml(discountTitle)}"${state.discount.enabled ? ' disabled' : ''}>
-          </label>
+        <div role="listitem" class="g-sku-row${isSelected ? ' is-selected' : ''}${state.discount.enabled ? ' has-global-discount' : ''}">
+          <button type="button" role="checkbox" class="g-check" aria-checked="${isSelected}" data-toggle-sku="${escapeHtml(sku.sku || '')}" aria-label="Allow ${escapeHtml(name)}"><span class="g-check-box"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17l9-10"/></svg></span></button>
+          <span class="g-sku-name"><strong>${escapeHtml(name)}</strong><small>${escapeHtml(sku.sku || '')} · list ${escapeHtml(formatNumber(sku.sale_price || 0))}</small></span>
+          <label class="g-prefix-field is-small"><b>Rp</b><input type="text" inputmode="numeric" autocomplete="off" value="${isSelected ? escapeHtml(groupDigits(price)) : ''}" data-partner-sku-price="${escapeHtml(sku.sku || '')}" aria-label="Partner price for ${escapeHtml(name)}" title="${escapeHtml(discountTitle)}"${state.discount.enabled || !isSelected ? ' disabled' : ''}></label>
         </div>
       `;
     }).join('');
@@ -555,7 +549,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const applyBulkPrice = () => {
     if (!(bulkPriceInput instanceof HTMLInputElement) || state.discount.enabled) return;
-    const price = Math.max(0, Number(bulkPriceInput.value || 0));
+    const price = rupiahValue(bulkPriceInput.value);
     const selected = selectedSkuSet();
     const skuCodes = displayedSkuCodes().filter((skuCode) => selected.has(skuCode));
     skuCodes.forEach((skuCode) => {
@@ -577,6 +571,9 @@ document.addEventListener('DOMContentLoaded', () => {
     form.elements.name.value = partner.name || '';
     form.elements.partner_slug.value = partner.partner_slug || '';
     form.elements.partner_class.value = partner.partner_class === 'A' ? 'A' : 'B';
+    if (accessTitle) accessTitle.textContent = `What ${partner.code || 'this partner'} can order`;
+    document.querySelectorAll('[data-partner-orders-link]').forEach((link) => { link.href = `../partner-stock-orders/?partner=${encodeURIComponent(partner.code || '')}`; });
+    document.querySelectorAll('[data-partner-copy-link]').forEach((link) => { link.href = `../partner-profiles/?copy=${encodeURIComponent(partner.code || '')}#add`; });
     syncContactRequirements();
     form.elements.contact_email.value = partner.contact_email || '';
     form.elements.contact_phone.value = partner.contact_phone || '';
@@ -597,9 +594,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (partnerCodeBadge) partnerCodeBadge.textContent = partner.code || 'Partner';
     if (passwordNote) {
+      const changed = partner.password_updated_at ? new Date(`${String(partner.password_updated_at).replace(' ', 'T')}Z`) : null;
+      const changedText = changed && !Number.isNaN(changed.getTime()) ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Jakarta' }).format(changed) : '';
       const passwordStatus = partner.password_configured
-        ? `Configured${partner.password_updated_at ? `; updated ${partner.password_updated_at}` : ''}`
-        : 'Not configured. Set a new password here.';
+        ? (changedText ? `Last changed ${changedText}` : 'Configured')
+        : 'Not configured yet';
       passwordNote.textContent = partner.password_reset_key_active
         ? `${passwordStatus}. One-time reset key active${partner.password_reset_key_created_at ? ` since ${partner.password_reset_key_created_at}` : ''}.`
         : passwordStatus;
@@ -609,7 +608,7 @@ document.addEventListener('DOMContentLoaded', () => {
     portalLinks.forEach((link) => {
       link.href = portalHref;
     });
-    if (urlNote) urlNote.textContent = portalHref;
+    if (urlNote) urlNote.textContent = portalHref.replace(/^https:\/\//, '');
 
     if (deleteButton) {
       deleteButton.hidden = false;
@@ -712,13 +711,22 @@ document.addEventListener('DOMContentLoaded', () => {
       renderSelectedSkus();
       return;
     }
+    // Prices read as the board's grouped Rupiah (62.300) while typing; the caret keeps its place from the end.
+    const regroup = () => {
+      const fromEnd = target.value.length - (target.selectionStart ?? target.value.length);
+      target.value = groupDigits(target.value);
+      const at = Math.max(0, target.value.length - fromEnd);
+      target.setSelectionRange?.(at, at);
+    };
     if (target.matches('[data-partner-bulk-price]')) {
+      regroup();
       renderBulkControls();
       return;
     }
     const skuCode = target.getAttribute('data-partner-sku-price');
     if (!skuCode) return;
-    state.pricing[skuCode] = Math.max(0, Number(target.value || 0));
+    regroup();
+    state.pricing[skuCode] = rupiahValue(target.value);
     renderSelectedSkus();
   });
 
@@ -780,7 +788,11 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   createPasswordResetKeyButton?.addEventListener('click', async () => {
-    if (!state.branchUnlocked) return;
+    // Reset keys need the Branch tier password: ask for it first.
+    if (!state.branchUnlocked) {
+      openBranchTierModal();
+      return;
+    }
     const code = String(state.currentPartnerCode || '').trim();
     if (!code) {
       setError('Save the partner profile before creating a reset key.');
@@ -790,7 +802,7 @@ document.addEventListener('DOMContentLoaded', () => {
     setError('');
     try {
       createPasswordResetKeyButton.disabled = true;
-      createPasswordResetKeyButton.textContent = 'Creating...';
+      createPasswordResetKeyButton.querySelector('span').textContent = 'Creating…';
       const payload = await requestJson(endpoint, {
         method: 'POST',
         body: {
@@ -806,7 +818,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Unable to create reset key.');
     } finally {
-      createPasswordResetKeyButton.textContent = 'Create one-time reset key';
+      createPasswordResetKeyButton.querySelector('span').textContent = 'New reset key';
       clearBranchUnlock();
     }
   });
@@ -922,7 +934,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   renderBranchProtection();
 
-  form?.elements.partner_class?.addEventListener('change', syncContactRequirements);
+  // partner_class is a pair of radio cards (a RadioNodeList), so listen on the form.
+  form?.addEventListener('change', (event) => {
+    if (event.target instanceof HTMLInputElement && event.target.name === 'partner_class') syncContactRequirements();
+  });
 
   loadPartner().catch((error) => {
     if (loadingNode) loadingNode.hidden = true;

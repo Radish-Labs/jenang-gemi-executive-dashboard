@@ -15,8 +15,10 @@ const expect = (condition, message) => {
 expect(sheet.includes("analyticsHref('flavor'") && sheet.includes("analyticsHref('volume'") && sheet.includes("analyticsHref('sku'"), 'Flavor names, volume headers, and exact cells must all open analytics.');
 expect(page.includes('data-history-chart') && page.includes('data-history-body'), 'Analytics must expose a trend chart and complete monthly history table.');
 expect(page.includes('data-flavor-breakdown') && page.includes('data-volume-breakdown'), 'Analytics must show both flavor and volume breakdowns.');
-expect(page.includes('data-platform-breakdown') && page.includes('data-partner-breakdown'), 'Analytics must show platform and partner rankings.');
-expect(page.includes('data-account-breakdown') && page.includes('Shopee &amp; TikTok by account'), 'Analytics must compare the individual Shopee and TikTok accounts.');
+// 4.0 board: three donuts (Flavours, Sizes, Accounts). Accounts lists each Shopee and TikTok account and
+// then the other channels from the platform ranking, so "Where it sells" stays complete.
+expect(page.includes('data-account-breakdown') && page.includes('<h2>Accounts</h2>') && !page.includes('data-platform-breakdown') && !page.includes('data-partner-breakdown'), 'Analytics must show the board\'s Flavours, Sizes and Accounts donuts.');
+expect(script.includes("data.breakdowns?.accounts") && script.includes("data.breakdowns?.platforms") && script.includes("['shopee', 'tiktok'].includes"), 'Accounts must compare the individual Shopee and TikTok accounts, then the other channels.');
 expect(script.includes('Account ranking ·') && script.includes('rankedByMetric'), 'The KPI strip must show a metric-aware best-to-worst account leaderboard.');
 // The colour-mode switch comes from the shared top bar (render_admin_topbar_action_buttons → render_admin_theme_button).
 const nav = fs.readFileSync(path.join(root, 'admin-nav.php'), 'utf8');
