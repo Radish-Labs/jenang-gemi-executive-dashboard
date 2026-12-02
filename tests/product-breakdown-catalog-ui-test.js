@@ -16,7 +16,8 @@ const expect = (condition, message) => {
 };
 
 expect(page.includes("render_admin_sidebar('product-breakdowns')"), 'The product catalog must render as an active sidebar destination.');
-expect(page.includes('../admin.css?v=') && page.includes("@filemtime(dirname(__DIR__) . '/admin.css')"), 'The page must cache-bust shared sidebar styles after every deployment.');
+// 4.0: admin.css is no longer loaded; ed4_head() links the shared stylesheets with filemtime versions.
+expect(page.includes("ed4_head([], ['ed4/pages-products.css'])"), 'The page must load the 4.0 stylesheets through ed4_head, which cache-busts them after every deployment.');
 const navMap = JSON.parse(fs.readFileSync(path.join(root, 'navigation-map.json'), 'utf8'));
 expect(navMap.pages.some(page => page.href === '/product-breakdowns/' && page.area === 'products' && !page.parent), 'Product Breakdowns must be a direct Products sidebar destination.');
 expect(navMap.pages.some(page => page.href === '/dashboard/product-analytics/' && page.parent === 'breakdowns'), 'Product analytics must retain its parent catalog context.');

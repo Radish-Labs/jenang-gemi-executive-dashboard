@@ -1,0 +1,112 @@
+/* Generated from the pre-4.0 stylesheets by extract-layout.cjs: layout only. Do not edit by hand. */
+@layer legacy {
+/*  from product-costs/product-costs.css  */.is-product-costs .admin-shell-main { min-width: 0; }
+.product-costs-topbar { align-items: center; gap: 14px; }
+.product-costs-heading .admin-topbar-brand { flex: 1; min-width: 0; }
+.product-costs-layout { display: grid; gap: 18px; padding: 0 24px 32px; }
+.product-costs-controls { display: grid; grid-template-columns: minmax(170px, .45fr) minmax(260px, 1fr) auto; gap: 12px; align-items: end; padding: 18px; }
+.product-costs-controls label { display: grid; gap: 7px; }
+.product-costs-controls input { width: 100%; min-height: 44px; padding: 0 13px; }
+.product-costs-controls p { grid-column: 1 / -1; margin: 0; }
+.product-costs-panel { overflow: hidden; }
+.product-costs-panel-head { display: flex; justify-content: space-between; gap: 20px; align-items: end; padding: 20px; }
+.product-costs-panel-head h2 { margin: 4px 0 0; }
+.product-costs-panel-head p { max-width: 520px; margin: 0; text-align: right; }
+.product-costs-title-line { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.product-costs-panel-head .product-costs-readiness { display: inline-flex; align-items: center; gap: 5px; text-align: left; white-space: nowrap; }
+.product-costs-readiness i { width: 7px; height: 7px; }
+.product-costs-table td small { display: block; max-width: 390px; margin-top: 4px; }
+.product-costs-group-row { cursor: pointer; }
+.product-costs-variant-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.product-costs-variant-summary > span { min-width: 0; }
+.product-costs-variant-summary svg { flex: 0 0 auto; width: 18px; height: 18px; }
+.product-costs-sku-details > td { padding: 0 16px 16px; }
+.product-costs-sku-details-card { display: grid; gap: 10px; padding: 14px; }
+.product-costs-sku-details-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.product-costs-sku-list { display: grid; }
+.product-costs-sku-list-head, .product-costs-sku-list-row { display: grid; grid-template-columns: minmax(130px, 1fr) minmax(170px, 1.2fr) minmax(110px, auto); gap: 16px; align-items: center; }
+.product-costs-sku-list-head { padding: 0 10px 7px; }
+.product-costs-sku-list-row { min-height: 42px; padding: 9px 10px; }
+.product-costs-sku-list-row code { overflow-wrap: anywhere; }
+.product-costs-sku-list-row b { text-align: right; white-space: nowrap; }
+.product-costs-status { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.product-costs-status i { width: 9px; height: 9px; }
+.product-costs-row-actions { display: flex; gap: 7px; }
+.product-costs-row-actions button { padding: 8px 10px; cursor: pointer; }
+.product-costs-note { display: flex; gap: 12px; align-items: baseline; padding: 15px 18px; }
+.product-costs-modal { width: min(680px, calc(100vw - 28px)); padding: 0; overflow: hidden; }
+.product-costs-modal-head { display: flex; justify-content: space-between; gap: 20px; padding: 22px; }
+.product-costs-modal-head h2 { margin: 5px 0; }
+.product-costs-modal-head p { margin: 0; }
+.product-costs-modal-head > button { align-self: start; cursor: pointer; }
+.product-costs-modal form { display: grid; gap: 17px; padding: 22px; }
+.product-costs-modal form > label:not(.product-costs-toggle), .product-costs-date-range label { display: grid; gap: 8px; }
+.product-costs-money { display: flex; align-items: center; overflow: hidden; }
+.product-costs-money b { padding-left: 13px; }
+.product-costs-money input { flex: 1; min-width: 0; min-height: 48px; padding: 0 13px 0 7px; }
+.product-costs-toggle { display: flex; gap: 12px; align-items: flex-start; padding: 15px; cursor: pointer; }
+.product-costs-toggle input { margin-top: 4px; }
+.product-costs-toggle span { display: grid; gap: 3px; }
+.product-costs-affected { display: grid; gap: 8px; }
+.product-costs-affected > div { display: flex; flex-wrap: wrap; gap: 7px; }
+.product-costs-affected > div span { display: grid; gap: 2px; padding: 8px 10px; }
+.product-costs-variant-picker { display: grid; gap: 9px; }
+.product-costs-variant-picker-head { display: flex; align-items: end; justify-content: space-between; gap: 12px; }
+.product-costs-variant-picker-head > span { display: grid; gap: 3px; }
+.product-costs-variant-picker-head button { padding: 3px 0; cursor: pointer; }
+.product-costs-variant-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.product-costs-variant-option { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 9px; align-items: center; min-width: 0; padding: 10px; }
+.product-costs-variant-option[hidden] { display: none; }
+.product-costs-variant-option span { display: grid; gap: 2px; min-width: 0; }
+.product-costs-variant-option b, .product-costs-variant-option small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.product-costs-variant-option > button { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; cursor: pointer; }
+.product-costs-variant-option > button svg { width: 15px; height: 15px; }
+.product-costs-timing { display: grid; gap: 9px; margin: 0; padding: 0; }
+.product-costs-timing legend { margin-bottom: 8px; }
+.product-costs-timing label { display: flex; gap: 11px; padding: 12px; cursor: pointer; }
+.product-costs-timing label span { display: grid; gap: 3px; }
+.product-costs-date-range { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.product-costs-date-range input { min-height: 44px; padding: 0 11px; }
+.product-costs-modal-actions { display: flex; justify-content: flex-end; gap: 9px; }
+.product-costs-default { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 340px); gap: 8px 20px; align-items: center; padding: 20px; }
+.product-costs-default-copy h2 { margin: 4px 0; }
+.product-costs-default-copy p { margin: 0; }
+.product-costs-default-form { display: flex; gap: 9px; }
+.product-costs-default-form .product-costs-money { flex: 1; min-width: 0; }
+.product-costs-default-status, .product-costs-default .admin-form-error { grid-column: 1 / -1; margin: 0; }
+.product-costs-date-range[hidden] { display: none; }
+.product-costs-custom-tag { display: inline-block; margin-left: 6px; padding: 1px 6px; vertical-align: middle; }
+.product-costs-packing-summary { display: grid; gap: 3px; padding: 15px; }
+.product-costs-advanced > summary { display: flex; align-items: center; justify-content: space-between; padding: 14px 15px; cursor: pointer; list-style: none; }
+.product-costs-advanced > summary::-webkit-details-marker { display: none; }
+.product-costs-advanced > summary::after { content: ""; width: 8px; height: 8px; }
+.product-costs-advanced-body { display: grid; gap: 15px; padding: 0 15px 15px; }
+.product-costs-advanced-body > label:not(.product-costs-toggle) { display: grid; gap: 8px; }
+.product-costs-advanced-body > label[hidden] { display: none; }
+@media (max-width: 900px) {.product-costs-default { grid-template-columns: minmax(0, 1fr); }
+.product-costs-controls { grid-template-columns: minmax(0, 1fr) auto; }
+.product-costs-search { grid-column: 1 / -1; grid-row: 2; }
+.product-costs-panel-head { align-items: flex-start; flex-direction: column; }
+.product-costs-panel-head p { text-align: left; }
+}
+@media (max-width: 640px) {.product-costs-layout { padding: 0 12px 24px; }
+.product-costs-topbar { gap: 12px; }
+.product-costs-layout,
+.product-costs-controls { grid-template-columns: minmax(0, 1fr); }
+.product-costs-search { grid-column: auto; grid-row: auto; }
+.product-costs-table thead { display: none; }
+.product-costs-table, .product-costs-table tbody, .product-costs-table tr, .product-costs-table td { display: block; width: 100%; }
+.product-costs-table tr { padding: 12px; }
+.product-costs-table td { display: grid; grid-template-columns: 110px 1fr; gap: 10px; padding: 7px 0; }
+.product-costs-sku-details { padding: 0 12px 12px; }
+.product-costs-sku-details > td { padding: 0; }
+.product-costs-sku-details-head { align-items: flex-start; flex-direction: column; gap: 3px; }
+.product-costs-sku-list-head { display: none; }
+.product-costs-sku-list-row { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
+.product-costs-sku-list-row code { grid-column: 1 / -1; grid-row: 2; }
+.product-costs-sku-list-row b { grid-column: 2; grid-row: 1; }
+.product-costs-date-range { grid-template-columns: 1fr; }
+.product-costs-variant-list { grid-template-columns: 1fr; }
+.product-costs-modal-actions { flex-direction: column; }
+}
+}

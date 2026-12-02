@@ -16,7 +16,10 @@ if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'GET') {
     exit;
 }
 try {
-    echo json_encode(jg_product_purchases_payload(jg_sku_db(), $_GET), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    $payload = strtolower(trim((string) ($_GET['action'] ?? ''))) === 'monthly'
+        ? jg_product_purchases_monthly_payload(jg_sku_db(), $_GET)
+        : jg_product_purchases_payload(jg_sku_db(), $_GET);
+    echo json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 } catch (InvalidArgumentException $error) {
     http_response_code(422);
     echo json_encode(['ok' => false, 'message' => $error->getMessage()]);

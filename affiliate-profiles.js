@@ -18,8 +18,11 @@ document.addEventListener('DOMContentLoaded', () => {
   const loaderProgress = document.querySelector('[data-admin-loader-progress]');
   const loaderLabel = document.querySelector('[data-admin-loader-label]');
 
+  const analyticsEndpoint = root.dataset.analyticsEndpoint || '../api/analytics/';
   const state = {
     affiliates: [],
+    stats: null,
+    statsError: '',
     liveSequence: -1,
     liveSource: null
   };
@@ -31,87 +34,6 @@ document.addEventListener('DOMContentLoaded', () => {
     .replace(/"/g, '&quot;');
 
   const toTitleCase = (value) => String(value || '').toLowerCase().replace(/\b\w/g, (char) => char.toUpperCase());
-
-  const normalizeTheme = (theme) => {
-    if (theme === 'minimal-white' || theme === 'classic-white' || theme === 'light') return 'light';
-    if (theme === 'minimal-black' || theme === 'prism' || theme === 'dark') return 'dark';
-    return 'dark';
-  };
-
-  const readThemeCookie = () => {
-    const escapedKey = themeStorageKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const match = document.cookie.match(new RegExp(`(?:^|; )${escapedKey}=([^;]*)`));
-    return match ? decodeURIComponent(match[1]) : '';
-  };
-
-  const writeThemeCookie = (theme) => {
-    const secure = window.location.protocol === 'https:' ? '; Secure' : '';
-    document.cookie = `${themeStorageKey}=${encodeURIComponent(theme)}; Path=/; SameSite=Lax; Max-Age=${themeCookieMaxAge}${secure}`;
-  };
-
-  const readStoredTheme = () => {
-    try {
-      return window.localStorage.getItem(themeStorageKey) || readThemeCookie();
-    } catch (_error) {
-      return readThemeCookie();
-    }
-  };
-
-  const writeStoredTheme = (theme) => {
-    try {
-      window.localStorage.setItem(themeStorageKey, theme);
-    } catch (_error) {
-      // Cookies keep the device preference when localStorage is unavailable.
-    }
-    writeThemeCookie(theme);
-  };
-
-  const getNextTheme = () => {
-    const currentTheme = normalizeTheme(document.documentElement.dataset.adminTheme);
-    const currentIndex = themeOptions.indexOf(currentTheme);
-    return themeOptions[(currentIndex + 1) % themeOptions.length];
-  };
-
-  const applyTheme = (theme) => {
-    const normalizedTheme = normalizeTheme(theme);
-    document.documentElement.dataset.adminTheme = normalizedTheme;
-    writeStoredTheme(normalizedTheme);
-  };
-
-  const closeMenu = () => {
-    if (!menuPanel || !menuTrigger) return;
-    menuPanel.hidden = true;
-    menuTrigger.setAttribute('aria-expanded', 'false');
-  };
-
-  const openMenu = () => {
-    if (!menuPanel || !menuTrigger) return;
-    menuPanel.hidden = false;
-    menuTrigger.setAttribute('aria-expanded', 'true');
-  };
-
-  const setupTopbarMenu = () => {
-    menuTrigger?.addEventListener('click', () => {
-      if (menuPanel?.hidden === false) {
-        closeMenu();
-      } else {
-        openMenu();
-      }
-    });
-
-    document.addEventListener('click', (event) => {
-      const target = event.target;
-      if (!(target instanceof Node)) return;
-      if (menuShell && !menuShell.contains(target)) closeMenu();
-    });
-
-    document.querySelectorAll('[data-dashboard-view-link]').forEach((link) => {
-      link.addEventListener('click', () => {
-        const view = link.getAttribute('data-dashboard-view-link') || 'home';
-        window.localStorage.setItem('jg-dashboard-view', view);
-      });
-    });
-  };
 
   const setLoaderState = (progress, label) => {
     if (loaderProgress) loaderProgress.style.width = `${Math.max(8, Math.min(progress, 100))}%`;
@@ -146,57 +68,81 @@ document.addEventListener('DOMContentLoaded', () => {
     return payload;
   };
 
+  const PLATFORM_LABELS = { youtube: 'YouTube', facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok' };
+  const platformLabel = (value) => PLATFORM_LABELS[String(value || '').toLowerCase()] || toTitleCase(value);
+  const initials = (name) => String(name || '?').replace(/^(dr|drs|ir|hj|h)\.?\s+/i, '').split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || '?';
+  const searchInput = document.querySelector('[data-affiliate-search]');
+
+  // Checkouts in the last 30 days and a daily sparkline, from ?action=affiliate_leaderboard.
+  const statsFor = (code) => (state.stats?.affiliates || []).find((row) => String(row.code || '').toUpperCase() === String(code || '').toUpperCase()) || null;
+  const sparkline = (values) => {
+    if (!values.length) return '';
+    const max = Math.max(1, ...values);
+    const width = 108;
+    const height = 30;
+    const step = values.length > 1 ? width / (values.length - 1) : width;
+    const points = values.map((value, index) => `${(index * step).toFixed(1)},${(height - 2 - (value / max) * (height - 4)).toFixed(1)}`).join(' ');
+    return `<svg class="g-spark" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${points}"/></svg>`;
+  };
+  const statsMarkup = (stats) => {
+    if (state.statsError) return '<div class="g-affiliate-stats"><span><strong>–</strong><small>Checkouts unavailable</small></span></div>';
+    if (!state.stats) return '<div class="g-affiliate-stats"><span><strong class="ed-skel g-stat-skel"></strong><small>checkouts in 30 days</small></span></div>';
+    const checkouts = Number(stats?.checkout_clicks || 0);
+    const daily = (stats?.daily || []).map((day) => Number(day.checkout_clicks || 0));
+    return `<div class="g-affiliate-stats"><span><strong>${checkouts.toLocaleString('id-ID')}</strong><small>checkout${checkouts === 1 ? '' : 's'} in 30 days</small></span>${daily.length ? sparkline(daily) : ''}</div>`;
+  };
+  const loadStats = async () => {
+    try {
+      const params = new URLSearchParams({ action: 'affiliate_leaderboard', timeframe: '30d', timezone: 'Asia/Jakarta', daily_days: '30' });
+      state.stats = await requestJson(`${analyticsEndpoint}?${params.toString()}`);
+      state.statsError = '';
+    } catch (error) {
+      state.stats = null;
+      state.statsError = error.message;
+    }
+    renderAffiliates();
+  };
+
   const renderAffiliates = () => {
     if (!affiliateList) return;
     if (!state.affiliates.length) {
-      affiliateList.innerHTML = '<p class="admin-empty">Belum ada affiliate.</p>';
+      affiliateList.innerHTML = '<div class="g-empty-card"><strong>No affiliates yet</strong><span>Add the first affiliate to create their landing pages.</span><button type="button" class="ed-btn is-primary" data-open-affiliate-modal>Add affiliate</button></div>';
+      affiliateList.querySelector('[data-open-affiliate-modal]')?.addEventListener('click', openAffiliateModal);
+      return;
+    }
+    const query = String(searchInput?.value || '').trim().toLowerCase();
+    const visible = state.affiliates.filter((affiliate) => !query || [affiliate.name, affiliate.code, ...(affiliate.platforms || []), ...(affiliate.products || [])].join(' ').toLowerCase().includes(query));
+    if (!visible.length) {
+      affiliateList.innerHTML = '<div class="g-empty-card"><strong>No affiliates match</strong><span>Try a name, code, platform or product.</span></div>';
       return;
     }
 
-    affiliateList.innerHTML = state.affiliates.map((affiliate) => {
+    affiliateList.innerHTML = visible.map((affiliate, index) => {
       const urls = affiliate.urls && typeof affiliate.urls === 'object' ? affiliate.urls : {};
+      const profileHref = `../affiliate-profile/?code=${encodeURIComponent(affiliate.code || '')}`;
       const urlLinks = Object.entries(urls).map(([platform, url]) => `
         <a class="admin-affiliate-url" href="https://jenanggemi.com${escapeHtml(String(url || ''))}" target="_blank" rel="noopener">
-          <strong>${escapeHtml(toTitleCase(platform))}</strong>
-          <span>${escapeHtml(String(url || ''))}</span>
+          <span>${escapeHtml(platformLabel(platform))}</span>
+          <code>jenanggemi.com${escapeHtml(String(url || ''))}</code>
         </a>
       `).join('');
+      const platforms = (Array.isArray(affiliate.platforms) ? affiliate.platforms : []).map(platformLabel).join(' · ');
+      const stats = statsFor(affiliate.code);
+      const products = (Array.isArray(affiliate.products) ? affiliate.products : []).map((product) => `<span class="ed-chip">${escapeHtml(toTitleCase(product))}</span>`).join('');
 
       return `
-        <article class="admin-affiliate-card">
-          <div class="admin-affiliate-head">
-            <div>
-              <span class="admin-chip">${escapeHtml(affiliate.code || '')}</span>
-              <h4>${escapeHtml(affiliate.name || affiliate.code || 'Affiliate')}</h4>
+        <article class="g-affiliate-card" style="animation-delay:${Math.min(index, 12) * 30}ms">
+          <div class="g-affiliate-head">
+            <span class="g-avatar" aria-hidden="true">${escapeHtml(initials(affiliate.name || affiliate.code))}</span>
+            <div class="g-affiliate-id">
+              <h3><a href="${profileHref}" class="g-card-link">${escapeHtml(affiliate.name || affiliate.code || 'Affiliate')}</a></h3>
+              <code>${escapeHtml(affiliate.code || '')}</code>
             </div>
-            <div class="admin-affiliate-actions">
-              <a class="admin-primary-btn admin-link-btn" href="../affiliate-profile/?code=${encodeURIComponent(affiliate.code || '')}">Edit Profile</a>
-            </div>
+            <span class="g-affiliate-platforms">${escapeHtml(platforms || 'No platforms')}</span>
           </div>
-          <div class="admin-affiliate-field">
-            <span class="admin-control-label">Platforms</span>
-            <div class="admin-affiliate-platform-grid">
-              ${(Array.isArray(affiliate.platforms) ? affiliate.platforms : []).map((platform) => `
-                <div class="admin-platform-choice">
-                  <span>${escapeHtml(toTitleCase(platform))}</span>
-                </div>
-              `).join('')}
-            </div>
-          </div>
-          <div class="admin-affiliate-field">
-            <span class="admin-control-label">Products</span>
-            <div class="admin-affiliate-platform-grid">
-              ${(Array.isArray(affiliate.products) ? affiliate.products : []).map((product) => `
-                <div class="admin-platform-choice">
-                  <span>${escapeHtml(toTitleCase(product))}</span>
-                </div>
-              `).join('')}
-            </div>
-          </div>
-          <div class="admin-affiliate-field">
-            <span class="admin-control-label">Landing URLs</span>
-            <div class="admin-affiliate-url-list">${urlLinks || '<p class="admin-empty">Belum ada URL.</p>'}</div>
-          </div>
+          ${statsMarkup(stats)}
+          <div class="g-chip-row">${products || '<span class="g-caption">No products</span>'}</div>
+          <div class="admin-affiliate-url-list">${urlLinks || '<span class="g-caption">No landing pages yet</span>'}</div>
         </article>
       `;
     }).join('');
@@ -210,9 +156,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (showLoader) finishLoader();
   };
 
+  let modalOpener = null;
   const closeAffiliateModal = () => {
     if (!affiliateModal) return;
     affiliateModal.hidden = true;
+    modalOpener?.focus?.();
     affiliateForm?.reset();
     if (affiliateFormError) {
       affiliateFormError.hidden = true;
@@ -220,10 +168,16 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   };
 
-  const openAffiliateModal = () => {
+  const openAffiliateModal = (event) => {
     if (!affiliateModal) return;
+    modalOpener = event?.currentTarget || document.activeElement;
     affiliateModal.hidden = false;
+    window.setTimeout(() => affiliateForm?.querySelector('input[name="name"]')?.focus(), 30);
   };
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && affiliateModal && !affiliateModal.hidden) closeAffiliateModal();
+  });
+  searchInput?.addEventListener('input', renderAffiliates);
 
   const closeLiveStream = () => {
     if (state.liveSource) {
@@ -259,13 +213,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   };
 
-  applyTheme(readStoredTheme() || 'dark');
-  setupTopbarMenu();
-
-  document.querySelector('[data-theme-toggle]')?.addEventListener('click', () => {
-    applyTheme(getNextTheme());
-  });
-
   document.querySelectorAll('[data-open-affiliate-modal]').forEach((button) => {
     button.addEventListener('click', openAffiliateModal);
   });
@@ -283,11 +230,14 @@ document.addEventListener('DOMContentLoaded', () => {
       products: formData.getAll('products[]').map((value) => String(value))
     };
 
+    const submitButton = affiliateForm.querySelector('[type="submit"]');
     try {
       if (affiliateFormError) {
         affiliateFormError.hidden = true;
         affiliateFormError.textContent = '';
       }
+      submitButton?.classList.add('is-loading');
+      if (submitButton) submitButton.disabled = true;
       await requestJson(endpoint, {
         method: 'POST',
         body: JSON.stringify(payload)
@@ -299,6 +249,9 @@ document.addEventListener('DOMContentLoaded', () => {
         affiliateFormError.hidden = false;
         affiliateFormError.textContent = error.message;
       }
+    } finally {
+      submitButton?.classList.remove('is-loading');
+      if (submitButton) submitButton.disabled = false;
     }
   });
 
@@ -314,11 +267,12 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('beforeunload', closeLiveStream);
 
   const initialize = async () => {
+    loadStats();
     try {
       await loadAffiliates(true);
     } catch (error) {
       if (affiliateList) {
-        affiliateList.innerHTML = `<p class="admin-empty">Gagal memuat affiliate: ${escapeHtml(error.message)}</p>`;
+        affiliateList.innerHTML = `<div class="g-empty-card is-error"><strong>Affiliates could not be loaded</strong><span>${escapeHtml(error.message)}</span></div>`;
       }
       finishLoader();
     }

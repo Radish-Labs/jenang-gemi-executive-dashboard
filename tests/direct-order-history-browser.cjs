@@ -37,40 +37,48 @@ let partial=false;
  await page.waitForFunction(()=>document.querySelector('[data-history-status]').textContent==='6 orders found');
  assert.equal(await page.locator('h1').textContent(),'Direct order history');
  const statusFilter=page.locator('[data-history-status-filter]');
- assert.deepEqual(await statusFilter.locator('option').allTextContents(),['All statuses','Paid','Unpaid','Canceled']);
+ assert.deepEqual(await statusFilter.locator('option').allTextContents(),['All','Paid','Unpaid','Canceled','Queued']);
  const counter=page.locator('[data-counter-invoice]');
  assert.match(await counter.textContent(),/Walk-in · Counter/);
  assert.equal(await counter.locator('[data-history-archive],.whatsapp-history-archived-mark,[data-history-confirm-payment]').count(),0);
  assert.match(await counter.locator('td').nth(6).textContent(),/198\.000/,'Paid total includes tax');
+ // 4.0 design: status is text or a thin outline, never a fill; canceled rows keep a thin red strip.
+ const tokens={dark:{mint:'rgb(94, 224, 166)',mintLine:'rgba(94, 224, 166, 0.4)',amber:'rgb(255, 181, 71)',red:'rgb(255, 107, 129)',card2:'rgb(34, 34, 34)',raise:'rgb(43, 43, 43)',ink:'rgb(237, 237, 237)',ink2:'rgb(168, 168, 168)'},
+  light:{mint:'rgb(14, 143, 91)',mintLine:'rgba(14, 143, 91, 0.4)',amber:'rgb(168, 100, 0)',red:'rgb(212, 42, 72)',card2:'rgb(246, 246, 246)',raise:'rgb(233, 233, 233)',ink:'rgb(22, 22, 22)',ink2:'rgb(82, 82, 82)'}};
  for(const theme of ['dark','light']){
+  const t=tokens[theme];
   await page.evaluate(t=>document.documentElement.dataset.adminTheme=t,theme);
   const paid=counter.locator('.whatsapp-history-payment-status');
   assert.equal(await paid.evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)','Paid stays outline only');
-  assert.equal(await paid.evaluate(e=>getComputedStyle(e).color),theme==='light'?'rgb(21, 128, 61)':'rgb(74, 222, 128)');
-  assert.equal(await paid.evaluate(e=>getComputedStyle(e).borderTopColor),await paid.evaluate(e=>getComputedStyle(e).color));
+  assert.equal(await paid.evaluate(e=>getComputedStyle(e).color),t.mint);
+  assert.equal(await paid.evaluate(e=>getComputedStyle(e).borderTopColor),t.mintLine,'Paid has a thin status border');
+  const unpaid=page.locator('.whatsapp-history-payment-status.is-unpaid').first();
+  assert.equal(await unpaid.evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)','Unpaid stays outline only');
+  assert.equal(await unpaid.evaluate(e=>getComputedStyle(e).color),t.amber);
   const markPaid=page.locator('[data-history-confirm-payment]');
-  for(const unpaid of [markPaid,page.locator('.whatsapp-history-payment-status.is-unpaid')]){
-   assert.equal(await unpaid.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(37, 99, 235)');
-   assert.equal(await unpaid.evaluate(e=>getComputedStyle(e).color),'rgb(255, 255, 255)');
-  }
+  await page.waitForFunction(c=>getComputedStyle(document.querySelector('[data-history-confirm-payment]')).backgroundColor===c,t.card2,{timeout:3000}).catch(()=>{});
+  assert.equal(await markPaid.evaluate(e=>getComputedStyle(e).backgroundColor),t.card2,'Mark paid is a secondary button');
+  assert.equal(await markPaid.evaluate(e=>getComputedStyle(e).color),t.ink);
   await markPaid.hover();
-  await page.waitForFunction(()=>getComputedStyle(document.querySelector('[data-history-confirm-payment]')).backgroundColor==='rgb(29, 78, 216)');
+  await page.waitForFunction(c=>getComputedStyle(document.querySelector('[data-history-confirm-payment]')).backgroundColor===c,t.raise);
   await markPaid.focus();
-  assert.equal(await markPaid.evaluate(e=>getComputedStyle(e).color),'rgb(255, 255, 255)');
+  assert.equal(await markPaid.evaluate(e=>getComputedStyle(e).color),t.ink);
   await markPaid.evaluate(e=>e.blur());await page.mouse.move(0,0);
   const canceled=page.locator('.whatsapp-history-row.is-canceled');
   assert.equal(await canceled.count(),2,'Both cancellation states highlight their row');
   for(const row of await canceled.all()){
-   assert.equal(await row.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(127, 29, 29)');
-   assert.equal(await row.locator('td').first().evaluate(e=>getComputedStyle(e).color),'rgb(255, 255, 255)');
-   for(const text of await row.locator('strong').all()) assert.equal(await text.evaluate(e=>getComputedStyle(e).color),'rgb(255, 255, 255)','Canceled order IDs, customer names and totals stay legible');
-   for(const text of await row.locator('small').all()) assert.equal(await text.evaluate(e=>getComputedStyle(e).color),'rgb(254, 202, 202)','Canceled secondary text stays legible');
+   assert.equal(await row.evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)','Canceled rows are not filled');
+   assert.match(await row.locator('td').first().evaluate(e=>getComputedStyle(e).boxShadow),new RegExp(t.red.replace(/[()]/g,'\\$&')+'.*inset|inset.*'+t.red.replace(/[()]/g,'\\$&')),'Canceled rows keep a thin red strip');
+   const archived=await row.evaluate(e=>e.classList.contains('is-archived'));
+   for(const text of await row.locator('td.is-customer strong').all()) assert.equal(await text.evaluate(e=>getComputedStyle(e).color),archived?t.ink2:t.ink,'Canceled customer names stay legible (archived rows are dimmed)');
    await row.hover();
-   await page.waitForFunction(()=>getComputedStyle(document.querySelector('.whatsapp-history-row.is-canceled:hover')).backgroundColor==='rgb(153, 27, 27)');
+   await page.waitForFunction(c=>getComputedStyle(document.querySelector('.whatsapp-history-row.is-canceled:hover > td')).backgroundColor===c,t.card2);
    await row.focus();await page.mouse.move(0,0);
-   assert.equal(await row.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(153, 27, 27)','Focused canceled row remains red');
+   assert.notEqual(await row.evaluate(e=>getComputedStyle(e).outlineStyle),'none','Focused canceled row shows a focus ring');
    await row.evaluate(e=>e.blur());
   }
+  const canceledStatus=page.locator('.whatsapp-history-row.is-canceled .whatsapp-history-status.cancelled');
+  if(await canceledStatus.count()) assert.equal(await canceledStatus.first().evaluate(e=>getComputedStyle(e).color),t.red,'Canceled fulfillment reads in red text');
   await page.screenshot({path:path.join(__dirname,`../verification/ui/direct-history-${theme}.png`)});
  }
  await counter.locator('a').click();
@@ -116,5 +124,5 @@ let partial=false;
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Mobile ledger does not overflow the page');
  await page.screenshot({path:path.join(__dirname,'../verification/ui/direct-history-mobile.png')});
  assert.deepEqual(errors,[]);
- console.log('PASS: combined history labels, exact counter totals, receipt dialog and escaping, persisted channel/payment filters, green outlined paid and blue unpaid controls, red canceled rows including hover/focus, payment filter refresh, original payment/archive controls, source warning, light/dark/mobile.');await browser.close();
+ console.log('PASS: combined history labels, exact counter totals, receipt dialog and escaping, persisted channel/payment filters, outlined paid/unpaid status and secondary Mark paid, red-strip canceled rows including hover/focus, payment filter refresh, original payment/archive controls, source warning, light/dark/mobile.');await browser.close();
 })().catch(e=>{console.error(e);process.exit(1)});

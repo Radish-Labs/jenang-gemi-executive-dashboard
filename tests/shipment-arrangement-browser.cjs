@@ -87,7 +87,7 @@ const server = http.createServer((req, res) => {
  assert.match(await page.locator('.shipment-lane').filter({ hasText: 'J&T Express' }).innerText(), /2 awaiting · 1\/2 prepared/);
  assert(await page.getByText('260915-OVERDUE', { exact: true }).isVisible());
  assert.equal(await page.getByText('260917-CANCELLED', { exact: true }).count(), 0);
- assert.equal(await page.locator('.shipment-metrics .is-red strong').evaluate(el => getComputedStyle(el).color), 'rgb(251, 113, 133)', 'Missed-handovers metric must keep its warning color under the shared theme.');
+ assert.equal(await page.locator('.shipment-metrics .is-red strong').evaluate(el => { const probe = document.createElement('i'); probe.style.color = 'var(--ed-red)'; el.append(probe); const red = getComputedStyle(probe).color; probe.remove(); return getComputedStyle(el).color === red ? 'warning red' : getComputedStyle(el).color; }), 'warning red', 'Missed-handovers metric must keep its warning color under the shared theme.');
  await page.clock.runFor(500);
 
  await page.screenshot({ path: path.join(output, 'desktop-dark.png'), fullPage: true });

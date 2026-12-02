@@ -20,7 +20,10 @@ const orders=[1,2,3].map(i=>({order_id:`SAMPLE-${i}`,order_create_time:'2026-09-
  await page.goto(base+'/sku-db/');await page.locator('[data-copy-sku]').first().waitFor();assert.equal(await page.locator('[data-copy-sku]').count(),3);
  await page.locator('[data-sku-search]').fill('PANDAN');assert.equal(await page.locator('[data-copy-sku]').count(),1);await page.locator('[data-sku-search]').fill('');
  await page.locator('[data-filter-brand]').selectOption('01');await page.locator('[data-filter-flavor]').selectOption('02');assert.equal(await page.locator('[data-copy-sku]').count(),1);await page.locator('[data-filter-flavor]').selectOption('');
- await page.locator('.admin-sku-composer summary').click();assert(await page.locator('[data-setup-form]').isVisible());assert(await page.locator('[data-setup-form] [name="tag"]').isVisible());await page.locator('.admin-sku-composer summary').click();
+ // 4.0: creating a SKU has its own view (Create SKU in the top bar opens ?create=1).
+ assert.equal(await page.locator('a[href="./?create=1"]').count(),1,'Create SKU is reachable from the catalog');
+ await page.goto(base+'/sku-db/?create=1');assert(await page.locator('[data-setup-form]').isVisible());assert(await page.locator('[data-setup-form] [name="tag"]').isVisible());
+ await page.goto(base+'/sku-db/');await page.locator('[data-copy-sku]').first().waitFor();
  assert(await page.locator('[data-change-skip-scan]').first().isDisabled(),'Requester privilege unchanged');
  const pdf=page.waitForEvent('download');await page.locator('[data-download-approved-live-pdf]').click();assert.match((await pdf).suggestedFilename(),/\.pdf$/);await page.locator('.admin-sku-copy-message').waitFor({state:'hidden'});
  for(const theme of ['dark','light']){await page.evaluate(t=>document.documentElement.dataset.adminTheme=t,theme);await page.waitForTimeout(800);await page.screenshot({path:path.join(__dirname,`../verification/ui/catalog-${theme}.png`)});}

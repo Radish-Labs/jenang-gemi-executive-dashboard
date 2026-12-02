@@ -155,6 +155,24 @@ function jg_accounting_attach_category_guidance(PDO $pdo, array $categories): ar
 }
 
 /** @return array<string,mixed>|null */
+/**
+ * Why a category cannot be preselected in Daily entry ("Use in a new entry"), or '' when it can.
+ * Mirrors the entry picker: only exact (child) categories that are active and offered for new entries.
+ */
+function jg_accounting_category_entry_block_reason(array $category): string
+{
+    if (($category['parent_id'] ?? null) === null || (int) $category['parent_id'] < 1) {
+        return 'Big groups cannot be used on entries; choose an exact category.';
+    }
+    if ((int) ($category['is_active'] ?? 1) !== 1) {
+        return 'This category is not active, so it is not offered for new entries.';
+    }
+    if ((int) ($category['is_billable'] ?? 1) !== 1) {
+        return 'This category is hidden from new entries in Accounting settings.';
+    }
+    return '';
+}
+
 function jg_accounting_category_guidance(PDO $pdo, int $categoryId): ?array
 {
     if ($categoryId < 1) return null;

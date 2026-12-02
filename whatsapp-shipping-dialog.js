@@ -16,27 +16,29 @@
   const build = () => {
     if (dialog) return dialog;
     dialog = document.createElement('dialog');
-    dialog.className = 'whatsapp-shipping-dialog';
+    dialog.className = 'whatsapp-shipping-dialog ed-sales-dialog';
     dialog.setAttribute('aria-labelledby', 'whatsapp-shipping-dialog-title');
     dialog.innerHTML = `<form method="dialog" novalidate>
-      <div class="whatsapp-shipping-dialog-head">
-        <span class="admin-panel-kicker">Queued order</span>
-        <h2 id="whatsapp-shipping-dialog-title">Shipping label and cost</h2>
+      <div class="whatsapp-shipping-dialog-head ed-sales-dialog-head">
+        <div>
+          <h2 id="whatsapp-shipping-dialog-title">Shipping for <span class="mono" data-shipping-order-id></span></h2>
+          <p class="whatsapp-shipping-dialog-copy" data-shipping-copy></p>
+        </div>
       </div>
-      <p class="whatsapp-shipping-dialog-copy" data-shipping-copy></p>
-      <label class="whatsapp-shipping-dialog-field">
-        <span>Shipping label</span>
+      <label class="whatsapp-shipping-dialog-field ed-sales-drop" data-shipping-drop>
         <input type="file" name="label" accept=".pdf,application/pdf" data-shipping-label>
-        <small data-shipping-label-hint></small>
+        <span class="ed-sales-drop-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg></span>
+        <span class="ed-sales-drop-copy"><strong data-shipping-label-name>Shipping label PDF</strong><small data-shipping-label-hint></small></span>
+        <span class="ed-sales-drop-btn" aria-hidden="true">Choose</span>
       </label>
-      <label class="whatsapp-shipping-dialog-field">
+      <label class="whatsapp-shipping-dialog-field ed-sales-field">
         <span>Shipping cost</span>
-        <div><b>Rp</b><input type="number" name="shipping_cost" min="0" max="99999999999999" step="1" inputmode="numeric" data-shipping-cost></div>
-        <small>Added to the customer total and printed on the invoice.</small>
+        <span class="ed-sales-money"><b>Rp</b><input class="ed-sales-bare" type="number" name="shipping_cost" min="0" max="99999999999999" step="1" inputmode="numeric" data-shipping-cost></span>
+        <small>Added to the customer total and printed on the invoice. Use 0 for free shipping.</small>
       </label>
-      <p class="admin-form-error" data-shipping-error hidden></p>
-      <div class="whatsapp-shipping-dialog-actions">
-        <button type="button" class="admin-ghost-btn" data-shipping-cancel>Cancel</button>
+      <p class="admin-form-error ed-sales-alert" data-shipping-error role="alert" hidden></p>
+      <div class="whatsapp-shipping-dialog-actions admin-modal-actions">
+        <button type="button" class="admin-link-btn" data-shipping-cancel>Cancel</button>
         <button type="button" class="admin-ghost-btn" data-shipping-save>Save, keep queued</button>
         <button type="button" class="admin-primary-btn whatsapp-queue-send" data-shipping-send>Save and send to Store Ops</button>
       </div>
@@ -60,11 +62,20 @@
     let busy = false;
     let result = { saved: false, error: '' };
 
-    node.querySelector('[data-shipping-copy]').innerHTML = `<strong>${escapeHtml(order.order_id)}</strong> stays hidden from Store Ops until it is sent.`;
+    node.querySelector('[data-shipping-order-id]').textContent = order.order_id;
+    node.querySelector('[data-shipping-copy]').innerHTML = `Queued order · Store Ops can’t see <span class="mono">${escapeHtml(order.order_id)}</span> until it is sent.`;
+    const labelName = node.querySelector('[data-shipping-label-name]');
+    const drop = node.querySelector('[data-shipping-drop]');
+    const showFile = () => {
+      const file = labelInput.files?.[0];
+      labelName.textContent = file ? file.name : (hasLabel ? 'Replace the shipping label' : 'Shipping label PDF');
+      drop.classList.toggle('is-chosen', Boolean(file));
+    };
     node.querySelector('[data-shipping-label-hint]').textContent = hasLabel
       ? `Current label: ${order.label_original_name || 'shipping-label.pdf'} · choose a PDF only to replace it`
       : 'PDF · maximum 10 MB · needed before the order can be sent';
     labelInput.value = '';
+    showFile();
     costInput.value = String(Math.round(Number(order.shipping_cost || 0)));
     error.hidden = true;
 
@@ -72,7 +83,7 @@
       error.textContent = message;
       error.hidden = false;
     };
-    const submit = async (send) => {
+    const submit = async (send, trigger) => {
       if (busy) return;
       const file = labelInput.files?.[0];
       const cost = costInput.value.trim();
@@ -81,6 +92,7 @@
       busy = true;
       error.hidden = true;
       buttons.forEach((button) => { button.disabled = true; });
+      trigger?.classList.add('is-loading');
       try {
         const body = new FormData();
         body.append('order_id', order.order_id);
@@ -103,6 +115,7 @@
         fail(saveError.message);
       } finally {
         busy = false;
+        trigger?.classList.remove('is-loading');
         buttons.forEach((button) => { button.disabled = false; });
       }
     };
@@ -110,8 +123,20 @@
     const controller = new AbortController();
     const { signal } = controller;
     node.querySelector('[data-shipping-cancel]').addEventListener('click', () => { if (!busy) node.close(); }, { signal });
-    node.querySelector('[data-shipping-save]').addEventListener('click', () => submit(false), { signal });
-    node.querySelector('[data-shipping-send]').addEventListener('click', () => submit(true), { signal });
+    node.querySelector('[data-shipping-save]').addEventListener('click', (event) => submit(false, event.currentTarget), { signal });
+    node.querySelector('[data-shipping-send]').addEventListener('click', (event) => submit(true, event.currentTarget), { signal });
+    labelInput.addEventListener('change', () => { error.hidden = true; showFile(); }, { signal });
+    // A PDF dropped anywhere on the label area is used as if it had been chosen.
+    drop.addEventListener('dragover', (event) => { event.preventDefault(); drop.classList.add('is-dragging'); }, { signal });
+    drop.addEventListener('dragleave', () => drop.classList.remove('is-dragging'), { signal });
+    drop.addEventListener('drop', (event) => {
+      event.preventDefault();
+      drop.classList.remove('is-dragging');
+      if (event.dataTransfer?.files?.length) {
+        labelInput.files = event.dataTransfer.files;
+        labelInput.dispatchEvent(new Event('change'));
+      }
+    }, { signal });
     node.addEventListener('cancel', (event) => { if (busy) event.preventDefault(); }, { signal });
     node.querySelector('form').addEventListener('submit', (event) => event.preventDefault(), { signal });
     node.addEventListener('close', () => {

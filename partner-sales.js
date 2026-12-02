@@ -130,7 +130,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const paidHeight = bucket.total > 0 ? Math.max(0, (bucket.paid / bucket.total) * totalHeight) : 0;
       return `<div class="partner-sales-chart-column" title="${escapeHtml(`${bucket.label}: ${currency(bucket.total)} · ${bucket.orders} orders`)}"><div class="partner-sales-chart-track"><span style="height:${totalHeight}%"><i style="height:${paidHeight}%"></i></span></div><small>${escapeHtml(bucket.label)}</small></div>`;
     }).join('');
-    if (refs.trendCaption) refs.trendCaption.textContent = `${data.length} month${data.length === 1 ? '' : 's'} · dark fill is paid`;
+    if (refs.trendCaption) refs.trendCaption.textContent = `${data.length} month${data.length === 1 ? '' : 's'} · paid in colour, unpaid in grey`;
   };
 
   const rankingRow = (label, detail, value, share) => `<div class="partner-sales-ranking-row"><div><strong>${escapeHtml(label)}</strong><small>${escapeHtml(detail)}</small></div><span>${escapeHtml(value)}</span><i><b style="width:${Math.max(0, Math.min(100, share))}%"></b></i></div>`;

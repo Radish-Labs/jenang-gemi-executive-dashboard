@@ -4166,6 +4166,92 @@ function jg_accounting_save_pnl_category_settings(PDO $pdo, array $body): array
  * category totals are returned for Accounting reconciliation only. Gross
  * profit uses sold-unit COGS from Sales and a fixed packing assumption.
  */
+/**
+ * Posted totals for every Accounting category in one reporting year (Expense categories "This year").
+ *
+ * Each posted entry is counted once, against the category that explains it:
+ *   - bill payments (type bill_payment) through their allocations, by the bill's category;
+ *   - every other posted entry by its own category.
+ * "amount" adds the entries in the category's own direction: money out for expense categories,
+ * money in for income categories, plus transfers between own accounts for either. "pnl_amount" is
+ * exactly what Profit & Loss counts (posted money-out expenses and adjustments plus bill-payment
+ * allocations), so it always equals the category's year_total in jg_accounting_pnl_summary().
+ * Drafts, entries pending review and voided entries are never counted.
+ *
+ * @return array{year:int,basis:string,totals:list<array{category_id:int,amount:int,entry_count:int,pnl_amount:int}>}
+ */
+function jg_accounting_category_year_totals(PDO $pdo, int $year): array
+{
+    $year = max(2000, min(2100, $year));
+    $prefix = $year . '-%';
+    $flows = [];
+    foreach ($pdo->query('SELECT id, flow FROM accounting_categories')->fetchAll() as $row) {
+        $flows[(int) $row['id']] = (string) ($row['flow'] ?? 'expense') === 'income' ? 'income' : 'expense';
+    }
+    $totals = [];
+    $touch = static function (int $categoryId) use (&$totals): void {
+        if (!isset($totals[$categoryId])) {
+            $totals[$categoryId] = ['category_id' => $categoryId, 'amount' => 0, 'entry_count' => 0, 'pnl_amount' => 0];
+        }
+    };
+
+    $stmt = $pdo->prepare(
+        'SELECT t.category_id, t.direction, t.type, COUNT(*) AS entry_count, SUM(t.amount) AS total_amount
+         FROM accounting_transactions t
+         WHERE t.status = "posted"
+           AND t.type NOT IN ("bill_payment", "void")
+           AND t.category_id IS NOT NULL
+           AND t.business_month LIKE :year_prefix
+         GROUP BY t.category_id, t.direction, t.type'
+    );
+    $stmt->execute([':year_prefix' => $prefix]);
+    foreach ($stmt->fetchAll() as $row) {
+        $categoryId = (int) $row['category_id'];
+        if ($categoryId < 1) continue;
+        $touch($categoryId);
+        $amount = (int) round((float) ($row['total_amount'] ?? 0));
+        $direction = (string) ($row['direction'] ?? '');
+        $type = (string) ($row['type'] ?? '');
+        $natural = ($flows[$categoryId] ?? 'expense') === 'income' ? 'money_in' : 'money_out';
+        if ($direction === $natural || $direction === 'internal_transfer') {
+            $totals[$categoryId]['amount'] += $amount;
+            $totals[$categoryId]['entry_count'] += (int) ($row['entry_count'] ?? 0);
+        }
+        if ($direction === 'money_out' && in_array($type, ['expense', 'adjustment'], true)) {
+            $totals[$categoryId]['pnl_amount'] += $amount;
+        }
+    }
+
+    if (jg_accounting_table_has_column($pdo, 'accounting_bill_payments', 'transaction_id')) {
+        $allocationStmt = $pdo->prepare(
+            'SELECT b.category_id, COUNT(*) AS entry_count, SUM(bp.amount) AS total_amount
+             FROM accounting_bill_payments bp
+             INNER JOIN accounting_transactions t ON t.id = bp.transaction_id
+             INNER JOIN accounting_bills b ON b.id = bp.bill_id
+             WHERE t.status = "posted" AND t.business_month LIKE :year_prefix
+               AND b.category_id IS NOT NULL
+             GROUP BY b.category_id'
+        );
+        $allocationStmt->execute([':year_prefix' => $prefix]);
+        foreach ($allocationStmt->fetchAll() as $row) {
+            $categoryId = (int) $row['category_id'];
+            if ($categoryId < 1) continue;
+            $touch($categoryId);
+            $amount = (int) round((float) ($row['total_amount'] ?? 0));
+            $totals[$categoryId]['amount'] += $amount;
+            $totals[$categoryId]['entry_count'] += (int) ($row['entry_count'] ?? 0);
+            $totals[$categoryId]['pnl_amount'] += $amount;
+        }
+    }
+
+    ksort($totals);
+    return [
+        'year' => $year,
+        'basis' => 'posted_accounting_entries_by_business_month',
+        'totals' => array_values($totals),
+    ];
+}
+
 function jg_accounting_pnl_summary(PDO $pdo, int $year): array
 {
     $year = max(2025, min(2100, $year));

@@ -55,8 +55,9 @@ const ops = {ok:true,filters:{date_from:'2026-09-09',date_to:'2026-09-09'},emplo
   }
   for(const theme of ['dark','light']){
    await page.evaluate(t=>{document.documentElement.dataset.adminTheme=t;window.dispatchEvent(new Event('resize'));},theme);await page.waitForTimeout(300);
-   const surfaces=await page.locator(`[data-view-panel="${view}"] :is(.admin-metric-card,.admin-panel,.admin-wallet-stat,.daily-sheet-shell,.daily-trend-panel)`).evaluateAll(nodes=>nodes.map(n=>({image:getComputedStyle(n).backgroundImage,bg:getComputedStyle(n).backgroundColor})));
-   assert(surfaces.every(s=>s.image==='none'&&s.bg==='rgba(0, 0, 0, 0)'),view+' flat surfaces');
+   // 4.0 surfaces are flat: no gradients or images, only the solid card colour (or clear when nested).
+   const surfaces=await page.locator(`[data-view-panel="${view}"] :is(.admin-metric-card,.admin-panel,.admin-wallet-stat,.daily-sheet-shell,.daily-trend-panel)`).evaluateAll(nodes=>{const probe=document.createElement('i');probe.style.background='var(--ed-card)';document.body.append(probe);const card=getComputedStyle(probe).backgroundColor;probe.remove();return nodes.map(n=>({image:getComputedStyle(n).backgroundImage,bg:getComputedStyle(n).backgroundColor,card}));});
+   assert(surfaces.every(s=>s.image==='none'&&(s.bg===s.card||s.bg==='rgba(0, 0, 0, 0)')),view+' flat surfaces');
    await page.screenshot({path:path.join(__dirname,`../verification/ui/flat-${view}-${theme}.png`)});
   }
   await page.setViewportSize({width:390,height:844});await page.waitForTimeout(300);

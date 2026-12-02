@@ -37,6 +37,22 @@ const allocationLevelUnits = (nodes) => (Array.isArray(nodes) ? nodes : [])
   .reduce((sum, node) => sum + allocationPercentageUnits(node?.percentage), 0);
 const allocationLevelIsComplete = (nodes) => Math.abs(allocationLevelUnits(nodes) - ALLOCATION_TOTAL_UNITS) <= ALLOCATION_ROUNDING_TOLERANCE_UNITS;
 
+// Change against the same period last year. Costs are compared by size, and a cost that grows is
+// marked as bad; for revenue and profit, growth is good. No base means no percentage.
+export const yearOverYear = (current, previous, { cost = false } = {}) => {
+  const now = Number(current);
+  const before = Number(previous);
+  if (!Number.isFinite(now) || !Number.isFinite(before)) return { text: '—', tone: 'none', change: null };
+  const nowValue = cost ? Math.abs(now) : now;
+  const beforeValue = cost ? Math.abs(before) : before;
+  if (beforeValue === 0) return nowValue === 0 ? { text: '—', tone: 'none', change: null } : { text: 'new', tone: 'none', change: null };
+  const change = (nowValue - beforeValue) / Math.abs(beforeValue) * 100;
+  const rounded = Math.round(change * 10) / 10;
+  const text = rounded === 0 ? '0%' : `${rounded > 0 ? '+' : '−'}${Math.abs(rounded).toLocaleString('en-US', { maximumFractionDigits: 1 })}%`;
+  const better = cost ? rounded < 0 : rounded > 0;
+  return { text, tone: rounded === 0 ? 'none' : (better ? 'good' : 'bad'), change };
+};
+
 export const balanceAllocationRounding = (nodes) => {
   const balanced = JSON.parse(JSON.stringify(Array.isArray(nodes) ? nodes : []));
   const balanceLevel = (level) => {
@@ -78,10 +94,14 @@ if (root) {
     loading: false,
     loadError: '',
     allocationTree: [],
+    allocationSettings: null,
+    allocationMonths: [],
     allocationDraft: [],
     allocationId: 0,
     categorySettings: [],
-    expandedExpenses: new Set()
+    expandedExpenses: new Set(),
+    // The same months of the previous year, for the "vs" column and the KPI changes.
+    compare: { year: null, forYear: null, rows: [], status: 'idle', reason: '' }
   };
   const refs = {
     year: root.querySelector('[data-pnl-year]'),
@@ -124,12 +144,46 @@ if (root) {
     allocationEditor: root.querySelector('[data-pnl-allocation-editor]'),
     allocationError: root.querySelector('[data-pnl-allocation-error]'),
     allocationPeriod: root.querySelector('[data-pnl-allocation-period]'),
+    allocationPeriodNote: root.querySelector('[data-pnl-allocation-period-note]'),
+    allocationMonth: root.querySelector('[data-pnl-allocation-month]'),
+    allocationShare: root.querySelector('[data-pnl-allocation-share]'),
+    allocationShareLabel: root.querySelector('[data-pnl-allocation-share-label]'),
+    allocationSource: root.querySelector('[data-pnl-allocation-source]'),
+    allocationHistory: root.querySelector('[data-pnl-allocation-history]'),
     saveAllocation: root.querySelector('[data-pnl-save-allocation]'),
+    compareHeading: root.querySelector('[data-pnl-compare-heading]'),
+    compareNote: root.querySelector('[data-pnl-compare-note]'),
+    bridgePanel: root.querySelector('.pnl-bridge-panel'),
+    yoy: Object.fromEntries([...root.querySelectorAll('[data-pnl-yoy]')].map((node) => [node.dataset.pnlYoy, node])),
     kpis: Object.fromEntries([...root.querySelectorAll('[data-pnl-kpi]')].map((node) => [node.dataset.pnlKpi, node]))
   };
   const escapeHtml = (value) => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#039;');
   const money = (value) => `Rp${Math.round(Number(value) || 0).toLocaleString('id-ID')}`;
   const percent = (numerator, denominator) => denominator ? `${(Number(numerator || 0) / Number(denominator) * 100).toLocaleString('en-US', { maximumFractionDigits: 1 })}%` : '0%';
+  const compactMoney = (value) => {
+    const amount = Number(value) || 0;
+    const sign = amount < 0 ? '−' : '';
+    const abs = Math.abs(amount);
+    if (abs >= 1e9) return `${sign}Rp ${(abs / 1e9).toFixed(2)}B`;
+    if (abs >= 1e6) return `${sign}Rp ${(abs / 1e6).toFixed(1)}M`;
+    if (abs >= 1e3) return `${sign}Rp ${Math.round(abs / 1e3)}K`;
+    return `${sign}Rp ${Math.round(abs)}`;
+  };
+  // Operating-expense shares as a donut: the six largest in the chart palette, the rest as Others.
+  const expenseDonut = (rows, total) => {
+    const sum = Math.max(1, Number(total) || rows.reduce((value, row) => value + Math.max(0, Number(row.value) || 0), 0));
+    const top = rows.slice(0, 6).map((row, index) => ({ label: row.label, value: Math.max(0, Number(row.value) || 0), color: `var(--ed-p${index + 1})` }));
+    const others = rows.slice(6).reduce((value, row) => value + Math.max(0, Number(row.value) || 0), 0);
+    if (others > 0) top.push({ label: 'Others', value: others, color: 'var(--ed-p0)' });
+    let offset = 0;
+    const arcs = top.map((slice) => {
+      const length = slice.value / sum * 100;
+      const arc = `<circle cx="60" cy="60" r="46" pathLength="100" stroke="${slice.color}" stroke-dasharray="${Math.max(0, length - 0.6)} ${100 - Math.max(0, length - 0.6)}" stroke-dashoffset="${-offset}"><title>${escapeHtml(`${slice.label}: ${money(slice.value)} · ${percent(slice.value, sum)}`)}</title></circle>`;
+      offset += length;
+      return arc;
+    }).join('');
+    return `<svg viewBox="0 0 120 120" role="img" aria-label="Operating expense shares"><circle class="pnl-donut-track" cx="60" cy="60" r="46" pathLength="100"></circle>${arcs}</svg><span><strong>${escapeHtml(compactMoney(total))}</strong><small>operating costs</small></span>`;
+  };
   const percentNumber = (numerator, denominator) => denominator ? Number(numerator || 0) / Number(denominator) * 100 : 0;
   const rupiahPerHundred = (value) => `Rp${Number(value || 0).toLocaleString('en-US', { maximumFractionDigits: 1 })}`;
   const requestJson = async (url) => {
@@ -293,7 +347,10 @@ if (root) {
     const through = state.year === currentYear ? currentMonth : 12;
     return state.rows.filter((row) => row.month <= through);
   };
-  const bridgeRow = (label, value, className = '') => `<div class="${className}"><span>${escapeHtml(label)}</span><strong>${money(value)}</strong></div>`;
+  const bridgeRow = (label, value, className = '', base = 0, previous = undefined) => {
+    const change = previous === undefined ? null : yearOverYear(value, previous, { cost: className === 'is-deduction' });
+    return `<div class="${className}"><span>${escapeHtml(label)}</span><strong>${money(value)}</strong><em>${base ? percent(Math.abs(Number(value) || 0), base) : ''}</em>${change ? `<i class="pnl-bridge-change is-${change.tone}" title="${escapeHtml(previous === null ? 'Not in last year’s statement' : `${money(previous)} in the same period of ${state.compare.year}`)}">${escapeHtml(previous === null ? 'new' : change.text)}</i>` : ''}</div>`;
+  };
   const pnlBucketLabels = {
     product_cost: 'Accounting product purchase (reconciliation only)',
     packing_cost: 'Accounting packing purchase (reconciliation only)',
@@ -425,29 +482,134 @@ if (root) {
     }
     return new RegExp(`\\b${platform}\\b`, 'i').test(label) ? label : `${label} ${platform}`;
   };
-  const allocationRows = (nodes, parentAmount, parentName = 'Net profit', depth = 0) => nodes.map((node) => {
+  const allocationPalette = ['var(--ed-p1)', 'var(--ed-p2)', 'var(--ed-p3)', 'var(--ed-p4)', 'var(--ed-p5)', 'var(--ed-p6)'];
+  const shortPercentage = (value) => `${Number(value || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })}%`;
+  const allocationRows = (nodes, parentAmount, parentName = 'Net profit', depth = 0, color = '', parentShare = 100) => nodes.map((node, index) => {
     const amount = parentAmount * (Number(node.percentage) || 0) / 100;
+    const share = parentShare * (Number(node.percentage) || 0) / 100;
     const children = Array.isArray(node.children) ? node.children : [];
-    return `<div class="pnl-allocation-row${children.length ? ' has-children' : ''}" style="--pnl-allocation-depth:${depth}"><span><strong>${escapeHtml(node.name)}</strong><small>${formatPercentage(node.percentage)}% of ${escapeHtml(parentName)}</small></span><b>${money(amount)}</b></div>${children.length ? allocationRows(children, amount, node.name, depth + 1) : ''}`;
+    const tone = color || allocationPalette[index % allocationPalette.length];
+    return `<div class="pnl-allocation-row${children.length ? ' has-children' : ''}${depth ? ' is-child' : ''}" role="row" style="--pnl-allocation-depth:${depth};--pnl-allocation-color:${tone}">
+      <span role="cell" class="pnl-allocation-name"><i aria-hidden="true"></i><strong>${escapeHtml(node.name)}</strong><small class="fin-sr">${formatPercentage(node.percentage)}% of ${escapeHtml(parentName)}</small></span>
+      <span role="cell" class="pnl-allocation-meter" aria-hidden="true"><b style="width:${Math.min(100, Math.max(0, share))}%"></b></span>
+      <span role="cell" class="pnl-allocation-pct">${shortPercentage(node.percentage)}</span>
+      <span role="cell" class="pnl-allocation-pct">${shortPercentage(share)}</span>
+      <b role="cell">${money(amount)}</b>
+    </div>${children.length ? allocationRows(children, amount, node.name, depth + 1, tone, share) : ''}`;
   }).join('');
+  const monthLabel = (year, month) => `${monthNames[month - 1]}${Number(year) !== state.year ? ` ${year}` : ''}`;
+  const savedOn = (value) => {
+    const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+    if (!match) return '';
+    // Saved times are UTC; show the Jakarta day.
+    const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(match[4]), Number(match[5])));
+    return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Jakarta' }).format(date);
+  };
+  // What a saved split changed against the split that applied before it, in a few words.
+  const allocationChange = (tree, previous) => {
+    if (!Array.isArray(previous) || !previous.length) return 'first saved split';
+    const flatten = (nodes, path = [], out = new Map()) => {
+      (Array.isArray(nodes) ? nodes : []).forEach((node) => {
+        const key = [...path, String(node.name || '').trim().toLowerCase()].join(' › ');
+        out.set(key, { name: String(node.name || ''), percentage: Number(node.percentage) || 0, children: Array.isArray(node.children) ? node.children.length : 0 });
+        flatten(node.children, [...path, String(node.name || '').trim().toLowerCase()], out);
+      });
+      return out;
+    };
+    const before = flatten(previous);
+    const after = flatten(tree);
+    const changes = [];
+    after.forEach((node, key) => {
+      const old = before.get(key);
+      if (!old) changes.push(`${node.name} added`);
+      else if (Math.abs(old.percentage - node.percentage) > 0.00001) changes.push(`${node.name} ${shortPercentage(old.percentage)} → ${shortPercentage(node.percentage)}`);
+    });
+    before.forEach((node, key) => { if (!after.has(key)) changes.push(`${node.name} removed`); });
+    if (!changes.length) return 'same as before';
+    return changes.length > 1 ? `${changes[0]} · ${changes.length - 1} more` : changes[0];
+  };
+  const allocationSourceCopy = (settings, month) => {
+    const source = String(settings?.allocation_source || '');
+    const fromYear = Number(settings?.allocation_source_year || state.year);
+    const fromMonth = Number(settings?.allocation_source_month || 0);
+    if (source === 'month') {
+      const day = savedOn(settings?.updated_at);
+      return { kind: 'saved', title: `Saved for ${monthNames[month - 1]}`, text: day ? `This month has its own split, saved ${day}. Later months without their own split carry it forward.` : 'This month has its own split. Later months without their own split carry it forward.' };
+    }
+    if (source === 'carried' && fromMonth) {
+      return { kind: 'carried', title: `Carried from ${monthLabel(fromYear, fromMonth)}’s split`, text: 'Nothing changed this month, so the latest split carries over. Change it only if it is different.' };
+    }
+    if (source === 'year_fallback') return { kind: 'carried', title: `Using the ${fromYear} yearly split`, text: 'No month before this one has its own split yet, so the older yearly split applies.' };
+    return { kind: 'default', title: 'Using the default split', text: 'No split has been saved yet. Change it to save one for this month and the months after it.' };
+  };
+  const renderAllocationSide = (month, distributableProfit) => {
+    if (refs.allocationMonth) refs.allocationMonth.textContent = month === null ? 'Choose a month' : `${monthNames[month - 1]} ${state.year}`;
+    root.querySelectorAll('[data-pnl-allocation-step]').forEach((button) => {
+      const step = Number(button.dataset.pnlAllocationStep);
+      const current = month ?? (state.year === currentYear ? currentMonth : 12);
+      button.disabled = state.loading || (month !== null && (current + step < 1 || current + step > 12));
+    });
+    if (refs.allocationShareLabel) refs.allocationShareLabel.textContent = month === null ? 'Net profit to share' : `Net profit to share · ${monthNames[month - 1]} ${state.year}`;
+    if (refs.allocationShare) refs.allocationShare.textContent = month === null ? '—' : money(distributableProfit);
+    if (refs.allocationSource) {
+      const settings = state.allocationSettings;
+      if (month === null || !settings || Number(settings.allocation_month) !== month) {
+        refs.allocationSource.hidden = true;
+      } else {
+        const copy = allocationSourceCopy(settings, month);
+        refs.allocationSource.hidden = false;
+        refs.allocationSource.className = `pnl-allocation-source is-${copy.kind}`;
+        refs.allocationSource.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${copy.kind === 'saved' ? 'M5 12.5 10 17l9-10' : 'M4 12a8 8 0 0 1 13.7-5.6L20 9M20 4v5h-5M20 12a8 8 0 0 1-13.7 5.6L4 15M4 20v-5h5'}"/></svg><span><strong>${escapeHtml(copy.title)}</strong>${escapeHtml(copy.text)}</span>`;
+      }
+    }
+    if (refs.allocationHistory) {
+      const lastMonth = state.year === currentYear ? currentMonth : (state.year > currentYear ? 0 : 12);
+      const rows = (Array.isArray(state.allocationMonths) ? state.allocationMonths : [])
+        .filter((row) => Number(row.month) >= 1 && Number(row.month) <= Math.max(lastMonth, month || 0))
+        .sort((a, b) => Number(b.month) - Number(a.month));
+      refs.allocationHistory.innerHTML = rows.length ? rows.map((row) => {
+        const rowMonth = Number(row.month);
+        const source = String(row.source || '');
+        const label = source === 'month' ? 'Saved' : (source === 'carried' && row.source_month ? `Carried from ${monthLabel(row.source_year, Number(row.source_month))}` : (source === 'year_fallback' ? 'Yearly split' : 'Default split'));
+        const detail = source === 'month'
+          ? [savedOn(row.updated_at), allocationChange(row.allocation_tree, row.previous_allocation_tree)].filter(Boolean).join(' · ')
+          : (state.year === currentYear && rowMonth === currentMonth ? 'in progress' : '');
+        return `<button type="button" class="pnl-allocation-month${rowMonth === month ? ' is-current' : ''}" data-pnl-allocation-pick="${rowMonth}" aria-current="${rowMonth === month ? 'true' : 'false'}">
+          <span>${escapeHtml(monthNames[rowMonth - 1].slice(0, 3))} ${state.year}</span>
+          <small><b class="is-${source === 'month' ? 'saved' : 'carried'}">${escapeHtml(label)}</b>${detail ? ` · ${escapeHtml(detail)}` : ''}</small>
+        </button>`;
+      }).join('') : '<p class="pnl-allocation-empty">No months to show for this year yet.</p>';
+    }
+  };
   const renderAllocation = (netProfit) => {
     if (!refs.allocationTree) return;
     const month = selectedAllocationMonth();
     if (refs.editAllocation) refs.editAllocation.disabled = month === null;
+    const distributableProfit = Math.max(0, Number(netProfit) || 0);
+    renderAllocationSide(month, distributableProfit);
     if (month === null) {
-      refs.allocationTree.innerHTML = '<p class="pnl-allocation-empty">Select a month to view or edit its profit allocation.</p>';
-      if (refs.allocationIntro) refs.allocationIntro.textContent = 'Profit allocation settings are stored separately for each month.';
+      refs.allocationTree.innerHTML = '<p class="pnl-allocation-empty">Select a month to view or change its profit split.</p>';
+      if (refs.allocationIntro) refs.allocationIntro.textContent = 'Each month keeps its own split; a month without one uses the latest earlier split.';
       return;
     }
-    const distributableProfit = Math.max(0, Number(netProfit) || 0);
     if (!state.allocationTree.length) {
       refs.allocationTree.innerHTML = '<p class="pnl-allocation-empty">No profit allocation is configured.</p>';
       return;
     }
-    refs.allocationTree.innerHTML = allocationRows(state.allocationTree, distributableProfit);
+    const topBar = state.allocationTree.map((node, index) => `<span style="flex-grow:${Math.max(0.0001, Number(node.percentage) || 0)};background:${allocationPalette[index % allocationPalette.length]}" title="${escapeHtml(`${node.name} ${shortPercentage(node.percentage)}`)}"></span>`).join('');
+    refs.allocationTree.innerHTML = `<div class="pnl-allocation-split" role="img" aria-label="Top-level split of net profit">${topBar}</div>
+      <div class="pnl-allocation-table" role="table" aria-label="Allocation tree">
+        <div class="pnl-allocation-head" role="row"><span role="columnheader">Goes to</span><span role="columnheader" aria-hidden="true"></span><span role="columnheader">Of parent</span><span role="columnheader">Of profit</span><span role="columnheader">Amount</span></div>
+        ${allocationRows(state.allocationTree, distributableProfit)}
+      </div>`;
     if (refs.allocationIntro) refs.allocationIntro.textContent = distributableProfit > 0
-      ? `${money(distributableProfit)} of positive net profit is allocated below. Parent rows show the amount before their sub-splits.`
-      : 'There is no positive net profit to allocate in this period. The configured sharing structure is shown at Rp0.';
+      ? `How ${monthNames[month - 1]} ${state.year} net profit is shared. Every level adds up to 100%.`
+      : `There is no positive net profit to share in ${monthNames[month - 1]} ${state.year}, so every amount is Rp0.`;
+  };
+  const applyAllocationResponse = (response) => {
+    state.allocationTree = cloneAllocations(response?.settings?.allocation_tree || []);
+    state.allocationSettings = response?.settings || null;
+    if (Array.isArray(response?.months)) state.allocationMonths = response.months;
   };
   const renderAllocationEditorLevel = (nodes, parentName = 'Net profit', depth = 0) => `
     <section class="pnl-allocation-editor-level" style="--pnl-editor-depth:${depth}">
@@ -455,10 +617,10 @@ if (root) {
       ${nodes.map((node) => `
         <div class="pnl-allocation-editor-item">
           <div class="pnl-allocation-editor-row">
-            <label><span>Name</span><input type="text" maxlength="120" value="${escapeHtml(node.name)}" data-pnl-allocation-name="${escapeHtml(node.id)}"></label>
-            <label class="pnl-allocation-percentage"><span>Percent</span><input type="number" min="0" max="100" step="0.0001" value="${escapeHtml(node.percentage)}" data-pnl-allocation-percentage="${escapeHtml(node.id)}"><b>%</b></label>
-            <button type="button" class="admin-ghost-btn" data-pnl-add-child="${escapeHtml(node.id)}">Add sub-split</button>
-            <button type="button" class="pnl-allocation-remove" data-pnl-remove-allocation="${escapeHtml(node.id)}" aria-label="Remove ${escapeHtml(node.name)}">Remove</button>
+            <label><span class="fin-sr">Name</span><input type="text" maxlength="120" value="${escapeHtml(node.name)}" data-pnl-allocation-name="${escapeHtml(node.id)}" aria-label="Allocation name"></label>
+            <label class="pnl-allocation-percentage"><span class="fin-sr">Percent</span><input type="number" min="0" max="100" step="0.0001" inputmode="decimal" value="${escapeHtml(node.percentage)}" data-pnl-allocation-percentage="${escapeHtml(node.id)}" aria-label="Percentage of ${escapeHtml(parentName)}"><b>%</b></label>
+            <button type="button" class="ed-icon-btn pnl-allocation-add-child" data-pnl-add-child="${escapeHtml(node.id)}" aria-label="Add a sub-split under ${escapeHtml(node.name)}" title="Add a sub-split"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v9a3 3 0 0 0 3 3h9M15 14l3 3-3 3"/></svg></button>
+            <button type="button" class="ed-icon-btn pnl-allocation-remove" data-pnl-remove-allocation="${escapeHtml(node.id)}" aria-label="Remove ${escapeHtml(node.name)}" title="Remove"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg></button>
           </div>
           ${Array.isArray(node.children) && node.children.length ? renderAllocationEditorLevel(node.children, node.name, depth + 1) : ''}
         </div>`).join('')}
@@ -562,21 +724,29 @@ if (root) {
       <span><label><i class="pnl-v2-segment-${tone}"></i>${escapeHtml(label)}</label><b>${percent(value, revenue)}</b></span>
     `).join('');
 
+    const comparing = state.compare.status === 'ready' && state.compare.forYear === state.year;
+    const previousRows = comparing ? state.compare.rows.filter((row) => periodRows.some((current) => current.month === row.month)) : [];
+    const before = comparing ? sumRows(previousRows) : null;
+    const prev = (key, sign = 1) => (comparing ? sign * Number(before[key] || 0) : undefined);
+    const previousOperating = comparing ? new Map(operatingCategoryRows(previousRows).map((category) => [category.expense_key || `category:${category.category_id}`, category.amount])) : null;
+    renderComparison(comparing, periodRows, selected, before);
     if (refs.bridge) refs.bridge.innerHTML = [
-      bridgeRow('Seller-received sales', selected.sellerReceivedSales || 0),
-      bridgeRow('Partner payments', selected.partnerPayments || 0),
-      selected.otherIncome ? bridgeRow('Other revenue', selected.otherIncome || 0) : '',
-      selected.refunds ? bridgeRow('Less: manual customer refunds', -(selected.refunds || 0), 'is-deduction') : '',
-      bridgeRow('Net revenue', selected.revenue || 0, 'is-subtotal'),
-      bridgeRow('Less: COGS of products sold', -(selected.cogs || 0), 'is-deduction'),
-      bridgeRow('Less: packing assumption (Rp1.000 × units sold)', -(selected.packing || 0), 'is-deduction'),
-      bridgeRow('Gross profit', selected.grossProfit || 0, 'is-subtotal'),
+      bridgeRow('Seller-received sales', selected.sellerReceivedSales || 0, '', revenue, prev('sellerReceivedSales')),
+      bridgeRow('Partner payments', selected.partnerPayments || 0, '', revenue, prev('partnerPayments')),
+      selected.otherIncome ? bridgeRow('Other revenue', selected.otherIncome || 0, '', revenue, prev('otherIncome')) : '',
+      selected.refunds ? bridgeRow('Less: manual customer refunds', -(selected.refunds || 0), 'is-deduction', revenue, prev('refunds', -1)) : '',
+      bridgeRow('Net revenue', selected.revenue || 0, 'is-subtotal', revenue, prev('revenue')),
+      bridgeRow('Less: COGS of products sold', -(selected.cogs || 0), 'is-deduction', revenue, prev('cogs', -1)),
+      bridgeRow('Less: packing assumption (Rp1.000 × units sold)', -(selected.packing || 0), 'is-deduction', revenue, prev('packing', -1)),
+      bridgeRow('Gross profit', selected.grossProfit || 0, 'is-subtotal', revenue, prev('grossProfit')),
       ...operatingRows.map((category) => {
         const display = categoryDisplay(category);
-        return bridgeRow(`Less: ${display.title}${display.code ? ` · ${display.code}` : ''}`, -category.amount, 'is-deduction');
+        const key = category.expense_key || `category:${category.category_id}`;
+        const previousAmount = previousOperating ? (previousOperating.has(key) ? -previousOperating.get(key) : null) : undefined;
+        return bridgeRow(`Less: ${display.title}${display.code ? ` · ${display.code}` : ''}`, -category.amount, 'is-deduction', revenue, previousAmount);
       }),
-      selected.transferFees ? bridgeRow('Less: transfer fees', -(selected.transferFees || 0), 'is-deduction') : '',
-      bridgeRow('Net profit', selected.netProfit || 0, 'is-total')
+      selected.transferFees ? bridgeRow('Less: transfer fees', -(selected.transferFees || 0), 'is-deduction', revenue, prev('transferFees', -1)) : '',
+      bridgeRow('Net profit', selected.netProfit || 0, 'is-total', revenue, prev('netProfit'))
     ].join('');
     const expenseRows = [
       ...operatingRows.map((category) => {
@@ -601,20 +771,20 @@ if (root) {
     if (refs.expenseRate) refs.expenseRate.textContent = percent(operatingExpenses, revenue);
     if (refs.expenseTotal) refs.expenseTotal.textContent = money(operatingExpenses);
     if (refs.expenseComposition) refs.expenseComposition.innerHTML = expenseRows.length
-      ? expenseRows.map((row, index) => `<i class="pnl-v2-segment-${index % 6}" style="--pnl-size:${Math.max(0.4, Number(row.value || 0) / Math.max(operatingExpenses, 1) * 100)}%;animation-delay:${index * 45}ms" title="${escapeHtml(`${row.label}: ${money(row.value)} · ${percent(row.value, operatingExpenses)} of OpEx`)}"></i>`).join('')
+      ? expenseDonut(expenseRows, operatingExpenses)
       : '';
     if (refs.expenseMix) refs.expenseMix.innerHTML = expenseRows.length
       ? expenseRows.map((row, index) => {
         const expanded = state.expandedExpenses.has(row.key);
         const panelId = `pnl-expense-breakdown-${index}`;
-        const accent = ['cost', 'product', 'purple', 'packing', 'teal'][index % 5];
+        const accent = index < 6 ? `p${index + 1}` : 'p0';
         const children = [...row.breakdown]
           .filter((child) => Number(child?.amount || 0) !== 0)
           .sort((left, right) => Number(right.amount || 0) - Number(left.amount || 0));
         return `<div class="pnl-expense-group${expanded ? ' is-expanded' : ''}">
           <button type="button" class="pnl-expense-row" data-pnl-expense-toggle="${escapeHtml(row.key)}" aria-expanded="${expanded ? 'true' : 'false'}" aria-controls="${panelId}">
-            <span class="pnl-expense-row-label"><span>${escapeHtml(row.label)}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></span><small>${escapeHtml(row.bucket)} · ${percent(row.value, operatingExpenses)} of OpEx</small></span>
-            <i><b style="--pnl-size:${Math.round(row.value / maxExpense * 100)}%;--pnl-accent:var(--pnl-v2-${accent});animation-delay:${index * 45}ms"></b></i>
+            <span class="pnl-expense-row-label"><span><i class="pnl-expense-swatch" style="--pnl-accent:var(--ed-${accent})" aria-hidden="true"></i>${escapeHtml(row.label)}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></span><small>${escapeHtml(row.bucket)} · ${percent(row.value, operatingExpenses)} of OpEx</small></span>
+            <i><b style="--pnl-size:${Math.round(row.value / maxExpense * 100)}%;--pnl-accent:var(--ed-${accent});animation-delay:${index * 45}ms"></b></i>
             <strong>${money(row.value)}</strong>
           </button>
           <div class="pnl-expense-breakdown" id="${panelId}"${expanded ? '' : ' hidden'}>
@@ -647,6 +817,76 @@ if (root) {
       refs.status.textContent = state.loadError || (state.loading ? `Refreshing… ${updated}` : updated);
     }
   };
+  const monthSpan = (rows) => {
+    const months = rows.map((row) => row.month).sort((a, b) => a - b);
+    if (!months.length) return '';
+    const first = monthNames[months[0] - 1].slice(0, 3);
+    const last = monthNames[months[months.length - 1] - 1].slice(0, 3);
+    return first === last ? monthNames[months[0] - 1] : `${first}–${last}`;
+  };
+  const renderComparison = (comparing, periodRows, selected, before) => {
+    const previousYear = state.year - 1;
+    refs.bridgePanel?.classList.toggle('has-compare', comparing);
+    if (refs.compareHeading) refs.compareHeading.textContent = `vs ${previousYear}`;
+    if (refs.compareNote) {
+      let note = '';
+      if (comparing) {
+        const running = state.year === currentYear && periodRows.some((row) => row.month === currentMonth);
+        note = `Compared with ${monthSpan(periodRows)} ${previousYear}.${running ? ` ${monthNames[currentMonth - 1]} ${state.year} is still running, so its change is not final.` : ''}`;
+      } else if (state.compare.forYear === state.year && state.compare.status === 'unavailable') {
+        note = state.compare.reason;
+      } else if (state.compare.forYear === state.year && state.compare.status === 'error') {
+        note = `${previousYear} figures could not be loaded, so there is no comparison.`;
+      }
+      refs.compareNote.textContent = note;
+      refs.compareNote.hidden = !note;
+    }
+    const kpi = (key, current, previous, cost = false) => {
+      const node = refs.yoy[key];
+      if (!node) return;
+      if (!comparing) { node.hidden = true; node.textContent = ''; return; }
+      const change = yearOverYear(current, previous, { cost });
+      node.hidden = false;
+      node.className = `pnl-v2-yoy is-${change.tone}`;
+      node.textContent = change.text === 'new' ? `new vs ${previousYear}` : `${change.text} vs ${previousYear}`;
+      node.title = `${money(previous)} in ${monthSpan(periodRows)} ${previousYear}`;
+    };
+    const beforeCost = before ? Number(before.cogs || 0) + Number(before.packing || 0) + Number(before.opex || 0) : 0;
+    kpi('revenue', selected.revenue || 0, before ? before.revenue || 0 : 0);
+    kpi('cost', Number(selected.cogs || 0) + Number(selected.packing || 0) + Number(selected.opex || 0), beforeCost, true);
+    kpi('net', selected.netProfit || 0, before ? before.netProfit || 0 : 0);
+  };
+  const loadComparison = async (force = false) => {
+    const year = state.year;
+    const previousYear = year - 1;
+    if (!force && state.compare.forYear === year && ['ready', 'loading', 'unavailable'].includes(state.compare.status)) return;
+    state.compare = { year: previousYear, forYear: year, rows: [], status: 'loading', reason: '' };
+    // Accounting books start in 2025; earlier years have no costs to compare with.
+    if (previousYear < 2025) {
+      state.compare = { year: previousYear, forYear: year, rows: [], status: 'unavailable', reason: `Accounting starts in 2025, so there is no ${previousYear} statement to compare with.` };
+      if (state.loadedYear === year) render();
+      return;
+    }
+    try {
+      const suffix = force ? `&_ts=${Date.now()}` : '';
+      const [sales, accountingResponse] = await Promise.all([
+        requestJson(`${salesEndpoint}?year=${previousYear}${suffix}`),
+        requestJson(`${accountingEndpoint}?action=pnl_summary&year=${previousYear}${suffix}`)
+      ]);
+      if (state.year !== year) return;
+      const accounting = accountingResponse?.data;
+      const booksMatch = Number(accounting?.year) === previousYear;
+      if (!booksMatch || !Array.isArray(sales?.months) || !sales.months.length || !Array.isArray(accounting?.months) || !accounting.months.length) {
+        state.compare = { year: previousYear, forYear: year, rows: [], status: 'unavailable', reason: `There is no complete ${previousYear} statement to compare with.` };
+      } else {
+        state.compare = { year: previousYear, forYear: year, rows: combine(sales, accounting), status: 'ready', reason: '' };
+      }
+    } catch (_error) {
+      if (state.year !== year) return;
+      state.compare = { year: previousYear, forYear: year, rows: [], status: 'error', reason: '' };
+    }
+    if (state.loadedYear === year) render();
+  };
   const renderControls = (years = []) => {
     const options = [...new Set([currentYear, currentYear - 1, ...years.map(Number).filter(Number.isFinite)])].sort((a, b) => b - a);
     refs.year.innerHTML = options.map((year) => `<option value="${year}"${year === state.year ? ' selected' : ''}>${year}</option>`).join('');
@@ -657,6 +897,7 @@ if (root) {
     const month = selectedAllocationMonth();
     if (month === null) {
       state.allocationTree = [];
+      state.allocationSettings = null;
       render();
       return;
     }
@@ -666,11 +907,12 @@ if (root) {
     try {
       const response = await requestJson(`${profitLossEndpoint}?year=${requestedYear}&month=${requestedMonth}&scope=allocation_settings${suffix}`);
       if (state.year !== requestedYear || selectedAllocationMonth() !== requestedMonth) return;
-      state.allocationTree = cloneAllocations(response?.settings?.allocation_tree || []);
+      applyAllocationResponse(response);
       render();
     } catch (error) {
       if (state.year !== requestedYear || selectedAllocationMonth() !== requestedMonth) return;
       state.allocationTree = [];
+      state.allocationSettings = null;
       if (refs.allocationTree) refs.allocationTree.innerHTML = `<p class="pnl-allocation-empty">${escapeHtml(error?.message || 'Unable to load this month’s profit allocation.')}</p>`;
     }
   };
@@ -706,13 +948,14 @@ if (root) {
       }
       state.rows = combine(sales, accounting);
       state.categorySettings = Array.isArray(accounting.category_settings) ? accounting.category_settings : [];
-      state.allocationTree = cloneAllocations(profitLossResponse?.settings?.allocation_tree || []);
+      applyAllocationResponse(profitLossResponse);
       state.reviewItems = Number(accounting.open_review_items || 0);
       state.loadedAt = new Date();
       state.loadedYear = state.year;
       state.loading = false;
       renderControls(Array.isArray(sales.years) ? sales.years : []);
       render();
+      loadComparison(force);
     } catch (error) {
       state.loadError = `${error?.message || 'Unable to load the P&L. Select Refresh to try again.'}${state.loadedAt ? ' Showing the previous update.' : ''}`;
       if (refs.status) refs.status.textContent = state.loadError;
@@ -754,6 +997,19 @@ if (root) {
     loadAllocationSettings();
   });
   refs.refresh?.addEventListener('click', () => load(true));
+  const chooseAllocationMonth = (month) => {
+    if (state.loading || !refs.period || month < 1 || month > 12) return;
+    refs.period.value = String(month);
+    refs.period.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  root.querySelectorAll('[data-pnl-allocation-step]').forEach((button) => button.addEventListener('click', () => {
+    const current = selectedAllocationMonth() ?? (state.year === currentYear ? currentMonth : 12) - Number(button.dataset.pnlAllocationStep);
+    chooseAllocationMonth(current + Number(button.dataset.pnlAllocationStep));
+  }));
+  refs.allocationHistory?.addEventListener('click', (event) => {
+    const button = event.target instanceof Element ? event.target.closest('[data-pnl-allocation-pick]') : null;
+    if (button instanceof HTMLElement) chooseAllocationMonth(Number(button.dataset.pnlAllocationPick));
+  });
   refs.expenseMix?.addEventListener('click', (event) => {
     const button = event.target instanceof Element ? event.target.closest('[data-pnl-expense-toggle]') : null;
     if (!button) return;
@@ -773,6 +1029,7 @@ if (root) {
     if (month === null) return;
     state.allocationDraft = cloneAllocations(state.allocationTree);
     if (refs.allocationPeriod) refs.allocationPeriod.textContent = `${monthNames[month - 1]} ${state.year}`;
+    if (refs.allocationPeriodNote) refs.allocationPeriodNote.textContent = `${monthNames[month - 1]} ${state.year}`;
     showAllocationError();
     renderAllocationEditor();
     refs.allocationDialog?.showModal();
@@ -835,7 +1092,8 @@ if (root) {
       const month = selectedAllocationMonth();
       if (month === null) throw new Error('Select a month before saving its profit allocation.');
       const response = await postJson({ action: 'save_allocation_tree', year: state.year, month, allocation_tree: state.allocationDraft });
-      state.allocationTree = cloneAllocations(response?.settings?.allocation_tree || state.allocationDraft);
+      applyAllocationResponse(response);
+      if (!state.allocationTree.length) state.allocationTree = cloneAllocations(state.allocationDraft);
       refs.allocationDialog?.close();
       render();
     } catch (error) {

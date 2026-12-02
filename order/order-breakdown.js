@@ -6,6 +6,7 @@ if (root) {
     subtitle: root.querySelector('[data-order-subtitle]'),
     status: root.querySelector('[data-order-status]'),
     label: root.querySelector('[data-order-label]'),
+    marketplaceLink: root.querySelector('[data-order-marketplace-link]'),
     loading: root.querySelector('[data-order-loading]'),
     error: root.querySelector('[data-order-error]'),
     errorMessage: root.querySelector('[data-order-error-message]'),
@@ -15,6 +16,8 @@ if (root) {
     cogs: root.querySelector('[data-order-cogs]'),
     packing: root.querySelector('[data-order-packing]'),
     gp: root.querySelector('[data-order-gp]'),
+    gross: root.querySelector('[data-order-gross]'),
+    fees: root.querySelector('[data-order-fees]'),
     margin: root.querySelector('[data-order-margin]'),
     coverage: root.querySelector('[data-order-coverage]'),
     itemCount: root.querySelector('[data-order-item-count]'),
@@ -82,13 +85,17 @@ if (root) {
     refs.subtitle.textContent = [readable(order.platform, ''), order.account_key, dateTime(order.ordered_at)]
       .filter(Boolean).join(' · ');
     refs.status.textContent = readable(status);
+    refs.status.classList.remove('is-good', 'is-bad', 'is-info');
     refs.status.dataset.tone = /cancel|fail|remove/.test(String(status).toLowerCase())
       ? 'danger'
       : /fulfilled|delivered|completed|processed/.test(String(status).toLowerCase()) ? 'done' : 'neutral';
+    refs.status.classList.toggle('is-bad', refs.status.dataset.tone === 'danger');
+    refs.status.classList.toggle('is-good', refs.status.dataset.tone === 'done');
     const labelAvailable = Boolean(order.label_ready && order.label_url);
     refs.label.classList.toggle('is-available', labelAvailable);
     refs.label.setAttribute('aria-disabled', labelAvailable ? 'false' : 'true');
     refs.label.querySelector('span').textContent = labelAvailable ? 'View label' : 'Label unavailable';
+    refs.label.setAttribute('aria-label', labelAvailable ? 'View label' : 'Label unavailable');
     if (labelAvailable) {
       refs.label.href = order.label_url;
       refs.label.target = '_blank';
@@ -98,41 +105,46 @@ if (root) {
       refs.label.removeAttribute('target');
       refs.label.removeAttribute('rel');
     }
+    const grossRevenue = Number(financials.gross_revenue || 0);
+    const fees = Number(financials.marketplace_fees || 0);
+    if (refs.gross) {
+      refs.gross.textContent = money(grossRevenue, currency);
+      refs.gross.closest('[data-order-gross-row]').hidden = grossRevenue <= 0;
+    }
+    if (refs.fees) {
+      refs.fees.textContent = `− ${money(Math.abs(fees), currency)}`;
+      refs.fees.closest('[data-order-fees-row]').hidden = fees === 0;
+    }
     refs.net.textContent = money(financials.net_revenue, currency);
-    refs.cogs.textContent = money(financials.cogs, currency);
-    refs.packing.textContent = money(financials.packing_cost, currency);
+    refs.cogs.textContent = `− ${money(financials.cogs, currency)}`;
+    refs.packing.textContent = `− ${money(financials.packing_cost, currency)}`;
     refs.gp.textContent = money(financials.estimated_gross_profit, currency);
     refs.gp.classList.toggle('is-negative', Number(financials.estimated_gross_profit || 0) < 0);
+    refs.gp.classList.toggle('is-good', Number(financials.estimated_gross_profit || 0) > 0);
     refs.margin.textContent = financials.gross_margin_percent === null
       ? 'Net revenue − COGS − packing'
       : `${Number(financials.gross_margin_percent).toFixed(1)}% estimated gross margin`;
-    refs.itemCount.textContent = `${physicalItems.toLocaleString('id-ID')} unit${physicalItems === 1 ? '' : 's'}`;
+    refs.itemCount.textContent = `${physicalItems.toLocaleString('id-ID')} unit${physicalItems === 1 ? '' : 's'} · ${items.length.toLocaleString('id-ID')} line${items.length === 1 ? '' : 's'}`;
 
     const missingCogs = Number(coverage.cogs_missing_items || 0);
     const missingPacking = Number(coverage.packing_missing_items || 0);
-    refs.coverage.className = `admin-order-cost-quality ${coverage.complete ? 'is-complete' : 'is-partial'}`;
+    refs.coverage.className = `admin-order-cost-quality ed-sales-note ${coverage.complete ? 'is-complete is-good' : 'is-partial is-warn'}`;
     refs.coverage.innerHTML = coverage.complete
-      ? '<strong>Complete cost coverage</strong><span>Every physical item has COGS and packing-cost coverage.</span>'
-      : `<strong>Estimated GP has partial cost coverage</strong><span>${missingCogs.toLocaleString('id-ID')} item(s) missing COGS · ${missingPacking.toLocaleString('id-ID')} item(s) missing packing cost. Missing costs are treated as Rp0.</span>`;
+      ? '<i aria-hidden="true"></i><span><strong>Complete cost coverage.</strong> Every physical item has COGS and packing-cost coverage.</span>'
+      : `<i aria-hidden="true"></i><span><strong>Estimated GP has partial cost coverage.</strong> ${missingCogs.toLocaleString('id-ID')} item(s) missing COGS · ${missingPacking.toLocaleString('id-ID')} item(s) missing packing cost. Missing costs are treated as Rp0.</span>`;
 
     refs.items.innerHTML = items.length ? items.map((item) => `
-      <article class="admin-order-product">
-        <div class="admin-order-product-head">
-          <div><strong>${escapeHtml(item.name || 'Order item')}</strong><span>${escapeHtml([item.sku || item.marketplace_sku, item.flavor].filter(Boolean).join(' · ') || 'SKU unavailable')}</span></div>
-          <b>×${Number(item.quantity || 0).toLocaleString('id-ID')}</b>
-        </div>
-        <dl>
-          <div><dt>Net revenue</dt><dd>${money(item.net_revenue, currency)}</dd></div>
-          <div><dt>COGS</dt><dd>${money(item.cogs, currency)}</dd></div>
-          <div><dt>Packing</dt><dd>${money(item.packing_cost, currency)}</dd></div>
-          <div><dt>Est. GP</dt><dd class="${Number(item.estimated_gross_profit || 0) < 0 ? 'is-negative' : ''}">${money(item.estimated_gross_profit, currency)}</dd></div>
-        </dl>
-        ${item.is_free_gift ? '<small class="admin-order-product-note">Free gift · costs included with no attributed revenue</small>' : ''}
-      </article>`).join('') : '<p class="admin-empty">No product lines are stored for this order yet.</p>';
+      <tr class="admin-order-product">
+        <td class="is-product"><strong>${escapeHtml(item.name || 'Order item')}</strong><small><span class="mono">${escapeHtml(item.sku || item.marketplace_sku || 'SKU unavailable')}</span>${item.flavor ? ` · ${escapeHtml(item.flavor)}` : ''}</small>${item.is_free_gift ? '<small class="admin-order-product-note">Free gift · costs included with no attributed revenue</small>' : ''}</td>
+        <td class="is-num" data-label="Qty">${Number(item.quantity || 0).toLocaleString('id-ID')}</td>
+        <td class="is-num" data-label="Net revenue">${money(item.net_revenue, currency)}</td>
+        <td class="is-num" data-label="COGS">${money(item.cogs, currency)}</td>
+        <td class="is-num" data-label="Packing">${money(item.packing_cost, currency)}</td>
+        <td class="is-num is-total${Number(item.estimated_gross_profit || 0) < 0 ? ' is-negative' : ''}" data-label="Est. GP"><strong>${money(item.estimated_gross_profit, currency)}</strong></td>
+      </tr>`).join('') : '<tr class="ed-sales-empty-row"><td colspan="6"><div class="ed-sales-empty"><strong>No product lines are stored for this order yet.</strong><span>Lines appear once the order source sends them.</span></div></td></tr>';
 
     refs.timelineSummary.innerHTML = `
       <div class="admin-order-current-state">
-        <i aria-hidden="true"></i>
         <div><span>Current status</span><strong>${escapeHtml(readable(status))}</strong></div>
       </div>
       <div class="admin-order-next-state">
@@ -154,10 +166,10 @@ if (root) {
         <li class="is-${escapeHtml(kind)} is-${milestoneState}">
           <div class="admin-order-timeline-marker" aria-hidden="true">${timelineIcon(kind)}</div>
           <div class="admin-order-timeline-copy">
-            <div><strong>${escapeHtml(event.label || 'Order event')}</strong><b>${milestoneState === 'done' ? 'Done' : milestoneState === 'next' ? 'Next' : 'Upcoming'}</b></div>
+            <strong>${escapeHtml(event.label || 'Order event')}</strong>
             ${event.note ? `<span>${escapeHtml(event.note)}</span>` : ''}
           </div>
-          <time>${escapeHtml(dateTime(event.at))}</time>
+          <div class="admin-order-timeline-when"><time datetime="${escapeHtml(event.at || '')}">${escapeHtml(dateTime(event.at))}</time><b${milestoneState === 'done' ? ' class="ed-sr admin-sr-only"' : ''}>${milestoneState === 'done' ? 'Done' : milestoneState === 'next' ? 'Next' : 'Upcoming'}</b></div>
         </li>`;
     }).join('') : '<li class="is-empty"><div class="admin-order-timeline-marker" aria-hidden="true">' + timelineIcon('event') + '</div><div class="admin-order-timeline-copy"><strong>No timeline facts stored</strong><span>The source has not supplied lifecycle timestamps yet.</span></div></li>';
 
@@ -170,11 +182,39 @@ if (root) {
       ['Courier', order.shipping_provider || 'Not supplied'],
       ['Last data update', dateTime(order.updated_at)]
     ];
+    const history = order.customer_history;
+    const ordinal = (value) => {
+      const number = Number(value);
+      const tens = number % 100;
+      return `${number.toLocaleString('id-ID')}${tens >= 11 && tens <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[number % 10] || 'th')}`;
+    };
+    const buyerHistory = history && Number(history.order_number) > 0 && !/cancel/i.test(String(order.status || ''))
+      ? ` · ${ordinal(history.order_number)} order`
+      : '';
+    if (order.customer?.name) facts.splice(3, 0, ['Buyer', `${order.customer.name}${buyerHistory}`]);
+    if (order.customer?.address) facts.splice(order.customer?.name ? 4 : 3, 0, ['Ship to', order.customer.address]);
     refs.facts.innerHTML = facts.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join('');
+    const link = order.marketplace_link;
+    if (refs.marketplaceLink) {
+      refs.marketplaceLink.hidden = !link?.url;
+      if (link?.url) {
+        refs.marketplaceLink.href = link.url;
+        refs.marketplaceLink.dataset.orderSn = link.order_sn || '';
+        refs.marketplaceLink.title = 'Opens your Shopee Seller Centre orders. The order number is also copied so you can paste it into the search.';
+        refs.marketplaceLink.querySelector('span').textContent = link.label || 'Open in Shopee';
+        refs.marketplaceLink.setAttribute('aria-label', link.label || 'Open in Shopee');
+      }
+    }
     refs.loading.hidden = true;
     refs.error.hidden = true;
     refs.content.hidden = false;
   };
+
+  // The order number goes to the clipboard as the link opens, in case Seller Centre does not apply the search.
+  refs.marketplaceLink?.addEventListener('click', () => {
+    const orderSn = refs.marketplaceLink.dataset.orderSn;
+    if (orderSn) navigator.clipboard?.writeText(orderSn).catch(() => {});
+  });
 
   const load = async () => {
     const orderId = String(root.dataset.orderId || '').trim();
@@ -197,8 +237,10 @@ if (root) {
       refs.loading.hidden = true;
       refs.error.hidden = false;
       refs.errorMessage.textContent = error instanceof Error ? error.message : 'Order detail request failed.';
+      refs.subtitle.textContent = '';
       refs.status.textContent = 'Unavailable';
       refs.status.dataset.tone = 'danger';
+      refs.status.classList.add('is-bad');
     }
   };
 

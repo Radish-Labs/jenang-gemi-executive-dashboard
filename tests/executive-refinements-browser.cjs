@@ -92,9 +92,10 @@ const report = {
     await page.waitForTimeout(700);
     const box = await page.locator('.cash-flow-chart-section').boundingBox();
     const header = await page.locator('#cash-flow-chart-title').boundingBox();
-    assert(header.x - box.x >= 20, 'Chart header padded');
+    // 4.0 spacing: cards pad their content by 16-18px and sections sit 12px apart.
+    assert(header.x - box.x >= 16, 'Chart header padded');
     const kpis = await page.locator('.cash-flow-kpis').boundingBox();
-    assert(box.y - kpis.y - kpis.height >= 19, 'Report sections separated');
+    assert(box.y - kpis.y - kpis.height >= 10, 'Report sections separated');
     await page.screenshot({ path: path.join(__dirname, `../verification/ui/cash-flow-${theme}.png`) });
   }
   await page.locator('.cash-flow-day').first().focus();

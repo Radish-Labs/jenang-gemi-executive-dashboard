@@ -32,87 +32,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const toTitleCase = (value) => String(value || '').toLowerCase().replace(/\b\w/g, (char) => char.toUpperCase());
 
-  const normalizeTheme = (theme) => {
-    if (theme === 'minimal-white' || theme === 'classic-white' || theme === 'light') return 'light';
-    if (theme === 'minimal-black' || theme === 'prism' || theme === 'dark') return 'dark';
-    return 'dark';
-  };
-
-  const readThemeCookie = () => {
-    const escapedKey = themeStorageKey.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const match = document.cookie.match(new RegExp(`(?:^|; )${escapedKey}=([^;]*)`));
-    return match ? decodeURIComponent(match[1]) : '';
-  };
-
-  const writeThemeCookie = (theme) => {
-    const secure = window.location.protocol === 'https:' ? '; Secure' : '';
-    document.cookie = `${themeStorageKey}=${encodeURIComponent(theme)}; Path=/; SameSite=Lax; Max-Age=${themeCookieMaxAge}${secure}`;
-  };
-
-  const readStoredTheme = () => {
-    try {
-      return window.localStorage.getItem(themeStorageKey) || readThemeCookie();
-    } catch (_error) {
-      return readThemeCookie();
-    }
-  };
-
-  const writeStoredTheme = (theme) => {
-    try {
-      window.localStorage.setItem(themeStorageKey, theme);
-    } catch (_error) {
-      // Cookies keep the device preference when localStorage is unavailable.
-    }
-    writeThemeCookie(theme);
-  };
-
-  const getNextTheme = () => {
-    const currentTheme = normalizeTheme(document.documentElement.dataset.adminTheme);
-    const currentIndex = themeOptions.indexOf(currentTheme);
-    return themeOptions[(currentIndex + 1) % themeOptions.length];
-  };
-
-  const applyTheme = (theme) => {
-    const normalizedTheme = normalizeTheme(theme);
-    document.documentElement.dataset.adminTheme = normalizedTheme;
-    writeStoredTheme(normalizedTheme);
-  };
-
-  const closeMenu = () => {
-    if (!menuPanel || !menuTrigger) return;
-    menuPanel.hidden = true;
-    menuTrigger.setAttribute('aria-expanded', 'false');
-  };
-
-  const openMenu = () => {
-    if (!menuPanel || !menuTrigger) return;
-    menuPanel.hidden = false;
-    menuTrigger.setAttribute('aria-expanded', 'true');
-  };
-
-  const setupTopbarMenu = () => {
-    menuTrigger?.addEventListener('click', () => {
-      if (menuPanel?.hidden === false) {
-        closeMenu();
-      } else {
-        openMenu();
-      }
-    });
-
-    document.addEventListener('click', (event) => {
-      const target = event.target;
-      if (!(target instanceof Node)) return;
-      if (menuShell && !menuShell.contains(target)) closeMenu();
-    });
-
-    document.querySelectorAll('[data-dashboard-view-link]').forEach((link) => {
-      link.addEventListener('click', () => {
-        const view = link.getAttribute('data-dashboard-view-link') || 'home';
-        window.localStorage.setItem('jg-dashboard-view', view);
-      });
-    });
-  };
-
   const setLoaderState = (progress, label) => {
     if (loaderProgress) loaderProgress.style.width = `${Math.max(8, Math.min(progress, 100))}%`;
     if (loaderLabel && label) loaderLabel.textContent = label;
@@ -146,17 +65,37 @@ document.addEventListener('DOMContentLoaded', () => {
     return payload;
   };
 
+  const PLATFORM_LABELS = { youtube: 'YouTube', facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok' };
   const renderUrls = (affiliate) => {
     if (!profileUrls) return;
     const urls = affiliate?.urls && typeof affiliate.urls === 'object' ? affiliate.urls : {};
-    const items = Object.entries(urls).map(([platform, url]) => `
-      <a class="admin-affiliate-url" href="https://jenanggemi.com${escapeHtml(String(url || ''))}" target="_blank" rel="noopener">
-        <strong>${escapeHtml(toTitleCase(platform))}</strong>
-        <span>${escapeHtml(String(url || ''))}</span>
-      </a>
-    `).join('');
-    profileUrls.innerHTML = items || '<p class="admin-empty">Belum ada URL.</p>';
+    const items = Object.entries(urls).map(([platform, url]) => {
+      const full = `https://jenanggemi.com${String(url || '')}`;
+      return `
+      <div class="g-url-row">
+        <div class="g-url-copy"><strong>${escapeHtml(PLATFORM_LABELS[platform] || toTitleCase(platform))}</strong><a class="admin-affiliate-url" href="${escapeHtml(full)}" target="_blank" rel="noopener"><code>jenanggemi.com${escapeHtml(String(url || ''))}</code></a></div>
+        <button type="button" class="ed-btn is-small" data-copy-url="${escapeHtml(full)}">Copy</button>
+      </div>`;
+    }).join('');
+    profileUrls.innerHTML = items || '<p class="g-caption">No landing pages yet. Tick a platform and save.</p>';
   };
+
+  profileUrls?.addEventListener('click', async (event) => {
+    const button = event.target.closest('[data-copy-url]');
+    if (!button) return;
+    try { await navigator.clipboard.writeText(button.dataset.copyUrl); button.textContent = 'Copied'; } catch (_error) { button.textContent = 'Copy failed'; }
+    window.setTimeout(() => { button.textContent = 'Copy'; }, 1800);
+  });
+
+  const syncSwitchText = () => {
+    profileForm?.querySelectorAll('.g-switch-field').forEach((field) => {
+      const input = field.querySelector('input');
+      const stateText = field.querySelector('.g-switch-state');
+      if (input && stateText) stateText.textContent = input.checked ? 'On' : 'Off';
+    });
+  };
+  profileForm?.addEventListener('change', syncSwitchText);
+  document.querySelector('[data-profile-reset]')?.addEventListener('click', () => { if (state.affiliate) renderAffiliate(state.affiliate); });
 
   const renderAffiliate = (affiliate) => {
     state.affiliate = affiliate;
@@ -180,6 +119,7 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
     renderUrls(affiliate);
+    syncSwitchText();
   };
 
   const loadAffiliate = async (showLoader = false) => {
@@ -198,16 +138,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (showLoader) finishLoader();
   };
 
-  applyTheme(readStoredTheme() || 'dark');
-  setupTopbarMenu();
-
-  document.querySelector('[data-theme-toggle]')?.addEventListener('click', () => {
-    applyTheme(getNextTheme());
-  });
-
   profileForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
     const formData = new FormData(profileForm);
+    const submitButton = profileForm.querySelector('[type="submit"]');
     const payload = {
       code: affiliateCode,
       name: String(formData.get('name') || '').trim(),
@@ -220,16 +154,25 @@ document.addEventListener('DOMContentLoaded', () => {
         profileError.hidden = true;
         profileError.textContent = '';
       }
+      submitButton?.classList.add('is-loading');
+      if (submitButton) submitButton.disabled = true;
       const response = await requestJson(endpoint, {
         method: 'PATCH',
         body: JSON.stringify(payload)
       });
       renderAffiliate(response.affiliate || state.affiliate);
+      if (submitButton) {
+        submitButton.textContent = 'Saved';
+        window.setTimeout(() => { submitButton.textContent = 'Save profile'; }, 1600);
+      }
     } catch (error) {
       if (profileError) {
         profileError.hidden = false;
         profileError.textContent = error.message;
       }
+    } finally {
+      submitButton?.classList.remove('is-loading');
+      if (submitButton) submitButton.disabled = false;
     }
   });
 

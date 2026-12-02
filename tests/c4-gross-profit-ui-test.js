@@ -33,10 +33,16 @@ assert.deepEqual(
   'Marketplace UTC timestamps must keep using the dashboard timezone conversion.'
 );
 
-assert(
-  /if \(value === null \|\| value === undefined\) return null;/.test(js),
-  'Charts must preserve unavailable gross-profit points instead of coercing them to zero.'
-);
+{
+  const geometryStart = js.indexOf('const lineChartGeometry = ');
+  const geometryEnd = js.indexOf('const strokeSegments = ', geometryStart);
+  const { lineChartGeometry } = new Function(`${js.slice(geometryStart, geometryEnd)}\nreturn { lineChartGeometry };`)();
+  const geometry = lineChartGeometry([{ gross_profit: 5 }, { gross_profit: null }, { gross_profit: 7 }], 'gross_profit', { width: 300, height: 200, padding: { top: 10, right: 10, bottom: 10, left: 10 }, maxValue: 10 });
+  assert(
+    geometry.actual[1] === null && geometry.actual[0] && geometry.actual[2],
+    'Charts must preserve unavailable gross-profit points instead of coercing them to zero.'
+  );
+}
 assert(
   !js.includes('_grossProfitComplete'),
   'C4 must keep plotting known hourly profit instead of blanking a bucket when cost coverage is incomplete.'

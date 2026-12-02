@@ -43,7 +43,11 @@ if (root) {
   };
   const escapeHtml = (value) => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#039;');
   const money = (value) => value === null || value === undefined || value === '' ? '—' : `Rp${Math.round(Number(value) || 0).toLocaleString('id-ID')}`;
-  const volume = (row) => `${Number(row.volume || 0).toLocaleString('en-US', { maximumFractionDigits: 1 })}${String(row.unit_code || row.unit_name || '').toLowerCase().includes('ml') ? ' ml' : ` ${row.unit_name || ''}`}`.trim();
+  const volume = (row) => {
+    const unitName = row.unit_name || row.unitName || '';
+    const unitCode = row.unit_code || row.unitCode || unitName;
+    return `${Number(row.volume || 0).toLocaleString('en-US', { maximumFractionDigits: 1 })}${String(unitCode).toLowerCase().includes('ml') ? ' ml' : ` ${unitName}`}`.trim();
+  };
   const groupKey = (row) => `${row.product_id}|${Number(row.volume || 0).toFixed(2)}`;
   const request = async (url, options = {}) => {
     const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json', ...(options.body ? { 'Content-Type': 'application/json' } : {}) }, ...options });
@@ -70,15 +74,16 @@ if (root) {
     });
   };
   const statusLabel = (status) => status === 'complete' ? 'Ready' : status === 'not_required' ? 'No packing' : 'Price needed';
+  const statusTone = (status) => status === 'complete' ? 'is-good' : status === 'not_required' ? '' : 'is-warn';
   const skuCogsDetails = (group, detailsId) => `
-    <tr class="product-costs-sku-details" id="${detailsId}" data-cost-details-for="${escapeHtml(group.key)}">
+    <tr class="product-costs-sku-details pp-detail-row" id="${detailsId}" data-cost-details-for="${escapeHtml(group.key)}">
       <td colspan="7">
-        <div class="product-costs-sku-details-card">
-          <div class="product-costs-sku-details-head">
+        <div class="product-costs-sku-details-card pp-detail">
+          <div class="product-costs-sku-details-head pp-detail-head">
             <strong>Current COGS per SKU</strong>
             <small>${group.rows.length} variant${group.rows.length === 1 ? '' : 's'} in this product volume</small>
           </div>
-          <div class="product-costs-sku-list" role="table" aria-label="Current COGS per SKU for ${escapeHtml(group.productName)} ${escapeHtml(volume(group))}">
+          <div class="product-costs-sku-list pp-detail-list" role="table" aria-label="Current COGS per SKU for ${escapeHtml(group.productName)} ${escapeHtml(volume(group))}">
             <div class="product-costs-sku-list-head" role="row">
               <span role="columnheader">Variant</span><span role="columnheader">SKU</span><span role="columnheader">Current COGS</span>
             </div>
@@ -103,17 +108,18 @@ if (root) {
     refs.rows.innerHTML = filtered.length ? filtered.map((group) => {
       const expanded = state.expandedGroups.has(group.key);
       const detailsId = `product-costs-skus-${state.groups.indexOf(group)}`;
+      const flavours = group.rows.map((row) => row.flavor_name || row.sku);
       return `
-      <tr class="product-costs-group-row is-${group.status}${expanded ? ' is-expanded' : ''}" data-toggle-cost-details="${escapeHtml(group.key)}" tabindex="0" aria-expanded="${expanded}" aria-controls="${detailsId}" aria-label="${expanded ? 'Hide' : 'Show'} COGS per SKU for ${escapeHtml(group.productName)} ${escapeHtml(volume(group))}">
-        <td data-col="Status"><span class="product-costs-status is-${group.status}"><i></i>${statusLabel(group.status)}</span></td>
-        <td data-col="Product"><strong>${escapeHtml(group.productName)}</strong><small>${escapeHtml(group.brandName)}</small></td>
-        <td data-col="Volume"><strong>${escapeHtml(volume(group))}</strong></td>
-        <td data-col="Variants"><span class="product-costs-variant-summary"><span><strong>${group.rows.length} SKU${group.rows.length === 1 ? '' : 's'}</strong><small>${group.rows.map((row) => escapeHtml(row.flavor_name || row.sku)).join(' · ')}</small></span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4"/></svg></span></td>
-        <td data-col="Current COGS"><strong>${group.cogs === null ? 'Mixed' : money(group.cogs)}</strong></td>
-        <td data-col="Packing / item"><strong>${group.status === 'not_required' ? 'Not required' : group.packing === null ? (group.rows.some((row) => row.packing_per_item !== null) ? 'Mixed' : 'Missing') : money(group.packing)}</strong>${group.custom && group.status !== 'not_required' ? '<span class="product-costs-custom-tag">Custom</span>' : ''}<small>${escapeHtml(state.period?.label || '')}</small></td>
-        <td data-col="Actions"><div class="product-costs-row-actions"><button type="button" data-edit-packing="${escapeHtml(group.key)}">Packing</button><button type="button" data-edit-cogs="${escapeHtml(group.key)}">COGS</button></div></td>
+      <tr class="product-costs-group-row pp-group-row is-${group.status}${expanded ? ' is-expanded' : ''}" data-toggle-cost-details="${escapeHtml(group.key)}" tabindex="0" aria-expanded="${expanded}" aria-controls="${detailsId}" aria-label="${expanded ? 'Hide' : 'Show'} COGS per SKU for ${escapeHtml(group.productName)} ${escapeHtml(volume(group))}">
+        <td data-col="Status"><span class="ed-pill product-costs-status ${statusTone(group.status)} is-${group.status}">${statusLabel(group.status)}</span></td>
+        <td data-col="Product" class="pp-name"><strong>${escapeHtml(group.productName)}</strong><small>${escapeHtml(group.brandName)}</small></td>
+        <td data-col="Volume" class="pp-nowrap">${escapeHtml(volume(group))}</td>
+        <td data-col="Variants" class="pp-name"><span class="pp-variants-cell product-costs-variant-summary"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 6 4 4-4 4"/></svg><span><span class="pp-muted">${group.rows.length} ${group.rows.length === 1 ? 'variant' : 'variants'}</span><small>${flavours.map(escapeHtml).join(' · ')}</small></span></span></td>
+        <td data-col="Current COGS" class="is-num">${group.cogs === null ? '<span class="pp-tag">Mixed</span>' : money(group.cogs)}</td>
+        <td data-col="Packing / item" class="is-num">${group.status === 'not_required' ? '<span class="pp-muted">Not required</span>' : group.packing === null ? (group.rows.some((row) => row.packing_per_item !== null) ? '<span class="pp-tag">Mixed</span>' : '<span class="pp-warn-text">Missing</span>') : money(group.packing)}${group.custom && group.status !== 'not_required' ? '<span class="pp-tag product-costs-custom-tag">Custom</span>' : ''}<small>${escapeHtml(state.period?.label || '')}</small></td>
+        <td data-col="Actions"><div class="pp-row-actions product-costs-row-actions"><button type="button" class="ed-btn is-small" data-edit-packing="${escapeHtml(group.key)}">Packing</button><button type="button" class="ed-btn is-small" data-edit-cogs="${escapeHtml(group.key)}">Set COGS</button></div></td>
       </tr>${expanded ? skuCogsDetails(group, detailsId) : ''}`;
-    }).join('') : '<tr><td colspan="7" class="admin-empty">No product groups match this search.</td></tr>';
+    }).join('') : `<tr><td colspan="7" class="pp-table-empty">${state.groups.length ? '<strong>No product groups match this search</strong><span>Try a product, flavour, volume or SKU.</span>' : '<strong>No products yet</strong><span>SKUs appear here once they are in the SKU database.</span>'}</td></tr>`;
   };
   const customCount = () => state.groups.filter((group) => group.custom && group.status !== 'not_required').length;
   const renderDefault = () => {
@@ -122,7 +128,7 @@ if (root) {
     const previous = state.previousDefault;
     refs.defaultTitle.textContent = `Packing cost per item · ${label}`;
     const custom = customCount();
-    refs.defaultNote.textContent = `Applies to every product for ${label}${custom ? `, except ${custom} product volume${custom === 1 ? '' : 's'} with a custom price` : ''}. Set a different price per product under Packing → Advanced settings.`;
+    refs.defaultNote.textContent = `Applies to every product for ${label}${custom ? `, except ${custom} product volume${custom === 1 ? '' : 's'} with a custom price` : ''}. Give one product its own price with its Packing button.`;
     const input = refs.defaultForm.elements.packing_per_item;
     if (document.activeElement !== input) input.value = saved ? Number(saved.packing_per_item) : (previous ? Number(previous.packing_per_item) : '');
     refs.defaultStatus.classList.toggle('is-complete', Boolean(saved));
@@ -174,7 +180,7 @@ if (root) {
     render();
     refs.rows.querySelector(`[data-toggle-cost-details="${CSS.escape(key)}"]`)?.focus();
   };
-  const skuTokens = (group) => group.rows.map((row) => `<span><b>${escapeHtml(row.flavor_name || 'Variant')}</b>${escapeHtml(row.sku)}</span>`).join('');
+  const skuTokens = (group) => group.rows.map((row) => `<span class="pp-chip" title="${escapeHtml(row.flavor_name || 'Variant')}"><code>${escapeHtml(row.sku)}</code><span>${escapeHtml(row.flavor_name || 'Variant')}</span></span>`).join('');
   const selectedCogsSkus = () => Array.from(refs.cogsSkus.querySelectorAll('[data-cogs-variant]:checked')).map((input) => input.value);
   const updateCogsSelection = () => {
     const selected = selectedCogsSkus().length;
@@ -198,10 +204,11 @@ if (root) {
       : group.custom
         ? `This product uses a custom price of ${group.packing === null ? 'mixed amounts' : money(group.packing)} for ${state.period?.label || 'this month'}.`
         : `This product follows the monthly packing cost for ${state.period?.label || 'this month'}.`;
-    refs.packingAdvanced.open = group.custom || !group.required;
+    // 4.0 shows the packing options directly; the details element stays open.
+    refs.packingAdvanced.open = true;
     refs.packingForm.elements.start_month.value = state.period?.key || '';
     refs.packingForm.elements.end_month.value = state.period?.key || '';
-    refs.packingTitle.textContent = `${group.productName} · ${volume(group)}`;
+    refs.packingTitle.textContent = `Packing · ${group.productName} ${volume(group)}`;
     if (refs.packingMonthLabel) refs.packingMonthLabel.textContent = state.period?.label || 'Selected month only';
     refs.packingSkus.innerHTML = skuTokens(group);
     refs.packingError.hidden = true;
@@ -233,14 +240,16 @@ if (root) {
     refs.cogsForm.reset();
     refs.cogsForm.elements.source_sku.value = group.sourceSku;
     refs.cogsForm.elements.new_price.value = group.cogs ?? '';
-    refs.cogsTitle.textContent = `${group.productName} · ${volume(group)}`;
+    refs.cogsTitle.textContent = `Change COGS · ${group.productName} ${volume(group)}`;
+    const current = document.querySelector('[data-cogs-current]');
+    if (current) current.textContent = group.cogs === null ? 'Variants have different COGS now' : `Now ${money(group.cogs)}`;
     refs.cogsSkus.innerHTML = group.rows.map((row) => `
-      <div class="product-costs-variant-option">
+      <div class="product-costs-variant-option pp-variant">
         <input type="checkbox" value="${escapeHtml(row.sku)}" data-cogs-variant checked hidden>
-        <span><b>${escapeHtml(row.flavor_name || 'Variant')}</b><small>${escapeHtml(row.sku)}</small></span>
+        <span><b>${escapeHtml(`${group.productName} ${row.flavor_name || 'Variant'} ${volume(group)}`)}</b><small>${escapeHtml(row.sku)}</small></span>
         <em>${money(row.cogs)}</em>
-        <button type="button" data-remove-cogs-variant aria-label="Remove ${escapeHtml(row.flavor_name || row.sku)} from this COGS change" title="Remove from change">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M10 11v6M14 11v6"/></svg>
+        <button type="button" class="pp-variant-remove" data-remove-cogs-variant aria-label="Remove ${escapeHtml(row.flavor_name || row.sku)} from this COGS change" title="Remove from change">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>
         </button>
       </div>`).join('');
     refs.cogsError.hidden = true;

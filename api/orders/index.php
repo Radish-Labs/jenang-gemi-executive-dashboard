@@ -619,7 +619,49 @@ function jg_orders_order_detail_payload(string $orderId): array
         error_log('Order detail SKU cost lookup failed for ' . $orderId . ': ' . $error->getMessage());
         $skuLookup = [];
     }
-    return jg_orders_order_detail_from_rows($sourceRows, $skuLookup, $fulfillment);
+    $payload = jg_orders_order_detail_from_rows($sourceRows, $skuLookup, $fulfillment);
+    if (!empty($payload['ok']) && is_array($payload['order'] ?? null)) {
+        $first = $sourceRows[0];
+        $payload['order']['marketplace_link'] = jg_orders_marketplace_order_link(
+            (string) ($payload['order']['platform'] ?? ''),
+            (string) ($payload['order']['order_id'] ?? '')
+        );
+        try {
+            $historyPdo = analyticsDb();
+        } catch (Throwable $error) {
+            $historyPdo = null;
+        }
+        $payload['order']['customer_history'] = $historyPdo instanceof PDO ? jg_customer_profiles_order_history($historyPdo, [
+            'channel' => (string) ($first['platform'] ?? ''),
+            'account' => (string) ($first['account_key'] ?? ''),
+            'order_id' => (string) ($first['order_id'] ?? ''),
+            'occurred_at' => (string) ($first['order_create_time'] ?? $first['timestamp'] ?? ''),
+            'customer_name' => (string) ($first['username'] ?? $first['customer_name'] ?? ''),
+            'username' => (string) ($first['username'] ?? ''),
+            'phone' => (string) ($first['phone'] ?? $first['customer_phone'] ?? ''),
+        ]) : null;
+    }
+    return $payload;
+}
+
+/**
+ * Where to open a marketplace order in the seller's own back office, built from the order SN.
+ * Only Shopee is supported: Seller Centre (Indonesia) order list, searched by the order SN.
+ *
+ * @return array{platform:string,label:string,url:string,order_sn:string}|null
+ */
+function jg_orders_marketplace_order_link(string $platform, string $orderId): ?array
+{
+    $orderSn = trim($orderId);
+    if (strtolower(trim($platform)) !== 'shopee' || !preg_match('/^[A-Z0-9]{6,32}$/', $orderSn)) {
+        return null;
+    }
+    return [
+        'platform' => 'shopee',
+        'label' => 'Open in Shopee',
+        'url' => 'https://seller.shopee.co.id/portal/sale/order?' . http_build_query(['search' => $orderSn], '', '&', PHP_QUERY_RFC3986),
+        'order_sn' => $orderSn,
+    ];
 }
 
 function jg_orders_json(array $payload, int $status = 200): void

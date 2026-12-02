@@ -18,7 +18,9 @@ expect(page.includes('data-flavor-breakdown') && page.includes('data-volume-brea
 expect(page.includes('data-platform-breakdown') && page.includes('data-partner-breakdown'), 'Analytics must show platform and partner rankings.');
 expect(page.includes('data-account-breakdown') && page.includes('Shopee &amp; TikTok by account'), 'Analytics must compare the individual Shopee and TikTok accounts.');
 expect(script.includes('Account ranking ·') && script.includes('rankedByMetric'), 'The KPI strip must show a metric-aware best-to-worst account leaderboard.');
-expect(page.includes('data-theme-toggle') && styles.includes(":root[data-admin-theme='light']"), 'Analytics must support deliberate light and dark modes.');
+// The colour-mode switch comes from the shared top bar (render_admin_topbar_action_buttons → render_admin_theme_button).
+const nav = fs.readFileSync(path.join(root, 'admin-nav.php'), 'utf8');
+expect(page.includes('render_admin_topbar_action_buttons(') && /function render_admin_topbar_action_buttons[\s\S]*?render_admin_theme_button\(\);/.test(nav) && nav.includes('data-theme-toggle') && styles.includes(":root[data-admin-theme='light']"), 'Analytics must support deliberate light and dark modes.');
 expect(script.includes("url.searchParams.set('action', 'product_analytics')"), 'Analytics must use the dedicated aggregate endpoint.');
 expect(script.includes('Projected month-end') && script.includes('quantity_change') && script.includes('revenue_change'), 'The monthly view must distinguish the current run-rate projection and increases/decreases.');
 expect(script.includes('const previousMonthIndex = actualCount - 2') && script.includes('context.moveTo(x(previousMonthIndex), y(values[previousMonthIndex]))') && script.includes('context.lineTo(forecastX, forecastY)'), 'The projected current-month dot must branch from the previous completed month to show its predicted increase or decrease.');

@@ -29,27 +29,29 @@ $salesUrl = '../partner-sales/?code=' . rawurlencode($partnerCode);
     <meta name="robots" content="noindex,nofollow">
     <?php render_admin_initial_theme_script(); ?>
     <?php render_admin_favicons('partner-profiles'); ?>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
-    <link rel="stylesheet" href="../admin.css?v=<?php echo urlencode($adminCss ?: '1'); ?>">
-    <link rel="stylesheet" href="partner-stock-orders.css?v=<?php echo urlencode($pageCss ?: '1'); ?>">
+    <?php ed4_head(['partner-stock-orders.css'], ['ed4/pages-growth.css']); ?>
 </head>
-<body class="admin-body is-dashboard">
+<body class="admin-body is-dashboard ed-growth g-partner-page">
 <div class="admin-app admin-app-suite ps-app" data-partner-stock data-endpoint="../api/partner-stock/" data-partner-code="<?php echo htmlspecialchars($partnerCode, ENT_QUOTES); ?>">
-    <div class="admin-backdrop admin-backdrop-a"></div>
     <div class="admin-shell">
         <?php render_admin_sidebar('partner'); ?>
         <div class="admin-shell-main">
             <header class="admin-topbar">
-                <div class="admin-topbar-brand"><span class="admin-chip">Partner workspace</span><h1 data-partner-top-name>Partner activity</h1></div>
-                <?php render_admin_topbar_actions(); ?>
+                <div class="admin-topbar-left g-titletab">
+                    <a class="g-back admin-back-icon-link" href="<?php echo htmlspecialchars($salesUrl, ENT_QUOTES); ?>" aria-label="Back to partner sales" title="Back to partner sales"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a>
+                    <div class="admin-topbar-brand g-titlestack"><a class="g-crumb" href="<?php echo htmlspecialchars($salesUrl, ENT_QUOTES); ?>" data-partner-top-name>Partner sales</a><h1 data-partner-heading>Orders &amp; balance</h1></div>
+                </div>
+                <div class="admin-topbar-actions" data-admin-home-chrome>
+                    <div class="g-top-actions">
+                        <a class="ed-frame-btn" href="../partner-program/">Program overview</a>
+                    </div>
+                    <?php render_admin_topbar_action_buttons(); ?>
+                </div>
             </header>
             <main class="ps-main">
                 <section class="ps-heading">
                     <div>
-                        <a href="<?php echo htmlspecialchars($salesUrl, ENT_QUOTES); ?>" class="ps-back"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>Partner sales</a>
-                        <h2 data-partner-heading>Orders &amp; balance</h2>
+                        <h2>Orders &amp; balance</h2>
                         <p>Review this partner’s deposits, prepare shipping, and retain their complete order and document history.</p>
                     </div>
                     <div class="ps-live"><i></i><span data-partner-code-label><?php echo htmlspecialchars($partnerCode, ENT_QUOTES); ?></span></div>

@@ -1,0 +1,106 @@
+/* Generated from the pre-4.0 stylesheets by extract-layout.cjs: layout only. Do not edit by hand. */
+@layer legacy {
+/*  from profit-and-loss/pnl.css  */.pnl-v2-layout {gap: 14px}
+.pnl-v2-controls {justify-content: flex-end;padding: 0}
+.pnl-v2-controls label {min-width: 130px}
+.pnl-v2-controls select,
+.pnl-v2-refresh {min-height: 48px}
+.pnl-v2-refresh {display: inline-flex;gap: 8px;align-items: center;padding-inline: 16px}
+.pnl-v2-refresh svg {width: 16px}
+.pnl-v2-bottom-line {min-width: 0;padding: 26px 29px 28px}
+.pnl-v2-bottom-head {display: flex;justify-content: space-between;gap: 18px;align-items: flex-start}
+.pnl-v2-bottom-head h2 {margin: 0}
+.pnl-v2-bottom-head p {margin: 6px 0 0}
+.pnl-v2-compare {padding: 7px 10px;white-space: nowrap}
+.pnl-v2-bottom-grid {display: grid;grid-template-columns: 250px minmax(430px, 1fr) 330px;gap: 34px;align-items: center;margin-top: 24px}
+.pnl-v2-retention {position: relative;display: grid;place-items: center;min-height: 186px}
+.pnl-v2-retention svg {width: 170px;height: 170px}
+.pnl-v2-retention > div {position: absolute;text-align: center}
+.pnl-v2-retention > div strong {display: block}
+.pnl-v2-retention > div span {display: block;margin-top: 5px}
+.pnl-v2-retention > p {position: absolute;top: calc(100% - 6px);display: flex;gap: 16px;margin: 0;white-space: nowrap}
+.pnl-v2-retention > p span {display: inline-flex;gap: 5px;align-items: center}
+.pnl-v2-retention > p i {width: 7px;height: 7px}
+.pnl-v2-story {min-width: 0;padding: 4px 34px}
+.pnl-v2-story h3 {max-width: 720px;margin: 0}
+.pnl-v2-story > p {margin: 9px 0 0}
+.pnl-v2-composition-head {display: flex;justify-content: space-between;gap: 12px;margin-top: 24px}
+.pnl-v2-composition,
+.pnl-v2-expense-composition {display: flex;gap: 2px;height: 18px;margin-top: 10px;overflow: hidden}
+.pnl-v2-composition > i,
+.pnl-v2-expense-composition > i {display: block;min-width: 3px;width: var(--pnl-size);height: 100%}
+.pnl-v2-composition-legend {display: grid;grid-template-columns: repeat(4, minmax(0, 1fr));gap: 14px;margin-top: 12px}
+.pnl-v2-composition-legend span {display: flex;justify-content: space-between;gap: 8px}
+.pnl-v2-composition-legend label {overflow: hidden;text-overflow: ellipsis;white-space: nowrap}
+.pnl-v2-composition-legend i {display: inline-block;width: 7px;height: 7px;margin-right: 5px;vertical-align: 1px}
+.pnl-v2-totals {display: grid;margin: 0}
+.pnl-v2-totals > div {display: grid;grid-template-columns: minmax(0, 1fr) auto;gap: 16px;align-items: center;padding: 14px 0}
+.pnl-v2-totals small {display: block;margin-top: 4px}
+.pnl-v2-totals dd {margin: 0;white-space: nowrap}
+.pnl-v2-tabs {display: flex;justify-content: space-between;gap: 20px;align-items: center}
+.pnl-v2-tabs > div {display: inline-flex;gap: 4px;padding: 4px}
+.pnl-v2-tabs button {padding: 9px 14px;cursor: pointer}
+.pnl-v2-tabs > p {margin: 0;text-align: right}
+.pnl-v2-tab-panel[hidden] {display: none}
+.pnl-v2-statement-grid {grid-template-columns: minmax(0, 1.15fr) minmax(390px, 0.85fr);gap: 14px}
+.pnl-v2-layout .pnl-panel-head {align-items: center;margin-bottom: 16px}
+.pnl-v2-layout .pnl-panel-head h2 {margin: 0}
+.pnl-v2-action {min-height: 34px;padding: 8px 10px;cursor: pointer}
+.pnl-v2-layout .pnl-bridge > div {min-height: 38px;padding: 9px 0}
+.pnl-v2-expenses {overflow: hidden}
+.pnl-v2-expense-overview {display: grid;grid-template-columns: 150px minmax(0, 1fr);gap: 18px;align-items: center;margin-bottom: 16px;padding: 15px 0}
+.pnl-v2-expense-overview p {margin: 0}
+.pnl-v2-expense-overview p > span,
+.pnl-v2-expense-overview small {display: block}
+.pnl-v2-expense-overview p > strong {display: block;margin: 4px 0}
+.pnl-v2-expense-composition {margin-top: 0}
+.pnl-v2-layout .pnl-expense-mix {max-height: 340px;overflow: auto}
+.pnl-v2-layout .pnl-expense-group {display: block;padding: 0}
+.pnl-v2-layout .pnl-expense-row {display: grid;grid-template-columns: minmax(130px, 1fr) minmax(90px, 1.2fr) auto;gap: 12px;align-items: center;width: 100%;padding: 10px 0;text-align: left;cursor: pointer}
+.pnl-v2-layout .pnl-expense-row > i {height: 4px}
+.pnl-v2-layout .pnl-expense-row > i > b {display: block;height: 100%;width: var(--pnl-size)}
+.pnl-expense-row-label > span {display: flex;gap: 5px;align-items: center}
+.pnl-expense-row-label svg {width: 13px;height: 13px}
+.pnl-v2-layout .pnl-expense-row-label small {display: block;margin-top: 2px}
+.pnl-expense-breakdown {padding: 0 0 9px 18px}
+.pnl-expense-breakdown > div {display: grid;grid-template-columns: minmax(130px, 1fr) minmax(90px, 1.2fr) auto;gap: 12px;align-items: center;min-height: 31px}
+.pnl-expense-breakdown > div > span {display: flex;gap: 8px;align-items: center}
+.pnl-expense-breakdown > div > span i {width: 9px;height: 1px}
+.pnl-v2-layout .pnl-trend i {transform-origin: bottom}
+.pnl-v2-formula {display: grid;grid-template-columns: 1fr 34px 1fr 34px 1fr;align-items: stretch;overflow: hidden}
+.pnl-v2-formula > div {display: grid;grid-template-columns: 28px minmax(0, 1fr);gap: 10px;align-items: start;min-height: 106px;padding: 17px}
+.pnl-v2-formula > div > b {display: grid;place-items: center;width: 26px;height: 26px}
+.pnl-v2-formula p {display: grid;gap: 5px;margin: 0}
+.pnl-v2-formula em {margin-top: 4px}
+.pnl-v2-formula > i {display: grid;place-items: center}
+@media (max-width: 1180px) {.pnl-v2-bottom-grid {grid-template-columns: 220px minmax(0, 1fr)}
+.pnl-v2-totals {grid-column: 1 / -1;grid-template-columns: repeat(3, minmax(0, 1fr))}
+.pnl-v2-totals > div {padding: 14px}
+}
+@media (max-width: 980px) {.pnl-v2-statement-grid {grid-template-columns: 1fr}
+.pnl-v2-formula {grid-template-columns: 1fr}
+.pnl-v2-formula > i {min-height: 30px}
+}
+@media (max-width: 720px) {.pnl-v2-controls {display: grid;grid-template-columns: 1fr 1fr}
+.pnl-v2-controls label {min-width: 0}
+.pnl-v2-controls select,
+.pnl-v2-refresh {width: 100%}
+.pnl-v2-refresh {grid-column: 1 / -1;justify-content: center}
+.pnl-v2-bottom-line {padding: 20px 17px 24px}
+.pnl-v2-bottom-grid {grid-template-columns: 1fr}
+.pnl-v2-story {padding: 22px 0}
+.pnl-v2-composition-legend {grid-template-columns: 1fr 1fr}
+.pnl-v2-totals {grid-column: auto;grid-template-columns: 1fr}
+.pnl-v2-totals > div {padding: 14px 0}
+.pnl-v2-tabs {align-items: stretch;flex-direction: column}
+.pnl-v2-tabs > div {display: grid;grid-template-columns: 1fr}
+.pnl-v2-tabs > p {text-align: left}
+.pnl-v2-expense-overview {grid-template-columns: 1fr}
+.pnl-v2-layout .pnl-expense-row,
+.pnl-expense-breakdown > div {grid-template-columns: minmax(100px, 1fr) auto}
+.pnl-v2-layout .pnl-expense-row > i,
+.pnl-expense-breakdown > div > small {grid-column: 1 / -1;grid-row: 2}
+}
+.admin-app[data-pnl-ready="false"] .pnl-v2-story h3 {display: none}
+.admin-app[data-pnl-ready="false"] .pnl-v2-ring-value {visibility: hidden}
+}

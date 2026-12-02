@@ -58,7 +58,7 @@ $sidebarSection = match (true) {
     in_array($requestedView ?? '', ['website', 'site', 'home', 'campaign', 'campaigns', 'landing', 'landing-pages'], true) => 'website',
     default => 'home',
 };
-$dashboardBuildVersion = 'exec3.99.0';
+$dashboardBuildVersion = 'exec4.0.0';
 $adminCssVersion = $dashboardBuildVersion . '-' . (string) @filemtime(dirname(__DIR__) . '/admin.css');
 $adminJsVersion = $dashboardBuildVersion . '-' . (string) @filemtime(dirname(__DIR__) . '/admin.js');
 $storeOpsJsVersion = $dashboardBuildVersion . '-' . (string) @filemtime(dirname(__DIR__) . '/store-ops.js');
@@ -71,43 +71,43 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <link rel="stylesheet" href="../ad-monitor.css?v=exec3.98.52">
+    <?php ed4_head(['ad-monitor.css', 'zero-catalog-editor.css', 'shipment-arrangement.css']); ?>
     <title><?php echo $isAdView ? 'AD VIEW' : 'Executive Dashboard'; ?></title>
     <meta name="robots" content="noindex,nofollow">
 <?php render_admin_initial_theme_script(); ?>
 <?php render_admin_favicons(admin_dashboard_view_favicon_key()); ?>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap">
-    <link rel="stylesheet" href="../zero-catalog-editor.css?v=<?php echo urlencode((string) @filemtime(dirname(__DIR__) . '/zero-catalog-editor.css')); ?>">
-    <link rel="stylesheet" href="../admin.css?v=<?php echo urlencode($adminCssVersion ?: '1'); ?>">
-    <link rel="stylesheet" href="../shipment-arrangement.css?v=<?php echo urlencode($shipmentArrangementCssVersion ?: '1'); ?>">
 </head>
 <body class="admin-body<?php echo $isAuthenticated ? ' is-dashboard is-loading is-executive-dashboard' : ' is-login'; ?>">
 <div class="admin-build-badge" aria-label="Dashboard build version">
     Build <?php echo htmlspecialchars($dashboardBuildVersion, ENT_QUOTES); ?>
 </div>
 <?php if (!$isAuthenticated): ?>
-    <main class="admin-login-shell">
-        <div class="admin-login-orb admin-login-orb-a"></div>
-        <div class="admin-login-orb admin-login-orb-b"></div>
-        <section class="admin-login-card">
-            <div class="admin-login-brand">
-                <span class="admin-chip">Executive Access</span>
-                <h1>Executive Dashboard</h1>
-                <p>Secure access to traffic, attribution, conversion flow, and operational views across the wider Jenang Gemi admin scope.</p>
+    <main class="admin-login-shell ed-signin">
+        <canvas class="ed-signin-field" data-ed-signin-field aria-hidden="true"></canvas>
+        <section class="ed-signin-card">
+            <div class="ed-signin-intro">
+                <span class="ed-signin-mark" aria-hidden="true"><img class="ed-mark-on-dark" src="/assets/admin-icons/executive-dashboard-favicon-dark.svg" alt="" width="26" height="26"><img class="ed-mark-on-light" src="/assets/admin-icons/executive-dashboard-favicon-light.svg" alt="" width="26" height="26"></span>
+                <div>
+                    <h1>Executive<br>Dashboard</h1>
+                    <p>Sales, stock, money and growth for Jenang Gemi and ZERO.</p>
+                </div>
+                <a class="ed-signin-back" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>Launch Pad</a>
             </div>
-            <form method="post" class="admin-login-form" autocomplete="on">
-                <label for="username">Account</label>
+            <form method="post" class="admin-login-form ed-signin-form" autocomplete="on">
+                <h2>Sign in</h2>
+                <label class="ed-signin-label" for="username">Account</label>
                 <input id="username" name="username" type="text" autocomplete="username" value="Executive Admin" readonly>
-                <label for="admin_code">Security Code</label>
-                <input id="admin_code" name="admin_code" type="password" inputmode="numeric" pattern="[0-9]*" placeholder="Enter 6-digit security code" autocomplete="current-password" required autofocus>
-                <?php if ($hasError): ?>
-                    <p class="admin-login-error">Security code tidak valid.</p>
-                <?php endif; ?>
-                <button type="submit" class="admin-primary-btn">Access Dashboard</button>
+                <label class="ed-signin-label" for="admin_code">Security code</label>
+                <span class="ed-signin-code<?php echo $hasError ? ' is-invalid' : ''; ?>">
+                    <input id="admin_code" name="admin_code" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="6 digits" autocomplete="current-password" required autofocus<?php echo $hasError ? ' aria-invalid="true" aria-describedby="admin-code-error"' : ''; ?>>
+                    <button type="button" class="ed-signin-eye" data-ed-signin-eye aria-label="Show code" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg></button>
+                </span>
+                <p class="admin-login-error" id="admin-code-error" role="alert"><?php echo $hasError ? 'That security code is not right.' : ''; ?></p>
+                <button type="submit" class="admin-primary-btn">Sign in</button>
             </form>
         </section>
+        <span class="ed-signin-build">Build <?php echo htmlspecialchars($dashboardBuildVersion, ENT_QUOTES); ?></span>
+        <script type="module" src="/ed4/signin.js?v=<?php echo urlencode(ed4_version('ed4/signin.js')); ?>"></script>
     </main>
 <?php else: ?>
     <div class="admin-rotate-screen" aria-hidden="true">
@@ -149,6 +149,42 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                         </div>
                     </div>
                     <div class="admin-topbar-actions">
+                        <div class="ed-view-actions" data-ed-view-actions="overview">
+                            <span class="ed-live admin-live-pill" data-overview-freshness="checking" title="Changes arrive as they happen"><i class="admin-live-dot" aria-hidden="true"></i><span data-overview-freshness-label>Checking</span><small data-overview-last-updated>Updated after marketplace sync</small></span>
+                            <label class="ed-year" data-overview-year-controls><span class="ed-sr">Year</span><select class="admin-overview-year-select" data-overview-year-select aria-label="Select sales year" disabled><option>Loading...</option></select></label>
+                            <button type="button" class="ed-frame-btn" data-sales-recap-toggle aria-expanded="false">Sales recap</button>
+                            <button type="button" class="ed-frame-btn is-icon" data-overview-refresh aria-label="Refresh dashboard view" title="Refresh view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.34 5.66"/><path d="M20 4v7h-7"/></svg><span class="ed-sr" data-overview-refresh-label>Refresh view</span></button>
+                        </div>
+                        <div class="ed-view-actions" data-ed-view-actions="daily">
+                            <label class="ed-year ed-month" title="Opens on the current month in your timezone"><span class="ed-sr">Month</span><input type="month" data-daily-month></label>
+                            <button type="button" class="ed-frame-btn daily-export-btn" data-daily-export disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11"/><path d="m7 10 5 5 5-5"/><path d="M5 19h14"/></svg><span>Export PDF</span></button>
+                        </div>
+                        <div class="ed-view-actions" data-ed-view-actions="orders">
+                            <button type="button" class="ed-frame-btn admin-orders-ops-btn" data-view-switch="store-ops">Store operations</button>
+                            <button type="button" class="ed-frame-btn admin-orders-arrangement-btn" data-view-switch="shipment-arrangement">Shipments</button>
+                        </div>
+                        <div class="ed-view-actions" data-ed-view-actions="wallet">
+                            <button type="button" class="ed-frame-btn admin-wallet-backtrack" data-wallet-backtrack>Backtrack</button>
+                            <button type="button" class="ed-frame-btn admin-wallet-backtrack admin-wallet-refresh" data-wallet-refresh>Hard Refresh</button>
+                        </div>
+                        <div class="ed-view-actions admin-inventory-global-actions" data-ed-view-actions="inventory-recap">
+	                                <button type="button" class="ed-frame-btn admin-inventory-overflow-action" data-view-switch="purchase-order" data-purchase-mode-open="overflow">
+	                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+	                                    Buy overflow
+	                                </button>
+	                                <button type="button" class="ed-frame-btn is-light admin-inventory-order-action" data-view-switch="purchase-order" data-purchase-mode-open="reorder">
+	                                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h8.78a2 2 0 0 0 1.95-1.57L21 7H5.12"/></svg>
+	                                    Order low stock
+	                                </button>
+	                            </div>
+                        <div class="ed-view-actions" data-ed-view-actions="home">
+                            <a class="ed-frame-btn" href="../affiliate-program/">Affiliate program</a>
+                        </div>
+                        <div class="ed-view-actions" data-ed-view-actions="ad-view">
+                            <label class="ed-year"><span class="ed-sr">Account</span><select data-ad-view-account><option value="all">All Shopee accounts</option><option value="jenang-gemi-shopee">Jenang Gemi</option><option value="zero-shopee">ZERO</option><option value="zfit-shopee">ZFIT</option></select></label>
+<span class="ed-live admin-ad-view-sync-status"><span class="admin-status-dot"></span><span data-ad-view-status>Waiting for first load</span></span>
+                        <button type="button" class="ed-frame-btn" data-ad-view-sync>Sync ads</button>
+                        </div>
                         <div class="admin-search-shell admin-search-shell-topbar" data-dashboard-search-shell>
                             <div class="admin-search-surface" aria-hidden="true">
                                 <div class="admin-search-surface-glow"></div>
@@ -174,6 +210,7 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                             </span>
                             <span class="admin-notification-button-copy"><strong>Notifications</strong><small data-billing-notification-summary>No notifications</small></span>
                         </button>
+                        <?php render_admin_theme_button(); ?>
                     </div>
                 </header>
 
@@ -190,27 +227,12 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                     <details><summary>Review ads and monitoring choices</summary><div data-monitor-details></div><p><a href="https://seller.shopee.co.id/" target="_blank" rel="noopener noreferrer">Open Shopee Seller Centre</a> to inspect restrictions and make any delivery changes. This dashboard does not resume ads.</p></details>
                     </div>
                 </section>
-                <section class="admin-overview-strip">
-                    <div class="admin-overview-year-actions">
-                        <label class="admin-overview-year-field" data-overview-year-controls>
-                            <span>Year</span>
-                            <select class="admin-overview-year-select" data-overview-year-select aria-label="Select sales year" disabled>
-                                <option>Loading...</option>
-                            </select>
-                        </label>
-                        <button type="button" class="admin-sales-recap-trigger" data-sales-recap-toggle aria-expanded="false">Sales Recap</button>
-                    </div>
-                    <div class="admin-overview-strip-meta">
-                        <div class="admin-overview-sync-row">
-                            <button type="button" class="admin-overview-refresh" data-overview-refresh aria-label="Refresh dashboard view">
-                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.34 5.66"/><path d="M20 4v7h-7"/></svg>
-                                <span data-overview-refresh-label>Refresh View</span>
-                            </button>
-                            <span class="admin-live-pill" data-overview-freshness="checking"><span class="admin-live-dot"></span><span data-overview-freshness-label>Checking</span></span>
-                        </div>
-                        <small data-overview-last-updated>Updated after marketplace sync</small>
-                    </div>
-                </section>
+                <div class="ed-kpis" data-ed-overview-kpis>
+                    <a class="ed-kpi" href="#sales-recap" data-sales-recap-toggle-proxy><span class="ed-kpi-label">Revenue, year to date</span><strong class="ed-kpi-value" data-overview-summary-sales>Rp0</strong><span class="ed-kpi-meta"><span class="ed-kpi-tone" data-ed-kpi-tone="revenue"></span><span data-ed-kpi-meta="revenue">Seller-received revenue</span><svg class="ed-kpi-spark" data-ed-kpi-spark="revenue" viewBox="0 0 86 30" aria-hidden="true"></svg></span></a>
+                    <a class="ed-kpi" href="../profit-and-loss/"><span class="ed-kpi-label">Gross profit</span><strong class="ed-kpi-value" data-overview-summary-aov>Rp0</strong><span class="ed-kpi-meta"><span data-ed-kpi-meta="gross_profit">After product cost</span><svg class="ed-kpi-spark" data-ed-kpi-spark="gross_profit" viewBox="0 0 86 30" aria-hidden="true"></svg></span></a>
+                    <a class="ed-kpi" href="./?view=orders" data-dashboard-view-link="orders"><span class="ed-kpi-label">Orders</span><strong class="ed-kpi-value" data-overview-summary-best-month>0</strong><span class="ed-kpi-meta"><span data-overview-summary-best-month-meta>0 items</span><svg class="ed-kpi-spark" data-ed-kpi-spark="orders" viewBox="0 0 86 30" aria-hidden="true"></svg></span></a>
+                    <a class="ed-kpi" href="./?view=wallet" data-dashboard-view-link="wallet"><span class="ed-kpi-label">Marketplace fees</span><strong class="ed-kpi-value" data-overview-summary-orders>Rp0</strong><span class="ed-kpi-meta"><span data-ed-kpi-meta="fees">Platform deductions</span><svg class="ed-kpi-spark" data-ed-kpi-spark="fees" viewBox="0 0 86 30" aria-hidden="true"></svg></span></a>
+                </div>
 
                 <section class="admin-sales-recap" data-sales-recap aria-hidden="true">
                     <article class="admin-sales-recap-sheet">
@@ -245,7 +267,8 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                     </article>
                 </section>
 
-                <section class="admin-main-grid admin-main-grid-compact">
+                <section class="admin-main-grid ed-overview-grid">
+                    <div class="ed-row ed-row-8-4">
                     <article class="admin-panel admin-panel-chart admin-panel-wide admin-overview-primary-chart" data-chart-id="C1">
                         <div class="admin-panel-head">
                             <div>
@@ -283,46 +306,6 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                             </div>
                         </div>
                     </article>
-
-                    <div class="admin-overview-totals-row">
-                    <article class="admin-panel admin-panel-chart" data-chart-id="C2">
-                        <div class="admin-panel-head">
-                            <div>
-                                <div class="admin-chart-title-row">
-                                    <h3>Order volume</h3>
-                                    <button type="button" class="admin-chart-info-btn" aria-label="About order volume" data-chart-info="Compares monthly demand. Orders means completed marketplace orders, Items means units inside those orders, and AOV means average seller-received rupiah per order. Use it to see whether growth is coming from more buyers, bigger baskets, or both."><span class="admin-chart-info-icon" aria-hidden="true"></span></button>
-                                </div>
-                                <span class="admin-panel-meta">Live from stored order facts</span>
-                            </div>
-                            <div class="admin-panel-inline-toggles admin-sliding-chart-toggle" data-sliding-chart-toggle role="group" aria-label="Order volume chart metric">
-                                <button type="button" class="admin-toggle-pill is-active" data-overview-volume-metric="orders"><span>Orders</span></button>
-                                <button type="button" class="admin-toggle-pill" data-overview-volume-metric="item_count"><span>Items</span></button>
-                                <button type="button" class="admin-toggle-pill" data-overview-volume-metric="average_order_value"><span>AOV</span></button>
-                            </div>
-                        </div>
-                        <div class="admin-chart-surface">
-                            <canvas class="admin-chart-canvas" data-overview-orders-chart width="880" height="280"></canvas>
-                        </div>
-                    </article>
-
-                    <article class="admin-panel admin-panel-chart" data-chart-id="C3">
-                        <div class="admin-panel-head">
-                            <div>
-                                <div class="admin-chart-title-row">
-                                    <h3>Current totals</h3>
-                                    <button type="button" class="admin-chart-info-btn" aria-label="About current totals" data-chart-info="Year-to-date snapshot for the selected year. Revenue is money the business receives after marketplace deductions, Marketplace Fees are the platform deductions, Gross Profit is revenue minus product cost, and Orders QTY is completed orders with item count shown below."><span class="admin-chart-info-icon" aria-hidden="true"></span></button>
-                                </div>
-                                <span class="admin-panel-meta">Year to date</span>
-                            </div>
-                        </div>
-                        <div class="admin-mini-metric-list">
-                            <div><span>Revenue</span><strong data-overview-summary-sales>Rp0</strong></div>
-                            <div><span>Marketplace Fees</span><strong data-overview-summary-orders>Rp0</strong></div>
-                            <div><span>Gross Profit</span><strong data-overview-summary-aov>Rp0</strong></div>
-                            <div><span>Orders QTY</span><strong data-overview-summary-best-month>0</strong><small data-overview-summary-best-month-meta>0 items</small></div>
-                        </div>
-                    </article>
-
                     <article class="admin-panel admin-panel-chart admin-overview-hourly-card" data-chart-id="C4">
                         <div class="admin-panel-head">
                             <div>
@@ -344,7 +327,42 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                         </div>
                     </article>
                     </div>
-
+                    <div class="ed-row ed-row-2">
+                    <article class="admin-panel admin-panel-chart" data-chart-id="C2">
+                        <div class="admin-panel-head">
+                            <div>
+                                <div class="admin-chart-title-row">
+                                    <h3>Order volume</h3>
+                                    <button type="button" class="admin-chart-info-btn" aria-label="About order volume" data-chart-info="Compares monthly demand. Orders means completed marketplace orders, Items means units inside those orders, and AOV means average seller-received rupiah per order. Use it to see whether growth is coming from more buyers, bigger baskets, or both."><span class="admin-chart-info-icon" aria-hidden="true"></span></button>
+                                </div>
+                                <span class="admin-panel-meta">Live from stored order facts</span>
+                            </div>
+                            <div class="admin-panel-inline-toggles admin-sliding-chart-toggle" data-sliding-chart-toggle role="group" aria-label="Order volume chart metric">
+                                <button type="button" class="admin-toggle-pill is-active" data-overview-volume-metric="orders"><span>Orders</span></button>
+                                <button type="button" class="admin-toggle-pill" data-overview-volume-metric="item_count"><span>Items</span></button>
+                                <button type="button" class="admin-toggle-pill" data-overview-volume-metric="average_order_value"><span>AOV</span></button>
+                            </div>
+                        </div>
+                        <div class="admin-chart-surface">
+                            <canvas class="admin-chart-canvas" data-overview-orders-chart width="880" height="280"></canvas>
+                        </div>
+                    </article>
+                    <article class="admin-panel admin-panel-chart admin-panel-wide" data-chart-id="C5">
+                        <div class="admin-panel-head">
+                            <div>
+                                <div class="admin-chart-title-row">
+                                    <h3>Units sold by platform account</h3>
+                                    <button type="button" class="admin-chart-info-btn" aria-label="About units sold by platform account" data-chart-info="Shows which marketplace accounts are supplying the units each month. Each color is one account, so a tall segment means that account drove more item sales in that month."><span class="admin-chart-info-icon" aria-hidden="true"></span></button>
+                                </div>
+                                <span class="admin-panel-meta">Monthly unit contribution by account</span>
+                            </div>
+                        </div>
+                        <div class="admin-chart-surface">
+                            <canvas class="admin-chart-canvas" data-overview-account-stack-chart width="1200" height="300"></canvas>
+                        </div>
+                    </article>
+                    </div>
+                    <div class="ed-row ed-row-2">
                     <a class="admin-panel admin-panel-chart admin-customer-lifecycle-card" data-chart-id="CL" data-customer-lifecycle href="../customer-profiles/" aria-label="Open Customer Profiles and the full customer lifecycle analysis">
                         <div class="admin-panel-head">
                             <div>
@@ -364,7 +382,6 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                         </div>
                         <small class="admin-customer-lifecycle-status" data-customer-lifecycle-status>Based on one count per order, not item rows</small>
                     </a>
-
                     <article class="admin-panel admin-panel-chart admin-repeat-orders-card" data-chart-id="RO" data-repeat-order-trend>
                         <div class="admin-panel-head">
                             <div>
@@ -384,23 +401,8 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                         </div>
                         <small class="admin-customer-lifecycle-status" data-repeat-order-status>Loading identified customer orders…</small>
                     </article>
-
-                    <article class="admin-panel admin-panel-chart admin-panel-wide" data-chart-id="C5">
-                        <div class="admin-panel-head">
-                            <div>
-                                <div class="admin-chart-title-row">
-                                    <h3>Units sold by platform account</h3>
-                                    <button type="button" class="admin-chart-info-btn" aria-label="About units sold by platform account" data-chart-info="Shows which marketplace accounts are supplying the units each month. Each color is one account, so a tall segment means that account drove more item sales in that month."><span class="admin-chart-info-icon" aria-hidden="true"></span></button>
-                                </div>
-                                <span class="admin-panel-meta">Monthly unit contribution by account</span>
-                            </div>
-                        </div>
-                        <div class="admin-chart-surface">
-                            <canvas class="admin-chart-canvas" data-overview-account-stack-chart width="1200" height="300"></canvas>
-                        </div>
-                    </article>
-
-                    <div class="admin-flavor-chart-grid" id="flavor-share">
+                    </div>
+                    <div class="ed-row ed-row-3" id="flavor-share">
                     <article class="admin-panel admin-panel-chart admin-flavor-chart-card" data-chart-id="C6">
                         <div class="admin-panel-head">
                             <div>
@@ -421,7 +423,6 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                         </a>
                         <div class="admin-expandable-chart-legend" data-overview-chart-legend="syrup" aria-label="Syrup flavor legend"></div>
                     </article>
-
                     <article class="admin-panel admin-panel-chart admin-flavor-chart-card" data-chart-id="C7">
                         <div class="admin-panel-head">
                             <div>
@@ -442,7 +443,6 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                         </a>
                         <div class="admin-expandable-chart-legend" data-overview-chart-legend="drops" aria-label="Drops flavor legend"></div>
                     </article>
-
                     <article class="admin-panel admin-panel-chart admin-flavor-chart-card" data-chart-id="C8">
                         <div class="admin-panel-head">
                             <div>
@@ -464,7 +464,6 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                         <div class="admin-expandable-chart-legend" data-overview-chart-legend="bubur" aria-label="Bubur flavor legend"></div>
                     </article>
                     </div>
-
                     <article class="admin-panel admin-panel-chart admin-panel-wide admin-location-heatmap-card" data-chart-id="C12">
                         <div class="admin-panel-head">
                             <div>
@@ -479,16 +478,15 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                             <div class="admin-location-map" data-overview-location-map aria-label="Indonesia orders by province heat map"></div>
                             <aside class="admin-location-summary" aria-label="Top provinces by order count">
                                 <div class="admin-location-legend" aria-hidden="true">
-                                    <span>Low</span>
-                                    <i></i>
-                                    <span>High</span>
+                                    <span>Fewer</span>
+                                    <i class="admin-location-steps"><b></b><b></b><b></b><b></b><b></b><b></b><b></b></i>
+                                    <span>More orders</span>
                                 </div>
                                 <div class="admin-location-list" data-overview-location-list></div>
                             </aside>
                         </div>
                     </article>
-
-                    <div class="admin-product-mix-chart-grid">
+                    <div class="ed-row ed-row-8-4">
                     <article class="admin-panel admin-panel-chart admin-product-mix-card admin-sku-product-card" data-chart-id="C13">
                         <div class="admin-panel-head">
                             <div>
@@ -508,43 +506,19 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                         </div>
                         <div class="admin-expandable-chart-legend" data-overview-chart-legend="sku-product" aria-label="SKU product legend"></div>
                     </article>
-
-                    <article class="admin-panel admin-panel-chart admin-product-mix-card" data-chart-id="C14">
+                    <article class="admin-panel admin-panel-chart ed-volume-card" data-chart-id="C14">
                         <div class="admin-panel-head">
                             <div>
-                                <div class="admin-chart-title-row">
-                                    <h3>Syrup volume mix</h3>
-                                    <button type="button" class="admin-chart-info-btn" aria-label="About Syrup volume mix" data-chart-info="Shows Syrup sales split by the requested SKU DB sizes: 550ml, 250ml, 60ml, and 50ml."><span class="admin-chart-info-icon" aria-hidden="true"></span></button>
-                                </div>
-                                <span class="admin-panel-meta">550ml, 250ml, 60ml, 50ml</span>
+                                <div class="admin-chart-title-row"><h3>Volume mix</h3></div>
+                                <span class="admin-panel-meta">Share by bottle size, <span data-ed-overview-year>this year</span></span>
                             </div>
-                            <div class="admin-panel-inline-toggles admin-sliding-chart-toggle" data-sliding-chart-toggle role="group" aria-label="Syrup volume chart metric">
-                                <button type="button" class="admin-toggle-pill is-active" data-overview-product-metric="quantity"><span>Qty</span></button>
-                                <button type="button" class="admin-toggle-pill" data-overview-product-metric="net_revenue"><span>Rp</span></button>
+                            <div class="ed-seg" data-ed-volume-seg role="group" aria-label="Product">
+                                <button type="button" aria-pressed="true" data-ed-volume="syrup">Syrup</button>
+                                <button type="button" aria-pressed="false" data-ed-volume="drops">Drops</button>
                             </div>
                         </div>
-                        <div class="admin-chart-surface">
-                            <canvas class="admin-chart-canvas admin-chart-canvas-lg" data-overview-syrup-volume-chart width="620" height="340"></canvas>
-                        </div>
-                    </article>
-
-                    <article class="admin-panel admin-panel-chart admin-product-mix-card" data-chart-id="C15">
-                        <div class="admin-panel-head">
-                            <div>
-                                <div class="admin-chart-title-row">
-                                    <h3>Drops volume mix</h3>
-                                    <button type="button" class="admin-chart-info-btn" aria-label="About Drops volume mix" data-chart-info="Shows Drops sales split by the requested SKU DB sizes: 30ml, 10ml, and 5ml."><span class="admin-chart-info-icon" aria-hidden="true"></span></button>
-                                </div>
-                                <span class="admin-panel-meta">30ml, 10ml, 5ml</span>
-                            </div>
-                            <div class="admin-panel-inline-toggles admin-sliding-chart-toggle" data-sliding-chart-toggle role="group" aria-label="Drops volume chart metric">
-                                <button type="button" class="admin-toggle-pill is-active" data-overview-product-metric="quantity"><span>Qty</span></button>
-                                <button type="button" class="admin-toggle-pill" data-overview-product-metric="net_revenue"><span>Rp</span></button>
-                            </div>
-                        </div>
-                        <div class="admin-chart-surface">
-                            <canvas class="admin-chart-canvas admin-chart-canvas-lg" data-overview-drops-volume-chart width="620" height="340"></canvas>
-                        </div>
+                        <div class="admin-chart-surface" data-ed-volume-pane="syrup" aria-label="Syrup volume mix"><p class="ed-volume-sizes">550ml, 250ml, 60ml, 50ml</p><canvas class="admin-chart-canvas admin-chart-canvas-lg" data-overview-syrup-volume-chart width="620" height="340"></canvas></div>
+                        <div class="admin-chart-surface" data-ed-volume-pane="drops" aria-label="Drops volume mix" hidden><p class="ed-volume-sizes">30ml, 10ml, 5ml</p><canvas class="admin-chart-canvas admin-chart-canvas-lg" data-overview-drops-volume-chart width="620" height="340"></canvas></div>
                     </article>
                     </div>
                 </section>
@@ -552,6 +526,7 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
 
                     <section class="admin-view admin-context-view" data-view-panel="context">
                         <section class="admin-context-toolbar">
+                            <div class="admin-context-intro"><h2>Manual history</h2><p>Enter trusted spreadsheet figures so they appear in the overview charts. Blank fields leave a metric untouched.</p></div>
                             <div class="admin-context-segments" role="group" aria-label="Context period">
                                 <button type="button" class="admin-context-segment is-active" data-context-group="2025">2025</button>
                                 <button type="button" class="admin-context-segment" data-context-group="2026-months">2026 Jan-Apr</button>
@@ -565,28 +540,28 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                             <nav class="admin-context-periods" data-context-periods aria-label="Editable context periods"></nav>
                             <article class="admin-context-editor">
                                 <div class="admin-context-period-mark">
-                                    <strong data-context-period-title>January 2025</strong>
+                                    <strong data-context-period-title>January 2025</strong><span class="admin-context-period-note">Replaces this month in the charts</span>
                                     <button type="button" class="admin-chart-info-btn" aria-label="About this period" data-chart-info="These saved values feed the C1 chart and annual totals for the selected period. Revenue and Gross Profit are rupiah amounts. Orders QTY and Items QTY are whole numbers, not rupiah."><span class="admin-chart-info-icon" aria-hidden="true"></span></button>
                                 </div>
                                 <form class="admin-context-form" data-context-form autocomplete="off">
                                     <label class="admin-context-field">
-                                        <span class="admin-context-field-icon">Rp</span>
-                                        <input type="text" inputmode="numeric" data-context-field="revenue" aria-label="Revenue" placeholder="Revenue">
+                                        <span class="admin-context-field-icon">Rp</span><span class="admin-context-field-name">Revenue</span>
+                                        <input type="text" inputmode="numeric" data-context-field="revenue" aria-label="Revenue" placeholder="Not entered"><small class="admin-context-field-help">Seller revenue after marketplace deductions</small>
                                         <button type="button" class="admin-chart-info-btn" aria-label="About Revenue" data-chart-info="Money the business actually receives for the period after marketplace deductions. Do not enter the customer-paid checkout total if it includes platform fees that the business never keeps."><span class="admin-chart-info-icon" aria-hidden="true"></span></button>
                                     </label>
                                     <label class="admin-context-field">
-                                        <span class="admin-context-field-icon">Rp</span>
-                                        <input type="text" inputmode="numeric" data-context-field="gross_profit" aria-label="Gross Profit" placeholder="Gross Profit">
+                                        <span class="admin-context-field-icon">Rp</span><span class="admin-context-field-name">Gross profit</span>
+                                        <input type="text" inputmode="numeric" data-context-field="gross_profit" aria-label="Gross Profit" placeholder="Not entered"><small class="admin-context-field-help">Revenue minus product cost</small>
                                         <button type="button" class="admin-chart-info-btn" aria-label="About Gross Profit" data-chart-info="Revenue left after product cost for the same period. This is before administration, marketing, loan, or other operating expenses."><span class="admin-chart-info-icon" aria-hidden="true"></span></button>
                                     </label>
                                     <label class="admin-context-field">
-                                        <span class="admin-context-field-icon">#</span>
-                                        <input type="text" inputmode="numeric" data-context-field="orders_qty" aria-label="Orders quantity" placeholder="Orders QTY">
+                                        <span class="admin-context-field-icon">#</span><span class="admin-context-field-name">Orders</span>
+                                        <input type="text" inputmode="numeric" data-context-field="orders_qty" aria-label="Orders quantity" placeholder="Not entered"><small class="admin-context-field-help">Completed orders</small>
                                         <button type="button" class="admin-chart-info-btn" aria-label="About Orders QTY" data-chart-info="Completed marketplace orders counted in this period. Cancelled, unpaid, refunded, returned, rejected, failed, expired, or closed orders should stay out."><span class="admin-chart-info-icon" aria-hidden="true"></span></button>
                                     </label>
                                     <label class="admin-context-field">
-                                        <span class="admin-context-field-icon">×</span>
-                                        <input type="text" inputmode="numeric" data-context-field="items_qty" aria-label="Items quantity" placeholder="Items QTY">
+                                        <span class="admin-context-field-icon">×</span><span class="admin-context-field-name">Items</span>
+                                        <input type="text" inputmode="numeric" data-context-field="items_qty" aria-label="Items quantity" placeholder="Not entered"><small class="admin-context-field-help">Units inside those orders</small>
                                         <button type="button" class="admin-chart-info-btn" aria-label="About Items QTY" data-chart-info="Total units inside the completed orders. One order can contain more than one item, so this number is often higher than Orders QTY."><span class="admin-chart-info-icon" aria-hidden="true"></span></button>
                                     </label>
                                 </form>
@@ -599,29 +574,17 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                     </section>
 
                     <section class="admin-view admin-view-daily" data-view-panel="daily">
-                <section class="daily-sheet-shell">
-                    <div class="daily-sheet-toolbar">
-                        <div class="daily-sheet-title">
-                            <span class="admin-chip admin-chip-accent">Daily</span>
-                            <h2>Daily spreadsheet</h2>
-                            <p data-daily-status>Loading current month Daily.</p>
-                        </div>
-                        <div class="daily-sheet-actions">
-                            <label class="daily-month-picker">
-                                <span>Month <span class="admin-info-dot" title="Shows the selected calendar month in the selected timezone. The dashboard opens on the current month automatically." aria-label="Shows the selected calendar month in the selected timezone. The dashboard opens on the current month automatically.">i</span></span>
-                                <input type="month" data-daily-month>
-                            </label>
-                            <button type="button" class="admin-ghost-btn daily-export-btn" data-daily-export disabled>
-                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11"/><path d="m7 10 5 5 5-5"/><path d="M5 19h14"/></svg>
-                                <span>Export PDF</span>
-                            </button>
-                        </div>
+                <section class="daily-sheet-shell ed-daily">
+                    <div class="ed-kpis" data-ed-daily-kpis>
+                        <div class="ed-kpi"><span class="ed-kpi-label">Today so far</span><strong class="ed-kpi-value" data-ed-daily-today>Rp0</strong><span class="ed-kpi-meta"><span data-ed-daily-today-meta>No orders yet today</span></span></div>
+                        <div class="ed-kpi"><span class="ed-kpi-label">Month to date</span><strong class="ed-kpi-value" data-daily-summary-revenue>Rp0</strong><span class="ed-kpi-meta"><span data-ed-daily-month-meta>This month</span></span></div>
+                        <div class="ed-kpi"><span class="ed-kpi-label">Average per day</span><strong class="ed-kpi-value" data-daily-summary-average>Rp0</strong><span class="ed-kpi-meta"><span data-ed-daily-average-meta>Calendar days so far</span></span></div>
+                        <div class="ed-kpi"><span class="ed-kpi-label">Items this month</span><strong class="ed-kpi-value" data-daily-summary-qty>0</strong><span class="ed-kpi-meta"><span><span data-daily-summary-orders>0</span> orders</span></span></div>
                     </div>
 
-                    <div class="daily-trend-panel">
-                        <div class="daily-trend-head">
+                    <article class="admin-panel admin-panel-chart daily-trend-panel">
+                        <div class="admin-panel-head">
                             <div>
-                                <span class="admin-panel-kicker">Month-to-date</span>
                                 <h3 data-daily-trend-title>Revenue by day</h3>
                                 <span class="admin-panel-meta" data-daily-trend-meta>Waiting for Daily data</span>
                             </div>
@@ -631,19 +594,19 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                                 <button type="button" class="admin-toggle-pill" data-daily-metric="orders"><span>Orders</span></button>
                             </div>
                         </div>
-                        <div class="daily-trend-grid">
-                            <div class="daily-trend-chart-surface">
-                                <canvas class="admin-chart-canvas daily-trend-chart" data-daily-trend-chart width="1200" height="260"></canvas>
-                            </div>
-                            <div class="daily-trend-stats" aria-label="Daily month summary">
-                                <div><span>Revenue</span><strong data-daily-summary-revenue>Rp0</strong></div>
-                                <div><span>Qty</span><strong data-daily-summary-qty>0</strong></div>
-                                <div><span>Orders</span><strong data-daily-summary-orders>0</strong></div>
-                                <div><span>Avg / day</span><strong data-daily-summary-average>Rp0</strong></div>
-                            </div>
+                        <div class="admin-chart-surface daily-trend-chart-surface">
+                            <canvas class="admin-chart-canvas daily-trend-chart" data-daily-trend-chart width="1200" height="260"></canvas>
                         </div>
-                    </div>
+                    </article>
 
+                    <article class="admin-panel daily-sheet-panel">
+                        <div class="admin-panel-head">
+                            <div>
+                                <h3>Daily spreadsheet</h3>
+                                <span class="admin-panel-meta" data-daily-status>Loading current month Daily.</span>
+                            </div>
+                            <a class="admin-ghost-btn" href="./?view=orders" data-dashboard-view-link="orders">Open orders</a>
+                        </div>
                     <div class="daily-sheet-scroll" data-daily-sheet-scroll>
                         <table class="daily-sheet-table" data-daily-sheet>
                             <thead data-daily-sheet-head>
@@ -655,22 +618,24 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                             <tfoot data-daily-sheet-foot></tfoot>
                         </table>
                     </div>
+                    </article>
 
-                    <div class="daily-sheet-footbar">
+                    <div class="admin-panel daily-sheet-footbar">
+                        <div class="admin-panel-head"><div><h3>Custom columns</h3><span class="admin-panel-meta">Add your own column per channel, such as wholesale</span></div></div>
                         <form class="daily-platform-form" data-daily-platform-form>
                             <fieldset class="daily-platform-picker">
-                                <legend>Select one or more platforms</legend>
+                                <legend class="ed-sr">Channels for the new column</legend>
                                 <div class="daily-platform-options" data-daily-platform-options>
                                     <p class="admin-empty">Loading existing platforms.</p>
                                 </div>
                             </fieldset>
                             <label class="daily-column-name-field">
-                                <span>Column name <span class="admin-info-dot" title="The name is added under every selected platform." aria-label="The name is added under every selected platform.">i</span></span>
-                                <input type="text" data-daily-platform-name name="column_name" placeholder="Example: Wholesale" maxlength="48" required>
+                                <span class="ed-sr">Column name</span>
+                                <input type="text" data-daily-platform-name name="column_name" placeholder="Column name, e.g. Wholesale" maxlength="48" required title="The name is added under every selected channel.">
                             </label>
                             <button type="submit" class="admin-soft-btn daily-add-platform-btn" data-daily-platform-add disabled>
                                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-                                <span>Add columns</span>
+                                <span>Add column</span>
                             </button>
                             <p class="daily-platform-feedback" data-daily-platform-feedback hidden aria-live="polite"></p>
                         </form>
@@ -684,29 +649,27 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                     <section class="admin-view admin-orders-view" data-view-panel="orders">
                 <section class="admin-main-grid">
                     <article class="admin-panel admin-panel-table admin-panel-wide">
-                        <div class="admin-panel-head">
-                            <div>
-                                <span class="admin-panel-kicker">Orders</span>
-                                <h3>All orders</h3>
+                        <div class="ed-order-channels" data-ed-order-channels role="group" aria-label="Channel"></div>
+                        <div class="admin-panel-head admin-orders-toolbar">
+                            <div class="admin-orders-cancellation-quick ed-seg" data-orders-cancellation-quick role="group" aria-label="Cancellation status">
+                                <button type="button" data-toggle-order-cancellation="active">Not canceled</button>
+                                <button type="button" data-toggle-order-cancellation="canceled">Canceled</button>
+                            </div>
+                            <div class="admin-orders-copy">
+                                <div class="admin-sr-only"><h3>All orders</h3></div>
                                 <span class="admin-panel-meta" data-orders-status>Loading marketplace, partner, WhatsApp, website, and walk-in orders</span>
-                                <span class="admin-orders-payment-audit is-automatic" data-orders-payment-audit>Order and payment statuses reconcile automatically in the background</span>
+                                <span class="admin-orders-payment-audit is-automatic ed-sr" data-orders-payment-audit>Order and payment statuses reconcile automatically in the background</span>
                             </div>
                             <div class="admin-orders-actions">
-                                <button type="button" class="admin-primary-btn admin-orders-ops-btn" data-view-switch="store-ops"><?php echo ed_navigation_icon('box'); ?> Store operations</button>
-                                <button type="button" class="admin-soft-btn admin-orders-arrangement-btn" data-view-switch="shipment-arrangement">Shipment Arrangement</button>
-                                <button type="button" class="admin-orders-export-btn" data-orders-export disabled title="Choose both a start and end date in Filters">Export CSV</button>
-                                <button type="button" class="admin-orders-load-btn" data-orders-load-more hidden>Load older</button>
-                                <div class="admin-orders-cancellation-quick" data-orders-cancellation-quick role="group" aria-label="Cancellation status">
-                                    <button type="button" data-toggle-order-cancellation="active">Non-canceled</button>
-                                    <button type="button" data-toggle-order-cancellation="canceled">Canceled</button>
-                                </div>
-                                <button type="button" class="admin-orders-icon-btn admin-orders-filter-open-btn" data-orders-filter-open aria-label="Open order filters">
+                                <button type="button" class="admin-ghost-btn admin-orders-icon-btn admin-orders-filter-open-btn" data-orders-filter-open aria-label="Open order filters">
                                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6.2 7.1v5.2l-3.6 1.8v-7z"/></svg>
                                     <span data-orders-filter-open-label>Filters</span>
                                 </button>
-                                <button type="button" class="admin-orders-reset-btn" data-orders-filter-reset aria-label="Reset order filters" hidden>
+                                <button type="button" class="admin-link-btn admin-orders-reset-btn" data-orders-filter-reset aria-label="Reset order filters" hidden>
                                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
                                 </button>
+                                <button type="button" class="admin-ghost-btn admin-orders-load-btn" data-orders-load-more hidden>Load older</button>
+                                <button type="button" class="admin-ghost-btn admin-orders-export-btn" data-orders-export disabled title="Choose both a start and end date in Filters"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11"/><path d="m7 10 5 5 5-5"/><path d="M5 19h14"/></svg>Export CSV</button>
                             </div>
                         </div>
                         <div class="admin-orders-filter-bar" data-orders-active-filters hidden></div>
@@ -714,22 +677,20 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                             <table class="admin-table admin-orders-table">
                                 <thead>
                                     <tr>
-                                        <th>Timestamp</th>
+                                        <th>Time</th>
                                         <th>Order ID</th>
-                                        <th>Platform + account</th>
-                                        <th>Product Name</th>
-                                        <th>QTY</th>
+                                        <th>Channel</th>
+                                        <th>Product</th>
+                                        <th class="is-num">Qty</th>
                                         <th>PO</th>
-	                                        <th>Net Revenue</th>
-	                                        <th>COGS</th>
-	                                        <th>Paid</th>
-	                                        <th>Username</th>
-	                                        <th>Address</th>
-	                                        <th>Phone</th>
-	                                    </tr>
-	                                </thead>
+                                        <th class="is-num">Net revenue</th>
+                                        <th class="is-num">COGS</th>
+                                        <th>Funds</th>
+                                        <th>Buyer</th>
+                                    </tr>
+                                </thead>
 	                                <tbody data-orders-table-body>
-	                                    <tr><td colspan="12" class="admin-empty">Loading orders.</td></tr>
+	                                    <tr><td colspan="10" class="admin-empty">Loading orders.</td></tr>
 	                                </tbody>
 	                            </table>
 	                        </div>
@@ -738,38 +699,32 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
 	                    </section>
 
 	                    <section class="admin-view admin-wallet-view" data-view-panel="wallet">
-	                <section class="admin-wallet-command">
-		                    <div class="admin-wallet-mode admin-sliding-chart-toggle" data-sliding-chart-toggle role="group" aria-label="Wallet mode">
-		                        <button type="button" class="admin-toggle-pill is-active" data-wallet-mode="wallet"><span>Wallet</span></button>
-		                        <button type="button" class="admin-toggle-pill" data-wallet-mode="api"><span>API</span></button>
-		                    </div>
-	                    <div class="admin-wallet-actions">
-	                        <span class="admin-panel-meta" data-wallet-status>Loading wallets</span>
-	                        <button type="button" class="admin-wallet-backtrack" data-wallet-backtrack>Backtrack</button>
-	                        <button type="button" class="admin-wallet-backtrack admin-wallet-refresh" data-wallet-refresh>Hard Refresh</button>
-	                    </div>
+	                <section class="ed-kpis admin-wallet-summary" aria-label="Wallet totals">
+	                    <div class="ed-kpi"><span class="ed-kpi-label">Ready to withdraw</span><strong class="ed-kpi-value" data-wallet-total-balance>Rp0</strong><span class="ed-kpi-meta"><span>Across all connected wallets</span></span></div>
+	                    <div class="ed-kpi"><span class="ed-kpi-label">Still in escrow</span><strong class="ed-kpi-value" data-wallet-total-outstanding>Rp0</strong><span class="ed-kpi-meta"><span data-ed-wallet-escrow-meta>Waiting for delivery</span></span></div>
+	                    <div class="ed-kpi"><span class="ed-kpi-label">Released this month</span><strong class="ed-kpi-value" data-wallet-total-released>Rp0</strong><span class="ed-kpi-meta"><span class="ed-kpi-tone" data-wallet-released-change></span><span data-wallet-released-meta>Paid out by the marketplaces</span></span></div>
+	                    <div class="ed-kpi" data-wallet-oldest-card><span class="ed-kpi-label">Oldest unreleased</span><strong class="ed-kpi-value" data-wallet-oldest>—</strong><span class="ed-kpi-meta"><span data-wallet-oldest-meta>Orders still waiting for their money</span></span></div>
 	                </section>
-
-	                <section class="admin-wallet-summary" aria-label="Wallet totals">
-		                    <article class="admin-wallet-stat"><span>Ready to Withdraw</span><strong data-wallet-total-balance>Rp0</strong></article>
-		                    <article class="admin-wallet-stat"><span>Outstanding</span><strong data-wallet-total-outstanding>Rp0</strong></article>
-		                    <article class="admin-wallet-stat"><span>Released This Month</span><strong data-wallet-total-released>Rp0</strong></article>
-		                </section>
 
 	                <section class="admin-panel admin-panel-table admin-panel-wide admin-wallet-panel">
 	                    <div class="admin-panel-head">
-	                        <div><span class="admin-panel-kicker">Wallet</span><h3>Marketplace withdrawable balances</h3></div>
-	                        <span class="admin-panel-meta" data-wallet-table-meta>Per account</span>
+	                        <div><h3>Withdrawable balances</h3><span class="admin-panel-meta" data-wallet-status>Loading wallets</span></div>
+	                        <div class="admin-wallet-mode admin-sliding-chart-toggle" data-sliding-chart-toggle role="group" aria-label="Wallet mode">
+	                            <button type="button" class="admin-toggle-pill is-active" data-wallet-mode="wallet"><span>Wallets</span></button>
+	                            <button type="button" class="admin-toggle-pill" data-wallet-mode="api"><span>API</span></button>
+	                        </div>
+	                        <span class="admin-panel-meta ed-sr" data-wallet-table-meta>Per account</span>
+	                        <a class="admin-ghost-btn" href="../profit-loss/">Open in Accounting</a>
 	                    </div>
 	                    <div class="admin-table-wrap admin-wallet-table-wrap" data-wallet-wallet-panel>
 	                        <table class="admin-table admin-wallet-table">
 	                            <thead>
 	                                <tr>
 	                                    <th>Account</th>
-	                                    <th>Released This Month</th>
-	                                    <th>Ready to Withdraw</th>
-	                                    <th>Outstanding</th>
-	                                    <th>Orders Outstanding</th>
+	                                    <th class="is-num">Released this month</th>
+	                                    <th class="is-num">Ready to withdraw</th>
+	                                    <th class="is-num">In escrow</th>
+	                                    <th class="is-num">Orders waiting</th>
 	                                    <th>Updated</th>
 	                                </tr>
 	                            </thead>
@@ -787,6 +742,15 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
 		                        <pre class="admin-wallet-api-output" data-wallet-api-output>{}</pre>
 		                    </div>
 		                </section>
+
+	                <section class="admin-panel admin-panel-chart admin-wallet-release-panel" data-wallet-release-panel>
+	                    <div class="admin-panel-head">
+	                        <div><h3>Released to wallets</h3><span class="admin-panel-meta" data-wallet-release-meta>Money released per week, last 12 weeks</span></div>
+	                    </div>
+	                    <div class="admin-chart-surface">
+	                        <canvas class="admin-chart-canvas" data-wallet-release-chart width="1200" height="260"></canvas>
+	                    </div>
+	                </section>
 		                    </section>
 
 	                    <section class="admin-view admin-inventory-recap-view" data-view-panel="inventory-recap">
@@ -795,16 +759,6 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
 	                                <span class="admin-panel-kicker">Inventory · purchasing</span>
 	                                <h2>Reorder triggers</h2>
 	                                <p>See what stock will remain after every listed Store Ops order is fulfilled. Confirmed incoming POs cover that commitment before another purchase is raised.</p>
-	                            </div>
-	                            <div class="admin-inventory-global-actions">
-	                                <button type="button" class="admin-inventory-overflow-action" data-view-switch="purchase-order" data-purchase-mode-open="overflow">
-	                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-	                                    Buy overflow
-	                                </button>
-	                                <button type="button" class="admin-inventory-order-action" data-view-switch="purchase-order" data-purchase-mode-open="reorder">
-	                                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h8.78a2 2 0 0 0 1.95-1.57L21 7H5.12"/></svg>
-	                                    Order low stock
-	                                </button>
 	                            </div>
 	                        </header>
 	                        <section class="admin-inventory-po-board" aria-label="Purchase orders">
@@ -884,6 +838,8 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
 	                    </section>
 
 	                    <section class="admin-view admin-purchase-order-view" data-view-panel="purchase-order">
+                        <div class="ed-purchase-layout">
+                        <div class="ed-purchase-main">
 	                        <div class="admin-purchase-toolbar">
 	                            <div class="admin-purchase-heading">
                                 <button type="button" class="admin-back-icon-button admin-purchase-back" data-view-switch="inventory-recap" aria-label="Back to Inventory Recap" title="Back to Inventory Recap">
@@ -893,21 +849,7 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
 	                                <strong data-purchase-plan-title>MOQ-ready purchase plan</strong>
 	                                <span data-purchase-plan-status>Loading current recommendations</span>
 	                            </div>
-	                            <div class="admin-purchase-actions">
-	                                <button type="button" data-purchase-plan-copy disabled>
-	                                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
-	                                    Copy text
-	                                </button>
-	                                <button type="button" class="is-primary" data-purchase-plan-place disabled>
-	                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 3v4m10-4v4M6 11h12v9H6z"/><path d="m9 15 2 2 4-4"/></svg>
-	                                    Confirm Order
-	                                </button>
-	                                <button type="button" data-purchase-plan-download disabled>
-	                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-	                                    Save Draft PDF
-	                                </button>
-	                            </div>
-	                        </div>
+	                            	                        </div>
 	                        <div class="admin-purchase-mode-picker" role="group" aria-label="Purchase order type">
 	                            <button type="button" class="is-active" data-purchase-plan-mode="reorder" aria-pressed="true">
 	                                <strong>Reorder low stock</strong>
@@ -918,12 +860,7 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
 	                                <span>Add any product and pay for the exact extra quantity</span>
 	                            </button>
 	                        </div>
-	                        <div class="admin-purchase-ledger-meta">
-	                            <span>Accounting cash <strong data-inventory-recap-cash>Rp0</strong></span>
-	                            <span>Purchase total <strong data-inventory-recap-cost>Rp0</strong></span>
-	                            <span data-inventory-recap-funding>Waiting for inventory</span>
-	                        </div>
-	                        <div class="admin-purchase-rule" data-purchase-plan-rule>
+	                        	                        <div class="admin-purchase-rule" data-purchase-plan-rule>
 	                            <strong>How quantities are chosen</strong>
 	                            <span>Trigger at 25% of the monthly average. One shared Order Days setting controls every product, then each quantity rounds up to its MOQ.</span>
 	                            <code>75% order 19 ÷ MOQ 11 → buy 22</code>
@@ -950,22 +887,47 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
 	                        <div class="admin-purchase-list" data-purchase-plan-list>
 	                            <p class="admin-empty">Loading recommended products.</p>
 	                        </div>
-	                        <label class="admin-purchase-order-note">
-	                            <span>Purchase note</span>
-	                            <textarea rows="3" data-purchase-plan-note placeholder="Add a supplier, delivery date, or production instruction"></textarea>
-	                        </label>
-	                        <details class="admin-purchase-advanced" data-purchase-plan-advanced>
+	                        	                        <details class="admin-purchase-advanced" data-purchase-plan-advanced>
 	                            <summary>Advanced</summary>
 	                            <label class="admin-purchase-no-cogs">
 	                                <input type="checkbox" data-purchase-plan-no-cogs>
 	                                <span><strong>No COGS</strong><small>Every product in this PO costs Rp0. The PO counts as paid and adds no Accounting expense.</small></span>
 	                            </label>
 	                        </details>
-	                        <div class="admin-purchase-total">
+	                        	                                                </div>
+                        <aside class="admin-panel ed-purchase-summary" aria-label="Purchase order summary">
+                            <h3>Purchase order</h3>
+                            <div class="admin-purchase-total">
 	                            <span><b data-purchase-plan-lines>0</b> products</span>
 	                            <strong data-purchase-plan-total>Rp0</strong>
 	                        </div>
-	                        <div class="admin-purchase-success-modal" data-purchase-order-modal hidden>
+                            <div class="admin-purchase-ledger-meta">
+	                            <span>Accounting cash <strong data-inventory-recap-cash>Rp0</strong></span>
+	                            <span>Purchase total <strong data-inventory-recap-cost>Rp0</strong></span>
+	                            <span data-inventory-recap-funding>Waiting for inventory</span>
+	                        </div>
+                            <label class="admin-purchase-order-note">
+	                            <span>Purchase note</span>
+	                            <textarea rows="3" data-purchase-plan-note placeholder="Add a supplier, delivery date, or production instruction"></textarea>
+	                        </label>
+                            <div class="admin-purchase-actions ed-purchase-actions">
+	                                <button type="button" data-purchase-plan-copy disabled>
+	                                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
+	                                    Copy text
+	                                </button>
+	                                <button type="button" class="is-primary" data-purchase-plan-place disabled>
+	                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 3v4m10-4v4M6 11h12v9H6z"/><path d="m9 15 2 2 4-4"/></svg>
+	                                    Confirm Order
+	                                </button>
+	                                <button type="button" data-purchase-plan-download disabled>
+	                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+	                                    Save Draft PDF
+	                                </button>
+	                            </div>
+                            <p class="ed-purchase-caption">Confirming sends the order to Store Ops and records it in Accounting.</p>
+                        </aside>
+                        </div>
+<div class="admin-purchase-success-modal" data-purchase-order-modal hidden>
 	                            <div class="admin-purchase-success-backdrop" aria-hidden="true"></div>
 	                            <section role="dialog" aria-modal="true" aria-labelledby="purchase-order-success-title">
 	                                <span class="admin-purchase-success-icon" aria-hidden="true">✓</span>
@@ -1290,7 +1252,6 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                         </button>
                         <span><small>Website ecosystem</small><strong>Campaigns</strong></span>
                     </div>
-                    <a class="admin-primary-btn admin-link-btn" href="../affiliate-program/">Affiliate Program</a>
                     <div class="admin-launchpad admin-launchpad-compact" aria-label="Landing page launchpad">
                         <div class="admin-launchpad-section">
                             <div class="admin-launchpad-head">
@@ -1428,7 +1389,7 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
 
                     <section class="admin-view" data-view-panel="ad-view">
                 <section class="admin-ad-view-toolbar">
-                    <label><span>Account</span><select data-ad-view-account><option value="all">All Shopee accounts</option><option value="jenang-gemi-shopee">Jenang Gemi</option><option value="zero-shopee">ZERO</option><option value="zfit-shopee">ZFIT</option></select></label>
+
                     <div class="admin-ad-view-timeframes" role="group" aria-label="Ad performance timeframe">
                         <span>Timeframe</span>
                         <div>
@@ -1443,11 +1404,8 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                         <label><span>To</span><input type="date" data-ad-view-end-date></label>
                         <button type="button" class="admin-soft-btn" data-ad-view-load>Apply</button>
                     </div>
-                    <div class="admin-ad-view-credits" data-ad-view-credits aria-label="Current ad credit by Shopee account"></div>
-                    <div class="admin-ad-view-toolbar-actions">
-                        <span class="admin-ad-view-sync-status"><span class="admin-status-dot"></span><span data-ad-view-status>Waiting for first load</span></span>
-                        <button type="button" class="admin-primary-btn" data-ad-view-sync>Sync ads</button>
-                    </div>
+
+
                     <p class="admin-form-error" data-ad-view-form-error hidden></p>
                 </section>
 
@@ -1457,30 +1415,33 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                             <div><span class="admin-panel-kicker">Shopee Ads</span><h3>Live ads</h3></div>
                             <span class="admin-panel-meta" data-ad-view-live-meta>Loading active campaigns</span>
                         </div>
+                        <div class="admin-ad-view-live-header" aria-hidden="true"><span>Ad</span><span>Cost</span><span>Net revenue</span><span>Net ROAS</span></div>
                         <div class="admin-ad-view-live-list" data-ad-view-live-list>
                             <p class="admin-empty">Syncing live Shopee ads.</p>
                         </div>
                     </article>
 
-                    <div class="admin-ad-view-analysis-column">
+                    <aside class="admin-panel admin-ad-view-credit-panel">
+<div class="admin-ad-view-credits" data-ad-view-credits aria-label="Current ad credit by Shopee account"></div>
+                    </aside>
+                </section>
+
                         <article class="admin-panel admin-ad-view-trend-panel">
                             <div class="admin-panel-head">
                                 <div><span class="admin-panel-kicker">Selected ad over time</span><h3 data-ad-view-trend-title>Select a live ad</h3></div>
                                 <span class="admin-panel-meta" data-ad-view-trend-meta>Select up to four metrics</span>
                             </div>
                             <section class="admin-ad-view-kpis" aria-label="Select chart metrics">
-                                <button type="button" style="--ad-metric-color:#5b8cff" data-ad-view-summary-metric="impressions" aria-pressed="false"><i></i><span>Impressions</span><strong data-ad-view-kpi="impressions">0</strong></button>
-                                <button type="button" style="--ad-metric-color:#a855f7" data-ad-view-summary-metric="clicks" aria-pressed="false"><i></i><span>Clicks</span><strong data-ad-view-kpi="clicks">0</strong></button>
-                                <button type="button" class="is-selected" style="--ad-metric-color:#ff9f43" data-ad-view-summary-metric="broad_orders" aria-pressed="true"><i></i><span>Orders</span><strong data-ad-view-kpi="broad-orders">0</strong></button>
-                                <button type="button" style="--ad-metric-color:#00bcd4" data-ad-view-summary-metric="broad_items" aria-pressed="false"><i></i><span>Items sold</span><strong data-ad-view-kpi="broad-items">0</strong></button>
-                                <button type="button" class="is-selected" style="--ad-metric-color:#ff5c7a" data-ad-view-summary-metric="expense" aria-pressed="true"><i></i><span>Ad cost</span><strong data-ad-view-kpi="expense">Rp0</strong></button>
-                                <button type="button" class="is-selected" style="--ad-metric-color:#00c987" data-ad-view-summary-metric="net_revenue" aria-pressed="true"><i></i><span>Net revenue</span><strong data-ad-view-kpi="net-revenue">Rp0</strong></button>
-                                <button type="button" class="is-selected" style="--ad-metric-color:#f2c94c" data-ad-view-summary-metric="net_roas" aria-pressed="true"><i></i><span>Net ROAS</span><strong data-ad-view-kpi="net-roas">0.00x</strong></button>
+                                <button type="button" data-ad-view-summary-metric="impressions" aria-pressed="false"><i></i><span>Impressions</span><strong data-ad-view-kpi="impressions">0</strong></button>
+                                <button type="button" data-ad-view-summary-metric="clicks" aria-pressed="false"><i></i><span>Clicks</span><strong data-ad-view-kpi="clicks">0</strong></button>
+                                <button type="button" class="is-selected" data-ad-view-summary-metric="broad_orders" aria-pressed="true"><i></i><span>Orders</span><strong data-ad-view-kpi="broad-orders">0</strong></button>
+                                <button type="button" data-ad-view-summary-metric="broad_items" aria-pressed="false"><i></i><span>Items sold</span><strong data-ad-view-kpi="broad-items">0</strong></button>
+                                <button type="button" class="is-selected" data-ad-view-summary-metric="expense" aria-pressed="true"><i></i><span>Ad cost</span><strong data-ad-view-kpi="expense">Rp0</strong></button>
+                                <button type="button" class="is-selected" data-ad-view-summary-metric="net_revenue" aria-pressed="true"><i></i><span>Net revenue</span><strong data-ad-view-kpi="net-revenue">Rp0</strong></button>
+                                <button type="button" class="is-selected" data-ad-view-summary-metric="net_roas" aria-pressed="true"><i></i><span>Net ROAS</span><strong data-ad-view-kpi="net-roas">0.00x</strong></button>
                             </section>
                             <div class="admin-chart-surface"><canvas class="admin-chart-canvas admin-chart-canvas-lg" data-ad-view-chart width="1200" height="390"></canvas></div>
                         </article>
-                    </div>
-                </section>
 
                 <article class="admin-panel admin-ad-view-detail-panel" data-ad-view-detail>
                     <div class="admin-ad-view-detail-empty">
@@ -1903,7 +1864,7 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                 <section class="admin-settings-grid admin-settings-grid-minimal">
                     <article class="admin-panel admin-settings-card admin-settings-theme-card">
                         <div class="admin-settings-card-head">
-                            <div><span class="admin-panel-kicker">Appearance</span><h3>Dark Light System</h3></div>
+                            <div><span class="admin-panel-kicker">Appearance</span><h3>Appearance</h3></div>
                             <div class="admin-theme-options admin-theme-toggle" data-theme-options role="group" aria-label="Dashboard theme">
                                 <button type="button" class="admin-theme-option" data-theme-option="dark" aria-pressed="false"><span>Dark</span></button>
                                 <button type="button" class="admin-theme-option" data-theme-option="light" aria-pressed="false"><span>Light</span></button>

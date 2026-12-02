@@ -18,7 +18,7 @@ const server = http.createServer((req, res) => {
       res.setHeader('Content-Type', 'application/json');
       if (failReport) { res.writeHead(503); return res.end(JSON.stringify({ ok: false, message: 'Purchase history could not be loaded. Please try again.' })); }
       // Exercise the actual report SQL with an isolated in-memory fixture.
-      const code = 'require $argv[1]."/product-purchases-bootstrap.php"; require $argv[1]."/tests/fixtures/product-purchases.php"; try { echo json_encode(jg_product_purchases_payload(product_purchases_fixture(), json_decode($argv[2], true))); } catch (InvalidArgumentException $error) { echo json_encode(["ok"=>false,"message"=>$error->getMessage()]); }';
+      const code = 'require $argv[1]."/product-purchases-bootstrap.php"; require $argv[1]."/tests/fixtures/product-purchases.php"; $filters = json_decode($argv[2], true); try { echo json_encode(($filters["action"] ?? "") === "monthly" ? jg_product_purchases_monthly_payload(product_purchases_fixture(), $filters) : jg_product_purchases_payload(product_purchases_fixture(), $filters)); } catch (InvalidArgumentException $error) { echo json_encode(["ok"=>false,"message"=>$error->getMessage()]); }';
       const payload = execFileSync(php, ['-r', code, root, JSON.stringify(Object.fromEntries(url.searchParams))]);
       return setTimeout(() => res.end(payload), slowVanilla && url.searchParams.get('sku') === '010125000101' ? 350 : 0);
     }
@@ -55,6 +55,10 @@ const server = http.createServer((req, res) => {
     await ready();
     assert.equal(requests.at(-1).end_date, '2026-09-24');
     assert.equal(requests.at(-1).start_date, '2026-08-26');
+    const monthlyRequest = requests.findLast((request) => request.action === 'monthly');
+    assert.equal(monthlyRequest?.start_date, '2026-08-26', 'The monthly chart must use the report range.');
+    assert.equal(await page.locator('[data-purchases-chart] .pp-stack-col').count(), 2, 'Aug and Sep (Jakarta) must each have a month column.');
+    assert.match(await page.locator('[data-purchases-chart-title]').innerText(), /Bought each month/);
     assert.equal(await page.locator('[data-ed-page="product-purchases"]').getAttribute('aria-current'), 'page');
     assert(await page.locator('a[href="../dashboard/?view=po-history"]').isVisible());
 

@@ -44,6 +44,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const queueHint = root.querySelector('[data-queue-hint]');
   const queueNotice = root.querySelector('[data-queue-notice]');
   const orderListError = root.querySelector('[data-order-list-error]');
+  const orderListStatus = root.querySelector('[data-order-list-status]');
+  const submitHint = root.querySelector('[data-submit-hint]');
+  const labelDrop = root.querySelector('[data-label-drop]');
 
   const state = {
     skus: [], cart: new Map(), company: '', product: '', flavor: '', submitting: false,
@@ -51,6 +54,9 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   const currency = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
   const dateTime = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' });
+  const dayFormat = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', timeZone: 'Asia/Jakarta' });
+  const timeFormat = new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' });
+  const integer = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
   const escapeHtml = (value) => String(value ?? '')
     .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;').replaceAll("'", '&#039;');
@@ -140,6 +146,12 @@ document.addEventListener('DOMContentLoaded', () => {
       else submitButton.textContent = state.submitting
         ? (isWhatsapp ? 'Sending to Store Ops…' : 'Recording walk-in sale…')
         : (isWhatsapp ? 'Send listed order to Store Ops' : 'Complete walk-in sale');
+      submitButton.setAttribute('aria-busy', state.submitting ? 'true' : 'false');
+    }
+    if (submitHint) {
+      submitHint.textContent = queueing
+        ? 'Held here, hidden from Store Ops, until you send it'
+        : isWhatsapp ? 'Store Ops sees it on the Listed board right away' : 'Recorded as a completed counter sale';
     }
   };
 
@@ -162,10 +174,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const syncPaymentChoice = () => {
     const payLater = Boolean(payLaterInput?.checked);
+    // Cash and Bank stay focusable while Pay later is on; choosing one switches Pay later off.
     paymentMethod?.classList.toggle('is-disabled', payLater);
-    paymentMethod?.querySelectorAll('input[name="payment_method"]').forEach((input) => {
-      input.disabled = payLater;
-    });
     updateSubmitState();
   };
 
@@ -212,7 +222,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const flavors = uniqueLabels(flavorSource.map((sku) => sku.flavor_name));
     if (state.flavor && !flavors.includes(state.flavor)) state.flavor = '';
     if (companyFilter) {
-      companyFilter.innerHTML = ['', ...companies].map((value) => `<button type="button" class="${state.company === value ? 'is-active' : ''}" data-company-value="${escapeHtml(value)}">${escapeHtml(value || 'All companies')}</button>`).join('');
+      companyFilter.innerHTML = ['', ...companies].map((value) => `<button type="button" class="${state.company === value ? 'is-active' : ''}" data-company-value="${escapeHtml(value)}">${escapeHtml(value || 'All')}</button>`).join('');
     }
     if (productFilter) {
       const visibleCompanies = state.company ? [state.company] : companies;
@@ -226,7 +236,7 @@ document.addEventListener('DOMContentLoaded', () => {
       productFilter.innerHTML = `<button type="button" class="${state.product === '' ? 'is-active' : ''}" data-product-company="${escapeHtml(state.company)}" data-product-value="">All products</button><div class="whatsapp-product-company-groups">${groups}</div>`;
     }
     if (flavorFilter) {
-      flavorFilter.innerHTML = ['', ...flavors].map((value) => `<button type="button" class="${state.flavor === value ? 'is-active' : ''}" data-flavor-value="${escapeHtml(value)}">${escapeHtml(value || 'All')}</button>`).join('');
+      flavorFilter.innerHTML = ['', ...flavors].map((value) => `<button type="button" class="${state.flavor === value ? 'is-active' : ''}" data-flavor-value="${escapeHtml(value)}">${escapeHtml(value || 'All flavours')}</button>`).join('');
     }
   };
 
@@ -242,11 +252,16 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     skuList.innerHTML = rows.length ? rows.map((sku) => {
       const selected = state.cart.get(sku.sku);
+      const stock = Number(sku.current_stock || 0);
+      const stockTone = stock <= 0 ? ' is-out' : (Number(sku.stock_trigger || 0) > 0 && stock <= Number(sku.stock_trigger)) ? ' is-low' : '';
+      const name = escapeHtml(sku.product_name || sku.sku);
       return `<article class="whatsapp-sku-card${selected ? ' is-selected' : ''}">
-        <div><span>${escapeHtml(sku.sku)} · ${escapeHtml(sku.tag || 'No tag')}</span><strong>${escapeHtml(sku.product_name || sku.sku)}</strong><small>Stock ${escapeHtml(sku.current_stock)} · ${escapeHtml(money(sku.sale_price))}</small></div>
-        <button type="button" class="whatsapp-sku-add" data-add-sku="${escapeHtml(sku.sku)}" aria-label="Add ${escapeHtml(sku.product_name || sku.sku)}"><span aria-hidden="true">+</span> Add${selected ? ` (${escapeHtml(selected.quantity)})` : ''}</button>
+        <div><strong>${name}</strong><small class="whatsapp-sku-stock"><span class="mono">${escapeHtml(money(sku.sale_price))}</span> · <span class="${stockTone.trim()}">${stock <= 0 ? 'out of stock' : `${escapeHtml(integer.format(stock))} left`}</span></small><span class="whatsapp-sku-code"><span class="mono">${escapeHtml(sku.sku)}</span> · ${escapeHtml(sku.tag || 'No tag')}</span></div>
+        ${selected
+          ? `<div class="whatsapp-sku-stepper" role="group" aria-label="Quantity of ${name}"><button type="button" data-sku-delta="-1" data-sku="${escapeHtml(sku.sku)}" aria-label="One fewer ${name}">−</button><span class="mono" aria-live="polite">${escapeHtml(selected.quantity)}</span><button type="button" class="whatsapp-sku-add" data-add-sku="${escapeHtml(sku.sku)}" aria-label="One more ${name}"><span aria-hidden="true">+</span></button></div>`
+          : `<button type="button" class="whatsapp-sku-add" data-add-sku="${escapeHtml(sku.sku)}" aria-label="Add ${name}"><span aria-hidden="true">+</span> Add</button>`}
       </article>`;
-    }).join('') : '<p class="admin-empty">No SKU matches this search.</p>';
+    }).join('') : '<p class="ed-sales-empty-inline">No SKU matches this search.</p>';
   };
 
   const renderCart = () => {
@@ -256,20 +271,19 @@ document.addEventListener('DOMContentLoaded', () => {
     cartList.innerHTML = items.length ? items.map((item) => {
       const amounts = itemAmounts(item);
       const isEditingDiscount = state.editingDiscountSku === item.sku;
-      return `<article class="whatsapp-cart-row" data-cart-row="${escapeHtml(item.sku)}">
-        <div class="whatsapp-cart-row-title"><span>${escapeHtml(item.sku)}</span><strong>${escapeHtml(item.product_name)}</strong></div>
+      return `<article class="whatsapp-cart-row${amounts.rate > 0 ? ' has-discount' : ''}" data-cart-row="${escapeHtml(item.sku)}">
+        <div class="whatsapp-cart-row-title"><strong><span class="mono">${escapeHtml(item.quantity)}×</span> ${escapeHtml(item.product_name)}</strong><b class="mono">${amounts.rate > 0 ? `<s>${escapeHtml(money(amounts.gross))}</s>` : ''}${escapeHtml(money(amounts.net))}</b></div>
         <div class="whatsapp-cart-row-controls">
-          <label class="whatsapp-quantity-field"><span>Qty</span><div><button type="button" data-cart-delta="-1" data-cart-sku="${escapeHtml(item.sku)}">−</button><input type="number" min="1" step="1" value="${escapeHtml(item.quantity)}" data-cart-quantity="${escapeHtml(item.sku)}"><button type="button" data-cart-delta="1" data-cart-sku="${escapeHtml(item.sku)}">+</button></div></label>
-          <label class="whatsapp-price-field"><span>Sale price</span><div><b>Rp</b><input type="number" min="0" max="${escapeHtml(amounts.listPrice)}" step="1" value="${escapeHtml(amounts.salePrice)}" data-cart-price="${escapeHtml(item.sku)}"></div></label>
+          <label class="whatsapp-quantity-field"><span class="ed-sr admin-sr-only">Quantity</span><div><button type="button" data-cart-delta="-1" data-cart-sku="${escapeHtml(item.sku)}" aria-label="One fewer">−</button><input class="ed-sales-bare" type="number" min="1" step="1" value="${escapeHtml(item.quantity)}" data-cart-quantity="${escapeHtml(item.sku)}"><button type="button" data-cart-delta="1" data-cart-sku="${escapeHtml(item.sku)}" aria-label="One more">+</button></div></label>
+          <label class="whatsapp-price-field" title="Sale price per unit"><span class="ed-sr admin-sr-only">Sale price</span><div><b>Rp</b><input class="ed-sales-bare" type="number" min="0" max="${escapeHtml(amounts.listPrice)}" step="1" value="${escapeHtml(amounts.salePrice)}" data-cart-price="${escapeHtml(item.sku)}"></div></label>
           <div class="whatsapp-item-discount${isEditingDiscount ? ' is-editing' : ''}">
             <button type="button" class="whatsapp-item-discount-toggle${amounts.rate > 0 ? ' is-active' : ''}" data-cart-discount-toggle="${escapeHtml(item.sku)}" aria-label="Set item discount for ${escapeHtml(item.product_name)}" aria-expanded="${isEditingDiscount ? 'true' : 'false'}"><span aria-hidden="true">%</span><strong data-cart-discount-label="${escapeHtml(item.sku)}"${amounts.rate > 0 ? '' : ' hidden'}>${escapeHtml(percent(amounts.rate))}</strong></button>
-            ${isEditingDiscount ? `<div class="whatsapp-item-discount-editor"><input type="number" min="0" max="100" step="0.01" inputmode="decimal" value="${escapeHtml(amounts.rate)}" data-cart-discount="${escapeHtml(item.sku)}" aria-label="Item discount percentage for ${escapeHtml(item.product_name)}"><button type="button" data-cart-discount-done="${escapeHtml(item.sku)}" aria-label="Finish editing item discount">✓</button></div>` : ''}
+            ${isEditingDiscount ? `<div class="whatsapp-item-discount-editor"><input class="ed-sales-bare" type="number" min="0" max="100" step="0.01" inputmode="decimal" value="${escapeHtml(amounts.rate)}" data-cart-discount="${escapeHtml(item.sku)}" aria-label="Item discount percentage for ${escapeHtml(item.product_name)}"><button type="button" data-cart-discount-done="${escapeHtml(item.sku)}" aria-label="Finish editing item discount">✓</button></div>` : ''}
           </div>
           <button type="button" class="whatsapp-remove-sku" data-remove-sku="${escapeHtml(item.sku)}" aria-label="Remove ${escapeHtml(item.sku)}"><span class="whatsapp-trash-icon" aria-hidden="true"></span></button>
         </div>
-        <small>${amounts.rate > 0 ? `<s>${escapeHtml(money(amounts.gross))}</s> ` : ''}${escapeHtml(money(amounts.net))}</small>
       </article>`;
-    }).join('') : '<p class="admin-empty">Select at least one SKU.</p>';
+    }).join('') : '<p class="ed-sales-empty-inline">Add products from the list to build the order.</p>';
     renderTotals();
   };
 
@@ -281,16 +295,19 @@ document.addEventListener('DOMContentLoaded', () => {
     IS_BEING_FULFILLED: 'Being fulfilled', FULFILLED: 'Fulfilled'
   }[status] || String(status || 'Unknown').replaceAll('_', ' '));
 
+  const statusTone = (status) => ({ QUEUED: 'is-warn', PENDING_PUBLISH: 'is-muted', PUBLISH_FAILED: 'is-bad', IS_LISTED: 'is-info', FULFILLED: 'is-good' }[status] || '');
+
   const renderOrders = (orders) => {
     if (!orderList) return;
     // Queued orders lead the list so an unsent order is never buried.
     const queued = orders.filter((order) => order.status === 'QUEUED');
     const reminder = queued.length
-      ? `<p class="whatsapp-queue-reminder" role="status"><strong>${escapeHtml(queued.length)} queued order${queued.length === 1 ? '' : 's'}</strong> waiting here. Store Ops cannot see ${queued.length === 1 ? 'it' : 'them'} until you press “Send to Store Ops”.</p>`
+      ? `<p class="whatsapp-queue-reminder ed-sales-note is-warn" role="status"><i aria-hidden="true"></i><span><strong>${escapeHtml(queued.length)} queued order${queued.length === 1 ? '' : 's'}</strong> waiting here. Store Ops cannot see ${queued.length === 1 ? 'it' : 'them'} until you press “Send to Store Ops”.</span></p>`
       : '';
     const sorted = [...queued, ...orders.filter((order) => order.status !== 'QUEUED')];
     queuedOrders.clear();
     queued.forEach((order) => queuedOrders.set(order.order_id, order));
+    if (orderListStatus) orderListStatus.textContent = orders.length ? `Latest ${integer.format(orders.length)} active order${orders.length === 1 ? '' : 's'}` : 'No active orders';
     orderList.innerHTML = orders.length ? reminder + sorted.map((order) => {
       const items = Array.isArray(order.items) ? order.items : [];
       const quantity = items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
@@ -298,24 +315,31 @@ document.addEventListener('DOMContentLoaded', () => {
       const isQueued = order.status === 'QUEUED';
       const needsLabel = isQueued && !order.has_label;
       const canQueue = order.status === 'IS_LISTED' && order.sales_channel !== 'walk_in';
+      const created = new Date(order.created_at);
+      const paymentStatus = String(order.payment_status || 'unpaid');
+      const total = Number(order.merchandise_total || 0) + Number(order.shipping_cost || 0);
+      const actions = [
+        failed ? `<button type="button" class="ed-btn is-small is-primary" data-retry-order="${escapeHtml(order.order_id)}">Retry Store Ops</button>` : '',
+        canQueue ? `<button type="button" class="ed-btn is-small whatsapp-queue-pull" data-queue-order-id="${escapeHtml(order.order_id)}" title="Pull this order out of Store Ops while it is unclaimed and its label is unprinted">Move to queue</button>` : '',
+        needsLabel ? `<button type="button" class="ed-btn is-small is-primary whatsapp-queue-send" data-order-shipping="${escapeHtml(order.order_id)}" title="A shipping label is needed before this order can go to Store Ops">Add label and shipping cost</button>` : '',
+        isQueued && !needsLabel ? `<button type="button" class="ed-btn is-small" data-order-shipping="${escapeHtml(order.order_id)}" title="Change the shipping cost or replace the label before sending">Edit shipping</button>` : '',
+        isQueued && !needsLabel ? `<button type="button" class="ed-btn is-small is-primary whatsapp-queue-send" data-send-order="${escapeHtml(order.order_id)}">Send to Store Ops</button>` : ''
+      ].join('');
       return `<article class="whatsapp-history-card${failed ? ' has-error' : ''}${isQueued ? ' is-queued' : ''}">
         <div class="whatsapp-history-card-main">
-          <div class="whatsapp-history-id"><span>${escapeHtml(order.order_id)}</span><strong>${escapeHtml(order.customer?.name || 'Customer')}</strong></div>
-          <div class="whatsapp-history-meta"><span>${escapeHtml(quantity)} item${quantity === 1 ? '' : 's'}</span><span>${escapeHtml(money(order.merchandise_total))}${Number(order.discount_total || 0) > 0 ? ` after ${escapeHtml(money(order.discount_total))} discount` : ''} + ${escapeHtml(money(order.shipping_cost))} shipping</span><span>${escapeHtml(dateTime.format(new Date(order.created_at)))}</span></div>
+          <div class="whatsapp-history-id"><a class="mono" href="../whatsapp-order/?order=${encodeURIComponent(order.order_id)}">${escapeHtml(order.order_id)}</a><small>${escapeHtml(quantity)} item${quantity === 1 ? '' : 's'}${order.sales_channel === 'walk_in' ? ' · Walk-in' : ''}</small></div>
+          <div class="whatsapp-history-customer"><strong>${escapeHtml(order.customer?.name || 'Customer')}</strong></div>
+          <div class="whatsapp-history-meta"><strong class="mono">${escapeHtml(money(total))}</strong><small>${Number(order.discount_total || 0) > 0 ? `after ${escapeHtml(money(order.discount_total))} discount · ` : ''}${escapeHtml(money(order.shipping_cost))} shipping</small></div>
+          <div class="whatsapp-history-card-state">
+            <span class="whatsapp-status ${statusTone(order.status)} is-${escapeHtml(String(order.status || '').toLowerCase().replaceAll('_', '-'))}">${escapeHtml(needsLabel ? 'Queued · needs label' : statusLabel(order.status))}</span>
+            <span class="ed-pill ${{ paid: 'is-good', unpaid: 'is-warn', canceled: 'is-bad' }[paymentStatus] || ''} whatsapp-payment-badge is-${escapeHtml(paymentStatus)}">${escapeHtml(paymentStatus === 'paid' ? `Paid · ${order.payment_method || 'confirmed'}` : (paymentStatus === 'canceled' ? 'Canceled' : 'Unpaid'))}</span>
+          </div>
+          <time class="whatsapp-history-time mono" datetime="${escapeHtml(order.created_at || '')}" title="${escapeHtml(Number.isFinite(created.getTime()) ? dateTime.format(created) : '')}">${Number.isFinite(created.getTime()) ? `${escapeHtml(dayFormat.format(created))} <span>${escapeHtml(timeFormat.format(created))}</span>` : '—'}</time>
         </div>
-        <div class="whatsapp-history-card-state">
-          <span class="whatsapp-payment-badge is-${escapeHtml(order.payment_status || 'unpaid')}">${escapeHtml(order.payment_status === 'paid' ? `Paid · ${order.payment_method || 'confirmed'}` : (order.payment_status === 'canceled' ? 'Canceled' : 'Unpaid'))}</span>
-          <span class="whatsapp-status is-${escapeHtml(String(order.status || '').toLowerCase().replaceAll('_', '-'))}">${escapeHtml(needsLabel ? 'Queued · needs label' : statusLabel(order.status))}</span>
-          <a class="admin-ghost-btn" href="../whatsapp-order/?order=${encodeURIComponent(order.order_id)}">View details</a>
-          ${failed ? `<button type="button" class="admin-ghost-btn" data-retry-order="${escapeHtml(order.order_id)}">Retry Store Ops</button>` : ''}
-          ${canQueue ? `<button type="button" class="admin-ghost-btn whatsapp-queue-pull" data-queue-order-id="${escapeHtml(order.order_id)}" title="Pull this order out of Store Ops while it is unclaimed and its label is unprinted">Move to queue</button>` : ''}
-          ${needsLabel ? `<button type="button" class="admin-primary-btn whatsapp-queue-send" data-order-shipping="${escapeHtml(order.order_id)}" title="A shipping label is needed before this order can go to Store Ops">Add label and shipping cost</button>` : ''}
-          ${isQueued && !needsLabel ? `<button type="button" class="admin-ghost-btn" data-order-shipping="${escapeHtml(order.order_id)}" title="Change the shipping cost or replace the label before sending">Edit shipping</button>` : ''}
-          ${isQueued && !needsLabel ? `<button type="button" class="admin-primary-btn whatsapp-queue-send" data-send-order="${escapeHtml(order.order_id)}">Send to Store Ops</button>` : ''}
-        </div>
-        ${order.publication_error ? `<p>${escapeHtml(order.publication_error)}</p>` : ''}
+        ${actions ? `<div class="whatsapp-history-card-actions">${actions}</div>` : ''}
+        ${order.publication_error ? `<p class="whatsapp-history-card-error">${escapeHtml(order.publication_error)}</p>` : ''}
       </article>`;
-    }).join('') : '<p class="admin-empty">No WhatsApp orders yet.</p>';
+    }).join('') : '<div class="ed-sales-empty"><strong>No direct orders yet.</strong><span>Orders you create here appear in this list.</span></div>';
   };
 
   const loadCatalog = async () => {
@@ -325,23 +349,46 @@ document.addEventListener('DOMContentLoaded', () => {
       renderFilters();
       renderCatalog();
     } catch (error) {
-      if (skuList) skuList.innerHTML = `<p class="admin-form-error">${escapeHtml(error.message)}</p>`;
+      if (skuList) skuList.innerHTML = `<div class="ed-sales-empty is-error"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5m0 3h.01"/></svg><strong>The SKU catalog could not be loaded.</strong><span>${escapeHtml(error.message)} Reload the page to try again.</span></div>`;
     }
   };
 
   const loadOrders = async () => {
-    if (refreshButton) refreshButton.disabled = true;
+    if (refreshButton) {
+      refreshButton.disabled = true;
+      refreshButton.classList.add('is-loading');
+    }
+    orderList?.closest('section')?.classList.add('is-loading');
     try {
       const data = await request(`${endpoint}?action=list&sync_lifecycle=1`);
       renderOrders(Array.isArray(data.orders) ? data.orders : []);
     } catch (error) {
-      if (orderList) orderList.innerHTML = `<p class="admin-form-error">${escapeHtml(error.message)}</p>`;
+      if (orderList) orderList.innerHTML = `<div class="ed-sales-empty is-error"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5m0 3h.01"/></svg><strong>Recent orders could not be loaded.</strong><span>${escapeHtml(error.message)} Press Refresh to try again.</span></div>`;
+      if (orderListStatus) orderListStatus.textContent = 'Not updated';
     } finally {
-      if (refreshButton) refreshButton.disabled = false;
+      if (refreshButton) {
+        refreshButton.disabled = false;
+        refreshButton.classList.remove('is-loading');
+      }
+      orderList?.closest('section')?.classList.remove('is-loading');
     }
   };
 
   skuList?.addEventListener('click', (event) => {
+    const minus = event.target.closest('[data-sku-delta]');
+    if (minus) {
+      const item = state.cart.get(minus.dataset.sku || '');
+      if (!item) return;
+      const nextQuantity = Number(item.quantity || 1) - 1;
+      if (nextQuantity < 1) {
+        state.cart.delete(item.sku);
+        if (state.editingDiscountSku === item.sku) state.editingDiscountSku = '';
+      } else state.cart.set(item.sku, { ...item, quantity: nextQuantity });
+      renderCatalog();
+      renderCart();
+      skuList.querySelector(`[data-sku-delta][data-sku="${CSS.escape(item.sku)}"]`)?.focus();
+      return;
+    }
     const button = event.target.closest('[data-add-sku]');
     if (!button) return;
     const sku = state.skus.find((row) => row.sku === button.dataset.addSku);
@@ -352,6 +399,7 @@ document.addEventListener('DOMContentLoaded', () => {
       : { ...sku, quantity: 1, list_price: roundMoney(sku.sale_price), unit_price: roundMoney(sku.sale_price), sale_price: roundMoney(sku.sale_price), discount_rate: 0 });
     renderCatalog();
     renderCart();
+    skuList.querySelector(`[data-add-sku="${CSS.escape(sku.sku)}"]`)?.focus();
   });
 
   cartList?.addEventListener('click', (event) => {
@@ -477,13 +525,37 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   labelInput?.addEventListener('change', () => {
     const file = labelInput.files?.[0];
-    if (labelName) labelName.textContent = file ? file.name : 'Choose shipping label';
+    if (labelName) labelName.textContent = file ? file.name : 'Choose the label PDF';
+    labelDrop?.classList.toggle('is-chosen', Boolean(file));
     updateSubmitState();
   });
   channelInputs.forEach((input) => input.addEventListener('change', syncSalesChannel));
   payLaterInput?.addEventListener('change', syncPaymentChoice);
   queueInput?.addEventListener('change', syncQueueChoice);
   paymentMethod?.addEventListener('change', updateSubmitState);
+  // Cash, Bank and Pay later read as one choice: picking Cash or Bank switches Pay later off.
+  paymentMethod?.addEventListener('click', (event) => {
+    const input = event.target.closest('label')?.querySelector('input[name="payment_method"]');
+    if (!input || !payLaterInput?.checked) return;
+    payLaterInput.checked = false;
+    input.checked = true;
+    syncPaymentChoice();
+  });
+  paymentMethod?.addEventListener('change', () => {
+    if (!payLaterInput?.checked) return;
+    payLaterInput.checked = false;
+    syncPaymentChoice();
+  });
+  labelDrop?.addEventListener('dragover', (event) => { event.preventDefault(); labelDrop.classList.add('is-dragging'); });
+  labelDrop?.addEventListener('dragleave', () => labelDrop.classList.remove('is-dragging'));
+  labelDrop?.addEventListener('drop', (event) => {
+    event.preventDefault();
+    labelDrop.classList.remove('is-dragging');
+    if (labelInput && event.dataTransfer?.files?.length) {
+      labelInput.files = event.dataTransfer.files;
+      labelInput.dispatchEvent(new Event('change'));
+    }
+  });
 
   form?.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -528,7 +600,8 @@ document.addEventListener('DOMContentLoaded', () => {
       if (discountPrefix) discountPrefix.textContent = '%';
       if (discountHelp) discountHelp.textContent = 'Percentage off the merchandise total after item discounts.';
       if (deadlineValue) deadlineValue.textContent = '24h';
-      if (labelName) labelName.textContent = 'Choose shipping label';
+      if (labelName) labelName.textContent = 'Choose the label PDF';
+      labelDrop?.classList.remove('is-chosen');
       syncSalesChannel();
       syncPaymentChoice();
       renderCatalog();

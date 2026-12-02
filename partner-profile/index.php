@@ -25,57 +25,43 @@ $adminJsVersion = (string) @filemtime(dirname(__DIR__) . '/partner-admin.js');
     <meta name="robots" content="noindex,nofollow">
 <?php render_admin_initial_theme_script(); ?>
 <?php render_admin_favicons('partner-profile'); ?>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap">
-    <link rel="stylesheet" href="../admin.css?v=<?php echo urlencode($adminCssVersion ?: '1'); ?>">
-    <link rel="stylesheet" href="../partner-access.css?v=<?php echo urlencode($partnerAccessCssVersion ?: '1'); ?>">
+    <?php ed4_head(['partner-access.css'], ['ed4/pages-growth.css']); ?>
 </head>
-<body class="admin-body is-dashboard">
+<body class="admin-body is-dashboard ed-growth g-partner-page">
     <div class="admin-app admin-app-suite" data-partner-profile data-partners-endpoint="../api/partners/" data-branch-tier-endpoint="../api/branch-tier/" data-partner-code="<?php echo htmlspecialchars($partnerCode, ENT_QUOTES); ?>">
-        <div class="admin-backdrop admin-backdrop-a"></div>
-        <div class="admin-backdrop admin-backdrop-b"></div>
         <div class="admin-shell">
             <?php render_admin_sidebar('partner'); ?>
 
             <div class="admin-shell-main">
                 <header class="admin-topbar">
-                    <div class="admin-topbar-brand">
-                        <span class="admin-chip">Partner Profile</span>
-                        <h1>Partner Profile</h1>
+                    <div class="admin-topbar-left g-titletab">
+                        <a class="g-back admin-back-icon-link" href="../partner-profiles/" aria-label="Back to partner directory" title="Back to partner directory"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a>
+                        <div class="admin-topbar-brand g-titlestack"><a class="g-crumb" href="../partner-profiles/">Partner directory</a><h1 data-partner-name>Partner</h1></div>
+                        <span class="ed-pill g-code-pill" data-partner-code-badge><?php echo htmlspecialchars($partnerCode !== '' ? $partnerCode : 'Partner', ENT_QUOTES); ?></span>
                     </div>
-                    <?php render_admin_topbar_actions(); ?>
+                    <div class="admin-topbar-actions" data-admin-home-chrome>
+                        <div class="g-top-actions">
+                            <a class="ed-frame-btn" href="../partner-sales/?code=<?php echo urlencode($partnerCode); ?>" data-partner-sales-link>Sales</a>
+                            <a class="ed-frame-btn g-hide-phone" href="https://partner.jenanggemi.com" target="_blank" rel="noopener" data-partner-portal-link>Open portal <span aria-hidden="true">↗</span></a>
+                            <button type="submit" form="partner-profile-form" class="ed-frame-btn is-primary" data-save-profile>Save profile</button>
+                        </div>
+                        <?php render_admin_topbar_action_buttons(); ?>
+                    </div>
                 </header>
                 <main class="admin-layout partner-profile-page">
-                    <p class="admin-form-error partner-profile-error" data-profile-error hidden></p>
+                    <p class="admin-form-error partner-profile-error" data-profile-error role="alert" hidden></p>
+                    <div class="g-card g-profile-loading" data-profile-loading><span class="ed-skel g-skel-line"></span><span class="ed-skel g-skel-line"></span><span class="ed-skel g-skel-line"></span></div>
 
-                    <form class="partner-profile-editor" data-profile-form hidden>
+                    <form class="partner-profile-editor" id="partner-profile-form" data-profile-form hidden>
                         <input type="hidden" name="code">
-
-                        <header class="partner-profile-editor-header">
-                            <div class="admin-heading-with-back">
-                                <a class="admin-back-icon-link" href="../partner-profiles/" aria-label="Back to partner profiles" title="Back to partner profiles">
-                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg>
-                                </a>
-                                <div>
-                                    <span class="partner-profile-kicker">Partner profile</span>
-                                    <h2 data-partner-name>Edit partner</h2>
-                                    <p data-partner-code-badge>Partner</p>
-                                </div>
-                            </div>
-                            <div class="partner-profile-actions">
-                                <a class="admin-ghost-btn admin-link-btn" href="https://partner.jenanggemi.com" target="_blank" rel="noopener" data-partner-portal-link>Open portal</a>
-                                <button type="submit" class="admin-primary-btn" data-save-profile>Save profile</button>
-                            </div>
-                        </header>
 
                         <section class="partner-profile-stat-grid">
                             <article class="partner-profile-stat partner-profile-code-card">
                                 <span>Partner code</span>
                                 <div class="partner-profile-code-row">
                                     <input type="text" name="partner_code" maxlength="64" required>
-                                    <button type="button" class="partner-profile-icon-btn" data-copy-partner-code aria-label="Copy partner code">Copy</button>
-                                    <button type="button" class="partner-profile-icon-btn" data-regenerate-partner-code aria-label="Generate new partner code">New</button>
+                                    <button type="button" class="ed-btn is-small partner-profile-icon-btn" data-copy-partner-code aria-label="Copy partner code">Copy</button>
+                                    <button type="button" class="ed-btn is-small partner-profile-icon-btn" data-regenerate-partner-code aria-label="Generate new partner code">New</button>
                                 </div>
                             </article>
                             <article class="partner-profile-stat">
@@ -142,7 +128,7 @@ $adminJsVersion = (string) @filemtime(dirname(__DIR__) . '/partner-admin.js');
                                                     <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4m-5 4v2"/><circle cx="12" cy="15" r="1"/></svg>
                                                 </button>
                                             </div>
-                                            <button type="button" class="admin-ghost-btn" data-create-password-reset-key data-branch-protected-control disabled>Create one-time reset key</button>
+                                            <button type="button" class="ed-btn is-small" data-create-password-reset-key data-branch-protected-control disabled>Create one-time reset key</button>
                                             <small data-note-password>Not configured</small>
                                         </label>
                                         <label>
@@ -206,12 +192,12 @@ $adminJsVersion = (string) @filemtime(dirname(__DIR__) . '/partner-admin.js');
                                         <span data-partner-bulk-summary>Select SKUs to edit their prices together.</span>
                                     </div>
                                     <div class="partner-profile-bulk-actions">
-                                        <button type="button" class="admin-ghost-btn partner-profile-toggle-all" data-toggle-all-visible>Toggle All</button>
+                                        <button type="button" class="ed-btn is-small partner-profile-toggle-all" data-toggle-all-visible>Toggle All</button>
                                         <label class="partner-profile-bulk-price">
                                             <span>Set selected price</span>
                                             <input type="number" min="0" step="100" inputmode="decimal" placeholder="Rp 0" data-partner-bulk-price>
                                         </label>
-                                        <button type="button" class="admin-primary-btn" data-apply-bulk-price disabled>Apply price</button>
+                                        <button type="button" class="ed-btn is-primary is-small" data-apply-bulk-price disabled>Apply</button>
                                     </div>
                                 </div>
 
@@ -235,7 +221,7 @@ $adminJsVersion = (string) @filemtime(dirname(__DIR__) . '/partner-admin.js');
 
                                 <div class="partner-profile-editor-footer">
                                     <span data-partner-selected-summary>Product toggles select all matching SKUs.</span>
-                                    <button type="button" class="admin-ghost-btn" data-clear-selection>Clear selection</button>
+                                    <button type="button" class="ed-btn is-quiet is-small" data-clear-selection>Clear selection</button>
                                 </div>
                             </section>
 
@@ -259,9 +245,9 @@ $adminJsVersion = (string) @filemtime(dirname(__DIR__) . '/partner-admin.js');
                                         <span>Selected SKUs <strong data-partner-sku-summary>0</strong></span>
                                     </div>
                                     <span class="partner-profile-portal-note" data-note-url>Partner URL pending</span>
-                                    <button type="submit" class="admin-primary-btn" data-save-profile>Save profile</button>
-                                    <a class="admin-ghost-btn admin-link-btn" href="https://partner.jenanggemi.com" target="_blank" rel="noopener" data-partner-portal-link>Open partner portal</a>
-                                    <button type="button" class="admin-danger-btn" data-delete-profile hidden>Delete partner</button>
+                                    <button type="submit" class="ed-btn is-primary" data-save-profile>Save profile</button>
+                                    <a class="ed-btn" href="https://partner.jenanggemi.com" target="_blank" rel="noopener" data-partner-portal-link>Open partner portal</a>
+                                    <button type="button" class="ed-btn is-danger" data-delete-profile hidden>Delete partner</button>
                                 </div>
                             </aside>
                         </section>
@@ -276,26 +262,23 @@ $adminJsVersion = (string) @filemtime(dirname(__DIR__) . '/partner-admin.js');
         </div>
     </div>
 
-    <div class="admin-modal-shell" data-branch-tier-modal hidden>
-        <div class="admin-modal-backdrop" data-close-branch-tier-modal></div>
-        <div class="admin-modal-card partner-branch-tier-card" role="dialog" aria-modal="true" aria-labelledby="branch-tier-modal-title">
-            <div class="admin-modal-head">
-                <div>
-                    <span class="admin-panel-kicker">Branch Tier Access</span>
-                    <h3 id="branch-tier-modal-title">Unlock password controls</h3>
-                </div>
-                <button type="button" class="admin-ghost-btn" data-close-branch-tier-modal>Close</button>
-            </div>
-            <form class="partner-branch-tier-form" data-branch-tier-form autocomplete="on">
+    <div class="g-modal" data-branch-tier-modal hidden>
+        <div class="g-modal-scrim" data-close-branch-tier-modal></div>
+        <div class="g-modal-card partner-branch-tier-card" role="dialog" aria-modal="true" aria-labelledby="branch-tier-modal-title">
+            <header class="g-dialog-head">
+                <div><h2 id="branch-tier-modal-title">Unlock password controls</h2><p>Portal passwords and reset keys need the Branch tier password.</p></div>
+                <button type="button" class="g-icon-close" data-close-branch-tier-modal aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+            </header>
+            <form class="g-form partner-branch-tier-form" data-branch-tier-form autocomplete="on">
                 <input type="text" name="username" autocomplete="username" value="<?php echo htmlspecialchars(jg_sku_branch_username(), ENT_QUOTES, 'UTF-8'); ?>" hidden>
-                <label>
-                    <span>Branch Tier Access password</span>
+                <label class="g-field">
+                    <span>Branch tier password</span>
                     <input type="password" name="branch_password" maxlength="255" autocomplete="current-password" required data-branch-tier-password>
                 </label>
                 <p class="admin-form-error" data-branch-tier-error hidden></p>
-                <div class="admin-modal-actions">
-                    <button type="button" class="admin-ghost-btn" data-close-branch-tier-modal>Cancel</button>
-                    <button type="submit" class="admin-primary-btn">Unlock</button>
+                <div class="g-dialog-foot">
+                    <button type="button" class="ed-btn is-quiet" data-close-branch-tier-modal>Cancel</button>
+                    <button type="submit" class="ed-btn is-primary">Unlock</button>
                 </div>
             </form>
         </div>

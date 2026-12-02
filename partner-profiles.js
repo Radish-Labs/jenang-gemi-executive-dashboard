@@ -51,7 +51,8 @@ document.addEventListener('DOMContentLoaded', () => {
     },
     activeStep: 'brands',
     activeProductId: '',
-    slugManuallyEdited: false
+    slugManuallyEdited: false,
+    classFilter: 'all'
   };
 
   const stepOrder = ['brands', 'products'];
@@ -465,63 +466,67 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const renderPartners = (partners = state.partners) => {
     if (!partnerList) return;
-    const visiblePartners = partners.filter(partnerMatchesDirectorySearch);
+    const classCounts = { all: partners.length, B: partners.filter((partner) => String(partner.partner_class || 'B') !== 'A').length };
+    classCounts.A = partners.length - classCounts.B;
+    document.querySelectorAll('[data-partner-class-count]').forEach((node) => { node.textContent = String(classCounts[node.dataset.partnerClassCount] ?? 0); });
+    const visiblePartners = partners.filter(partnerMatchesDirectorySearch).filter((partner) => state.classFilter === 'all' || (state.classFilter === 'A') === (String(partner.partner_class || 'B') === 'A'));
     renderDirectoryTotals(visiblePartners);
+    const foot = document.querySelector('[data-partner-foot]');
+    if (foot) foot.textContent = `${visiblePartners.length} of ${partners.length} partners`;
 
     if (!visiblePartners.length) {
-      partnerList.innerHTML = `<div class="admin-empty">${state.search.partners ? 'No matches.' : 'No partners.'}</div>`;
+      partnerList.innerHTML = `<tr class="g-empty-row"><td colspan="8"><div class="g-table-empty"><strong>${partners.length ? 'No partners match' : 'No partners yet'}</strong><span>${partners.length ? 'Try another name, code, brand or SKU.' : 'Add the first partner to open their portal.'}</span></div></td></tr>`;
       return;
     }
 
-    partnerList.innerHTML = visiblePartners.map((partner) => {
+    partnerList.innerHTML = visiblePartners.map((partner, index) => {
       const brands = partnerBrands(partner);
       const products = partnerProductEntries(partner);
       const skus = partnerSkuRecords(partner);
-      const brandPreview = brands.slice(0, 3);
-      const extraBrands = Math.max(0, brands.length - brandPreview.length);
+      const classB = String(partner.partner_class || 'B') !== 'A';
+      const city = String(partner.contact_address || '').split(',').map((part) => part.trim()).filter(Boolean).pop() || '';
+      const contact = [partner.contact_email || partner.contact_phone || '', city].filter(Boolean).join(' · ');
       return `
-        <article class="partner-directory-row" data-partner-sales-url="../partner-sales/?code=${encodeURIComponent(partner.code || '')}" tabindex="0" role="link" aria-label="View sales breakdown for ${escapeHtml(partner.name || 'partner')}">
-          <div class="partner-directory-partner">
-            <span class="partner-directory-favicon" aria-hidden="true">
-              <svg class="partner-directory-favicon-fallback" viewBox="0 0 24 24">
-                <circle cx="12" cy="8" r="4"></circle>
-                <path d="M4.5 21a7.5 7.5 0 0 1 15 0"></path>
-              </svg>
-              <img data-partner-favicon-image data-favicon-theme="light" src="${escapeHtml(partnerFaviconUrl(partner, 'light'))}" alt="" loading="lazy" referrerpolicy="no-referrer">
-              <img data-partner-favicon-image data-favicon-theme="dark" src="${escapeHtml(partnerFaviconUrl(partner, 'dark'))}" alt="" loading="lazy" referrerpolicy="no-referrer">
+        <tr class="partner-directory-row" data-partner-sales-url="../partner-sales/?code=${encodeURIComponent(partner.code || '')}" tabindex="0" role="link" aria-label="View sales breakdown for ${escapeHtml(partner.name || 'partner')}" style="animation-delay:${Math.min(index, 12) * 18}ms">
+          <td class="g-cell-title">
+            <span class="partner-directory-partner">
+              <span class="partner-directory-favicon" aria-hidden="true">
+                <svg class="partner-directory-favicon-fallback" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"></circle><path d="M4.5 21a7.5 7.5 0 0 1 15 0"></path></svg>
+                <img data-partner-favicon-image data-favicon-theme="light" src="${escapeHtml(partnerFaviconUrl(partner, 'light'))}" alt="" loading="lazy" referrerpolicy="no-referrer">
+                <img data-partner-favicon-image data-favicon-theme="dark" src="${escapeHtml(partnerFaviconUrl(partner, 'dark'))}" alt="" loading="lazy" referrerpolicy="no-referrer">
+              </span>
+              <span class="partner-directory-identity"><strong>${escapeHtml(partner.name || 'Partner')}</strong><small>${escapeHtml(contact || 'No contact yet')}</small></span>
             </span>
-            <span class="partner-directory-identity">
-              <strong>${escapeHtml(partner.name || 'Partner')}</strong>
-              <span>Class ${escapeHtml(partner.partner_class || 'B')} · ${escapeHtml(partner.code || '')}</span>
-            </span>
-          </div>
-          <div class="partner-directory-row-stats">
-            <span><strong>${products.length}</strong><small>Products</small></span>
-            <span><strong>${skus.length}</strong><small>SKUs</small></span>
-          </div>
-          <div class="partner-directory-brand-strip">
-            ${brandPreview.length ? brandPreview.map((company) => `<span>${escapeHtml(company)}</span>`).join('') : '<span>None</span>'}
-            ${extraBrands ? `<span>+${extraBrands}</span>` : ''}
-          </div>
-          <div class="partner-directory-row-actions">
-            <a class="admin-ghost-btn admin-link-btn" href="${escapeHtml(`${partnerSiteOrigin}${partner.store_path || '/'}`)}" target="_blank" rel="noopener">Open</a>
-            <a class="admin-link-btn partner-directory-icon-btn partner-edit-button" href="../partner-profile/?code=${encodeURIComponent(partner.code || '')}" aria-label="Edit ${escapeHtml(partner.name || 'partner')}" title="Edit partner">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.2a2 2 0 0 1-2 0l-.1-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.7l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.1-.1a2 2 0 0 1 2 0l.4.2a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.2a2 2 0 0 1 2 0l.1.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.7v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.1.1a2 2 0 0 1-2 0l-.4-.2a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2Z"></path>
-                <circle cx="12" cy="12" r="3"></circle>
-              </svg>
+          </td>
+          <td class="g-cell-mono">${escapeHtml(partner.code || '')}</td>
+          <td><span class="ed-pill ${classB ? 'is-info' : ''}">Class ${classB ? 'B · stocks' : 'A · dropship'}</span></td>
+          <td class="g-cell-muted">${partner.billing_period_type === 'calendar_week' ? 'Weekly' : 'Monthly'}</td>
+          <td><span class="partner-directory-brand-strip">${brands.length ? brands.map((company) => `<span class="ed-chip">${escapeHtml(company)}</span>`).join('') : '<span class="g-caption">No brands</span>'}</span></td>
+          <td class="is-num"><span class="g-num-pair"><b>${products.length}</b><small>products</small></span></td>
+          <td class="is-num"><span class="g-num-pair"><b>${skus.length}</b><small>SKUs</small></span></td>
+          <td class="partner-directory-row-actions">
+            <a class="ed-btn is-small" href="${escapeHtml(`${partnerSiteOrigin}${partner.store_path || '/'}`)}" target="_blank" rel="noopener" title="Open their storefront">Open</a>
+            <a class="g-icon-btn partner-edit-button" href="../partner-profile/?code=${encodeURIComponent(partner.code || '')}" aria-label="Edit ${escapeHtml(partner.name || 'partner')}" title="Edit partner">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"></path><path d="m13.5 6.5 4 4"></path></svg>
             </a>
-            <button type="button" class="partner-directory-icon-btn partner-delete-button" data-delete-partner="${escapeHtml(partner.code || '')}" data-delete-name="${escapeHtml(partner.name || 'Partner')}" aria-label="Delete ${escapeHtml(partner.name || 'partner')}" title="Delete partner">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5"></path>
-              </svg>
+            <button type="button" class="g-icon-btn is-danger partner-delete-button" data-delete-partner="${escapeHtml(partner.code || '')}" data-delete-name="${escapeHtml(partner.name || 'Partner')}" aria-label="Delete ${escapeHtml(partner.name || 'partner')}" title="Delete partner">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M18 7l-1 13H7L6 7M10 11v5M14 11v5"></path></svg>
             </button>
-          </div>
-        </article>
+          </td>
+        </tr>
       `;
     }).join('');
     initializePartnerFavicons();
   };
+
+  document.querySelectorAll('[data-partner-class-filter]').forEach((button) => button.addEventListener('click', () => {
+    state.classFilter = button.dataset.partnerClassFilter;
+    document.querySelectorAll('[data-partner-class-filter]').forEach((item) => {
+      item.classList.toggle('is-active', item === button);
+      item.setAttribute('aria-pressed', String(item === button));
+    });
+    renderPartners();
+  }));
 
   partnerSearch?.addEventListener('input', () => {
     state.search.partners = partnerSearch.value || '';
@@ -781,7 +786,14 @@ document.addEventListener('DOMContentLoaded', () => {
   partnerForm?.elements.partner_class?.addEventListener('change', syncContactRequirements);
   syncContactRequirements();
 
-  loadPartners().catch((error) => {
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && partnerModal && !partnerModal.hidden) closePartnerModal();
+  });
+
+  loadPartners().then(() => {
+    if (window.location.hash === '#add') openPartnerModal();
+  }).catch((error) => {
     setError(error instanceof Error ? error.message : 'Unable to load partners.');
+    if (partnerList) partnerList.innerHTML = `<tr class="g-empty-row"><td colspan="8"><div class="g-table-empty is-error"><strong>Partners could not be loaded</strong><span>${escapeHtml(error instanceof Error ? error.message : 'Unable to load partners.')}</span></div></td></tr>`;
   });
 });

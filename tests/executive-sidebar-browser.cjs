@@ -14,7 +14,7 @@ const shots = path.join(__dirname, '../verification/ui');
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/*', r => r.request().url().startsWith('http://127.0.0.1:4180') ? r.continue() : r.abort());
     await page.goto(base + route);
-    await page.locator('.ed-breadcrumb').waitFor();
+    await page.locator('.ed-nav').waitFor({state: 'attached'});
     await page.evaluate(value => document.documentElement.dataset.adminTheme = value, theme);
     await page.waitForTimeout(700);
     return page;
@@ -44,34 +44,38 @@ const shots = path.join(__dirname, '../verification/ui');
   await page.screenshot({path: path.join(shots, 'sidebar-full-dark.png')});
   // Type and sidebar grow with the window, and Accounting no longer scrolls sideways.
   assert.equal(await rootSize(page), 18);
-  assert.equal(await railWidth(page), 306);
+  assert.equal(await railWidth(page), 248);
   assert(await noSidewaysScroll(page), 'Accounting fits a 1920px window');
-  const mark = await page.locator('.admin-topbar-brand .admin-admin-mark').boundingBox();
-  const title = await page.locator('.admin-topbar-brand h1').boundingBox();
-  assert(Math.abs(mark.x - title.x) < 2, 'Section label lines up with the page title');
   // Collapsing is remembered on the next page, and restoring it brings the labels back.
   await page.locator('[data-ed-collapse]').click();
   assert.equal(await mode(page), 'rail');
   assert.equal(await page.locator('[data-ed-collapse]').getAttribute('aria-expanded'), 'false');
+  await page.waitForTimeout(700); // the content slides over (0.55s) instead of jumping
   assert(await contentLeft(page) < 110, 'Content uses the freed width');
   await page.screenshot({path: path.join(shots, 'sidebar-rail-dark.png')});
   await page.goto(base + 'dashboard/?view=overview');
-  await page.locator('.ed-breadcrumb').waitFor();
+  await page.locator('.ed-nav').waitFor({state: 'attached'});
   assert.equal(await mode(page), 'rail', 'Collapsed state survives navigation');
   await page.locator('[data-ed-collapse]').click();
   assert.equal(await mode(page), 'full');
   assert(await page.locator('.ed-brand').isVisible());
   await page.context().close();
 
+  page = await open(1440, 900, 'cash-flow/');
+  const mark = await page.locator('.cash-flow-back').boundingBox();
+  const title = await page.locator('.admin-topbar h1').boundingBox();
+  assert(Math.abs(mark.x - title.x) < 2, 'The back link above the title lines up with it');
+  await page.context().close();
+
   page = await open(1440, 900, 'profit-loss/');
   assert.equal(await rootSize(page), 16, 'Sizes are unchanged up to 1440px');
-  assert.equal(await railWidth(page), 272);
+  assert.equal(await railWidth(page), 248);
   await page.context().close();
 
   // Icon rail below 1200px: flyouts by pointer and keyboard, kept inside the window.
   page = await open(1024, 860, 'profit-loss/');
   assert.equal(await mode(page), 'rail');
-  assert.equal(await railWidth(page), 64);
+  assert.equal(await railWidth(page), 76);
   assert(await noSidewaysScroll(page));
   assert.equal(await page.locator('.admin-liquidity-metric-copy > strong').first().evaluate(e => e.scrollWidth <= e.clientWidth), true, 'Amounts are not cut off');
   await page.locator('[data-ed-area="products"]').hover();
@@ -95,7 +99,7 @@ const shots = path.join(__dirname, '../verification/ui');
   await page.locator('[data-ed-area="sales"]').hover();
   await page.locator('[data-ed-page="direct-history"]').click();
   await page.waitForURL('**/whatsapp-order-history/');
-  await page.locator('.ed-breadcrumb').waitFor();
+  await page.locator('.ed-nav').waitFor({state: 'attached'});
   // The expand button opens the full panel over the page without moving it.
   const left = await contentLeft(page);
   await page.locator('[data-ed-collapse]').click();
@@ -112,6 +116,7 @@ const shots = path.join(__dirname, '../verification/ui');
   await page.waitForFunction(() => document.documentElement.dataset.edNav === 'full');
   await page.setViewportSize({width: 941, height: 860});
   await page.waitForFunction(() => document.documentElement.dataset.edNav === 'rail');
+  await page.waitForTimeout(700);
   assert(await contentLeft(page) < 100);
   await page.context().close();
 

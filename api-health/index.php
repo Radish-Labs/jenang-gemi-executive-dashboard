@@ -22,94 +22,62 @@ $dashboardPrefetchYear = (new DateTimeImmutable('now', new DateTimeZone('Asia/Ja
     <meta name="robots" content="noindex,nofollow">
 <?php render_admin_initial_theme_script(); ?>
 <?php render_admin_favicons('api'); ?>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <?php ed4_head([], ['ed4/pages-growth.css']); ?>
     <link rel="prefetch" href="../api/sales/?year=<?php echo urlencode($dashboardPrefetchYear); ?>" as="fetch">
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap">
-    <link rel="stylesheet" href="../admin.css?v=<?php echo urlencode($adminCssVersion ?: '1'); ?>">
 </head>
-<body class="admin-body is-dashboard is-executive-dashboard">
+<body class="admin-body is-dashboard ed-growth">
     <div class="admin-app admin-app-suite" data-api-health data-api-health-endpoint="../api/api-health/">
-        <div class="admin-backdrop admin-backdrop-a"></div>
-        <div class="admin-backdrop admin-backdrop-b"></div>
         <div class="admin-shell">
             <?php render_admin_sidebar('api'); ?>
 
             <div class="admin-shell-main">
                 <header class="admin-topbar">
-                    <div class="admin-topbar-brand">
-                        <span class="admin-chip">API Health</span>
-                        <h1>API Health</h1>
-                        <p data-api-health-updated>Waiting for first check</p>
+                    <div class="admin-topbar-left g-titletab">
+                        <div class="admin-topbar-brand"><h1>API health</h1></div>
+                        <span class="ed-pill" data-api-health-status>Checking</span>
                     </div>
-                    <div class="admin-topbar-actions admin-topbar-actions-status" data-admin-home-chrome>
-                        <div class="admin-view-indicator" data-api-health-status>Checking</div>
-                        <button type="button" class="admin-primary-btn" data-api-health-refresh>Run Checks</button>
+                    <div class="admin-topbar-actions" data-admin-home-chrome>
+                        <div class="g-top-actions">
+                            <button type="button" class="ed-frame-btn is-primary" data-api-health-refresh><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2-4.9M19 5v3.5h-3.5"/></svg><span>Run checks</span></button>
+                        </div>
                         <?php render_admin_topbar_action_buttons(); ?>
                     </div>
                 </header>
 
                 <main class="admin-layout">
-                    <section class="admin-hero-panel">
-                        <div class="admin-hero-copy">
-                            <span class="admin-chip admin-chip-accent">Operational Visibility</span>
-                            <h2>Live checks for Shopee ingest, Store Ops, and dashboard databases.</h2>
-                            <p>Failures are logged with HTTP status, redacted URL, and response excerpts so API breakage is visible from the executive admin surface.</p>
-                        </div>
-                        <div class="admin-hero-actions">
-                            <div class="admin-status-pill">
-                                <span class="admin-status-dot" data-api-health-dot></span>
-                                <span data-api-health-summary>Running checks</span>
-                            </div>
-                        </div>
+                    <section class="ed-kpis" aria-label="Health totals">
+                        <article class="ed-kpi"><span class="ed-kpi-label">Checks</span><strong class="ed-kpi-value" data-health-total>–</strong><span class="ed-kpi-meta">Configured probes</span></article>
+                        <article class="ed-kpi g-kpi-alert" data-health-failing-card><span class="ed-kpi-label">Failing now</span><strong class="ed-kpi-value" data-health-failing>–</strong><span class="ed-kpi-meta" data-health-failing-names>&nbsp;</span></article>
+                        <article class="ed-kpi"><span class="ed-kpi-label">Logged failures</span><strong class="ed-kpi-value" data-health-logged>–</strong><span class="ed-kpi-meta">Last failure <span data-health-last>none</span></span></article>
+                        <article class="ed-kpi"><span class="ed-kpi-label">Slowest passing</span><strong class="ed-kpi-value" data-health-slowest>–</strong><span class="ed-kpi-meta" data-health-slowest-name>&nbsp;</span></article>
                     </section>
 
-                    <section class="admin-metric-grid">
-                        <article class="admin-metric-card"><span>Checks</span><strong data-health-total>0</strong><small>Configured probes</small></article>
-                        <article class="admin-metric-card"><span>Failing</span><strong data-health-failing>0</strong><small>Current failed checks</small></article>
-                        <article class="admin-metric-card"><span>Logged Failures</span><strong data-health-logged>0</strong><small>Persisted recent incidents</small></article>
-                        <article class="admin-metric-card"><span>Last Failure</span><strong data-health-last>None</strong><small>Most recent error log</small></article>
+                    <section class="g-table-card">
+                        <div class="g-table-head">
+                            <div><h2>Checks</h2><p data-api-health-summary>Ingest, Store Ops and dashboard databases</p></div>
+                            <span class="g-grow"></span>
+                            <div class="ed-seg g-tabs" role="group" aria-label="Filter checks">
+                                <button type="button" class="is-active" aria-pressed="true" data-health-filter="all">All <b data-health-count="all">0</b></button>
+                                <button type="button" aria-pressed="false" data-health-filter="failing">Failing <b data-health-count="failing">0</b></button>
+                                <button type="button" aria-pressed="false" data-health-filter="passing">Passing <b data-health-count="passing">0</b></button>
+                            </div>
+                        </div>
+                        <div class="g-table-scroll">
+                            <table class="g-table is-stack admin-health-table">
+                                <thead><tr><th scope="col">Status</th><th scope="col">Check</th><th scope="col">HTTP</th><th scope="col">Latency</th><th scope="col">Details</th></tr></thead>
+                                <tbody data-api-health-checks>
+                                    <tr class="g-skel-row"><td colspan="5"><span class="ed-skel"></span></td></tr>
+                                    <tr class="g-skel-row"><td colspan="5"><span class="ed-skel"></span></td></tr>
+                                    <tr class="g-skel-row"><td colspan="5"><span class="ed-skel"></span></td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="g-table-foot"><span data-api-health-updated>Waiting for the first run</span></div>
                     </section>
 
-                    <section class="admin-main-grid admin-api-health-grid">
-                        <article class="admin-panel admin-panel-wide">
-                            <div class="admin-panel-head">
-                                <div>
-                                    <span class="admin-panel-kicker">Current Checks</span>
-                                    <h3>API call status</h3>
-                                </div>
-                                <span class="admin-panel-meta">Auto-refreshes every 60 seconds</span>
-                            </div>
-                            <div class="admin-table-wrap">
-                                <table class="admin-table admin-health-table">
-                                    <thead>
-                                        <tr>
-                                            <th>Status</th>
-                                            <th>Check</th>
-                                            <th>HTTP</th>
-                                            <th>Latency</th>
-                                            <th>Details</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody data-api-health-checks>
-                                        <tr><td colspan="5" class="admin-empty">Loading checks...</td></tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </article>
-
-                        <article class="admin-panel admin-panel-wide">
-                            <div class="admin-panel-head">
-                                <div>
-                                    <span class="admin-panel-kicker">Failure Log</span>
-                                    <h3>Failed calls and responses</h3>
-                                </div>
-                                <span class="admin-panel-meta">Newest first</span>
-                            </div>
-                            <div class="admin-api-log" data-api-health-failures>
-                                <p class="admin-empty">No failures logged.</p>
-                            </div>
-                        </article>
+                    <section class="g-card">
+                        <div class="g-card-head"><div><h2>Failed calls</h2></div><small>Newest first · URLs are redacted</small></div>
+                        <div class="admin-api-log" data-api-health-failures><span class="ed-skel g-skel-line"></span></div>
                     </section>
                 </main>
             </div>

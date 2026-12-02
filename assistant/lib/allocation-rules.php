@@ -37,7 +37,7 @@ function allocationRulesProjection(int $year,array $months,array $recipients,arr
         if(!is_array($s)||($s['allocation_year'] ?? null)!==$year||($s['allocation_month'] ?? null)!==$month)throw new \RuntimeException('Allocation settings period unavailable.');
         try{$tree=\jg_profit_loss_normalize_allocation_tree($s['allocation_tree'] ?? null);}
         catch(\InvalidArgumentException){throw new \RuntimeException('Canonical allocation settings unavailable.');}
-        $source=$s['allocation_source'] ?? 'unknown';$saved=in_array($source,['month','year_fallback'],true);
+        $source=$s['allocation_source'] ?? 'unknown';$saved=in_array($source,['month','carried','year_fallback'],true);
         $index=[];$walk=function(array $nodes)use(&$walk,&$index):void{foreach($nodes as $node){$index[normalizeRecipient($node['name'])][]=$node;$walk($node['children']);}};$walk($tree);
         $rules=[];
         foreach($recipients as $name){
@@ -53,7 +53,7 @@ function allocationRulesProjection(int $year,array $months,array $recipients,arr
         }
         $start=new \DateTimeImmutable(sprintf('%04d-%02d-01 00:00:00',$year,$month),$timezone);
         $rows[]=['period'=>['month'=>$start->format('Y-m'),'timezone'=>'Asia/Jakarta','start_inclusive'=>$start->format(DATE_ATOM),'end_exclusive'=>$start->modify('first day of next month')->format(DATE_ATOM)],
-            'rule_source'=>$source,'source_period'=>['year'=>$saved?$year:null,'month'=>$source==='month'?$month:null],
+            'rule_source'=>$source,'source_period'=>['year'=>$saved?($s['allocation_source_year'] ?? $year):null,'month'=>in_array($source,['month','carried'],true)?($s['allocation_source_month'] ?? $month):null],
             'rule_updated_at'=>($s['updated_at'] ?? '') ?: null,'rule_updated_at_timezone'=>'UTC','historical_revisions_available'=>false,
             'intramonth_effective_at'=>null,'rules'=>$rules];
     }
@@ -64,7 +64,7 @@ function allocationRulesProjection(int $year,array $months,array $recipients,arr
             'Reinvestment and other categories are ordinary allocation nodes, not additional users. No percentage is hardcoded; monthly overrides supersede yearly defaults.',
             'Names are exact apart from case and whitespace. No nickname or alias is assumed. Duplicate names are ambiguous and require correcting the saved rule or a future explicit identity contract.',
             'The selected accounting month is the rule period; save time does not establish an intramonth effective date. Saved rules can be edited; historical revisions are unavailable.',
-            'A yearly fallback or default may reflect an absent or invalid monthly tree. Defaults are not a verified saved agreement.',
+            'A month without its own saved tree carries the most recent earlier saved month (rule_source carried, source_period names it). A yearly fallback or default may reflect an absent or invalid monthly tree. Defaults are not a verified saved agreement.',
             'Parent and child allocations overlap. Do not sum their percentages or substitute rule percentages for cash available or paid. Use the canonical monthly profit report for monetary allocation.']]]);
 }
 

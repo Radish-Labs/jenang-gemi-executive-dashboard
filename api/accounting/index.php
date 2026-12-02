@@ -120,6 +120,26 @@ function jg_accounting_export_csv(PDO $pdo): void
     exit;
 }
 
+/** Cash Flow page "Export CSV": every movement of the month matching ?flow= and ?q=, as on the page. */
+function jg_accounting_export_cash_flow_csv(array $report, string $month): void
+{
+    $flow = (string) ($_GET['flow'] ?? 'all');
+    $rows = jg_accounting_cash_flow_csv_rows($report, $flow, (string) ($_GET['q'] ?? ''));
+    $suffix = in_array($flow, ['income', 'cost'], true) ? '-' . $flow : '';
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="cash-flow-' . $month . $suffix . '.csv"');
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+    $out = fopen('php://output', 'w');
+    if ($out === false) {
+        exit;
+    }
+    foreach ($rows as $row) {
+        fputcsv($out, $row);
+    }
+    fclose($out);
+    exit;
+}
+
 function jg_accounting_export_cash_records_csv(PDO $pdo): void
 {
     $month = jg_accounting_month($_GET['month'] ?? null);
@@ -204,6 +224,10 @@ try {
             $year = max(2025, (int) ($_GET['year'] ?? substr($month, 0, 4)));
             jg_accounting_json(jg_accounting_endpoint_payload(jg_accounting_pnl_summary($pdo, $year), $month));
         }
+        if ($action === 'category_year_totals') {
+            $year = (int) ($_GET['year'] ?? substr($month, 0, 4));
+            jg_accounting_json(jg_accounting_endpoint_payload(jg_accounting_category_year_totals($pdo, $year), $month));
+        }
         if ($action === 'pnl_category_settings') {
             jg_accounting_json(jg_accounting_endpoint_payload([
                 'category_settings' => jg_accounting_pnl_category_settings($pdo),
@@ -287,6 +311,9 @@ try {
         }
         if ($action === 'export_csv') {
             jg_accounting_export_csv($pdo);
+        }
+        if ($action === 'export_cash_flow_csv') {
+            jg_accounting_export_cash_flow_csv(jg_accounting_cash_flow_report($pdo, $month), $month);
         }
         if ($action === 'export_cash_records_csv') {
             jg_accounting_export_cash_records_csv($pdo);

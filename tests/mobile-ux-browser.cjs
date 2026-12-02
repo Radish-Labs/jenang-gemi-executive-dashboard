@@ -47,6 +47,8 @@ function layoutIssues() {
   const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined});
   try {
     const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,reducedMotion:'reduce'});
+    const cdp=await page.context().newCDPSession(page);
+    const restoreTouch=()=>cdp.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
     await page.route('**/*',route=>route.request().url().startsWith(base)?route.continue():route.abort());
     const errors=[]; page.on('pageerror',error=>errors.push(error.message));
     const report=[];
@@ -60,12 +62,14 @@ function layoutIssues() {
       for (const size of sizes) {
         await page.setViewportSize(size);
         await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        await page.waitForTimeout(80); // the sidebar and content settle one frame after the switch between phone and tablet layouts
         const issues=await page.evaluate(layoutIssues);
         checks.push({size,issues});
         if (output && (size.width===390 || size.width===941)) {
           for (const theme of ['dark','light']) {
             await page.evaluate(theme=>document.documentElement.dataset.adminTheme=theme,theme);
             await page.screenshot({path:path.join(output,`${route.id}-${size.width}-${theme}.png`),fullPage:true});
+            await restoreTouch(); // a full-page screenshot switches Chromium's touch emulation off
           }
           await page.evaluate(()=>document.documentElement.dataset.adminTheme='dark');
         }
@@ -102,8 +106,9 @@ function layoutIssues() {
     await page.setViewportSize({width:844,height:390});
     assert.equal(await page.locator('.ed-nav').evaluate(e=>e.inert),false,'Tablet sidebar stays interactive');
     assert.equal(await page.locator('.ed-mobile-toggle').isVisible(),false,'Tablet does not need a menu toggle');
-    await page.locator('.ed-areas [data-ed-area="settings"]').scrollIntoViewIfNeeded();
-    assert(await page.locator('.ed-areas [data-ed-area="settings"]').evaluate(e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),'All business areas remain reachable in landscape');
+    // Settings sits in the sidebar footer in 4.0; it must still be reachable in landscape.
+    await page.locator('.ed-nav [data-ed-area="settings"]').scrollIntoViewIfNeeded();
+    assert(await page.locator('.ed-nav [data-ed-area="settings"]').evaluate(e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),'All business areas remain reachable in landscape');
     await page.setViewportSize({width:320,height:568});
 
     // A real, populated filter drawer retains reachable actions on the smallest phone.
