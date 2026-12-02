@@ -106,6 +106,8 @@
 .ed-budget-link > span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .ed-budget-link strong { font-weight: 600; }
 .ed-budget-link small { font-size: 0.7188rem; color: var(--ed-fink2); }
+/* Real account names can be long: in the full sidebar the line wraps instead of being cut at the edge. */
+:root:not([data-ed-nav='rail']) .ed-budget-link > span, .ed-nav.is-peek .ed-budget-link > span { white-space: normal; overflow-wrap: anywhere; }
 .ed-foot-line { display: block; height: 1px; margin: 4px 12px 8px; background: var(--ed-fitem); }
 .ed-foot-link { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border-radius: 12px; color: var(--ed-fink2); font-weight: 500; white-space: nowrap; transition: color 0.25s; }
 .ed-foot-link:hover { color: var(--ed-fink); }
