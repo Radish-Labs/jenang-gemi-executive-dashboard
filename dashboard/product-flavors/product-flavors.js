@@ -25,7 +25,8 @@
     chartCard: root.querySelector('[data-flavor-chart-card]'),
     chartTitle: root.querySelector('[data-flavor-chart-title]'),
     chartSub: root.querySelector('[data-flavor-chart-sub]'),
-    chartLegend: root.querySelector('[data-flavor-chart-legend]')
+    chartLegend: root.querySelector('[data-flavor-chart-legend]'),
+    sheetFootnote: root.querySelector('[data-sheet-footnote]')
   };
 
   const now = new Date();
@@ -44,7 +45,7 @@
     product: root.dataset.product || 'syrup',
     productLabel: root.dataset.productLabel || 'Product',
     scope: 'year',
-    grain: 'month',
+    grain: 'week',
     metric: 'quantity',
     startDate: `${currentYear}-01-01`,
     endDate: currentDate,
@@ -59,7 +60,7 @@
     '"': '&quot;',
     "'": '&#039;'
   }[character]));
-  const formatInteger = (value) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(Number(value || 0));
+  const formatInteger = (value) => new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(Number(value || 0));
   const formatCurrency = (value) => `Rp ${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(Number(value || 0))}`;
   const formatCompactCurrency = (value) => {
     const number = Number(value || 0);
@@ -114,12 +115,15 @@
     return totals;
   };
 
+  // The board's period words: "this year", "this month", "today", "all time" or the custom range.
+  const periodPhrase = () => ({ today: 'today', month: 'this month', year: 'this year', all: 'all time' })[state.scope]
+    || `${dateLabel(state.data?.start_date || state.startDate)} – ${dateLabel(state.data?.end_date || state.endDate)}`;
   const renderRangeContext = () => {
-    const start = state.data?.start_date || state.startDate;
-    const end = state.data?.end_date || state.endDate;
-    refs.eyebrow.textContent = `Showing ${dateLabel(start)} – ${dateLabel(end)} · grouped by ${grainLabel()}`;
+    refs.eyebrow.textContent = `${state.metric === 'revenue' ? 'Revenue' : 'Units'} ${periodPhrase()}; the bar shows each cell against the biggest seller`;
   };
 
+  // Flavour × size (board): every flavour over the whole period, one column per size with a bar
+  // measured against the biggest cell, then the flavour's total. Biggest sellers first.
   const renderSheet = () => {
     const data = state.data;
     const periods = Array.isArray(data?.periods) ? data.periods : [];
@@ -127,89 +131,57 @@
     const metric = state.metric;
     renderRangeContext();
     renderChart();
-    refs.empty.hidden = periods.length > 0;
-    refs.scroll.hidden = periods.length === 0;
-    if (!periods.length) {
+    const flavours = new Map();
+    periods.forEach((period) => (period.flavors || []).forEach((flavor) => {
+      const key = flavor.key || flavor.label;
+      const entry = flavours.get(key) || { key: flavor.key, label: flavor.label || 'Unspecified', cells: {}, quantity: 0, revenue: 0 };
+      volumes.forEach((volume) => {
+        const cell = entry.cells[volume.key] || { quantity: 0, revenue: 0 };
+        cell.quantity += Number(flavor.volumes?.[volume.key]?.quantity || 0);
+        cell.revenue += Number(flavor.volumes?.[volume.key]?.revenue || 0);
+        entry.cells[volume.key] = cell;
+      });
+      entry.quantity += Number(flavor.quantity || 0);
+      entry.revenue += Number(flavor.revenue || 0);
+      flavours.set(key, entry);
+    }));
+    const rows = [...flavours.values()].sort((a, b) => b[metric] - a[metric] || a.label.localeCompare(b.label));
+    const hasSales = rows.some((row) => row.quantity > 0 || row.revenue > 0);
+    refs.empty.hidden = periods.length > 0 && rows.length > 0;
+    refs.scroll.hidden = !(periods.length > 0 && rows.length > 0);
+    refs.foot.replaceChildren();
+    if (!periods.length || !rows.length) {
       refs.head.replaceChildren();
       refs.body.replaceChildren();
-      refs.foot.replaceChildren();
+      if (refs.sheetFootnote) refs.sheetFootnote.textContent = 'No flavours sold in this period';
       return;
     }
-
-    const maximumCell = Math.max(1, ...periods.flatMap((period) => (
-      (period.flavors || []).flatMap((flavor) => volumes.map((volume) => Number(flavor.volumes?.[volume.key]?.[metric] || 0)))
-    )));
-
+    const maximumCell = Math.max(1, ...rows.flatMap((row) => volumes.map((volume) => Number(row.cells[volume.key]?.[metric] || 0))));
     refs.head.innerHTML = `
       <tr>
-        <th class="is-period" scope="col">Period</th>
         <th class="is-flavor" scope="col">Flavour</th>
         ${volumes.map((volume) => `<th scope="col" class="is-size"><a class="product-flavor-drill-link is-column" href="${escapeHtml(analyticsHref('volume', '', volume.key))}" title="Open analytics for every ${escapeHtml(volume.label)} flavour">${escapeHtml(volume.label)}</a></th>`).join('')}
-        <th class="is-total is-num" scope="col">${metric === 'revenue' ? 'Total revenue' : 'Total units'}</th>
-        <th class="is-revenue is-num" scope="col">${metric === 'revenue' ? 'Units sold' : 'Seller revenue'}</th>
+        <th class="is-total is-num" scope="col">Total</th>
       </tr>
     `;
-
-    const rows = [];
-    periods.forEach((period, periodIndex) => {
-      const flavors = Array.isArray(period.flavors) ? period.flavors : [];
-      flavors.forEach((flavor, index) => {
-        rows.push(`
-          <tr>
-            ${index === 0 ? `<th class="is-period" scope="rowgroup" rowspan="${flavors.length}">${escapeHtml(period.label || period.key)}</th>` : ''}
-            <th class="is-flavor" scope="row"><a class="product-flavor-drill-link" href="${escapeHtml(analyticsHref('flavor', flavor.key))}" title="Open complete ${escapeHtml(flavor.label || 'Unspecified')} analytics">${escapeHtml(flavor.label || 'Unspecified')}</a></th>
-            ${volumes.map((volume) => {
-              const value = Number(flavor.volumes?.[volume.key]?.[metric] || 0);
-              const previousPeriod = periods[periodIndex + 1];
-              const previousFlavor = (previousPeriod?.flavors || []).find((item) => (
-                item.key === flavor.key || item.label === flavor.label
-              ));
-              const previousValue = previousPeriod
-                ? Number(previousFlavor?.volumes?.[volume.key]?.[metric] || 0)
-                : null;
-              const trend = previousValue === null
-                ? 'flat'
-                : value > previousValue
-                  ? 'up'
-                  : value < previousValue
-                    ? 'down'
-                    : 'flat';
-              const fillValue = value === 0 && previousValue > 0 ? 4 : (value / maximumCell) * 100;
-              const fill = Math.max(0, Math.min(100, fillValue));
-              const comparison = previousValue === null
-                ? 'No previous period available'
-                : `${trend === 'up' ? 'Increase' : trend === 'down' ? 'Decrease' : 'No change'} from ${formatMetric(previousValue)}`;
-              const title = `${flavor.label} · ${volume.label} · ${formatMetric(value)} · ${comparison}`;
-              return `<td class="is-value is-${trend}${value === 0 ? ' is-zero' : ''}" style="--cell-fill:${fill.toFixed(1)}%"><a class="product-flavor-cell-link pp-cell-link" href="${escapeHtml(analyticsHref('sku', flavor.key, volume.key))}" title="${escapeHtml(title)}"><span class="pp-cell-bar" aria-hidden="true"><i></i></span><span class="pp-cell-value">${value === 0 ? '—' : escapeHtml(formatMetric(value))}</span></a></td>`;
-            }).join('')}
-            <td class="is-total is-num">${escapeHtml(formatMetric(flavor[metric] || 0))}</td>
-            <td class="is-revenue is-num">${escapeHtml(metric === 'revenue' ? formatInteger(flavor.quantity || 0) : formatCurrency(flavor.revenue || 0))}</td>
-          </tr>
-        `);
-      });
-      rows.push(`
-        <tr class="is-period-total">
-          <th class="is-period" colspan="2">${escapeHtml(period.label || period.key)} total</th>
-          ${volumes.map((volume) => {
-            const total = flavors.reduce((sum, flavor) => sum + Number(flavor.volumes?.[volume.key]?.[metric] || 0), 0);
-            return `<td class="is-num">${escapeHtml(formatMetric(total))}</td>`;
-          }).join('')}
-          <td class="is-total is-num">${escapeHtml(formatMetric(period[metric] || 0))}</td>
-          <td class="is-revenue is-num">${escapeHtml(metric === 'revenue' ? formatInteger(period.quantity || 0) : formatCurrency(period.revenue || 0))}</td>
-        </tr>
-      `);
-    });
-    refs.body.innerHTML = rows.join('');
-
-    const byVolume = volumeTotals(data, metric);
-    refs.foot.innerHTML = `
+    refs.body.innerHTML = rows.map((row) => `
       <tr>
-        <th class="is-period" colspan="2">Grand total</th>
-        ${volumes.map((volume) => `<td class="is-num">${escapeHtml(formatMetric(byVolume[volume.key] || 0))}</td>`).join('')}
-        <td class="is-total is-num">${escapeHtml(formatMetric(data.totals?.[metric] || 0))}</td>
-        <td class="is-revenue is-num">${escapeHtml(metric === 'revenue' ? formatInteger(data.totals?.quantity || 0) : formatCurrency(data.totals?.revenue || 0))}</td>
+        <th class="is-flavor" scope="row"><a class="product-flavor-drill-link" href="${escapeHtml(analyticsHref('flavor', row.key))}" title="Open complete ${escapeHtml(row.label)} analytics">${escapeHtml(row.label)}</a></th>
+        ${volumes.map((volume) => {
+          const value = Number(row.cells[volume.key]?.[metric] || 0);
+          const fill = Math.max(value > 0 ? 1.5 : 0, Math.min(100, (value / maximumCell) * 100));
+          const title = `${row.label} · ${volume.label} · ${formatMetric(value)}`;
+          return value === 0
+            ? '<td class="is-value is-zero"><span class="pp-muted">—</span></td>'
+            : `<td class="is-value" style="--cell-fill:${fill.toFixed(1)}%"><a class="product-flavor-cell-link pp-cell-link" href="${escapeHtml(analyticsHref('sku', row.key, volume.key))}" title="${escapeHtml(title)}"><span class="pp-cell-bar" aria-hidden="true"><i></i></span><span class="pp-cell-value">${escapeHtml(formatMetric(value))}</span></a></td>`;
+        }).join('')}
+        <td class="is-total is-num">${escapeHtml(formatMetric(row[metric]))}</td>
       </tr>
-    `;
+    `).join('');
+    if (refs.sheetFootnote) {
+      const total = rows.reduce((sum, row) => sum + row[metric], 0);
+      refs.sheetFootnote.textContent = `${formatInteger(rows.length)} flavour${rows.length === 1 ? '' : 's'} × ${formatInteger(volumes.length)} size${volumes.length === 1 ? '' : 's'} · ${metric === 'revenue' ? formatCompactCurrency(total) : `${formatInteger(total)} units`}${hasSales ? '' : ' · no sales yet'}`;
+    }
   };
 
   // Stacked bars per period: the top five flavours in the deep palette by order, the rest in grey.
@@ -247,15 +219,21 @@
       });
       return { label: period.label || period.key, values, total: Object.values(values).reduce((sum, value) => sum + value, 0) };
     });
-    refs.chartSub.textContent = `${hasOthers ? 'Top five flavours and the rest' : 'Every flavour'} · ${dateLabel(state.data.start_date || state.startDate)} – ${dateLabel(state.data.end_date || state.endDate)}`;
+    refs.chartSub.textContent = `${hasOthers ? 'Top five flavours and the rest' : 'Every flavour'}, ${periodPhrase()}`;
     refs.chartLegend.innerHTML = series.map((item) => `<span><i style="background:${item.color}"></i>${escapeHtml(item.label)}</span>`).join('');
-    const peak = Math.max(1, ...columns.map((column) => column.total));
+    if (!columns.some((column) => column.total > 0)) {
+      refs.chartLegend.innerHTML = '';
+      refs.chart.innerHTML = `<div class="ed-empty pp-chart-empty"><strong>No sales ${escapeHtml(periodPhrase())}</strong><span>Try a wider period or All time.</span></div>`;
+      chartModel = null;
+      return;
+    }
+    const peak = Math.max(metric === 'revenue' ? 1 : 2, ...columns.map((column) => column.total));
     const rawStep = peak / 2;
     const magnitude = 10 ** Math.floor(Math.log10(rawStep));
     const step = [1, 2, 2.5, 5, 10].map((factor) => factor * magnitude).find((candidate) => candidate >= rawStep) || rawStep;
     const maximum = step * 2;
-    const tick = (value) => (metric === 'revenue' ? `Rp ${new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(value)}` : new Intl.NumberFormat('en-US', { notation: value >= 10000 ? 'compact' : 'standard', maximumFractionDigits: 1 }).format(value));
-    const every = Math.max(1, Math.ceil(columns.length / Math.max(3, Math.min(12, Math.floor((refs.chart.clientWidth - 44) / 48)))));
+    const tick = (value) => (metric === 'revenue' ? `Rp ${new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(value)}` : new Intl.NumberFormat('en-US', { notation: value >= 1000 ? 'compact' : 'standard', maximumFractionDigits: 1 }).format(value));
+    const every = Math.max(1, Math.ceil(columns.length / Math.max(3, Math.min(14, Math.floor((refs.chart.clientWidth - 44) / 48)))));
     chartModel = { columns, series, metric };
     refs.chart.style.setProperty('--pp-cols', String(columns.length));
     refs.chart.innerHTML = `
@@ -335,6 +313,7 @@
       if (requestId !== state.requestId) return;
       state.data = payload;
       renderSheet();
+      if (refs.export) refs.export.disabled = !payload.periods?.length;
       setStatus(`Updated ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`);
     } catch (error) {
       if (requestId !== state.requestId) return;
@@ -343,6 +322,8 @@
       refs.empty.querySelector('strong').textContent = 'Could not load the breakdown';
       refs.empty.querySelector('p').textContent = error?.message || 'Please try again.';
       setStatus('Sales unavailable', 'error');
+      if (refs.export) refs.export.disabled = true;
+      if (refs.sheetFootnote) refs.sheetFootnote.textContent = 'Sales unavailable';
     }
   };
 
@@ -398,7 +379,7 @@
         const current = isoDate(new Date());
         state.startDate = state.scope === 'today' ? current : state.scope === 'month' ? `${current.slice(0, 7)}-01` : `${current.slice(0, 4)}-01-01`;
         state.endDate = current;
-        state.grain = state.scope === 'year' ? 'month' : 'day';
+        state.grain = state.scope === 'year' ? 'week' : 'day';
         setActiveButton(refs.grainButtons, 'grain', state.grain);
       }
       await loadBreakdown();

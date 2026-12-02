@@ -1,13 +1,5 @@
 /* Affiliate performance (Executive Dashboard 4.0). Charts come from growth-charts.js: drawn once per
    data, size or theme change; hover only moves a guide line and the tooltip. */
-const SOURCE_LABELS = {
-  youtube: 'YouTube',
-  facebook: 'Facebook',
-  instagram: 'Instagram',
-  tiktok: 'TikTok',
-  unknown: 'Unknown'
-};
-
 const METRIC_LABELS = {
   views: 'Views over time',
   order_now_clicks: 'Order Now clicks over time',
@@ -20,12 +12,12 @@ const METRIC_UNITS = {
   checkout_clicks: 'checkouts'
 };
 
-// The trend always shows the Total line (a single measure, drawn in ink) with the product lines in the palette.
+// One line per product line, in the palette (Bubur p1, Jamu p3), as on the board.
 const AFFILIATE_TREND_SERIES = {
-  total: { label: 'Total', color: '--ed-ink' },
   bubur: { label: 'Bubur', color: '--ed-p1' },
-  jamu: { label: 'Jamu', color: '--ed-p2' }
+  jamu: { label: 'Jamu', color: '--ed-p3' }
 };
+const MEASURE_NAMES = { views: 'Views', order_now_clicks: 'Order Now', checkout_clicks: 'Checkouts' };
 
 const PRODUCT_CART_SERIES = {
   bubur: { label: 'Bubur' },
@@ -34,27 +26,13 @@ const PRODUCT_CART_SERIES = {
 
 const DASHBOARD_TIMEZONE = 'Asia/Jakarta';
 
-const formatSeconds = (seconds) => {
-  if (!Number.isFinite(seconds) || seconds <= 0) return '0s';
-  if (seconds < 60) return `${Math.round(seconds)}s`;
-  const minutes = Math.floor(seconds / 60);
-  const remaining = Math.round(seconds % 60);
-  return `${minutes}m ${remaining}s`;
-};
-
 const escapeHtml = (value) => String(value)
   .replace(/&/g, '&amp;')
   .replace(/</g, '&lt;')
   .replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;');
 
-const toTitleCase = (value) => {
-  const normalized = String(value || '').toLowerCase();
-  return SOURCE_LABELS[normalized] || normalized.replace(/\b\w/g, (char) => char.toUpperCase());
-};
-
 const formatNumber = (value) => Number(value || 0).toLocaleString('id-ID');
-const formatMetricValue = (metric, value) => `${formatNumber(value)} ${METRIC_UNITS[metric] || ''}`.trim();
 
 document.addEventListener('DOMContentLoaded', () => {
   const root = document.querySelector('[data-affiliate-dashboard]');
@@ -62,8 +40,8 @@ document.addEventListener('DOMContentLoaded', () => {
   if (!root || !charts) return;
 
   const state = {
-    timeframe: '24h',
-    metric: 'views',
+    timeframe: '30d',
+    metric: 'checkout_clicks',
     series: 'both',
     affiliateCode: '',
     affiliates: [],
@@ -81,21 +59,18 @@ document.addEventListener('DOMContentLoaded', () => {
   const affiliatesEndpoint = root.dataset.affiliatesEndpoint || './affiliates.php';
   const liveEndpoint = root.dataset.liveEndpoint || './live/';
   const $ = (selector) => document.querySelector(selector);
-  const summaryViews = $('[data-summary-total-views]');
-  const summaryOrderClicks = $('[data-summary-order-clicks]');
   const summaryCheckoutClicks = $('[data-summary-checkout-clicks]');
-  const summaryTimeSpent = $('[data-summary-time-spent]');
   const trendCanvas = $('[data-trend-chart]');
   const hourCanvas = $('[data-hour-chart]');
   const topList = $('[data-top-affiliates]');
   const topMeta = $('[data-top-meta]');
   const topFoot = $('[data-top-foot]');
   const productCartRundown = $('[data-product-cart-rundown]');
-  const productCartMeta = $('[data-product-cart-meta]');
+  const productCartFoot = $('[data-product-cart-foot]');
   const lastUpdated = $('[data-last-updated]');
   const trendTitle = $('[data-trend-title]');
   const trendMeta = $('[data-trend-meta]');
-  const hourMeta = $('[data-hour-meta]');
+  const hourLegend = $('[data-hour-legend]');
   const timeframeButtons = document.querySelectorAll('[data-timeframe]');
   const metricButtons = document.querySelectorAll('[data-metric]');
   const seriesButtons = document.querySelectorAll('[data-affiliate-series]');
@@ -113,7 +88,9 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   const getSelectedAffiliate = () => state.affiliates.find((affiliate) => affiliate.code === state.affiliateCode) || null;
-  const seriesVisible = (key) => key === 'total' || state.series === 'both' || state.series === key;
+  const seriesVisible = (key) => state.series === 'both' || state.series === key;
+  // Day labels on the trend: the day of the month ("3 Nov" -> "3"), every fifth day, as on the board.
+  const dayLabel = (label) => { const m = String(label || '').match(/^(\d{1,2})\b/); return m ? m[1] : String(label || ''); };
 
   /* ---------- charts ---------- */
   const trendLayout = { value: null };
@@ -123,8 +100,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const items = Array.isArray(state.data?.timeseries_by_product) ? state.data.timeseries_by_product : [];
     const series = Object.entries(AFFILIATE_TREND_SERIES)
       .filter(([key]) => seriesVisible(key))
-      .map(([key, config]) => ({ key, label: config.label, color: charts.token(config.color), width: key === 'total' ? 1.5 : 2, values: items.map((item) => Number(item[key]?.[state.metric] || 0)) }));
-    trendLayout.value = charts.lines(trendCanvas, { labels: items.map((item) => item.label || ''), series });
+      .map(([key, config]) => ({ key, label: config.label, color: charts.token(config.color), width: 2, values: items.map((item) => Number(item[key]?.[state.metric] || 0)) }));
+    const daily = items.length > 24 && items.every((item) => /^\d{1,2}\s/.test(String(item.label || '')));
+    trendLayout.value = charts.lines(trendCanvas, { labels: items.map((item) => (daily ? dayLabel(item.label) : item.label || '')), series, labelEvery: daily ? 5 : 0 });
     trendHover.reset();
   };
 
@@ -133,9 +111,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const hours = Array.from({ length: 24 }, (_, hour) => items.find((item) => Number(item.hour) === hour) || { hour });
     hourLayout.value = charts.bars(hourCanvas, {
       labels: hours.map((item) => String(item.hour).padStart(2, '0')),
-      stacks: [{ label: METRIC_UNITS[state.metric], color: charts.token('--ed-ink'), values: hours.map((item) => Number(item[state.metric] || 0)) }],
+      stacks: [{ label: METRIC_UNITS[state.metric], color: charts.token('--ed-p1'), values: hours.map((item) => Number(item[state.metric] || 0)) }],
       labelEvery: 6,
-      fill: 0.62
+      labelLast: true,
+      ticks: 2,
+      fill: 0.8,
+      maxBar: 40
     });
     hourHover.reset();
   };
@@ -146,13 +127,13 @@ document.addEventListener('DOMContentLoaded', () => {
     return {
       title: item.label || '',
       rows: Object.entries(AFFILIATE_TREND_SERIES).filter(([key]) => seriesVisible(key)).map(([key, config]) => ({
-        color: charts.token(config.color), label: config.label, value: formatNumber(item[key]?.[state.metric]), total: key === 'total'
+        color: charts.token(config.color), label: config.label, value: formatNumber(item[key]?.[state.metric])
       }))
     };
   });
   const hourHover = charts.hover(hourCanvas.parentElement, hourCanvas, () => hourLayout.value, (index) => {
     const item = (state.data?.hour_of_day || []).find((entry) => Number(entry.hour) === index) || {};
-    return { title: `${String(index).padStart(2, '0')}.00 – ${String(index).padStart(2, '0')}.59`, rows: [{ color: charts.token('--ed-ink'), label: METRIC_LABELS[state.metric].replace(' over time', ''), value: formatNumber(item[state.metric]) }] };
+    return { title: `${String(index).padStart(2, '0')}.00 – ${String(index).padStart(2, '0')}.59`, rows: [{ color: charts.token('--ed-p1'), label: MEASURE_NAMES[state.metric], value: formatNumber(item[state.metric]) }] };
   });
   const trendChart = charts.mount(trendCanvas, renderTrend);
   const hourChart = charts.mount(hourCanvas, renderHours);
@@ -183,15 +164,27 @@ document.addEventListener('DOMContentLoaded', () => {
     const items = normalizeProductCartItems(productCart);
     const checkouts = productCheckouts();
     const total = Number(productCart?.total_cart_events) || items.reduce((sum, item) => sum + item.count, 0);
-    const sourceMetric = String(productCart?.source_metric || 'add_to_cart_events');
-    if (productCartMeta) productCartMeta.textContent = total > 0 ? `${formatNumber(total)} ${sourceMetric === 'order_now_clicks' ? 'cart intents' : 'cart adds'}` : '';
+    if (productCartFoot) productCartFoot.textContent = total > 0 ? `${items.length} products` : '';
     if (total <= 0) {
       productCartRundown.innerHTML = `<tr class="g-empty-row"><td colspan="4"><div class="g-table-empty"><strong>No cart adds</strong><span>${escapeHtml(emptyMessage)}</span></div></td></tr>`;
       return;
     }
-    productCartRundown.innerHTML = items.map((item) => {
+    // The board's sortable headers: a click sorts by that column, a second click flips it.
+    const rows = items.map((item) => {
       const checkedOut = checkouts[item.key] || 0;
-      const rate = item.count > 0 ? Math.round((checkedOut / item.count) * 100) : null;
+      return { ...item, checkedOut, rate: item.count > 0 ? Math.round((checkedOut / item.count) * 100) : null };
+    });
+    const sortKey = state.cartSort?.key || '';
+    const dir = state.cartSort?.dir || 1;
+    const value = (row) => ({ label: String(row.label || '').toLowerCase(), added: row.count, checked: row.checkedOut, rate: row.rate ?? -1 }[sortKey]);
+    if (sortKey) rows.sort((a, b) => (value(a) > value(b) ? 1 : value(a) < value(b) ? -1 : 0) * (sortKey === 'label' ? dir : -dir));
+    document.querySelectorAll('[data-cart-head] th').forEach((th) => {
+      const key = th.querySelector('[data-sort]')?.dataset.sort;
+      th.setAttribute('aria-sort', key && key === sortKey ? ((dir > 0) === (key === 'label') ? 'ascending' : 'descending') : 'none');
+    });
+    productCartRundown.innerHTML = rows.map((item) => {
+      const checkedOut = item.checkedOut;
+      const rate = item.rate;
       return `
       <tr data-product-key="${escapeHtml(item.key)}">
         <td><strong>${escapeHtml(item.label)}</strong></td>
@@ -201,6 +194,14 @@ document.addEventListener('DOMContentLoaded', () => {
       </tr>`;
     }).join('');
   };
+
+  document.querySelector('[data-cart-head]')?.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-sort]');
+    if (!button) return;
+    const key = button.dataset.sort;
+    state.cartSort = { key, dir: state.cartSort?.key === key ? -(state.cartSort.dir || 1) : 1 };
+    renderProductCartRundown(state.data?.product_cart, state.error ? `Could not load: ${state.error}` : undefined);
+  });
 
   const syncAffiliateSelect = () => {
     if (!affiliateSelect) return;
@@ -237,11 +238,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const boardRow = () => (state.board?.affiliates || []).find((row) => row.code === state.affiliateCode) || null;
 
   const setSummary = (summary) => {
-    const loadingText = state.loading ? '–' : '0';
-    summaryViews.textContent = summary ? formatNumber(summary.total_views) : loadingText;
-    summaryOrderClicks.textContent = summary ? formatNumber(summary.order_now_clicks) : loadingText;
-    summaryCheckoutClicks.textContent = summary ? formatNumber(summary.checkout_clicks) : loadingText;
-    summaryTimeSpent.textContent = summary ? formatSeconds(Number(summary.avg_time_spent_seconds || 0)) : (state.loading ? '–' : '0s');
+    summaryCheckoutClicks.textContent = summary ? formatNumber(summary.checkout_clicks) : (state.loading ? '–' : '0');
   };
 
   // Board-level KPIs: comparison, revenue, activity and conversion from ?action=affiliate_leaderboard.
@@ -295,6 +292,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const best = board?.best_converting;
       setText('[data-kpi5-label]', 'Best converting');
       setText('[data-kpi5-value]', best ? (best.name || best.code) : '–');
+      $('[data-kpi5-value]')?.classList.toggle('is-long', String(best?.name || best?.code || '').length > 12);
       setText('[data-kpi5-meta]', best ? `${best.view_to_checkout_percent}% view to checkout` : (board ? `Needs ${board.meta?.best_converting_min_views || 20}+ views` : '\u00a0'));
     }
   };
@@ -318,7 +316,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const max = Math.max(1, ...top.map((row) => Number(row.checkout_clicks || 0)));
     topList.innerHTML = top.map((row) => `
       <li class="${row.code === state.affiliateCode ? 'is-selected' : ''}">
-        <button type="button" class="g-top-row" data-top-select="${escapeHtml(row.code)}" aria-pressed="${row.code === state.affiliateCode}">
+        <button type="button" class="g-top-row" data-top-select="${escapeHtml(row.code)}" aria-pressed="${row.code === state.affiliateCode}" title="${escapeHtml(row.name || row.code)} · ${formatNumber(row.checkout_clicks)} checkouts">
           <span class="g-top-name">${escapeHtml(row.name || row.code)}</span>
           <span class="g-top-bar" aria-hidden="true"><i style="width:${Math.max(row.checkout_clicks ? 3 : 0, (Number(row.checkout_clicks || 0) / max) * 100)}%"></i></span>
           <b>${formatNumber(row.checkout_clicks)}</b>
@@ -327,7 +325,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const rest = rows.slice(5);
     const totalCheckouts = Number(state.board.totals?.checkout_clicks || 0);
     const restCheckouts = rest.reduce((sum, row) => sum + Number(row.checkout_clicks || 0), 0);
-    if (topFoot) topFoot.textContent = rest.length ? `${rest.length} more affiliate${rest.length === 1 ? '' : 's'} · ${totalCheckouts ? Math.round((restCheckouts / totalCheckouts) * 100) : 0}% of checkouts` : '';
+    if (topFoot) topFoot.textContent = rest.length ? `${formatNumber(rest.length)} more affiliate${rest.length === 1 ? '' : 's'} · ${totalCheckouts ? Math.round((restCheckouts / totalCheckouts) * 100) : 0}%` : '';
   };
 
   const renderAll = () => {
@@ -340,7 +338,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (trendTitle) trendTitle.textContent = METRIC_LABELS[state.metric] || 'Trend over time';
     if (trendMeta) trendMeta.textContent = state.error ? `Could not load: ${state.error}` : (state.affiliates.length ? `${scope}, ${timeframe}` : 'Add an affiliate to see performance');
     trendMeta?.classList.toggle('is-error', Boolean(state.error));
-    if (hourMeta) hourMeta.textContent = `${METRIC_LABELS[state.metric].replace(' over time', '')} by hour, Jakarta time`;
+    if (hourLegend) hourLegend.textContent = MEASURE_NAMES[state.metric];
     renderProductCartRundown(state.data?.product_cart, state.error ? `Could not load: ${state.error}` : undefined);
     syncControls();
     trendChart.draw();
@@ -437,14 +435,14 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   timeframeButtons.forEach((button) => button.addEventListener('click', () => {
-    state.timeframe = button.dataset.timeframe || '24h';
+    state.timeframe = button.dataset.timeframe || '30d';
     syncControls();
     state.board = null;
     loadDashboard();
     loadBoard();
   }));
   metricButtons.forEach((button) => button.addEventListener('click', () => {
-    state.metric = button.dataset.metric || 'views';
+    state.metric = button.dataset.metric || 'checkout_clicks';
     renderAll();
   }));
   seriesButtons.forEach((button) => button.addEventListener('click', () => {

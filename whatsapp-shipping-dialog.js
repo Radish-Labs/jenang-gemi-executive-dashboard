@@ -25,20 +25,20 @@
           <p class="whatsapp-shipping-dialog-copy" data-shipping-copy></p>
         </div>
       </div>
-      <label class="whatsapp-shipping-dialog-field ed-sales-drop" data-shipping-drop>
+      <label class="whatsapp-shipping-dialog-field ed-sales-drop is-dialog" data-shipping-drop>
         <input type="file" name="label" accept=".pdf,application/pdf" data-shipping-label>
-        <span class="ed-sales-drop-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg></span>
+        <span class="ed-sales-drop-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path data-shipping-icon d="M12 16V5M8 9l4-4 4 4M5 15v4h14v-4"/></svg></span>
         <span class="ed-sales-drop-copy"><strong data-shipping-label-name>Shipping label PDF</strong><small data-shipping-label-hint></small></span>
-        <span class="ed-sales-drop-btn" aria-hidden="true">Choose</span>
+        <span class="ed-sales-drop-btn" aria-hidden="true" data-shipping-drop-btn>Choose</span>
       </label>
       <label class="whatsapp-shipping-dialog-field ed-sales-field">
         <span>Shipping cost</span>
-        <span class="ed-sales-money"><b>Rp</b><input class="ed-sales-bare" type="number" name="shipping_cost" min="0" max="99999999999999" step="1" inputmode="numeric" data-shipping-cost></span>
+        <span class="ed-sales-money is-right"><b>Rp</b><input class="ed-sales-bare mono" type="number" name="shipping_cost" min="0" max="99999999999999" step="1" inputmode="numeric" data-shipping-cost></span>
         <small>Added to the customer total and printed on the invoice. Use 0 for free shipping.</small>
       </label>
       <p class="admin-form-error ed-sales-alert" data-shipping-error role="alert" hidden></p>
       <div class="whatsapp-shipping-dialog-actions admin-modal-actions">
-        <button type="button" class="admin-link-btn" data-shipping-cancel>Cancel</button>
+        <button type="button" class="admin-link-btn whatsapp-shipping-close" data-shipping-cancel>Cancel</button>
         <button type="button" class="admin-ghost-btn" data-shipping-save>Save, keep queued</button>
         <button type="button" class="admin-primary-btn whatsapp-queue-send" data-shipping-send>Save and send to Store Ops</button>
       </div>
@@ -52,7 +52,7 @@
    * order, and `error` carries a Store Ops send failure that happened after
    * the label and cost were already saved.
    */
-  window.openWhatsappShippingDialog = ({ endpoint, order }) => new Promise((resolve) => {
+  window.openWhatsappShippingDialog = ({ endpoint, order, focusSend = false }) => new Promise((resolve) => {
     const node = build();
     const labelInput = node.querySelector('[data-shipping-label]');
     const costInput = node.querySelector('[data-shipping-cost]');
@@ -63,17 +63,25 @@
     let result = { saved: false, error: '' };
 
     node.querySelector('[data-shipping-order-id]').textContent = order.order_id;
-    node.querySelector('[data-shipping-copy]').innerHTML = `Queued order · Store Ops can’t see <span class="mono">${escapeHtml(order.order_id)}</span> until it is sent.`;
+    node.querySelector('[data-shipping-copy]').textContent = 'Queued order · Store Ops can’t see it until it is sent';
     const labelName = node.querySelector('[data-shipping-label-name]');
+    const labelHint = node.querySelector('[data-shipping-label-hint]');
+    const dropButton = node.querySelector('[data-shipping-drop-btn]');
+    const icon = node.querySelector('[data-shipping-icon]');
+    const sendButton = node.querySelector('[data-shipping-send]');
     const drop = node.querySelector('[data-shipping-drop]');
+    const kilobytes = (size) => `${Math.max(1, Math.round(Number(size || 0) / 1024)).toLocaleString('id-ID')} KB`;
+    // Board: an empty drop asks for the PDF; once there is one it names the file and offers Replace.
     const showFile = () => {
       const file = labelInput.files?.[0];
-      labelName.textContent = file ? file.name : (hasLabel ? 'Replace the shipping label' : 'Shipping label PDF');
-      drop.classList.toggle('is-chosen', Boolean(file));
+      const attached = Boolean(file) || hasLabel;
+      labelName.textContent = file ? file.name : (hasLabel ? (order.label_original_name || 'shipping-label.pdf') : 'Shipping label PDF');
+      labelHint.textContent = file ? `PDF attached · ${kilobytes(file.size)}` : (hasLabel ? 'PDF attached' : 'Needed before the order can be sent · 10 MB max');
+      dropButton.textContent = attached ? 'Replace' : 'Choose';
+      icon.setAttribute('d', attached ? 'M7 3h7l4 4v14H7zM14 3v5h5' : 'M12 16V5M8 9l4-4 4 4M5 15v4h14v-4');
+      drop.classList.toggle('is-chosen', attached);
+      sendButton.disabled = !attached;
     };
-    node.querySelector('[data-shipping-label-hint]').textContent = hasLabel
-      ? `Current label: ${order.label_original_name || 'shipping-label.pdf'} · choose a PDF only to replace it`
-      : 'PDF · maximum 10 MB · needed before the order can be sent';
     labelInput.value = '';
     showFile();
     costInput.value = String(Math.round(Number(order.shipping_cost || 0)));
@@ -117,6 +125,7 @@
         busy = false;
         trigger?.classList.remove('is-loading');
         buttons.forEach((button) => { button.disabled = false; });
+        showFile();
       }
     };
 
@@ -144,6 +153,6 @@
       resolve(result);
     }, { once: true });
     node.showModal();
-    (hasLabel ? costInput : labelInput).focus();
+    (focusSend && hasLabel ? sendButton : hasLabel ? costInput : labelInput).focus();
   });
 })();

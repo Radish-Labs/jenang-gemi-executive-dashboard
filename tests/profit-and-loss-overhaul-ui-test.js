@@ -6,18 +6,24 @@ const root = path.resolve(__dirname, '..');
 const page = fs.readFileSync(path.join(root, 'profit-and-loss/index.php'), 'utf8');
 const script = fs.readFileSync(path.join(root, 'profit-and-loss/pnl.js'), 'utf8');
 const styles = fs.readFileSync(path.join(root, 'profit-and-loss/pnl.css'), 'utf8');
+const finance = fs.readFileSync(path.join(root, 'ed4/pages-finance.css'), 'utf8');
 
-assert.match(page, /data-pnl-bottom-period/, 'The page must lead with the period-aware bottom line.');
-assert.match(page, /data-pnl-retention-ring/, 'The bottom line must include the animated retention ring.');
-assert.match(page, /data-pnl-composition/, 'The page must show how every rupiah was used.');
+// 4.0 board: KPI cards (Revenue, Gross profit, Operating costs, Net profit) lead the page.
+assert.match(page, /class="ed-kpis pnl-totals"/, 'The page must lead with the four KPI cards.');
+for (const hook of ['data-pnl-revenue-total', 'data-pnl-gross-total', 'data-pnl-cost-total', 'data-pnl-net-profit']) assert.match(page, new RegExp(hook), `The KPI row must keep ${hook}.`);
+assert.match(page, /data-pnl-bottom-period/, 'The tab row must keep a live status note for loading and errors.');
+assert.match(page, /data-pnl-expense-composition/, 'The statement must show what consumed profit as a donut.');
+assert.match(page, /data-pnl-trend/, 'The statement must show net profit by month.');
 assert.match(page, /data-pnl-tab="statement"/, 'The statement tab must remain available.');
 assert.match(page, /data-pnl-tab="monthly"/, 'Monthly performance must remain available.');
 assert.match(page, /data-pnl-tab="allocation"/, 'Profit allocation must remain available.');
 assert.match(page, /href="\.\/expense-settings\/"/, 'Expense category management must remain a separate page.');
 assert.doesNotMatch(page, /class="pnl-kpis"/, 'The redesign must not restore the top KPI card row.');
 
-assert.match(script, /const animateRetentionRing/, 'The profit ring must animate when data loads.');
-assert.match(script, /\.animate\(/, 'The chart renderer must use motion rather than static redraws.');
+assert.match(script, /const setDonutActive/, 'Hovering a donut slice or legend row must highlight it.');
+assert.match(script, /const setBarActive/, 'Hovering a month in the bars must show its tooltip.');
+assert.match(script, /requestAnimationFrame\(\(\) => box\.querySelectorAll\('\.pnl-donut-slice'\)/, 'Donut slices must grow in rather than appear static.');
+assert.match(finance, /@keyframes pnl-grow-y/, 'Net profit bars must grow in.');
 assert.match(script, /const setActiveTab/, 'The redesign must provide working panel navigation.');
 assert.match(script, /netProfit: revenue - productCosts - packingCosts - opex/, 'The production P&L arithmetic must remain unchanged.');
 assert.match(script, /pnl_summary/, 'The existing Accounting P&L summary source must remain connected.');

@@ -62,7 +62,7 @@ $jsVersion = $buildVersion . '-' . (string) @filemtime(__DIR__ . '/product-analy
                 </div>
                 <div class="admin-topbar-actions" data-admin-home-chrome>
                     <span class="pp-status product-analytics-status" data-load-status aria-live="polite"><i aria-hidden="true"></i><span>Loading…</span></span>
-                    <a class="ed-frame-btn" href="../product-flavors/?product=<?php echo urlencode($product); ?>" data-flavour-sheet><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M10 4v16"/></svg><span>Flavour × size sheet</span></a>
+                    <a class="ed-frame-btn is-text" href="../product-flavors/?product=<?php echo urlencode($product); ?>" data-flavour-sheet><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M10 4v16"/></svg><span>Flavour × size sheet</span></a>
                     <button type="button" class="ed-frame-btn product-analytics-export" data-export><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5M5 19.5h14"/></svg><span>Export</span></button>
                     <?php render_admin_topbar_action_buttons(); ?>
                 </div>
@@ -82,7 +82,8 @@ $jsVersion = $buildVersion . '-' . (string) @filemtime(__DIR__ . '/product-analy
                         <label class="pp-inline-field"><span>To</span><input type="date" data-end-date required></label>
                         <button type="submit" class="admin-primary-btn">Apply</button>
                     </form>
-                    <span class="pp-controls-note" data-page-subtitle>Loading the complete product history and sales mix…</span>
+                    <span class="ed-sr" data-page-subtitle>Loading the complete product history and sales mix…</span>
+                    <span class="pp-compare-pill" data-compare-pill hidden></span>
                 </section>
 
                 <div class="pp-analytics-content product-analytics-content" data-content hidden>
@@ -93,7 +94,7 @@ $jsVersion = $buildVersion . '-' . (string) @filemtime(__DIR__ . '/product-analy
                         <section class="pp-card pp-chart-card product-analytics-hero" aria-labelledby="sales-history-title">
                             <div class="pp-card-head">
                                 <div>
-                                    <h2 id="sales-history-title">Monthly sales pace</h2>
+                                    <h2 id="sales-history-title">Units by month</h2>
                                     <p data-chart-eyebrow>Actual + run rate</p>
                                 </div>
                                 <span class="pp-grow"></span>
@@ -114,12 +115,12 @@ $jsVersion = $buildVersion . '-' . (string) @filemtime(__DIR__ . '/product-analy
                             <div class="pp-card-head">
                                 <div>
                                     <h2 id="compare-title">Compare with</h2>
-                                    <p class="product-analytics-compare-context">Compare <b data-compare-primary><?php echo htmlspecialchars($productLabel, ENT_QUOTES); ?></b> with any product, then narrow by flavour or size. Both use the same dates.</p>
+                                    <p class="product-analytics-compare-context">Pick any product, then narrow by flavour or size<b data-compare-primary hidden><?php echo htmlspecialchars($productLabel, ENT_QUOTES); ?></b></p>
                                 </div>
                             </div>
                             <div class="pp-compare-fields product-analytics-compare-fields">
                                 <label class="pp-field"><span>Product</span><select data-compare-product disabled><option value="">Loading products…</option></select></label>
-                                <label class="pp-field"><span>Flavour</span><select data-compare-flavor disabled><option value="">All flavors</option></select></label>
+                                <label class="pp-field"><span>Flavour</span><select data-compare-flavor disabled><option value="">All flavours</option></select></label>
                                 <label class="pp-field"><span>Size</span><select data-compare-volume disabled><option value="">All sizes</option></select></label>
                             </div>
                             <p class="pp-compare-message product-analytics-compare-message" data-compare-message aria-live="polite"></p>
@@ -130,7 +131,6 @@ $jsVersion = $buildVersion . '-' . (string) @filemtime(__DIR__ . '/product-analy
                         </section>
                     </div>
 
-                    <p class="pp-mix-context product-analytics-mix-context" data-mix-context hidden></p>
                     <section class="pp-mix product-analytics-grid" aria-label="Sales mix breakdowns">
                         <article class="pp-card pp-donut-card product-analytics-panel">
                             <div class="pp-card-head"><div><h2>Flavours</h2><p data-mix-sub="flavor">Share of units</p></div></div>
@@ -141,16 +141,8 @@ $jsVersion = $buildVersion . '-' . (string) @filemtime(__DIR__ . '/product-analy
                             <div class="pp-donut-body product-analytics-ranking" data-volume-breakdown></div>
                         </article>
                         <article class="pp-card pp-donut-card product-analytics-panel">
-                            <div class="pp-card-head"><div><h2>Shopee &amp; TikTok by account</h2><p>Tokopedia sales are grouped under the TikTok platform family.</p></div></div>
+                            <div class="pp-card-head"><div><h2>Accounts</h2><p data-mix-sub="account" title="Each Shopee and TikTok account (Tokopedia counts under TikTok), then the other channels">Where it sells</p></div></div>
                             <div class="pp-donut-body product-analytics-ranking is-account-grid" data-account-breakdown></div>
-                        </article>
-                        <article class="pp-card pp-donut-card product-analytics-panel">
-                            <div class="pp-card-head"><div><h2>Platforms</h2><p>Where it sells</p></div></div>
-                            <div class="pp-donut-body product-analytics-ranking" data-platform-breakdown></div>
-                        </article>
-                        <article class="pp-card pp-donut-card product-analytics-panel">
-                            <div class="pp-card-head"><div><h2>Partners</h2><p>Who sells it</p></div></div>
-                            <div class="pp-donut-body product-analytics-ranking" data-partner-breakdown></div>
                         </article>
                     </section>
 
@@ -160,6 +152,8 @@ $jsVersion = $buildVersion . '-' . (string) @filemtime(__DIR__ . '/product-analy
                                 <h2 id="monthly-change-title">Monthly increase &amp; decrease</h2>
                                 <p data-history-note>The current month projection is separated from recorded sales.</p>
                             </div>
+                            <span class="pp-grow"></span>
+                            <button type="button" class="ed-btn is-small" data-export-both hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5M5 19.5h14"/></svg>Export both</button>
                         </div>
                         <div class="pp-table-wrap product-analytics-table-scroll">
                             <table class="pp-table pp-history-table">
@@ -167,6 +161,7 @@ $jsVersion = $buildVersion . '-' . (string) @filemtime(__DIR__ . '/product-analy
                                 <tbody data-history-body></tbody>
                             </table>
                         </div>
+                        <div class="pp-card-foot" data-history-foot hidden></div>
                     </section>
                 </div>
 

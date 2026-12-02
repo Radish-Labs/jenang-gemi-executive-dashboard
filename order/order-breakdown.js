@@ -18,11 +18,10 @@ if (root) {
     gp: root.querySelector('[data-order-gp]'),
     gross: root.querySelector('[data-order-gross]'),
     fees: root.querySelector('[data-order-fees]'),
-    margin: root.querySelector('[data-order-margin]'),
+    itemsSub: root.querySelector('[data-order-items-sub]'),
     coverage: root.querySelector('[data-order-coverage]'),
     itemCount: root.querySelector('[data-order-item-count]'),
     items: root.querySelector('[data-order-items]'),
-    timelineSummary: root.querySelector('[data-order-timeline-summary]'),
     timeline: root.querySelector('[data-order-timeline]'),
     facts: root.querySelector('[data-order-facts]')
   };
@@ -41,26 +40,24 @@ if (root) {
   const money = (value, currency = 'IDR') => new Intl.NumberFormat('id-ID', {
     style: 'currency', currency: currency || 'IDR', maximumFractionDigits: 0
   }).format(Number(value || 0));
+  const sentence = (value, fallback = 'Not supplied') => {
+    const text = String(value || '').trim().replaceAll('_', ' ').toLowerCase();
+    return text ? text.charAt(0).toUpperCase() + text.slice(1) : fallback;
+  };
+  const dayKey = (date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(date);
+  const clock = (date) => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Jakarta' }).format(date).replace(':', '.');
+  const day = (date) => new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', timeZone: 'Asia/Jakarta' }).format(date).replace('Sept', 'Sep');
+  // "02 Dec 10.41", or just "10.41" when the previous milestone was the same day.
+  const shortWhen = (date, previous) => (previous && dayKey(previous) === dayKey(date) ? clock(date) : `${day(date)} ${clock(date)}`);
   const dateTime = (value) => {
     const date = new Date(value || '');
     return Number.isNaN(date.getTime()) ? 'Not supplied' : new Intl.DateTimeFormat('en-GB', {
       dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta'
-    }).format(date);
+    }).format(date).replace(/(\d{2}):(\d{2})$/, '$1.$2');
   };
-  const timelineIcon = (kind) => {
-    const icons = {
-      order: '<svg viewBox="0 0 24 24"><path d="M5 7h14l-1 12H6L5 7Z"/><path d="M9 7V5a3 3 0 0 1 6 0v2"/></svg>',
-      payment: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h3"/></svg>',
-      arranged: '<svg viewBox="0 0 24 24"><path d="M3 6h11v11H3zM14 10h4l3 3v4h-7z"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg>',
-      pickup_window: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="M12 13v4l3 1"/></svg>',
-      deadline: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v6l4 2"/></svg>',
-      pickup_confirmed: '<svg viewBox="0 0 24 24"><path d="M3 6h11v11H3zM14 10h4l3 3v4h-7z"/><path d="m6 11 2 2 4-4"/><circle cx="18" cy="18" r="2"/></svg>',
-      funds: '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></svg>',
-      event: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg>'
-    };
-    return icons[String(kind || '').toLowerCase()] || icons.event;
-  };
-
+  const companyOf = (accountKey) => (/zero/i.test(String(accountKey || '')) ? 'ZERO' : /jenang|gemi|jg/i.test(String(accountKey || '')) ? 'Jenang Gemi' : '');
+  const platformLabel = (platform) => ({ shopee: 'Shopee', tiktok: 'TikTok', tokopedia: 'Tokopedia', website: 'Website', whatsapp: 'WhatsApp', partner: 'Partner' }[String(platform || '').toLowerCase()] || readable(platform, ''));
+  const costFrom = (source) => ({ sku_quarter_history: 'Quarter cost', sku_static_average: 'Average cost', none: 'No cost yet' }[String(source || 'none')] || readable(source, 'No cost yet'));
   const render = (payload) => {
     const order = payload.order || {};
     const financials = payload.financials || {};
@@ -76,26 +73,23 @@ if (root) {
       return Number.isNaN(date.getTime()) ? null : date;
     });
     const nextIndex = timelineDates.findIndex((date) => date && date.getTime() > now);
-    const completedCount = timelineDates.filter((date) => date && date.getTime() <= now).length;
-    const nextEvent = nextIndex >= 0 ? timeline[nextIndex] : null;
-    const progress = timeline.length ? Math.min(100, Math.max(0, (completedCount / timeline.length) * 100)) : 0;
 
     document.title = `${order.order_id || root.dataset.orderId} · Order breakdown`;
     refs.title.textContent = order.order_id || root.dataset.orderId;
-    refs.subtitle.textContent = [readable(order.platform, ''), order.account_key, dateTime(order.ordered_at)]
-      .filter(Boolean).join(' · ');
-    refs.status.textContent = readable(status);
+    refs.subtitle.textContent = '';
+    refs.subtitle.hidden = true;
+    refs.status.textContent = sentence(status);
+    refs.status.title = order.package_status ? `Package ${sentence(order.package_status).toLowerCase()}` : '';
     refs.status.classList.remove('is-good', 'is-bad', 'is-info');
     refs.status.dataset.tone = /cancel|fail|remove/.test(String(status).toLowerCase())
       ? 'danger'
-      : /fulfilled|delivered|completed|processed/.test(String(status).toLowerCase()) ? 'done' : 'neutral';
+      : /fulfilled|delivered|completed/.test(String(status).toLowerCase()) ? 'done' : 'neutral';
     refs.status.classList.toggle('is-bad', refs.status.dataset.tone === 'danger');
     refs.status.classList.toggle('is-good', refs.status.dataset.tone === 'done');
     const labelAvailable = Boolean(order.label_ready && order.label_url);
     refs.label.classList.toggle('is-available', labelAvailable);
     refs.label.setAttribute('aria-disabled', labelAvailable ? 'false' : 'true');
-    refs.label.querySelector('span').textContent = labelAvailable ? 'View label' : 'Label unavailable';
-    refs.label.setAttribute('aria-label', labelAvailable ? 'View label' : 'Label unavailable');
+    refs.label.title = labelAvailable ? 'Open the shipping label to print it again' : 'The label is not ready yet';
     if (labelAvailable) {
       refs.label.href = order.label_url;
       refs.label.target = '_blank';
@@ -119,68 +113,60 @@ if (root) {
     refs.cogs.textContent = `− ${money(financials.cogs, currency)}`;
     refs.packing.textContent = `− ${money(financials.packing_cost, currency)}`;
     refs.gp.textContent = money(financials.estimated_gross_profit, currency);
+    refs.gp.title = financials.gross_margin_percent === null || financials.gross_margin_percent === undefined ? '' : `${Number(financials.gross_margin_percent).toFixed(1)}% margin · net revenue − COGS − packing`;
     refs.gp.classList.toggle('is-negative', Number(financials.estimated_gross_profit || 0) < 0);
     refs.gp.classList.toggle('is-good', Number(financials.estimated_gross_profit || 0) > 0);
-    refs.margin.textContent = financials.gross_margin_percent === null
-      ? 'Net revenue − COGS − packing'
-      : `${Number(financials.gross_margin_percent).toFixed(1)}% estimated gross margin`;
-    refs.itemCount.textContent = `${physicalItems.toLocaleString('id-ID')} unit${physicalItems === 1 ? '' : 's'} · ${items.length.toLocaleString('id-ID')} line${items.length === 1 ? '' : 's'}`;
+    const skuCount = new Set(items.map((item) => item.sku || item.marketplace_sku || item.name)).size;
+    refs.itemCount.textContent = `${physicalItems.toLocaleString('id-ID')} item${physicalItems === 1 ? '' : 's'} · ${skuCount.toLocaleString('id-ID')} SKU${skuCount === 1 ? '' : 's'}`;
 
+    // Shown only when some cost is missing: the gross profit then leaves those costs out.
     const missingCogs = Number(coverage.cogs_missing_items || 0);
     const missingPacking = Number(coverage.packing_missing_items || 0);
     refs.coverage.className = `admin-order-cost-quality ed-sales-note ${coverage.complete ? 'is-complete is-good' : 'is-partial is-warn'}`;
-    refs.coverage.innerHTML = coverage.complete
-      ? '<i aria-hidden="true"></i><span><strong>Complete cost coverage.</strong> Every physical item has COGS and packing-cost coverage.</span>'
-      : `<i aria-hidden="true"></i><span><strong>Estimated GP has partial cost coverage.</strong> ${missingCogs.toLocaleString('id-ID')} item(s) missing COGS · ${missingPacking.toLocaleString('id-ID')} item(s) missing packing cost. Missing costs are treated as Rp0.</span>`;
+    refs.coverage.hidden = Boolean(coverage.complete);
+    refs.coverage.innerHTML = coverage.complete ? '' : `<i aria-hidden="true"></i><span><strong>Some costs are missing.</strong> ${missingCogs.toLocaleString('id-ID')} item(s) without COGS · ${missingPacking.toLocaleString('id-ID')} without packing cost, counted as Rp0.</span>`;
 
-    refs.items.innerHTML = items.length ? items.map((item) => `
+    const sources = new Set(items.filter((item) => !item.is_free_gift).map((item) => item.cogs_source || 'none'));
+    if (refs.itemsSub) refs.itemsSub.textContent = sources.size === 1 && sources.has('none') ? 'No cost recorded for these SKUs yet' : 'Unit price after vouchers, and COGS from each SKU’s cost history';
+    refs.items.innerHTML = items.length ? items.map((item) => {
+      const quantity = Number(item.quantity || 0);
+      const unit = (value) => (quantity > 0 ? Number(value || 0) / quantity : 0);
+      return `
       <tr class="admin-order-product">
-        <td class="is-product"><strong>${escapeHtml(item.name || 'Order item')}</strong><small><span class="mono">${escapeHtml(item.sku || item.marketplace_sku || 'SKU unavailable')}</span>${item.flavor ? ` · ${escapeHtml(item.flavor)}` : ''}</small>${item.is_free_gift ? '<small class="admin-order-product-note">Free gift · costs included with no attributed revenue</small>' : ''}</td>
-        <td class="is-num" data-label="Qty">${Number(item.quantity || 0).toLocaleString('id-ID')}</td>
-        <td class="is-num" data-label="Net revenue">${money(item.net_revenue, currency)}</td>
-        <td class="is-num" data-label="COGS">${money(item.cogs, currency)}</td>
-        <td class="is-num" data-label="Packing">${money(item.packing_cost, currency)}</td>
-        <td class="is-num is-total${Number(item.estimated_gross_profit || 0) < 0 ? ' is-negative' : ''}" data-label="Est. GP"><strong>${money(item.estimated_gross_profit, currency)}</strong></td>
-      </tr>`).join('') : '<tr class="ed-sales-empty-row"><td colspan="6"><div class="ed-sales-empty"><strong>No product lines are stored for this order yet.</strong><span>Lines appear once the order source sends them.</span></div></td></tr>';
-
-    refs.timelineSummary.innerHTML = `
-      <div class="admin-order-current-state">
-        <div><span>Current status</span><strong>${escapeHtml(readable(status))}</strong></div>
-      </div>
-      <div class="admin-order-next-state">
-        <span>${nextEvent ? 'Next milestone' : 'Next update'}</span>
-        <strong>${escapeHtml(nextEvent?.label || 'Waiting for source confirmation')}</strong>
-        <small>${nextEvent ? escapeHtml(dateTime(nextEvent.at)) : 'No later milestone has been supplied yet'}</small>
-      </div>
-      <div class="admin-order-progress" aria-label="${completedCount} of ${timeline.length} recorded milestones completed">
-        <span><strong>${completedCount}</strong> of ${timeline.length} milestones done</span>
-        <div><i style="--order-progress:${progress}%"></i></div>
-      </div>`;
+        <td class="is-sku" data-label="SKU"><span class="mono">${escapeHtml(item.sku || item.marketplace_sku || '—')}</span></td>
+        <td class="is-product">${escapeHtml(item.name || 'Order item')}${item.is_free_gift ? '<small class="admin-order-product-note">Free gift · cost with no revenue</small>' : ''}</td>
+        <td class="is-num" data-label="Qty">${quantity.toLocaleString('id-ID')}</td>
+        <td class="is-num" data-label="Price" title="${escapeHtml(`Net revenue ${money(item.net_revenue, currency)}`)}">${money(unit(item.net_revenue), currency)}</td>
+        <td class="is-num" data-label="COGS" title="${escapeHtml(`${money(item.cogs, currency)} for ${quantity.toLocaleString('id-ID')} · packing ${money(item.packing_cost, currency)} · gross profit ${money(item.estimated_gross_profit, currency)}`)}">${money(unit(item.cogs), currency)}</td>
+        <td class="is-muted" data-label="Cost from">${escapeHtml(costFrom(item.cogs_source))}</td>
+      </tr>`;
+    }).join('') : '<tr class="ed-sales-empty-row"><td colspan="6"><div class="ed-sales-empty"><strong>No product lines are stored for this order yet.</strong><span>Lines appear once the order source sends them.</span></div></td></tr>';
 
     refs.timeline.innerHTML = timeline.length ? timeline.map((event, index) => {
       const kind = String(event.kind || 'event').toLowerCase();
       const at = timelineDates[index];
       const scheduled = at && at.getTime() > now;
       const milestoneState = scheduled ? (index === nextIndex ? 'next' : 'upcoming') : 'done';
+      const previous = timelineDates.slice(0, index).reverse().find(Boolean);
+      const when = milestoneState === 'next' ? 'Next' : at ? shortWhen(at, previous) : '—';
       return `
         <li class="is-${escapeHtml(kind)} is-${milestoneState}">
-          <div class="admin-order-timeline-marker" aria-hidden="true">${timelineIcon(kind)}</div>
+          <div class="admin-order-timeline-marker" aria-hidden="true"></div>
           <div class="admin-order-timeline-copy">
             <strong>${escapeHtml(event.label || 'Order event')}</strong>
             ${event.note ? `<span>${escapeHtml(event.note)}</span>` : ''}
           </div>
-          <div class="admin-order-timeline-when"><time datetime="${escapeHtml(event.at || '')}">${escapeHtml(dateTime(event.at))}</time><b${milestoneState === 'done' ? ' class="ed-sr admin-sr-only"' : ''}>${milestoneState === 'done' ? 'Done' : milestoneState === 'next' ? 'Next' : 'Upcoming'}</b></div>
+          <div class="admin-order-timeline-when"><time datetime="${escapeHtml(event.at || '')}" title="${escapeHtml(at ? dateTime(event.at) : '')}">${escapeHtml(when)}</time>${milestoneState === 'done' ? '<b class="ed-sr admin-sr-only">Done</b>' : milestoneState === 'upcoming' ? '<b class="ed-sr admin-sr-only">Upcoming</b>' : ''}</div>
         </li>`;
-    }).join('') : '<li class="is-empty"><div class="admin-order-timeline-marker" aria-hidden="true">' + timelineIcon('event') + '</div><div class="admin-order-timeline-copy"><strong>No timeline facts stored</strong><span>The source has not supplied lifecycle timestamps yet.</span></div></li>';
+    }).join('') : '<li class="is-empty is-upcoming"><div class="admin-order-timeline-marker" aria-hidden="true"></div><div class="admin-order-timeline-copy"><strong>No timeline facts stored</strong><span>The source has not supplied lifecycle timestamps yet.</span></div><div class="admin-order-timeline-when"><time>—</time></div></li>';
 
+    const company = companyOf(order.account_key);
+    const updated = new Date(order.updated_at || '');
     const facts = [
+      ['Channel', [platformLabel(order.platform), company].filter(Boolean).join(' · ') || order.account_key || 'Not supplied'],
       ['Order ID', order.order_id],
-      ['Source', readable(order.platform)],
-      ['Account', order.account_key || 'Not supplied'],
-      ['Marketplace status', readable(order.status)],
-      ['Package status', readable(order.package_status)],
-      ['Courier', order.shipping_provider || 'Not supplied'],
-      ['Last data update', dateTime(order.updated_at)]
+      ['Courier', [order.shipping_provider, order.tracking_number].filter(Boolean).join(' · ') || 'Not supplied'],
+      ['Mirror', Number.isNaN(updated.getTime()) ? 'Not supplied' : `Updated ${dayKey(updated) === dayKey(new Date()) ? clock(updated) : `${day(updated)} ${clock(updated)}`}`]
     ];
     const history = order.customer_history;
     const ordinal = (value) => {
@@ -191,8 +177,8 @@ if (root) {
     const buyerHistory = history && Number(history.order_number) > 0 && !/cancel/i.test(String(order.status || ''))
       ? ` · ${ordinal(history.order_number)} order`
       : '';
-    if (order.customer?.name) facts.splice(3, 0, ['Buyer', `${order.customer.name}${buyerHistory}`]);
-    if (order.customer?.address) facts.splice(order.customer?.name ? 4 : 3, 0, ['Ship to', order.customer.address]);
+    if (order.customer?.name) facts.splice(2, 0, ['Buyer', `${order.customer.name}${buyerHistory}`]);
+    if (order.customer?.address) facts.splice(order.customer?.name ? 3 : 2, 0, ['Ship to', order.customer.address]);
     refs.facts.innerHTML = facts.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join('');
     const link = order.marketplace_link;
     if (refs.marketplaceLink) {

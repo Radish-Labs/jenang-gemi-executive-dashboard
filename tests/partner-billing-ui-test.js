@@ -20,7 +20,9 @@ for (const source of [nav, dashboard]) {
 }
 assert.match(notifications, /period_type === 'calendar_month'[\s\S]*'monthly'[\s\S]*'calendar-week'/, 'Payment notifications should name the partner-specific billing period.');
 assert.match(notifications, /Check proof of payment/, 'Payment notification helper copy should be explicit.');
-assert.match(notifications, /accept_dispute[\s\S]*Investigate/, 'Dispute notifications should offer Accept and Investigate.');
+// Notifications board: a row only opens the item; accepting or investigating happens inside it.
+assert.match(notifications, /disputeDetail[\s\S]*data-billing-adjust-form[\s\S]*data-billing-action="accept_dispute"/, 'An opened dispute should offer Accept and the investigation form.');
+assert.doesNotMatch(notifications, /admin-billing-quick-actions/, 'Notification rows carry no inline actions (Notifications board).');
 assert.match(notifications, /data-billing-adjust-price[\s\S]*Apply adjusted prices/, 'Investigation should expose every product price as an editable value.');
 assert.match(notifications, /Accept proposed prices[\s\S]*Reject dispute/, 'Price disputes should support accepting the proposal or rejecting it after investigation.');
 assert.match(billingApi, /adjust_dispute[\s\S]*jg_admin_partner_billing_adjust_dispute/, 'Admin price adjustments should flow through the authenticated billing API.');

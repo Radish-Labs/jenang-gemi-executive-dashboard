@@ -16,12 +16,12 @@ const expect = (condition, message) => {
 };
 
 expect(accountingHtml.includes('data-accounting-cash-flow-link'), 'Accounting must show a clickable cash-flow chart at the bottom of the page.');
-expect(accountingHtml.includes('Income received') && accountingHtml.includes('Costs paid'), 'The Accounting preview must explain both sides of cash flow.');
+expect(accountingHtml.includes('Money in') && accountingHtml.includes('Money out') && accountingHtml.includes('last 8 weeks') && accountingScript.includes('buildFlowWeeks'), 'The Accounting preview must show both sides of cash flow for the last 8 weeks.');
 expect(accountingScript.includes("buildUrl('cash_flow'"), 'The Accounting preview must use the canonical cash-flow report.');
 expect(accountingScript.includes('../cash-flow/?month='), 'The Accounting chart must open the full breakdown for the selected month.');
-expect(page.includes('data-cash-flow-month') && page.includes('data-cash-flow-year'), 'Cash Flow must provide explicit month and year controls.');
+expect(page.includes('data-cash-flow-month') && script.includes('monthNames[month - 1]} ${year}') && script.includes('for (let index = last.year * 12 + last.month - 1; index >= 2024 * 12'), 'Cash Flow must offer one month picker ("November 2026") covering every month back to 2024.');
 expect(page.includes('data-cash-flow-chart-axis'), 'The cash-flow chart must expose a readable value scale.');
-expect(page.includes('Every confirmed cash movement'), 'Cash Flow must provide a comprehensive transaction breakdown.');
+expect(page.includes('Every confirmed movement') && script.includes('PAGE_SIZE') && page.includes('data-cash-flow-page-text'), 'Cash Flow must provide a comprehensive, paged transaction breakdown.');
 expect(page.includes('data-cash-flow-filter') && page.includes('data-cash-flow-search'), 'The comprehensive ledger must be easy to filter and search.');
 expect(script.includes('state.report?.transactions') && script.includes('row.category') && script.includes('row.reference'), 'The ledger must expose transaction, category, and reference details.');
 expect(script.includes("['http:', 'https:'].includes(receiptUrl.protocol)"), 'Cash-flow receipt links must reject unsafe URL protocols.');

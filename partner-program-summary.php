@@ -28,6 +28,23 @@ function jg_partner_program_month_key(array $order): string
     }
 }
 
+/** The order's moment as an ISO 8601 UTC string, or '' when it has no usable timestamp. */
+function jg_partner_program_order_time(array $order): string
+{
+    $raw = trim((string) ($order['order_timestamp'] ?? $order['created_at'] ?? ''));
+    if ($raw === '') {
+        return '';
+    }
+    try {
+        if (preg_match('/(?:Z|[+-]\d{2}:?\d{2})$/', $raw) !== 1) {
+            $raw .= ' UTC';
+        }
+        return (new DateTimeImmutable($raw))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z');
+    } catch (Throwable) {
+        return '';
+    }
+}
+
 /**
  * @param array<int, array<string, mixed>> $orderRows partner_orders rows for every partner
  * @param array<string, array<int, array<string, mixed>>> $paymentsByOrder "PARTNER_CODE|ORDER_ID" => payments
@@ -67,6 +84,7 @@ function jg_partner_program_summary(array $orderRows, array $paymentsByOrder, ar
             'year_order_value' => 0.0,
             'outstanding_amount' => 0.0,
             'unpaid_orders' => 0,
+            'last_order_at' => '',
         ];
     };
     foreach ($profiles as $code => $_profile) {
@@ -85,6 +103,11 @@ function jg_partner_program_summary(array $orderRows, array $paymentsByOrder, ar
         $partners[$code] ??= $partnerRow($code);
         $order = jg_partner_sales_normalize_order($row, $paymentsByOrder[$code . '|' . (string) ($row['id'] ?? '')] ?? []);
         if ($order['payment_status'] === 'cancelled') continue;
+        // The directory's "Last order": the latest active order of any year.
+        $orderTime = jg_partner_program_order_time($row);
+        if ($orderTime !== '' && $orderTime > $partners[$code]['last_order_at']) {
+            $partners[$code]['last_order_at'] = $orderTime;
+        }
 
         $value = (float) $order['order_total'];
         $outstanding = (float) $order['outstanding_amount'];

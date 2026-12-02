@@ -59,6 +59,9 @@ program_expect(115000.0, $partners['MGSOLO']['outstanding_amount'], 'Partner cod
 program_expect(1, $partners['ACME']['month_orders'], 'Partner rows count this month\'s active orders.');
 program_expect(0.0, $partners['QUIET']['month_order_value'], 'Partners without orders are still listed.');
 program_expect('Quiet Partner', $partners['QUIET']['name'], 'Partner rows use the profile name.');
+program_expect('2026-11-30T18:00:00Z', $partners['ACME']['last_order_at'], 'Last order is the latest active order; a cancelled order is not one.');
+program_expect('2026-12-01T03:00:00Z', $partners['MGSOLO']['last_order_at'], 'Last order looks across every year.');
+program_expect('', $partners['QUIET']['last_order_at'], 'A partner without orders has no last order.');
 program_expect(['ACME', 'MGSOLO', 'NEW', 'QUIET'], array_column($summary['partners'], 'code'), 'Partners rank by this month\'s order value, then by what they owe.');
 
 program_expect('2026-12', jg_partner_program_month_key(['order_timestamp' => '2026-11-30 17:00:00']), 'UTC timestamps must use the Jakarta month.');

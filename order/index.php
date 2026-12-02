@@ -37,7 +37,7 @@ $assetVersion = (string) max(
                         <div class="ed-sales-titlebar">
                             <a class="admin-back-icon-link" href="../dashboard/?view=orders" aria-label="Back to All orders" title="All orders"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></a>
                             <div>
-                                <span class="ed-sales-crumb"><a href="../dashboard/?view=orders">All orders</a><span data-order-subtitle>Loading status, products and order economics…</span></span>
+                                <span class="ed-sales-crumb"><a href="../dashboard/?view=orders">All orders</a><span data-order-subtitle hidden></span></span>
                                 <div class="ed-sales-title-row">
                                     <h1 data-order-title><?php echo htmlspecialchars($orderId !== '' ? $orderId : 'Order not selected', ENT_QUOTES); ?></h1>
                                     <span class="ed-pill admin-order-breakdown-status" data-order-status>Loading</span>
@@ -47,12 +47,12 @@ $assetVersion = (string) max(
                     </div>
                     <div class="admin-topbar-actions admin-order-hero-actions" data-admin-home-chrome>
                         <a class="ed-frame-btn" data-order-marketplace-link target="_blank" rel="noopener noreferrer" aria-label="Open in Shopee" hidden>
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M17 14v4a1.5 1.5 0 0 1-1.5 1.5H6.5A1.5 1.5 0 0 1 5 18V8.5A1.5 1.5 0 0 1 6.5 7H10"/></svg>
                             <span>Open in Shopee</span>
                         </a>
-                        <a class="ed-frame-btn admin-order-label-button" data-order-label aria-disabled="true" aria-label="Label unavailable">
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="7" rx="1"/></svg>
-                            <span>Label unavailable</span>
+                        <a class="ed-frame-btn admin-order-label-button" data-order-label aria-disabled="true" title="The label is not ready yet">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V5h10v4M7 17H6a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-1"/><rect x="8" y="14" width="8" height="6" rx="0.5"/></svg>
+                            <span>Reprint label</span>
                         </a>
                         <?php render_admin_topbar_action_buttons('orders'); ?>
                     </div>
@@ -74,10 +74,10 @@ $assetVersion = (string) max(
                     <div class="ed-sales-record-grid" data-order-content hidden>
                         <div class="ed-sales-record-main">
                             <section class="admin-order-breakdown-card ed-sales-table-card">
-                                <div class="ed-sales-toolbar"><div class="ed-sales-toolbar-title"><h2>Products processed</h2><p>Revenue, cost and estimated gross profit for each line</p></div></div>
+                                <div class="ed-sales-toolbar"><div class="ed-sales-toolbar-title"><h2>Products processed</h2><p data-order-items-sub>Cost of each line from the SKU's cost history</p></div></div>
                                 <div class="admin-order-product-table-wrap">
                                     <table class="admin-order-product-table">
-                                        <thead><tr><th>Product</th><th class="is-num">Qty</th><th class="is-num">Net revenue</th><th class="is-num">COGS</th><th class="is-num">Packing</th><th class="is-num">Est. GP</th></tr></thead>
+                                        <thead><tr><th>SKU</th><th>Product</th><th class="is-num">Qty</th><th class="is-num">Price</th><th class="is-num">COGS</th><th>Cost from</th></tr></thead>
                                         <tbody class="admin-order-product-list" data-order-items></tbody>
                                     </table>
                                 </div>
@@ -85,29 +85,27 @@ $assetVersion = (string) max(
                             </section>
 
                             <section class="admin-order-breakdown-card ed-sales-card">
-                                <div class="ed-sales-card-head"><div><h2>Order timeline</h2></div></div>
-                                <div class="admin-order-timeline-summary" data-order-timeline-summary></div>
+                                <h2 class="ed-sales-card-title is-timeline">Order timeline</h2>
                                 <ol class="admin-order-timeline" data-order-timeline></ol>
                             </section>
                         </div>
 
                         <aside class="ed-sales-record-side">
                             <section class="admin-order-economics ed-sales-card" aria-label="Order economics">
-                                <div class="ed-sales-card-head"><div><h2>Money</h2></div></div>
+                                <h2 class="ed-sales-card-title">Money</h2>
                                 <dl class="ed-sales-facts is-money">
                                     <div data-order-gross-row hidden><dt>Buyer paid</dt><dd data-order-gross>Rp0</dd></div>
                                     <div data-order-fees-row hidden><dt>Marketplace fees</dt><dd data-order-fees>Rp0</dd></div>
-                                    <div class="is-total is-net"><dt>Net revenue</dt><dd data-order-net>Rp0</dd></div>
+                                    <div class="is-strong is-net"><dt>Net revenue</dt><dd data-order-net>Rp0</dd></div>
                                     <div><dt>COGS</dt><dd data-order-cogs>Rp0</dd></div>
                                     <div><dt>Packing</dt><dd data-order-packing>Rp0</dd></div>
-                                    <div class="is-total is-profit"><dt>Estimated GP</dt><dd data-order-gp>Rp0</dd></div>
+                                    <div class="is-strong is-profit"><dt>Gross profit</dt><dd data-order-gp>Rp0</dd></div>
                                 </dl>
-                                <p class="ed-sales-card-caption" data-order-margin>Net revenue − COGS − packing</p>
                                 <div class="admin-order-cost-quality" data-order-coverage></div>
                             </section>
 
                             <section class="admin-order-breakdown-card admin-order-facts-card ed-sales-card">
-                                <div class="ed-sales-card-head"><div><h2>Source and fulfillment</h2></div></div>
+                                <h2 class="ed-sales-card-title">Source and fulfillment</h2>
                                 <dl class="admin-order-facts ed-sales-facts" data-order-facts></dl>
                             </section>
                         </aside>

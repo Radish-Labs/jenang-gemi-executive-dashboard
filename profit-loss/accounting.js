@@ -12,7 +12,7 @@ if (root) {
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#039;');
-  const formatCurrency = (value) => `Rp${Math.round(Number(value) || 0).toLocaleString('id-ID')}`;
+  const formatCurrency = (value) => `Rp ${Math.round(Number(value) || 0).toLocaleString('id-ID')}`;
   const formatDateParts = (date = new Date(), timezone = DASHBOARD_TIMEZONE) => {
     const parts = new Intl.DateTimeFormat('en-GB', {
       timeZone: timezone,
@@ -48,8 +48,14 @@ if (root) {
       income_types: [['manual_income', 'Offline customer payment'], ['manual_income', 'Website/manual invoice payment'], ['owner_injection', 'Owner injection'], ['loan_received', 'Loan received'], ['refund', 'Refund/reimbursement received'], ['manual_income', 'Other income']]
     },
     terms: {
-      liquid_assets: 'Liquid assets', available_now: 'Available now', expected: 'Expected', going_out: 'Going out', scheduled_outflow: 'Scheduled outflow', projected_after_bills: 'Projected after bills', daily_entry: 'Daily entry', activity_ledger: 'Activity ledger', vendor_source: 'Vendor / Source', paid_from: 'Paid From Account', category: 'Category', amount: 'Amount', brand: 'Brand', channel: 'Channel', payment_method: 'Payment Method', receipt_status: 'Receipt Status', notes: 'Notes'
+      liquid_assets: 'Liquid assets', available_now: 'Available now', expected: 'Expected', going_out: 'Going out', scheduled_outflow: 'Scheduled to go out', projected_after_bills: 'After scheduled bills', daily_entry: 'Daily entry', activity_ledger: 'Activity ledger', vendor_source: 'Vendor or source', paid_from: 'Paid from', category: 'Category', amount: 'Amount', brand: 'Brand', channel: 'Channel', payment_method: 'Payment Method', receipt_status: 'Receipt', notes: 'Notes'
     }
+  };
+  // 4.0 board wording. A term still saved with the wording before 4.0 is the old default, not a choice: use the new one.
+  const legacyTerms = { scheduled_outflow: 'Scheduled outflow', projected_after_bills: 'Projected after bills', vendor_source: 'Vendor / Source', paid_from: 'Paid From Account', receipt_status: 'Receipt Status' };
+  const withBoardTerms = (terms) => {
+    Object.entries(legacyTerms).forEach(([key, legacy]) => { if (terms[key] === legacy) terms[key] = defaultPreferences.terms[key]; });
+    return terms;
   };
   Object.keys(defaultPreferences.lists).forEach((key) => {
     defaultPreferences.lists[key] = defaultPreferences.lists[key].map(([value, label]) => ({ value, label, active: true }));
@@ -139,6 +145,11 @@ if (root) {
     partnerBillsScope: 'due',
     ledgerImpact: 'all',
     ledgerSearch: '',
+    ledgerPage: 1,
+    ledgerSort: { key: 'date', dir: -1 },
+    ledgerExpanded: false,
+    flowWeeks: null,
+    flowWeeksError: false,
     highlightedLedgerId: '',
     billAllocations: {},
     preferences: JSON.parse(JSON.stringify(defaultPreferences))
@@ -169,7 +180,8 @@ if (root) {
       overdue: root.querySelector('[data-accounting-kpi="overdue"]'),
       expenses: root.querySelector('[data-accounting-kpi="expenses"]'),
       safeCash: root.querySelector('[data-accounting-kpi="safe-cash"]'),
-      pendingReview: root.querySelector('[data-accounting-kpi="pending-review"]')
+      pendingReview: root.querySelector('[data-accounting-kpi="pending-review"]'),
+      projectedShort: root.querySelector('[data-accounting-kpi-short="projected-after-bills"]')
     },
     safeCashCard: root.querySelector('[data-accounting-safe-cash-card]'),
     cashHistoryOpenButtons: root.querySelectorAll('[data-accounting-cash-history-open]'),
@@ -268,6 +280,21 @@ if (root) {
     reviewBody: root.querySelector('[data-accounting-review-body]'),
     billsMeta: root.querySelector('[data-accounting-bills-meta]'),
     ledgerMeta: root.querySelector('[data-accounting-ledger-meta]'),
+    ledgerPager: root.querySelector('[data-accounting-ledger-pager]'),
+    ledgerPageText: root.querySelector('[data-accounting-ledger-page-text]'),
+    ledgerSortHeads: root.querySelectorAll('[data-accounting-ledger-sort]'),
+    ledgerAll: root.querySelector('[data-accounting-ledger-all]'),
+    ledgerTotal: root.querySelector('[data-accounting-ledger-total]'),
+    ledgerSection: root.querySelector('#accounting-ledger'),
+    reviewPanel: root.querySelector('#accounting-review'),
+    reviewOpen: root.querySelector('[data-accounting-review-open]'),
+    reviewCountShort: root.querySelector('[data-accounting-review-count-short]'),
+    availableNote: root.querySelector('[data-accounting-available-note]'),
+    cashFlowChart: root.querySelector('[data-accounting-cash-flow-chart]'),
+    cashFlowPlot: root.querySelector('[data-accounting-cash-flow-plot]'),
+    cashFlowState: root.querySelector('[data-accounting-cash-flow-state]'),
+    receiptPick: root.querySelector('[data-accounting-receipt-pick]'),
+    entrySegs: root.querySelectorAll('[data-accounting-seg]'),
     reviewCount: root.querySelector('[data-accounting-review-count]'),
     monthlySummary: root.querySelector('[data-accounting-monthly-summary]'),
     cashFlowLink: root.querySelector('[data-accounting-cash-flow-link]'),
@@ -402,7 +429,7 @@ if (root) {
     if (payload.preferences && typeof payload.preferences === 'object') {
       state.preferences = {
         lists: { ...defaultPreferences.lists, ...(payload.preferences.lists || {}) },
-        terms: { ...defaultPreferences.terms, ...(payload.preferences.terms || {}) }
+        terms: withBoardTerms({ ...defaultPreferences.terms, ...(payload.preferences.terms || {}) })
       };
     }
     state.lookupsLoaded = true;
@@ -425,6 +452,11 @@ if (root) {
   const normalizeAmountInput = (value) => {
     const raw = amountInputToRaw(value);
     return raw ? formatCurrency(raw) : '';
+  };
+  // The entry's Amount field shows "Rp" as a fixed prefix (board), so its value is the number alone.
+  const amountDigits = (value) => {
+    const raw = amountInputToRaw(value);
+    return raw ? Math.round(Number(raw)).toLocaleString('id-ID') : '';
   };
   const statusClass = (status) => `admin-accounting-chip admin-accounting-chip-${String(status || 'unknown').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
   const option = (value, label, selected = false) => `<option value="${escapeHtml(String(value))}"${selected ? ' selected' : ''}>${escapeHtml(label)}</option>`;
@@ -471,21 +503,9 @@ if (root) {
     }
   };
 
+  // The shared toast (admin-chrome.js, Dialogs board).
   const showToast = (message, isError = false) => {
-    let toast = root.querySelector('[data-accounting-toast]');
-    if (!toast) {
-      toast = document.createElement('div');
-      toast.className = 'admin-accounting-toast';
-      toast.dataset.accountingToast = '';
-      (refs.view || root).appendChild(toast);
-    }
-    toast.textContent = message;
-    toast.classList.toggle('is-error', isError);
-    toast.hidden = false;
-    window.clearTimeout(showToast.timer);
-    showToast.timer = window.setTimeout(() => {
-      toast.hidden = true;
-    }, 3000);
+    window.edToast?.({ title: message, tone: isError === 'info' ? 'info' : (isError ? 'error' : 'success') });
   };
 
   const safeReceiptUrl = (value) => {
@@ -1207,7 +1227,7 @@ if (root) {
   const syncBillPaymentTotal = () => {
     if (state.mode !== 'pay_bill') return;
     const total = Object.values(state.billAllocations).reduce((sum, amount) => sum + Number(amount || 0), 0);
-    if (refs.amountInput) refs.amountInput.value = total > 0 ? normalizeAmountInput(String(total)) : '';
+    if (refs.amountInput) refs.amountInput.value = total > 0 ? amountDigits(String(total)) : '';
   };
 
   const closeBillPicker = () => {
@@ -1257,6 +1277,92 @@ if (root) {
     });
   };
 
+  // Brand and Receipt are the board's segmented controls. Each one drives the hidden select the form submits,
+  // and a raised pill slides to the chosen option.
+  const segLabel = (key, option) => {
+    if (key === 'brand' && option.value === 'General / Shared') return 'Shared';
+    if (key === 'receipt_status' && option.value === 'not_required' && /^not required$/i.test(option.textContent.trim())) return 'Not needed';
+    return option.textContent.trim();
+  };
+  const brandRank = (value) => { const index = ['General / Shared', 'Jenang Gemi', 'ZERO', 'ZFit'].indexOf(value); return index < 0 ? 10 : index; };
+  const placeSegPill = (group, animate = true) => {
+    const pill = group.querySelector('.fin-seg-pill');
+    const active = group.querySelector('[aria-checked="true"]');
+    if (!(pill instanceof HTMLElement)) return;
+    if (!(active instanceof HTMLElement) || !active.offsetWidth) { pill.style.opacity = active ? pill.style.opacity : '0'; return; }
+    if (!animate) pill.classList.add('is-instant');
+    pill.style.opacity = '1';
+    pill.style.width = `${active.offsetWidth}px`;
+    pill.style.height = `${active.offsetHeight}px`;
+    pill.style.transform = `translate3d(${active.offsetLeft}px, ${active.offsetTop}px, 0)`;
+    if (!animate) requestAnimationFrame(() => pill.classList.remove('is-instant'));
+  };
+  const syncEntrySegs = (animate = true) => {
+    refs.entrySegs.forEach((group) => {
+      const select = group.parentElement?.querySelector('select');
+      if (!(select instanceof HTMLSelectElement)) return;
+      group.querySelectorAll('[role="radio"]').forEach((button) => {
+        const on = button.dataset.value === select.value;
+        button.setAttribute('aria-checked', on ? 'true' : 'false');
+        button.tabIndex = on ? 0 : -1;
+      });
+      placeSegPill(group, animate);
+    });
+  };
+  const renderEntrySegs = () => {
+    refs.entrySegs.forEach((group) => {
+      const key = group.dataset.accountingSeg || '';
+      const select = group.parentElement?.querySelector('select');
+      if (!(select instanceof HTMLSelectElement)) return;
+      const options = [...select.options];
+      if (key === 'brand') options.sort((a, b) => brandRank(a.value) - brandRank(b.value));
+      const signature = options.map((option) => `${option.value}=${option.textContent}`).join('|');
+      if (group.dataset.signature !== signature) {
+        group.dataset.signature = signature;
+        group.style.setProperty('--fin-seg-cols', String(options.length <= 4 ? Math.max(1, options.length) : Math.ceil(options.length / 2)));
+        group.innerHTML = '<span class="fin-seg-pill" aria-hidden="true"></span>' + options.map((option) => `<button type="button" role="radio" aria-checked="false" data-value="${escapeHtml(option.value)}">${escapeHtml(segLabel(key, option))}</button>`).join('');
+      }
+    });
+    syncEntrySegs(false);
+  };
+  refs.entrySegs.forEach((group) => {
+    group.addEventListener('click', (event) => {
+      const button = event.target instanceof Element ? event.target.closest('[role="radio"]') : null;
+      const select = group.parentElement?.querySelector('select');
+      if (!(button instanceof HTMLElement) || !(select instanceof HTMLSelectElement)) return;
+      select.value = button.dataset.value || '';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      syncEntrySegs();
+    });
+    group.addEventListener('keydown', (event) => {
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
+      const buttons = [...group.querySelectorAll('[role="radio"]')];
+      const current = Math.max(0, buttons.findIndex((button) => button.getAttribute('aria-checked') === 'true'));
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+        : (current + (['ArrowLeft', 'ArrowUp'].includes(event.key) ? -1 : 1) + buttons.length) % buttons.length;
+      event.preventDefault();
+      buttons[next]?.click();
+      buttons[next]?.focus();
+    });
+    if (window.ResizeObserver) new ResizeObserver(() => placeSegPill(group, false)).observe(group);
+  });
+
+  const segFields = [...root.querySelectorAll('[data-accounting-seg-field]')];
+  const segHome = segFields.map((field) => ({ field, parent: field.parentElement, next: field.nextElementSibling }));
+  const placeSegFields = () => {
+    const moreBody = root.querySelector('.admin-accounting-more > div');
+    if (!moreBody) return;
+    const phone = window.matchMedia('(max-width: 767px)').matches;
+    if (phone) {
+      [...segFields].reverse().forEach((field) => { if (field.parentElement !== moreBody) moreBody.prepend(field); });
+    } else {
+      [...segHome].reverse().forEach(({ field, parent, next }) => { if (field.parentElement !== parent) parent.insertBefore(field, next && next.parentElement === parent ? next : parent.querySelector(':scope > .admin-accounting-more')); });
+    }
+    syncEntrySegs(false);
+  };
+  placeSegFields();
+  window.matchMedia('(max-width: 767px)').addEventListener?.('change', placeSegFields);
+
   const renderPreferenceDrivenControls = () => {
     renderChoiceSelect(refs.modeSelect, 'entry_types', Object.keys(modeConfig));
     renderChoiceSelect(refs.brandSelect, 'brands');
@@ -1265,6 +1371,7 @@ if (root) {
     renderChoiceSelect(refs.receiptStatus, 'receipt_statuses', ['missing', 'attached', 'not_required']);
     renderChoiceSelect(refs.incomeType, 'income_types', ['manual_income', 'owner_injection', 'loan_received', 'refund']);
     applyTerminology();
+    renderEntrySegs();
   };
 
   const renderLookups = () => {
@@ -1326,8 +1433,8 @@ if (root) {
     refs.receiptDetails.forEach((field) => { field.hidden = nextMode === 'bill_received'; });
     if (refs.moreSummary) {
       refs.moreSummary.textContent = nextMode === 'bill_received'
-        ? 'Brand, channel, reference, notes'
-        : 'Brand, channel, receipt, reference, notes';
+        ? 'Channel, reference, notes'
+        : 'Channel, proof, reference, notes';
     }
     if (refs.receiptUpload) refs.receiptUpload.hidden = !canUploadReceipt;
     if (refs.receiptFile) {
@@ -1350,6 +1457,8 @@ if (root) {
     renderAccountOptions();
     renderCategoryOptions();
     setFormError('');
+    if (refs.receiptPick) refs.receiptPick.hidden = !canUploadReceipt;
+    syncEntrySegs();
   };
 
   let resettingForm = false;
@@ -1383,6 +1492,11 @@ if (root) {
     if (refs.kpis.availableNow) refs.kpis.availableNow.textContent = formatCurrency(liquidity.available_now || 0);
     if (refs.kpis.expectedTotal) refs.kpis.expectedTotal.textContent = formatCurrency(liquidity.expected_total || 0);
     if (refs.kpis.scheduledOutflowCard) refs.kpis.scheduledOutflowCard.textContent = formatCurrency(liquidity.scheduled_outflow || 0);
+    if (refs.availableNote) {
+      const parts = liquidity.segments || {};
+      refs.availableNote.textContent = `Bank ${compactRupiah(parts.bank || 0)} · physical cash ${compactRupiah(parts.cash || 0)}`;
+    }
+    if (refs.kpis.projectedShort) refs.kpis.projectedShort.textContent = compactRupiah(liquidity.projected_after_bills || 0);
     if (refs.kpis.overdue) refs.kpis.overdue.textContent = formatCurrency(kpis.overdue_bills || 0);
     if (refs.kpis.expenses) refs.kpis.expenses.textContent = formatCurrency(kpis.expenses_this_month || 0);
     if (refs.kpis.safeCash) refs.kpis.safeCash.textContent = formatCurrency(kpis.net_safe_cash || 0);
@@ -1402,11 +1516,13 @@ if (root) {
     renderWalletList(summary);
   };
 
-  const liquidityTooltip = (title, rows, total, key = '', share = '') => `
+  // The board's hover card under the bar: the block's name, its amount and share, then what the money is.
+  const liquidityTooltip = (title, rows, total, key = '', share = '', note = '') => `
     <span class="admin-liquidity-tooltip" role="tooltip">
       <strong><i class="admin-liquidity-tooltip-swatch is-${escapeHtml(key)}" aria-hidden="true"></i>${escapeHtml(title)}</strong>
-      ${rows.map(([label, amount]) => `<span><small>${escapeHtml(label)}</small><b>${formatCurrency(amount)}</b></span>`).join('')}
-      <span class="admin-liquidity-tooltip-total"><small>Total${share ? ` · ${escapeHtml(share)}` : ''}</small><b>${formatCurrency(total)}</b></span>
+      <span class="admin-liquidity-tooltip-value"><b>${formatCurrency(total)}</b>${share ? ` · ${escapeHtml(share)}` : ''}</span>
+      ${note ? `<span class="admin-liquidity-tooltip-note">${escapeHtml(note)}</span>` : ''}
+      ${rows.map(([label, amount]) => `<span class="admin-liquidity-tooltip-row"><small>${escapeHtml(label)}</small><b>${formatCurrency(amount)}</b></span>`).join('')}
     </span>
   `;
   const compactRupiah = (value) => {
@@ -1428,13 +1544,23 @@ if (root) {
     const marketplaceRows = wallets
       .filter((wallet) => Number(wallet.outstanding_amount || 0) > 0)
       .map((wallet) => [wallet.label || wallet.account_key || 'Wallet', Number(wallet.outstanding_amount || 0)]);
+    const reconciledOn = (balanceClass) => {
+      const found = (Array.isArray(summary?.balance_reconciliations) ? summary.balance_reconciliations : []).find((item) => {
+        const account = state.accounts.find((candidate) => Number(candidate.id) === Number(item.account_id));
+        return account?.balance_class === balanceClass;
+      });
+      const day = String(found?.reconciled_at || '').slice(0, 10);
+      return /^\d{4}-\d{2}-\d{2}$/.test(day) ? formatLedgerDate(day).replace(/^0/, '') : '';
+    };
+    const scheduledForNote = Math.max(0, Number(liquidity.scheduled_outflow || 0));
+    const bankNote = [reconciledOn('bank') ? `Bank accounts, reconciled ${reconciledOn('bank')}.` : 'Bank accounts.', scheduledForNote > 0 ? 'The striped part is already promised to bills.' : ''].filter(Boolean).join(' ');
     const assetSegments = [
-      { key: 'bank', label: 'Bank', amount: Number(segments.bank || 0), rows: [['Deposited funds', Number(segments.bank || 0)]] },
-      { key: 'cash', label: 'Cash', amount: Number(segments.cash || 0), rows: [['Physical cash', Number(segments.cash || 0)]] },
-      { key: 'wallet', label: 'Wallets ready', amount: Number(segments.wallet_ready || 0), rows: walletReadyRows },
-      { key: 'marketplace', label: 'Marketplace outstanding', amount: Number(segments.marketplace_outstanding || 0), rows: marketplaceRows },
-      { key: 'direct', label: 'Direct orders unpaid', amount: Number(segments.direct_order_unpaid || 0), rows: [['WhatsApp and walk-in outstanding', Number(segments.direct_order_unpaid || 0)]] },
-      { key: 'partner', label: 'Partner bills unpaid', amount: Number(segments.partner_unpaid || 0), rows: [['Unpaid partner bills', Number(segments.partner_unpaid || 0)]] }
+      { key: 'bank', label: 'Bank', amount: Number(segments.bank || 0), rows: [], note: bankNote },
+      { key: 'cash', label: 'Physical cash', amount: Number(segments.cash || 0), rows: [], note: reconciledOn('cash') ? `Counted ${reconciledOn('cash')}` : 'Cash boxes' },
+      { key: 'wallet', label: 'Wallets ready', amount: Number(segments.wallet_ready || 0), rows: walletReadyRows.length > 1 ? walletReadyRows : [], note: 'Can be withdrawn now' },
+      { key: 'marketplace', label: 'Marketplace pending', amount: Number(segments.marketplace_outstanding || 0), rows: marketplaceRows.length > 1 ? marketplaceRows : [], note: 'Released after delivery' },
+      { key: 'direct', label: 'Direct orders unpaid', amount: Number(segments.direct_order_unpaid || 0), rows: [], note: 'WhatsApp and walk-in orders not paid yet' },
+      { key: 'partner', label: 'Partner bills unpaid', amount: Number(segments.partner_unpaid || 0), rows: [], note: 'Partner bills not paid yet' }
     ];
     const positiveAssets = assetSegments.filter((segment) => segment.amount > 0);
     const outflow = liquidity.outflow_segments || {};
@@ -1446,11 +1572,12 @@ if (root) {
     ].filter(([, amount]) => amount > 0);
     const total = Math.max(0, Number(liquidity.total || 0));
     const scheduledOutflow = Math.max(0, Number(liquidity.scheduled_outflow || 0));
+    if (scheduledOutflow > 0 && assetSegments[0]) assetSegments[0].rows = outflowRows;
     const reservedOutflow = Math.min(total, scheduledOutflow);
     const reservedShare = total > 0 ? (reservedOutflow / total) * 100 : 0;
     const bankShare = total > 0 ? (Math.max(0, Number(segments.bank || 0)) / total) * 100 : 0;
     const bankRight = Math.max(0, 100 - bankShare);
-    const shareOf = (amount) => (total > 0 ? `${((amount / total) * 100).toFixed(1)}% of liquid assets` : '');
+    const shareOf = (amount) => (total > 0 ? `${((amount / total) * 100).toFixed(1)}%` : '');
     // The red label sits above the hatch; near the right edge it hangs from the hatch's end instead.
     const overlayLeft = Math.max(0, bankShare - Math.min(bankShare, reservedShare));
     const goingOut = termLabel('going_out', 'Going out');
@@ -1459,31 +1586,26 @@ if (root) {
         ? `<div class="admin-liquidity-sources">${positiveAssets.map((segment) => `
           <button type="button" class="admin-liquidity-segment is-${segment.key}" data-accounting-liquidity-segment="${segment.key}" style="flex-grow:${Math.max(1, segment.amount)}" aria-label="${escapeHtml(segment.label)} ${escapeHtml(formatCurrency(segment.amount))}">
             <span class="admin-visually-hidden">${escapeHtml(segment.label)}</span>
-            ${liquidityTooltip(segment.label, segment.rows.length ? segment.rows : [[segment.label, segment.amount]], segment.amount, segment.key, shareOf(segment.amount))}
+            ${liquidityTooltip(segment.label, segment.rows, segment.amount, segment.key, shareOf(segment.amount), segment.note)}
           </button>
         `).join('')}</div>${reservedOutflow > 0 ? `
-          <button type="button" class="admin-liquidity-commitment-overlay${overlayLeft > 62 ? ' is-label-end' : ''}" data-accounting-liquidity-segment="outflow" style="right:${bankRight}%;width:min(${bankShare}%, max(${reservedShare}%, 10px))" aria-label="${escapeHtml(goingOut)} from bank ${escapeHtml(formatCurrency(scheduledOutflow))}">
-            <span class="admin-liquidity-outflow-label" aria-hidden="true"><svg viewBox="0 0 13 13"><rect x="1" y="1" width="11" height="11" rx="2.5"/><path d="M1.5 8.5 8.5 1.5M4.5 11.5l7-7"/></svg>${escapeHtml(goingOut)} · ${escapeHtml(compactRupiah(scheduledOutflow))}</span>
-            <span class="admin-visually-hidden">Going out</span>
-            ${liquidityTooltip('Going out from bank', outflowRows, scheduledOutflow, 'outflow', 'already promised to bills')}
-          </button>
+          <span class="admin-liquidity-commitment-overlay${overlayLeft > 62 ? ' is-label-end' : ''}" style="right:${bankRight}%;width:min(${bankShare}%, max(${reservedShare}%, 10px))" aria-hidden="true">
+            <span class="admin-liquidity-outflow-label"><svg viewBox="0 0 13 13"><rect x="1" y="1" width="11" height="11" rx="2.5"/><path d="M1.5 8.5 8.5 1.5M4.5 11.5l7-7"/></svg>${escapeHtml(goingOut)} · ${escapeHtml(compactRupiah(scheduledOutflow))}</span>
+          </span>
         ` : ''}`
         : '<span class="admin-liquidity-loading">No liquid assets recorded yet.</span>';
     }
     if (refs.liquidityBrackets) {
       const available = positiveAssets.filter((segment) => ['bank', 'cash'].includes(segment.key));
       const expected = positiveAssets.filter((segment) => !['bank', 'cash'].includes(segment.key));
-      const bracket = (key, label, parts, list) => {
-        const amount = list.reduce((sum, segment) => sum + segment.amount, 0);
-        if (amount <= 0) return '';
-        return `<div class="admin-liquidity-bracket is-${key}" style="flex-grow:${Math.max(1, amount)}">
-          <i></i>
-          <p><b>${escapeHtml(label)}</b><span>${escapeHtml(compactRupiah(amount))}</span><small>${escapeHtml(parts)}</small></p>
-        </div>`;
-      };
-      refs.liquidityBrackets.innerHTML = positiveAssets.length
-        ? bracket('available', termLabel('available_now', 'Available now'), 'Bank and physical cash', available)
-          + bracket('expected', termLabel('expected', 'Expected'), 'Wallets, marketplace, unpaid bills', expected)
+      const groups = [
+        ['available', termLabel('available_now', 'Available now'), 'Bank and physical cash', available],
+        ['expected', termLabel('expected', 'Expected'), 'Wallets, marketplace, unpaid bills', expected]
+      ].map(([key, label, parts, list]) => ({ key, label, parts, amount: list.reduce((sum, segment) => sum + segment.amount, 0) }))
+        .filter((group) => group.amount > 0);
+      refs.liquidityBrackets.innerHTML = groups.length
+        ? `<div class="admin-liquidity-bracket-lines">${groups.map((group) => `<i class="admin-liquidity-bracket is-${group.key}" style="flex-grow:${Math.max(1, group.amount)}"></i>`).join('')}</div>
+          <div class="admin-liquidity-bracket-labels">${groups.map((group) => `<p class="is-${group.key}" style="flex-grow:${Math.max(1, group.amount)}"><b>${escapeHtml(group.label)}</b><span>${escapeHtml(compactRupiah(group.amount))}</span><small>${escapeHtml(group.parts)}</small></p>`).join('')}</div>`
         : '';
     }
   };
@@ -1492,18 +1614,15 @@ if (root) {
     if (!refs.walletList) return;
     const wallets = (Array.isArray(summary?.wallet_breakdown) ? summary.wallet_breakdown : [])
       .filter((wallet) => wallet.current_balance !== null && wallet.current_balance !== undefined);
-    refs.walletList.hidden = !wallets.length;
-    refs.walletList.innerHTML = wallets.length ? `
-      <div class="admin-accounting-wallet-row is-head"><span>Wallet</span><span>Ready</span><span>Still held</span></div>
-      ${wallets.map((wallet, index) => {
-        const ready = Math.max(0, Number(wallet.current_balance || 0));
-        const label = wallet.label || wallet.account_key || 'Wallet';
-        return `<div class="admin-accounting-wallet-row">
-        <span><i style="--fin-wallet:var(--ed-p${(index % 6) + 1})" aria-hidden="true"></i>${escapeHtml(label)}</span>
-        <b>${formatCurrency(ready)}</b>
-        <small>${formatCurrency(wallet.outstanding_amount || 0)}</small>
-      </div>`;
-      }).join('')}` : '';
+    refs.walletList.innerHTML = wallets.length ? wallets.map((wallet, index) => {
+      const ready = Math.max(0, Number(wallet.current_balance || 0));
+      const label = wallet.label || wallet.account_key || 'Wallet';
+      return `<tr class="admin-accounting-wallet-row">
+        <td><span class="fin-wallet-name"><i style="--fin-wallet:var(--ed-p${(index % 6) + 1})" aria-hidden="true"></i>${escapeHtml(label)}</span></td>
+        <td class="is-num${ready ? '' : ' is-zero'}">${formatCurrency(ready)}</td>
+        <td class="is-num is-muted">${formatCurrency(wallet.outstanding_amount || 0)}</td>
+      </tr>`;
+    }).join('') : '<tr><td colspan="3" class="fin-wallet-empty">No marketplace wallet balances yet.</td></tr>';
   };
 
   let liquidityTooltipPortal = null;
@@ -1528,17 +1647,15 @@ if (root) {
     tooltip.style.left = '-9999px';
     tooltip.style.top = '0px';
     const anchor = segment.getBoundingClientRect();
+    const bar = refs.liquidityAssetsBar?.getBoundingClientRect() || anchor;
     const width = tooltip.offsetWidth;
     const height = tooltip.offsetHeight;
     const gutter = 12;
-    const centeredLeft = anchor.left + (anchor.width / 2) - (width / 2);
-    const desiredLeft = window.innerWidth - anchor.right >= width + gutter
-      ? anchor.right + gutter
-      : (anchor.left >= width + gutter ? anchor.left - width - gutter : centeredLeft);
-    const left = Math.max(gutter, Math.min(window.innerWidth - width - gutter, desiredLeft));
-    const centeredTop = anchor.top + (anchor.height / 2) - (height / 2);
+    const left = Math.max(Math.max(gutter, bar.left), Math.min(Math.min(window.innerWidth - gutter, bar.right) - width, anchor.left));
+    const below = bar.bottom + 10;
+    const top = below + height + gutter <= window.innerHeight ? below : Math.max(gutter, bar.top - height - 10);
     tooltip.style.left = `${Math.round(left)}px`;
-    tooltip.style.top = `${Math.round(Math.max(gutter, Math.min(window.innerHeight - height - gutter, centeredTop)))}px`;
+    tooltip.style.top = `${Math.round(top)}px`;
   };
 
   const repositionActiveLiquidityTooltip = () => {
@@ -1940,7 +2057,7 @@ if (root) {
   };
   const extensibleSettingsLists = new Set(['brands', 'channels', 'payment_methods']);
   const termLabels = {
-    liquid_assets: 'Liquid assets', available_now: 'Available now', expected: 'Expected', going_out: 'Going out', scheduled_outflow: 'Scheduled outflow', projected_after_bills: 'Projected after bills', daily_entry: 'Daily entry', activity_ledger: 'Activity ledger', vendor_source: 'Vendor / Source', paid_from: 'Paid From Account', category: 'Category', amount: 'Amount', brand: 'Brand', channel: 'Channel', payment_method: 'Payment Method', receipt_status: 'Receipt Status', notes: 'Notes'
+    liquid_assets: 'Liquid assets', available_now: 'Available now', expected: 'Expected', going_out: 'Going out', scheduled_outflow: 'Scheduled to go out', projected_after_bills: 'After scheduled bills', daily_entry: 'Daily entry', activity_ledger: 'Activity ledger', vendor_source: 'Vendor or source', paid_from: 'Paid from', category: 'Category', amount: 'Amount', brand: 'Brand', channel: 'Channel', payment_method: 'Payment Method', receipt_status: 'Receipt', notes: 'Notes'
   };
 
   const renderOptionSettings = () => {
@@ -2469,10 +2586,56 @@ if (root) {
     `).join('');
   };
 
-  const renderLedger = () => {
-    if (!refs.ledgerBody) return;
+  // The Activity ledger is the board's table: Date · What · Account · Category · Amount, sortable heads, eight
+  // rows a page with "8 of 412 entries in December" and a pager. On phones it is the board's "Latest entries":
+  // five rows until "All" opens the filters and the pager.
+  const LEDGER_PAGE_SIZE = 8;
+  const PHONE_LEDGER_ROWS = 5;
+  const phoneQuery = window.matchMedia('(max-width: 767px)');
+  const dayMonth = (value) => formatLedgerDate(value).replace(/^0/, '');
+  const monthLabel = (monthKey) => {
+    const { year, month } = parseMonth(monthKey);
+    const name = new Intl.DateTimeFormat('en-GB', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(year, month - 1, 1)));
+    return year === Number(getMonthKey().slice(0, 4)) ? name : `${name} ${year}`;
+  };
+  const entryTypeWords = { expense: 'Expense paid', bill_payment: 'Bill paid', transfer: 'Transfer', manual_income: 'Money received', loan_received: 'Loan received', owner_draw: 'Owner withdrawal', owner_injection: 'Owner money in', refund: 'Refund', adjustment: 'Adjustment', opening_balance: 'Opening balance' };
+  const ledgerStatusWords = { draft: 'Draft', pending_review: 'Pending review', void: 'Voided', voided: 'Voided', overdue: 'Overdue', partially_paid: 'Partly paid', paid: 'Paid' };
+  const isVoided = (row) => ['void', 'voided'].includes(String(row.status || ''));
+  const ledgerSubtitle = (row) => {
+    const kind = String(row.kind || '');
+    const subtitle = String(row.subtitle || '');
+    if (kind === 'bill') {
+      const due = subtitle.match(/(\d{4}-\d{2}-\d{2})/);
+      return due ? `Bill received · due ${dayMonth(due[1])}` : 'Bill received';
+    }
+    const type = String(row.entry_type || '');
+    if (kind === 'transaction' && entryTypeWords[type]) {
+      const rest = subtitle.split(' · ').slice(1).join(' · ');
+      return [entryTypeWords[type], rest].filter(Boolean).join(' · ');
+    }
+    return subtitle;
+  };
+  const ledgerReceiptMarkup = (row) => {
+    if (String(row.kind || '') === 'bill' || isVoided(row)) return '';
+    const items = receiptItems(row);
+    if (items.length) {
+      const galleryItems = items.map((receipt, index) => ({ url: receipt.url, name: receipt.name || `Receipt ${index + 1}` }));
+      const transactionId = String(row.kind || '') === 'transaction' ? Number(row.source_id || 0) : 0;
+      return `<button type="button" class="fin-ledger-receipt" data-accounting-receipt-open="${escapeHtml(items[0].url)}" data-accounting-receipt-name="${escapeHtml(galleryItems[0].name)}" data-accounting-receipt-items="${escapeHtml(encodeURIComponent(JSON.stringify(galleryItems)))}" data-accounting-receipt-transaction-id="${transactionId}">${items.length === 1 ? 'receipt attached' : `${items.length} receipts attached`}</button>`;
+    }
+    const directOrderId = row.receipt_entity_type === 'direct_order' ? Number(row.receipt_entity_id || row.source_id || 0) : 0;
+    if (directOrderId > 0) return `<button type="button" class="fin-ledger-receipt" data-accounting-direct-order-receipt-add="${directOrderId}" data-accounting-receipt-capacity="5">add receipt</button>`;
+    if (String(row.receipt_status || '') === 'missing') return '<span class="is-warn">receipt missing</span>';
+    return '';
+  };
+  const ledgerSortValue = (row, key) => {
+    if (key === 'amount') return Number(row.amount || 0) * (row.impact === 'cash_out' ? -1 : 1);
+    if (key === 'date') return String(row.date || '');
+    return String(row[key] || '').toLowerCase();
+  };
+  const filteredLedger = () => {
     const query = state.ledgerSearch.trim().toLowerCase();
-    const rows = state.ledger.filter((row) => {
+    const rows = state.ledger.map((row, index) => ({ row, index })).filter(({ row }) => {
       const impact = String(row.impact || '');
       const impactMatches = state.ledgerImpact === 'all'
         || impact === state.ledgerImpact
@@ -2482,51 +2645,87 @@ if (root) {
       return [row.title, row.subtitle, row.account, row.category, row.note, row.reference, row.status, row.kind, row.date]
         .some((value) => String(value || '').toLowerCase().includes(query));
     });
-    if (refs.ledgerMeta) {
-      const total = state.ledger.length;
-      refs.ledgerMeta.textContent = rows.length === total
-        ? `${total.toLocaleString('id-ID')} entries · manual + automatic`
-        : `${rows.length.toLocaleString('id-ID')} of ${total.toLocaleString('id-ID')} entries`;
+    const { key, dir } = state.ledgerSort;
+    rows.sort((a, b) => {
+      if (key === 'date') return dir < 0 ? a.index - b.index : b.index - a.index;
+      const left = ledgerSortValue(a.row, key);
+      const right = ledgerSortValue(b.row, key);
+      const order = typeof left === 'number' ? left - right : left.localeCompare(right);
+      return (order * (dir < 0 ? -1 : 1)) || a.index - b.index;
+    });
+    return rows.map(({ row }) => row);
+  };
+  const ledgerRowMarkup = (row, index) => {
+    const ledgerId = `${String(row.kind || '')}:${String(row.source_id || '')}`;
+    const isBillRecord = String(row.kind || '') === 'bill';
+    const isPaidBill = isBillRecord && String(row.status || '') === 'paid';
+    const isBillPayment = String(row.entry_type || '') === 'bill_payment';
+    const voided = isVoided(row);
+    const impact = String(row.impact || '');
+    const tone = voided ? 'is-muted' : (impact === 'cash_in' ? 'is-added' : (impact === 'cash_out' ? 'is-subtracted' : (['obligation', 'baseline'].includes(impact) ? 'is-muted' : '')));
+    const sign = voided ? '' : (impact === 'cash_in' ? '+ ' : (impact === 'cash_out' ? '− ' : ''));
+    const canOpen = ['transaction', 'bill'].includes(String(row.kind || ''));
+    const statusWord = ledgerStatusWords[String(row.status || '')] || '';
+    const statusMarkup = statusWord ? `<span class="fin-ledger-status is-${escapeHtml(String(row.status || ''))}">${escapeHtml(isBillRecord ? statusWord.toLowerCase() : statusWord)}</span>` : '';
+    const sub = [escapeHtml(ledgerSubtitle(row)), statusMarkup, ledgerReceiptMarkup(row)].filter(Boolean).join('<i aria-hidden="true"> · </i>');
+    const phoneSub = [dayMonth(row.date || ''), row.category, row.account].filter(Boolean).map((part) => escapeHtml(part)).join(' · ');
+    const title = escapeHtml(row.title || 'Accounting entry');
+    return `
+      <tr class="admin-accounting-ledger-row${isBillRecord ? ' is-bill-record' : ''}${isPaidBill ? ' is-paid-bill' : ''}${isBillPayment ? ' is-bill-payment' : ''}${voided ? ' is-void' : ''}${canOpen ? ' is-openable' : ''}${state.highlightedLedgerId === ledgerId ? ' is-highlighted' : ''}" data-accounting-ledger-row="${escapeHtml(ledgerId)}" tabindex="-1" style="--fin-row-delay:${(index * 0.02).toFixed(2)}s">
+        <td class="fin-ledger-date"><time datetime="${escapeHtml(row.date || '')}" title="${escapeHtml(formatHistoryDate(row.date || ''))}">${escapeHtml(formatLedgerDate(row.date || ''))}</time></td>
+        <td class="fin-ledger-what">
+          <${canOpen ? 'button' : 'span'} class="admin-accounting-ledger-copy" ${canOpen ? `type="button" data-accounting-ledger-open="${escapeHtml(row.kind)}:${escapeHtml(String(row.source_id || ''))}"` : ''}><span class="fin-ledger-title" title="${title}">${title}</span><small class="fin-ledger-phone-sub">${phoneSub}${statusWord && !isBillRecord ? ` · ${escapeHtml(statusWord.toLowerCase())}` : ''}${String(row.receipt_status || '') === 'missing' && !receiptItems(row).length && !voided ? ' · <span class="is-warn">receipt missing</span>' : ''}</small></${canOpen ? 'button' : 'span'}>
+          ${sub ? `<small class="fin-ledger-sub">${sub}</small>` : ''}
+        </td>
+        <td class="fin-ledger-account"><span title="${escapeHtml(row.account || '')}">${escapeHtml(row.account || '—')}</span></td>
+        <td class="fin-ledger-category"><span title="${escapeHtml(row.category || '')}">${escapeHtml(row.category || '—')}</span></td>
+        <td class="fin-ledger-amount is-num"><strong class="admin-accounting-ledger-amount ${tone}"><span class="fin-amount-full">${sign}${formatCurrency(row.amount || 0)}</span><span class="fin-amount-short">${sign}${compactRupiah(row.amount || 0)}</span></strong></td>
+      </tr>
+    `;
+  };
+  const ledgerPageCount = (count) => Math.max(1, Math.ceil(count / LEDGER_PAGE_SIZE));
+  const renderLedger = () => {
+    if (!refs.ledgerBody) return;
+    const rows = filteredLedger();
+    const total = state.ledger.length;
+    const filtering = Boolean(state.ledgerSearch.trim() || state.ledgerImpact !== 'all');
+    const phoneList = phoneQuery.matches && !state.ledgerExpanded;
+    const pages = ledgerPageCount(rows.length);
+    state.ledgerPage = Math.min(Math.max(1, state.ledgerPage), pages);
+    const pageRows = phoneList ? rows.slice(0, PHONE_LEDGER_ROWS) : rows.slice((state.ledgerPage - 1) * LEDGER_PAGE_SIZE, state.ledgerPage * LEDGER_PAGE_SIZE);
+    refs.ledgerSection?.classList.toggle('is-expanded', state.ledgerExpanded);
+    if (refs.ledgerAll) {
+      refs.ledgerAll.setAttribute('aria-expanded', state.ledgerExpanded ? 'true' : 'false');
+      refs.ledgerAll.hidden = total <= PHONE_LEDGER_ROWS && !state.ledgerExpanded;
+      refs.ledgerAll.innerHTML = state.ledgerExpanded ? 'Show less' : `All <b data-accounting-ledger-total>${total.toLocaleString('id-ID')}</b>`;
     }
-    refs.ledgerClear?.classList.toggle('is-visible', Boolean(query || state.ledgerImpact !== 'all' || state.month !== getMonthKey()));
+    if (refs.ledgerMeta) {
+      refs.ledgerMeta.textContent = rows.length
+        ? `${pageRows.length.toLocaleString('id-ID')} of ${rows.length.toLocaleString('id-ID')} ${filtering ? 'matching ' : ''}${rows.length === 1 ? 'entry' : 'entries'} in ${monthLabel(state.month)}`
+        : `No ${filtering ? 'matching ' : ''}entries in ${monthLabel(state.month)}`;
+    }
+    if (refs.ledgerPager) {
+      refs.ledgerPager.hidden = phoneList || rows.length <= LEDGER_PAGE_SIZE;
+      if (refs.ledgerPageText) refs.ledgerPageText.textContent = `${state.ledgerPage} / ${pages}`;
+      refs.ledgerPager.querySelector('[data-accounting-ledger-page="-1"]')?.toggleAttribute('disabled', state.ledgerPage <= 1);
+      refs.ledgerPager.querySelector('[data-accounting-ledger-page="1"]')?.toggleAttribute('disabled', state.ledgerPage >= pages);
+    }
+    refs.ledgerSortHeads.forEach((head) => {
+      const key = head.dataset.accountingLedgerSort;
+      head.setAttribute('aria-sort', key === state.ledgerSort.key ? (state.ledgerSort.dir < 0 ? 'descending' : 'ascending') : 'none');
+    });
+    // Board: the newest-first default draws no sort mark; a header shows one once it is chosen.
+    refs.ledgerSortHeads[0]?.closest('table')?.classList.toggle('is-default-sort', !state.ledgerSortChosen);
+    refs.ledgerClear?.classList.toggle('is-visible', Boolean(filtering || state.month !== getMonthKey()));
     if (!rows.length) {
-      refs.ledgerBody.innerHTML = `<p class="admin-empty">${state.ledger.length ? 'No entries match these filters.' : 'No entries for this month yet.'}</p>`;
+      const title = state.ledger.length ? 'No matching entries' : `No entries in ${monthLabel(state.month)}`;
+      const copy = state.ledger.length ? 'Try another search, or show all activity.' : 'Entries saved for this month show here.';
+      refs.ledgerBody.innerHTML = `<tr class="fin-ledger-empty"><td colspan="5"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2M8.5 11h5"/></svg><strong>${escapeHtml(title)}</strong><span>${escapeHtml(copy)}</span></td></tr>`;
       return;
     }
-    refs.ledgerBody.innerHTML = rows.map((row) => {
-      const ledgerId = `${String(row.kind || '')}:${String(row.source_id || '')}`;
-      const isBillRecord = String(row.kind || '') === 'bill';
-      const isPaidBill = isBillRecord && String(row.status || '') === 'paid';
-      const isBillPayment = String(row.entry_type || '') === 'bill_payment';
-      const amountClass = ['cash_in', 'baseline'].includes(String(row.impact || ''))
-        ? 'is-added'
-        : (row.impact === 'cash_out' ? 'is-subtracted' : '');
-      const prefix = row.impact === 'cash_in' ? '+' : (row.impact === 'cash_out' ? '−' : '');
-      const canOpen = ['transaction', 'bill'].includes(String(row.kind || ''));
-      const details = [row.subtitle, row.account].filter(Boolean).join(' · ');
-      return `
-        <div class="admin-accounting-ledger-row${isBillRecord ? ' is-bill-record' : ''}${isPaidBill ? ' is-paid-bill' : ''}${isBillPayment ? ' is-bill-payment' : ''}${state.highlightedLedgerId === ledgerId ? ' is-highlighted' : ''}" data-accounting-ledger-row="${escapeHtml(ledgerId)}" tabindex="-1">
-          <time datetime="${escapeHtml(row.date || '')}" title="${escapeHtml(formatHistoryDate(row.date || ''))}">${escapeHtml(formatLedgerDate(row.date || ''))}</time>
-          <span class="admin-accounting-ledger-mark is-${escapeHtml(row.impact || 'entry')}" aria-hidden="true"></span>
-          <${canOpen ? 'button' : 'span'} class="admin-accounting-ledger-copy" ${canOpen ? `type="button" data-accounting-ledger-open="${escapeHtml(row.kind)}:${escapeHtml(String(row.source_id || ''))}"` : ''}>
-            <strong>${isBillRecord ? '<span class="admin-accounting-ledger-kind is-bill">Bill</span>' : (isBillPayment ? '<span class="admin-accounting-ledger-kind is-payment">Payment</span>' : '')}${escapeHtml(row.title || 'Accounting entry')}</strong>
-            ${details ? `<small>${escapeHtml(details)}</small>` : ''}
-          </${canOpen ? 'button' : 'span'}>
-          <span class="admin-accounting-ledger-field admin-accounting-ledger-category">
-            <b>Category</b>
-            <span>${escapeHtml(row.category || '—')}</span>
-          </span>
-          <span class="admin-accounting-ledger-field admin-accounting-ledger-note${row.note ? '' : ' is-empty'}">
-            <b>Note</b>
-            <span>${escapeHtml(row.note || '—')}</span>
-          </span>
-          ${isBillRecord ? '' : receiptButtonsMarkup(row, true)}
-          <span class="admin-accounting-ledger-state">${escapeHtml(String(row.status || '').replace(/_/g, ' '))}</span>
-          <span class="admin-accounting-ledger-amount-wrap">${isBillRecord ? '<small>Amount to pay</small>' : ''}<strong class="admin-accounting-ledger-amount ${amountClass}">${prefix}${formatCurrency(row.amount || 0)}</strong>${canOpen ? `<button type="button" class="admin-accounting-ledger-remove" data-accounting-remove-kind="${escapeHtml(String(row.kind))}" data-accounting-remove-id="${escapeHtml(String(row.source_id || ''))}">Remove</button>` : ''}</span>
-        </div>
-      `;
-    }).join('');
+    refs.ledgerBody.innerHTML = pageRows.map(ledgerRowMarkup).join('');
   };
+  phoneQuery.addEventListener?.('change', () => renderLedger());
 
   const renderSummary = (summary) => {
     if (!refs.monthlySummary) return;
@@ -2552,40 +2751,106 @@ if (root) {
     `).join('');
   };
 
+  // Cash flow card: money in against money out for each of the last 8 weeks (Monday to Sunday), read from the
+  // Cash flow report's daily rows. The months it needs load after the page, so they never hold up the ledger.
+  const FLOW_WEEKS = 8;
+  const flowWindow = () => {
+    const today = getDateString();
+    const end = new Date(`${today}T00:00:00Z`);
+    const start = new Date(end);
+    start.setUTCDate(end.getUTCDate() - ((end.getUTCDay() + 6) % 7) - (FLOW_WEEKS - 1) * 7);
+    const months = [];
+    for (let cursor = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1)); cursor <= end; cursor.setUTCMonth(cursor.getUTCMonth() + 1)) {
+      months.push(cursor.toISOString().slice(0, 7));
+    }
+    return { today, start, months };
+  };
+  const buildFlowWeeks = (reports, start, today) => {
+    const weeks = Array.from({ length: FLOW_WEEKS }, (_, index) => {
+      const monday = new Date(start);
+      monday.setUTCDate(start.getUTCDate() + index * 7);
+      const iso = monday.toISOString().slice(0, 10);
+      return { start: iso, label: dayMonth(iso), moneyIn: 0, moneyOut: 0 };
+    });
+    reports.forEach((report) => (Array.isArray(report?.daily) ? report.daily : []).forEach((day) => {
+      const date = String(day.date || '');
+      if (date < weeks[0].start || date > today) return;
+      const index = Math.min(FLOW_WEEKS - 1, Math.floor((Date.parse(`${date}T00:00:00Z`) - start.getTime()) / (7 * 864e5)));
+      if (index < 0) return;
+      weeks[index].moneyIn += Number(day.income || 0);
+      weeks[index].moneyOut += Number(day.cost || 0);
+    }));
+    return weeks;
+  };
+  let flowLayout = null;
+  let flowMounted = null;
+  const drawFlowWeeks = () => {
+    const charts = window.GrowthCharts;
+    const canvas = refs.cashFlowChart;
+    if (!charts || !(canvas instanceof HTMLCanvasElement) || !state.flowWeeks || canvas.clientWidth < 80 || canvas.clientHeight < 60) return;
+    const weeks = state.flowWeeks;
+    flowLayout = charts.bars(canvas, {
+      labels: weeks.map((week) => week.label),
+      grouped: true,
+      ticks: 2,
+      fill: 0.6,
+      maxBar: 46,
+      labelEvery: 1,
+      format: (value) => (value ? `Rp ${charts.compact(value)}` : 'Rp 0'),
+      stacks: [
+        { label: 'Money in', color: charts.token('--ed-p1'), values: weeks.map((week) => week.moneyIn) },
+        { label: 'Money out', color: charts.token('--ed-p0'), values: weeks.map((week) => week.moneyOut) }
+      ]
+    });
+  };
   const renderCashFlowPreview = () => {
-    if (!refs.cashFlowLink) return;
-    if (!state.cashFlow) {
-      refs.cashFlowLink.href = `../cash-flow/?month=${encodeURIComponent(state.month)}`;
-      if (refs.cashFlowCount) refs.cashFlowCount.textContent = 'Cash flow breakdown unavailable · open to retry';
-      return;
+    if (refs.cashFlowLink) refs.cashFlowLink.href = `../cash-flow/?month=${encodeURIComponent(state.month)}`;
+    const weeks = state.flowWeeks;
+    const hasMoney = Array.isArray(weeks) && weeks.some((week) => week.moneyIn || week.moneyOut);
+    if (refs.cashFlowState) {
+      refs.cashFlowState.hidden = hasMoney;
+      refs.cashFlowState.textContent = state.flowWeeksError ? 'Cash flow could not be loaded. It retries with the next refresh.'
+        : (!weeks ? 'Loading the last 8 weeks…' : 'No money moved in the last 8 weeks.');
     }
-    const totals = state.cashFlow?.totals || {};
-    const income = Number(totals.income || 0);
-    const cost = Number(totals.cost || 0);
-    const net = Number(totals.net_cash_flow || 0);
-    const max = Math.max(income, cost, 1);
-    refs.cashFlowLink.href = `../cash-flow/?month=${encodeURIComponent(state.month)}`;
-    if (refs.cashFlowNet) {
-      refs.cashFlowNet.textContent = `${net < 0 ? '−' : '+'}${formatCurrency(Math.abs(net))}`;
-      refs.cashFlowNet.classList.toggle('is-negative', net < 0);
+    refs.cashFlowPlot?.classList.toggle('is-empty', !hasMoney);
+    const charts = window.GrowthCharts;
+    if (!charts || !(refs.cashFlowChart instanceof HTMLCanvasElement) || !weeks) return;
+    if (!flowMounted) {
+      flowMounted = charts.mount(refs.cashFlowChart, drawFlowWeeks);
+      charts.hover(refs.cashFlowPlot, refs.cashFlowChart, () => flowLayout, (index) => {
+        const week = state.flowWeeks?.[index];
+        if (!week) return null;
+        const net = week.moneyIn - week.moneyOut;
+        return { title: `Week of ${week.label}`, rows: [
+          { color: charts.token('--ed-p1'), label: 'Money in', value: formatCurrency(week.moneyIn) },
+          { color: charts.token('--ed-p0'), label: 'Money out', value: formatCurrency(week.moneyOut) },
+          { label: 'Net', value: `${net < 0 ? '− ' : '+ '}${formatCurrency(Math.abs(net))}`, total: true }
+        ] };
+      });
     }
-    if (refs.cashFlowIncome) refs.cashFlowIncome.textContent = formatCurrency(income);
-    if (refs.cashFlowCost) refs.cashFlowCost.textContent = formatCurrency(cost);
-    if (refs.cashFlowIncomeBar) refs.cashFlowIncomeBar.style.width = `${income ? Math.max(3, (income / max) * 100) : 0}%`;
-    if (refs.cashFlowCostBar) refs.cashFlowCostBar.style.width = `${cost ? Math.max(3, (cost / max) * 100) : 0}%`;
-    if (refs.cashFlowCount) refs.cashFlowCount.textContent = `${Number(totals.transaction_count || 0).toLocaleString('id-ID')} confirmed movements · scheduled items excluded`;
-    if (refs.cashFlowDays) {
-      // Money in against money out for each day of the month, income in colour and cost in grey.
-      const daily = Array.isArray(state.cashFlow?.daily) ? state.cashFlow.daily : [];
-      const dayMax = Math.max(1, ...daily.flatMap((day) => [Number(day.income || 0), Number(day.cost || 0)]));
-      refs.cashFlowDays.style.setProperty('--fin-days', String(Math.max(1, daily.length)));
-      refs.cashFlowDays.innerHTML = daily.map((day) => {
-        const income = Number(day.income || 0);
-        const cost = Number(day.cost || 0);
-        return `<span title="${escapeHtml(`${formatHistoryDate(day.date)} · in ${formatCurrency(income)} · out ${formatCurrency(cost)}`)}"><i class="is-income" style="height:${income ? Math.max(3, (income / dayMax) * 100) : 0}%"></i><i class="is-cost" style="height:${cost ? Math.max(3, (cost / dayMax) * 100) : 0}%"></i></span>`;
-      }).join('');
-      refs.cashFlowDays.hidden = !daily.length;
+    drawFlowWeeks();
+  };
+  const FLOW_CACHE_KEY = 'jg-accounting-flow-weeks-v1';
+  const loadFlowWeeks = async (force = false) => {
+    const { today, start, months } = flowWindow();
+    if (!force && !state.flowWeeks) {
+      const cached = readCacheEntry(FLOW_CACHE_KEY, 10 * 60 * 1000);
+      if (cached?.data?.today === today && Array.isArray(cached.data.weeks)) {
+        state.flowWeeks = cached.data.weeks;
+        renderCashFlowPreview();
+      }
     }
+    const reports = await Promise.all(months.map((month) => (month === state.month && state.cashFlow
+      ? Promise.resolve(state.cashFlow)
+      : requestJson(buildUrl('cash_flow', { month, cacheBust: force })).then((payload) => payload.data?.cash_flow || null).catch(() => null))));
+    if (reports.every((report) => !report)) {
+      state.flowWeeksError = !state.flowWeeks;
+    } else {
+      state.flowWeeksError = false;
+      state.flowWeeks = buildFlowWeeks(reports, start, today);
+      writeCacheEntry(FLOW_CACHE_KEY, { today, weeks: state.flowWeeks });
+    }
+    renderCashFlowPreview();
   };
 
   const renderInsights = (summary) => {
@@ -2616,6 +2881,9 @@ if (root) {
     if (!refs.reviewBody) return;
     const rows = state.reviewQueue;
     if (refs.reviewCount) refs.reviewCount.textContent = rows.length.toLocaleString('id-ID');
+    if (refs.reviewCountShort) refs.reviewCountShort.textContent = rows.length.toLocaleString('id-ID');
+    if (refs.reviewOpen) refs.reviewOpen.hidden = !rows.length;
+    if (!rows.length && refs.reviewPanel) refs.reviewPanel.hidden = true;
     if (!rows.length) {
       refs.reviewBody.innerHTML = '<tr><td colspan="5" class="admin-empty">No review issues. Accounting data looks clean.</td></tr>';
       return;
@@ -2668,7 +2936,7 @@ if (root) {
           <label><span>Bill / invoice URL</span><input type="url" name="attachment_url" value="${escapeHtml(item.attachment_url || '')}"></label>
           <label class="admin-accounting-form-wide"><span>Notes</span><textarea name="notes" rows="4">${escapeHtml(item.notes || '')}</textarea></label>
           <p class="admin-form-error" data-accounting-edit-error hidden></p>
-          <button type="submit" class="admin-primary-btn">Save correction</button>
+          <div class="admin-accounting-edit-actions"><button type="button" class="admin-ghost-btn admin-accounting-ledger-remove" data-accounting-remove-kind="bill" data-accounting-remove-id="${escapeHtml(String(item.id))}">Remove</button><button type="submit" class="admin-primary-btn">Save correction</button></div>
         </form>
       ` : `
         <form class="admin-accounting-edit-form" data-accounting-edit-form data-kind="transaction" data-id="${escapeHtml(String(item.id))}">
@@ -2684,7 +2952,7 @@ if (root) {
           <label><span>Order / SKU</span><input name="order_no" value="${escapeHtml(item.order_no || '')}"></label>
           <label class="admin-accounting-form-wide"><span>Notes</span><textarea name="notes" rows="4">${escapeHtml(item.notes || '')}</textarea></label>
           <p class="admin-form-error" data-accounting-edit-error hidden></p>
-          <button type="submit" class="admin-primary-btn">Save correction</button>
+          <div class="admin-accounting-edit-actions"><button type="button" class="admin-ghost-btn admin-accounting-ledger-remove" data-accounting-remove-kind="transaction" data-accounting-remove-id="${escapeHtml(String(item.id))}">Remove</button><button type="submit" class="admin-primary-btn">Save correction</button></div>
         </form>
       `;
       refs.drawerBody.querySelectorAll('[data-accounting-category-combobox]').forEach(renderCategoryCombobox);
@@ -2703,7 +2971,7 @@ if (root) {
         const itemMonth = itemDate.slice(0, 7);
         if (validMonthKey(itemMonth) && itemMonth !== state.month) {
           state.month = itemMonth;
-          if (refs.monthInput) refs.monthInput.value = itemMonth;
+          renderMonthOptions();
           await loadSafely(true);
         }
       } catch (error) {
@@ -2721,6 +2989,9 @@ if (root) {
     state.highlightedLedgerId = ledgerId;
     if (refs.ledgerImpact) refs.ledgerImpact.value = 'all';
     if (refs.ledgerSearch) refs.ledgerSearch.value = '';
+    state.ledgerExpanded = true;
+    const position = filteredLedger().findIndex((entry) => `${entry.kind}:${entry.source_id}` === ledgerId);
+    state.ledgerPage = position < 0 ? 1 : Math.floor(position / LEDGER_PAGE_SIZE) + 1;
     renderLedger();
     const target = refs.ledgerBody?.querySelector(`[data-accounting-ledger-row="${CSS.escape(ledgerId)}"]`);
     target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -2731,8 +3002,35 @@ if (root) {
     }, 5000);
   };
 
+  const renderMonthOptions = () => {
+    if (!(refs.monthInput instanceof HTMLSelectElement)) {
+      if (refs.monthInput) refs.monthInput.value = state.month;
+      return;
+    }
+    const current = getMonthKey();
+    const keys = [];
+    for (let offset = 0; offset < 36; offset += 1) {
+      const { year, month } = parseMonth(current);
+      const date = new Date(Date.UTC(year, month - 1 - offset, 1));
+      keys.push(date.toISOString().slice(0, 7));
+    }
+    if (validMonthKey(state.month) && !keys.includes(state.month)) keys.push(state.month);
+    keys.sort().reverse();
+    const thisYear = current.slice(0, 4);
+    const signature = keys.join(',');
+    if (refs.monthInput.dataset.signature !== signature) {
+      refs.monthInput.dataset.signature = signature;
+      refs.monthInput.innerHTML = keys.map((key) => {
+        const date = new Date(Date.UTC(Number(key.slice(0, 4)), Number(key.slice(5, 7)) - 1, 1));
+        const short = new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'UTC' }).format(date);
+        return option(key, key.slice(0, 4) === thisYear ? short : `${short} ${key.slice(0, 4)}`);
+      }).join('');
+    }
+    refs.monthInput.value = state.month;
+  };
+
   const render = ({ savedAt = Date.now(), cached = false } = {}) => {
-    if (refs.monthInput) refs.monthInput.value = state.month;
+    renderMonthOptions();
     renderKpis(state.summary);
     renderAlerts(state.summary);
     renderBills();
@@ -2814,13 +3112,12 @@ if (root) {
     if (refs.status) refs.status.textContent = renderedCache ? 'Refreshing accounting data' : 'Loading accounting data';
     const billOptions = { month: options.month, status: 'open', limit: '200' };
     try {
-      const [summary, bills, transactions, ledger, review, cashFlow] = await Promise.all([
+      const [summary, bills, transactions, ledger, review] = await Promise.all([
         requestJson(buildUrl('summary', { ...options, cacheBust: force })),
         requestJson(buildUrl('bills', { ...billOptions, cacheBust: force })),
         requestJson(buildUrl('transactions', { ...options, cacheBust: force })),
         requestJson(buildUrl('activity_ledger', { ...options, cacheBust: force })),
         requestJson(buildUrl('review_queue', { ...options, cacheBust: force })),
-        requestJson(buildUrl('cash_flow', { month: options.month, cacheBust: force })).catch(() => ({ data: { cash_flow: null } })),
         loadLookups(force)
       ]);
       const payload = {
@@ -2829,12 +3126,13 @@ if (root) {
         transactions: Array.isArray(transactions.data?.transactions) ? transactions.data.transactions : [],
         ledger: Array.isArray(ledger.data?.ledger) ? ledger.data.ledger : [],
         reviewQueue: Array.isArray(review.data?.review_queue) ? review.data.review_queue : [],
-        cashFlow: cashFlow.data?.cash_flow || null,
+        cashFlow: null,
         lookups: getLookupPayload()
       };
       applyAccountingPayload(payload);
       restorePendingEntry();
       writeCacheEntry(cacheKey, payload);
+      if (force || !state.flowWeeks || state.flowWeeksError) loadFlowWeeks(force);
     } catch (error) {
       if (renderedCache) {
         if (refs.status) refs.status.textContent = 'Accounting cached; refresh failed';
@@ -2852,7 +3150,9 @@ if (root) {
       if (refs.status) refs.status.textContent = message;
       if (refs.billsBody) refs.billsBody.innerHTML = `<tr><td colspan="13" class="admin-empty">${escapeHtml(message)}</td></tr>`;
       if (refs.transactionsBody) refs.transactionsBody.innerHTML = `<tr><td colspan="13" class="admin-empty">${escapeHtml(message)}</td></tr>`;
-      if (refs.ledgerBody) refs.ledgerBody.innerHTML = `<p class="admin-empty">${escapeHtml(message)}</p>`;
+      if (refs.ledgerBody) refs.ledgerBody.innerHTML = `<tr class="fin-ledger-empty is-error"><td colspan="5"><strong>Entries could not be loaded</strong><span>${escapeHtml(message)}</span></td></tr>`;
+      if (refs.ledgerMeta) refs.ledgerMeta.textContent = 'Entries unavailable';
+      if (!state.flowWeeks) { state.flowWeeksError = true; renderCashFlowPreview(); }
       showToast(message, true);
     }
   };
@@ -3018,24 +3318,67 @@ if (root) {
   };
 
   if (refs.monthInput) {
-    refs.monthInput.value = state.month;
+    renderMonthOptions();
     refs.monthInput.addEventListener('change', async () => {
       state.month = validMonthKey(refs.monthInput?.value) ? refs.monthInput.value : getMonthKey();
+      state.ledgerPage = 1;
       await loadSafely(false);
     });
   }
   refs.ledgerImpact?.addEventListener('change', () => {
     state.ledgerImpact = refs.ledgerImpact?.value || 'all';
+    state.ledgerPage = 1;
     renderLedger();
   });
   refs.ledgerSearch?.addEventListener('input', () => {
     state.ledgerSearch = refs.ledgerSearch?.value || '';
+    state.ledgerPage = 1;
     renderLedger();
+  });
+  refs.ledgerPager?.addEventListener('click', (event) => {
+    const button = event.target instanceof Element ? event.target.closest('[data-accounting-ledger-page]') : null;
+    if (!(button instanceof HTMLButtonElement) || button.disabled) return;
+    state.ledgerPage += Number(button.dataset.accountingLedgerPage || 0);
+    renderLedger();
+  });
+  refs.ledgerSortHeads.forEach((head) => {
+    head.querySelector('button')?.addEventListener('click', () => {
+      const key = head.dataset.accountingLedgerSort || 'date';
+      const numeric = key === 'date' || key === 'amount';
+      state.ledgerSort = state.ledgerSort.key === key
+        ? { key, dir: -state.ledgerSort.dir }
+        : { key, dir: numeric ? -1 : 1 };
+      state.ledgerSortChosen = true;
+      state.ledgerPage = 1;
+      renderLedger();
+    });
+  });
+  refs.ledgerAll?.addEventListener('click', () => {
+    state.ledgerExpanded = !state.ledgerExpanded;
+    state.ledgerPage = 1;
+    renderLedger();
+    if (!state.ledgerExpanded) refs.ledgerSection?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  refs.reviewOpen?.addEventListener('click', () => {
+    if (!refs.reviewPanel) return;
+    refs.reviewPanel.hidden = false;
+    refs.reviewPanel.open = true;
+    refs.reviewPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  refs.reviewPanel?.addEventListener('toggle', () => {
+    if (!refs.reviewPanel.open) {
+      refs.reviewPanel.hidden = true;
+      refs.reviewOpen?.focus({ preventScroll: true });
+    }
+  });
+  refs.receiptPick?.addEventListener('click', () => {
+    if (refs.receiptFile && !refs.receiptFile.disabled) refs.receiptFile.click();
   });
   refs.ledgerClear?.addEventListener('click', async () => {
     const monthChanged = state.month !== getMonthKey();
     state.ledgerImpact = 'all';
     state.ledgerSearch = '';
+    state.ledgerPage = 1;
     if (refs.ledgerImpact) refs.ledgerImpact.value = 'all';
     if (refs.ledgerSearch) refs.ledgerSearch.value = '';
     if (monthChanged) {
@@ -3071,7 +3414,7 @@ if (root) {
     });
   });
   refs.amountInput?.addEventListener('input', () => {
-    refs.amountInput.value = normalizeAmountInput(refs.amountInput.value);
+    refs.amountInput.value = amountDigits(refs.amountInput.value);
   });
   refs.transferFeeInput?.addEventListener('input', () => {
     refs.transferFeeInput.value = normalizeAmountInput(refs.transferFeeInput.value);
@@ -3225,7 +3568,10 @@ if (root) {
       openReceiptFromButton(receipt);
       return;
     }
-    const target = event.target instanceof Element ? event.target.closest('[data-accounting-ledger-open]') : null;
+    let target = event.target instanceof Element ? event.target.closest('[data-accounting-ledger-open]') : null;
+    if (!(target instanceof HTMLElement) && event.target instanceof Element && !event.target.closest('button, a, input, select, label')) {
+      target = event.target.closest('tr')?.querySelector('[data-accounting-ledger-open]') || null;
+    }
     if (!(target instanceof HTMLElement)) return;
     const [kind, id] = String(target.dataset.accountingLedgerOpen || '').split(':');
     if (kind && id) openDrawer(kind, id);

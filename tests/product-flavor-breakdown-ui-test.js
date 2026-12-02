@@ -24,7 +24,8 @@ expect(detail.includes('data-sheet-head') && detail.includes('data-sheet-body') 
 expect(!detail.includes('product-flavor-summary'), 'The breakdown must not use a summary-stat card strip.');
 expect(script.includes("url.searchParams.set('action', 'product_flavor_breakdown')"), 'The detail page must load the dedicated aggregate endpoint.');
 expect(script.includes("url.searchParams.set('action', 'status')"), 'All-time mode must discover the complete mirrored sales range.');
-expect(script.includes("'up'") && script.includes("'down'") && script.includes('previousValue'), 'Cell bars must classify period-over-period performance.');
+// 4.0 board: one flavour × size table for the whole period; each bar is measured against the biggest cell.
+expect(script.includes('maximumCell') && script.includes("analyticsHref('sku', row.key, volume.key)") && script.includes('flavour${rows.length === 1'), 'Cell bars must compare every flavour and size against the biggest seller, and each cell must open its analytics.');
 expect(styles.includes('position: sticky') && styles.includes('.is-period') && styles.includes('.is-flavor'), 'Period and flavor spreadsheet columns must stay readable while scrolling.');
 expect(styles.includes('border-radius: 999px'), 'Breakdown toggles must use the fully rounded site control shape.');
 expect(styles.includes('--flavor-sheet-up') && styles.includes('--flavor-sheet-down'), 'Performance bars must expose increase and decrease colors.');

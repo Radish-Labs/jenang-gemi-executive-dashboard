@@ -34,15 +34,13 @@ $adminJsVersion = (string) @filemtime(dirname(__DIR__) . '/partner-admin.js');
             <div class="admin-shell-main">
                 <header class="admin-topbar">
                     <div class="admin-topbar-left g-titletab">
-                        <a class="g-back admin-back-icon-link" href="../partner-profiles/" aria-label="Back to partner profiles" title="Back to partner directory"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a>
-                        <div class="admin-topbar-brand g-titlestack"><a class="g-crumb" href="../partner-profiles/" data-sales-partner-code><?php echo htmlspecialchars($partnerCode !== '' ? $partnerCode : 'Partner directory', ENT_QUOTES); ?></a><h1><span data-sales-partner-name>Partner</span> sales</h1></div>
+                        <a class="g-back admin-back-icon-link" href="../partner-profile/?code=<?php echo urlencode($partnerCode); ?>" aria-label="Back to partner profiles" title="Back to the partner profile" data-sales-settings-link><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></a>
+                        <div class="admin-topbar-brand g-titlestack"><a class="g-crumb" href="../partner-profile/?code=<?php echo urlencode($partnerCode); ?>" data-sales-partner-code data-sales-settings-link><?php echo htmlspecialchars($partnerCode !== '' ? $partnerCode : 'Partner directory', ENT_QUOTES); ?></a><h1><span data-sales-partner-name>Partner</span> sales</h1></div>
                     </div>
                     <div class="admin-topbar-actions" data-admin-home-chrome>
                         <div class="g-top-actions">
-                            <button type="button" class="ed-frame-btn partner-sales-disputes-button" data-open-disputes><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v11H8l-4 3v-14Z"></path><path d="M8 9h8M8 13h5"></path></svg><span>See disputes</span></button>
-                            <a class="ed-frame-btn" href="../partner-stock-orders/" data-sales-stock-link hidden>Orders &amp; balance</a>
-                            <a class="ed-frame-btn g-hide-phone" href="../partner-profile/" data-sales-settings-link>Profile</a>
-                            <a class="ed-frame-btn g-hide-phone" href="https://partner.jenanggemi.com" target="_blank" rel="noopener" data-sales-portal-link>Open portal <span aria-hidden="true">↗</span></a>
+                            <button type="button" class="ed-frame-btn partner-sales-disputes-button" data-open-disputes><span>See disputes</span></button>
+                            <button type="button" class="ed-frame-btn" data-sales-export><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg><span>Export</span></button>
                         </div>
                         <?php render_admin_topbar_action_buttons(); ?>
                     </div>
@@ -56,77 +54,70 @@ $adminJsVersion = (string) @filemtime(dirname(__DIR__) . '/partner-admin.js');
                         <span class="g-card g-skel-block ed-skel"></span>
                     </section>
 
-                    <div data-sales-content hidden>
-                        <section class="partner-sales-toolbar" aria-label="Sales period controls">
-                            <div class="ed-seg partner-sales-periods" data-sales-periods>
-                                <button type="button" data-sales-period="30">30 days</button>
+                    <div class="g-sales-content" data-sales-content hidden>
+                        <div class="g-control-row g-sales-toolbar">
+                            <div class="ed-seg admin-sliding-chart-toggle g-seg-92" data-sales-periods role="group" aria-label="Period">
+                                <button type="button" class="is-active" data-sales-period="30">30 days</button>
                                 <button type="button" data-sales-period="90">90 days</button>
                                 <button type="button" data-sales-period="ytd">This year</button>
-                                <button type="button" class="is-active" data-sales-period="all">All time</button>
+                                <button type="button" data-sales-period="all">All time</button>
                             </div>
-                            <div class="partner-sales-date-range">
-                                <label><span>From</span><input type="date" data-sales-from></label>
-                                <label><span>To</span><input type="date" data-sales-to></label>
-                                <button type="button" class="ed-btn is-small" data-sales-apply>Apply</button>
-                            </div>
-                            <span class="partner-sales-updated" data-sales-updated>Live ledger</span>
+                            <span class="g-caption g-range-text" data-sales-range></span>
+                        </div>
+
+                        <section class="ed-kpis" aria-label="Partner sales totals">
+                            <article class="ed-kpi"><span class="ed-kpi-label">Order value</span><strong class="ed-kpi-value" data-sales-total>–</strong><span class="ed-kpi-meta"><span class="ed-kpi-tone" data-sales-change></span><span data-sales-total-meta>&nbsp;</span></span></article>
+                            <article class="ed-kpi"><span class="ed-kpi-label">Items</span><strong class="ed-kpi-value" data-sales-units>–</strong><span class="ed-kpi-meta" data-sales-order-count>&nbsp;</span></article>
+                            <article class="ed-kpi g-kpi-alert" data-sales-paid-card><span class="ed-kpi-label">Paid</span><strong class="ed-kpi-value" data-sales-paid>–</strong><span class="ed-kpi-meta" data-sales-outstanding>&nbsp;</span></article>
+                            <article class="ed-kpi"><span class="ed-kpi-label">Average order</span><strong class="ed-kpi-value" data-sales-average>–</strong><span class="ed-kpi-meta" data-sales-cancelled-count>&nbsp;</span></article>
                         </section>
 
-                        <section class="partner-sales-stat-grid">
-                            <article><span>Sales value</span><strong data-sales-total>Rp 0</strong><small data-sales-order-count>0 orders</small></article>
-                            <article><span>Paid</span><strong data-sales-paid>Rp 0</strong><small data-sales-collection-rate>0% collected</small></article>
-                            <article><span>Outstanding</span><strong data-sales-outstanding>Rp 0</strong><small data-sales-unpaid-count>0 open balances</small></article>
-                            <article><span>Units sold</span><strong data-sales-units>0</strong><small>excluding cancelled</small></article>
-                            <article><span>Average order</span><strong data-sales-average>Rp 0</strong><small data-sales-cancelled-count>0 cancelled</small></article>
-                        </section>
-
-                        <section class="partner-sales-analysis-grid">
-                            <article class="partner-sales-panel partner-sales-trend-panel">
-                                <header class="partner-sales-panel-head">
-                                    <div><span>Sales trend</span><h3>Order value over time</h3></div>
-                                    <small data-sales-trend-caption>All recorded orders</small>
-                                </header>
-                                <div class="partner-sales-chart" data-sales-chart></div>
-                            </article>
-
-                            <article class="partner-sales-panel partner-sales-collection-panel">
-                                <header class="partner-sales-panel-head">
-                                    <div><span>Collections</span><h3>Payment position</h3></div>
-                                    <strong data-sales-rate>0%</strong>
-                                </header>
-                                <div class="partner-sales-progress" aria-label="Collection rate"><span data-sales-progress></span></div>
-                                <div class="partner-sales-status-list" data-sales-status-list></div>
-                            </article>
-                        </section>
-
-                        <section class="partner-sales-breakdown-grid">
-                            <article class="partner-sales-panel">
-                                <header class="partner-sales-panel-head"><div><span>Channels</span><h3>Sales by platform</h3></div></header>
-                                <div class="partner-sales-ranking" data-sales-channels></div>
-                            </article>
-                            <article class="partner-sales-panel">
-                                <header class="partner-sales-panel-head"><div><span>Products</span><h3>Top products and SKUs</h3></div></header>
-                                <div class="partner-sales-ranking" data-sales-products></div>
-                            </article>
-                            <article class="partner-sales-panel">
-                                <header class="partner-sales-panel-head"><div><span>Payment history</span><h3>Recent settlements</h3></div></header>
-                                <div class="partner-sales-payment-history" data-sales-payments></div>
-                            </article>
-                        </section>
-
-                        <section class="partner-sales-panel partner-sales-ledger-panel">
-                            <header class="partner-sales-ledger-head">
-                                <div><span>Order ledger</span><h3>Sales, items and settlement status</h3></div>
-                                <div class="partner-sales-ledger-controls">
-                                    <label class="g-search partner-sales-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input type="search" placeholder="Order, customer, channel, SKU" aria-label="Search orders" data-sales-search></label>
-                                    <label class="g-filter partner-sales-filter"><span>Payment</span><select data-sales-status-filter aria-label="Payment status"><option value="all">All payments</option><option value="unpaid">Unpaid</option><option value="partial">Partially paid</option><option value="paid">Paid</option><option value="cancelled">Cancelled</option></select></label>
+                        <div class="ed-row ed-row-8-4">
+                            <article class="g-card g-chart-card">
+                                <div class="g-card-head"><div><h2>Order value over time</h2><p data-sales-trend-caption>By week, paid in colour and unpaid in grey</p></div></div>
+                                <div class="g-legend is-bars" aria-hidden="true"><span class="g-legend-item"><i style="background:var(--ed-p1)"></i>Paid</span><span class="g-legend-item"><i style="background:var(--ed-p0)"></i>Unpaid</span></div>
+                                <div class="admin-chart-surface g-chart-surface">
+                                    <canvas class="admin-chart-canvas" data-sales-chart role="img" aria-label="Order value over time, paid and unpaid"></canvas>
+                                    <p class="g-chart-state" data-sales-chart-state hidden>No orders in this period.</p>
                                 </div>
-                            </header>
-                            <div class="partner-sales-ledger-table">
-                                <div class="partner-sales-ledger-columns"><span>Order</span><span>Channel / customer</span><span>Items</span><span>Order value</span><span>Paid</span><span>Outstanding</span><span>Status</span><span></span></div>
-                                <div data-sales-orders></div>
+                            </article>
+                            <article class="g-card g-chart-card">
+                                <div class="g-card-head"><div><h2 data-sales-channels-title>Where they sell</h2><p>Their order value by channel</p></div></div>
+                                <div class="g-donut-wrap" data-sales-channels></div>
+                            </article>
+                        </div>
+
+                        <div class="ed-row g-row-2">
+                            <article class="g-card">
+                                <div class="g-card-head"><div><h2>Top products</h2><p data-sales-products-meta>Units, last 30 days</p></div></div>
+                                <ol class="g-top-list is-wide" data-sales-products></ol>
+                            </article>
+                            <article class="g-table-card">
+                                <div class="g-table-head"><h2>Recent settlements</h2></div>
+                                <div class="g-table-scroll">
+                                    <table class="g-table g-settlements-table">
+                                        <thead><tr><th scope="col">Period</th><th scope="col" class="is-num">Amount</th><th scope="col">Paid on</th></tr></thead>
+                                        <tbody data-sales-payments></tbody>
+                                    </table>
+                                </div>
+                                <div class="g-table-foot"><span data-sales-payments-foot></span></div>
+                            </article>
+                        </div>
+
+                        <section class="g-table-card partner-sales-ledger-panel">
+                            <div class="g-table-head">
+                                <h2>Orders, items and payment</h2>
+                                <span class="g-grow"></span>
+                                <label class="g-search partner-sales-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input type="search" placeholder="Order, customer, channel, SKU" aria-label="Order, customer, channel, SKU" data-sales-search></label>
+                                <label class="g-filter partner-sales-filter"><span>Payment</span><select data-sales-status-filter aria-label="Payment"><option value="all">All</option><option value="unpaid">Unpaid</option><option value="partial">Partially paid</option><option value="paid">Paid</option><option value="cancelled">Cancelled</option></select></label>
                             </div>
-                            <footer class="partner-sales-ledger-footer"><span data-sales-ledger-count>0 orders</span><span data-sales-limit-note hidden>Showing the latest 2,500 orders.</span></footer>
+                            <div class="g-table-scroll">
+                                <table class="g-table is-stack g-orders-table">
+                                    <thead data-sales-head><tr><th scope="col" aria-sort="none"><button type="button" class="g-th" data-sort="id">Order</button></th><th scope="col" aria-sort="none"><button type="button" class="g-th" data-sort="date">Date</button></th><th scope="col" aria-sort="none"><button type="button" class="g-th" data-sort="items">Items</button></th><th scope="col" class="is-num" aria-sort="none"><button type="button" class="g-th" data-sort="value">Value</button></th><th scope="col" aria-sort="none"><button type="button" class="g-th" data-sort="payment">Payment</button></th></tr></thead>
+                                    <tbody data-sales-orders></tbody>
+                                </table>
+                            </div>
+                            <div class="g-table-foot"><span data-sales-ledger-count>0 orders</span><span class="g-caption" data-sales-limit-note hidden>Showing the latest 2.500 orders.</span><span class="g-grow"></span><div class="g-pager" data-sales-pager hidden><button type="button" class="g-page-btn" data-sales-page="-1" aria-label="Previous page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button><span data-sales-page-text>1 / 1</span><button type="button" class="g-page-btn" data-sales-page="1" aria-label="Next page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div></div>
                         </section>
                     </div>
                 </main>
@@ -136,26 +127,23 @@ $adminJsVersion = (string) @filemtime(dirname(__DIR__) . '/partner-admin.js');
 
     <div class="g-modal" data-payment-modal hidden>
         <div class="g-modal-scrim" data-close-payment-modal></div>
-        <div class="g-modal-card partner-payment-modal" role="dialog" aria-modal="true" aria-labelledby="payment-modal-title">
-            <header>
-                <div><span>Record settlement</span><h3 id="payment-modal-title" data-payment-order-title>Order payment</h3></div>
-                <button type="button" class="partner-sales-modal-close" data-close-payment-modal aria-label="Close payment form">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg>
-                </button>
-            </header>
-            <form data-payment-form>
+        <div class="g-modal-card ps-dialog psd-payment" role="dialog" aria-modal="true" aria-labelledby="payment-modal-title">
+            <div class="ps-dialog-head">
+                <div><h2 id="payment-modal-title" data-payment-title>Record payment</h2><p>Outstanding <b class="g-mono" data-payment-balance>Rp 0</b> · <span class="g-mono" data-payment-order-title>Order</span></p></div>
+                <button type="button" class="g-icon-close" data-close-payment-modal aria-label="Close payment form"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg></button>
+            </div>
+            <form class="psd-form" data-payment-form>
                 <input type="hidden" name="order_id">
-                <div class="partner-payment-balance"><span>Outstanding balance</span><strong data-payment-balance>Rp 0</strong></div>
-                <div class="partner-payment-fields">
-                    <label><span>Amount</span><input type="number" name="amount" min="1" step="1" inputmode="numeric" required></label>
-                    <label><span>Payment date</span><input type="date" name="payment_date" required></label>
-                    <label><span>Method</span><select name="payment_method"><option value="Bank transfer">Bank transfer</option><option value="Cash">Cash</option><option value="QRIS">QRIS</option><option value="Marketplace settlement">Marketplace settlement</option><option value="Other">Other</option></select></label>
-                    <label><span>Reference</span><input type="text" name="reference_no" maxlength="120" placeholder="Transfer or receipt reference"></label>
-                    <label class="partner-payment-notes"><span>Notes</span><textarea name="notes" maxlength="300" rows="3" placeholder="Optional internal note"></textarea></label>
+                <div class="psd-two">
+                    <label class="g-field"><span>Amount</span><span class="g-prefix-field psd-amount"><b>Rp</b><input type="text" name="amount" inputmode="numeric" autocomplete="off" required data-payment-amount></span></label>
+                    <label class="g-field"><span>Paid on</span><input type="date" name="payment_date" class="psd-date" required></label>
                 </div>
+                <fieldset class="g-field psd-methods"><legend>Method</legend><div class="g-chip-row"><label class="g-check-chip psd-chip"><input type="radio" name="payment_method" value="Bank transfer" checked><span>Bank transfer</span></label><label class="g-check-chip psd-chip"><input type="radio" name="payment_method" value="Cash"><span>Cash</span></label><label class="g-check-chip psd-chip"><input type="radio" name="payment_method" value="QRIS"><span>QRIS</span></label><label class="g-check-chip psd-chip"><input type="radio" name="payment_method" value="Marketplace settlement"><span>Marketplace settlement</span></label><label class="g-check-chip psd-chip"><input type="radio" name="payment_method" value="Other"><span>Other</span></label></div></fieldset>
+                <label class="g-field"><span>Reference</span><input type="text" name="reference_no" maxlength="120" placeholder="Transfer ID or receipt number"></label>
+                <label class="g-field"><span>Notes</span><textarea name="notes" maxlength="300" rows="2" placeholder="Anything finance should know"></textarea></label>
                 <p class="admin-form-error" data-payment-error hidden></p>
                 <footer class="g-dialog-foot">
-                    <button type="button" class="ed-btn is-quiet" data-close-payment-modal>Cancel</button>
+                    <button type="button" class="ed-btn" data-close-payment-modal>Cancel</button>
                     <button type="submit" class="ed-btn is-primary">Record payment</button>
                 </footer>
             </form>
@@ -164,66 +152,29 @@ $adminJsVersion = (string) @filemtime(dirname(__DIR__) . '/partner-admin.js');
 
     <div class="g-modal" data-settlement-detail-modal hidden>
         <div class="g-modal-scrim" data-close-settlement-detail></div>
-        <article class="g-modal-card is-mid partner-settlement-detail-modal" role="dialog" aria-modal="true" aria-labelledby="settlement-detail-title">
-            <header>
-                <div><span>Confirmed payment record</span><h3 id="settlement-detail-title">Settlement breakdown</h3></div>
-                <button type="button" class="partner-sales-modal-close" data-close-settlement-detail aria-label="Close settlement breakdown">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg>
-                </button>
-            </header>
-            <div class="partner-settlement-detail-body" data-settlement-detail-body></div>
-        </article>
+        <article class="g-modal-card ps-dialog psd-settlement" role="dialog" aria-modal="true" aria-labelledby="settlement-detail-title" data-settlement-detail-body></article>
     </div>
 
-    <div class="g-modal partner-disputes-modal-shell" data-disputes-modal hidden>
+    <div class="g-modal" data-disputes-modal hidden>
         <div class="g-modal-scrim" data-close-disputes></div>
-        <div class="g-modal-card is-mid partner-disputes-modal" role="dialog" aria-modal="true" aria-labelledby="disputes-modal-title">
-            <header class="partner-disputes-modal-head">
-                <div>
-                    <span>Partner finance archive</span>
-                    <h3 id="disputes-modal-title">Dispute history</h3>
-                    <p>Messages, affected orders, outcomes, and finance evidence in one place.</p>
-                </div>
-                <button type="button" class="partner-sales-modal-close" data-close-disputes aria-label="Close dispute history">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg>
-                </button>
-            </header>
-
-            <div class="partner-disputes-body">
-                <section class="partner-disputes-picker" data-disputes-picker>
-                    <div class="partner-disputes-picker-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M16 3v4M8 3v4M3 10h18M8 14h3M8 17h6"></path></svg>
-                    </div>
-                    <span>Weekly review</span>
-                    <h4>Choose a weekly window</h4>
-                    <p>Select one billing week to see every dispute conversation and screenshot from that period.</p>
-                    <form data-disputes-window-form>
-                        <label><span>Billing week</span><select data-disputes-week required disabled><option value="">Loading weekly windows…</option></select></label>
-                        <button type="submit" class="ed-btn is-primary" data-view-disputes disabled>View dispute history</button>
-                    </form>
-                    <p class="admin-form-error partner-disputes-error" data-disputes-error hidden></p>
-                </section>
-
-                <section class="partner-disputes-history" data-disputes-history hidden>
-                    <div class="partner-disputes-history-toolbar">
-                        <button type="button" class="partner-disputes-change-week" data-change-dispute-week>
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
-                            Change week
-                        </button>
-                        <span data-disputes-window-label>Weekly window</span>
-                    </div>
-                    <div class="partner-disputes-summary" data-disputes-summary></div>
-                    <div class="partner-disputes-list" data-disputes-list></div>
-                </section>
+        <div class="g-modal-card ps-dialog psd-disputes" role="dialog" aria-modal="true" aria-labelledby="disputes-modal-title">
+            <div class="ps-dialog-head">
+                <div><h2 id="disputes-modal-title" data-disputes-title>Disputes</h2><p>Messages, orders, outcomes and evidence</p></div>
+                <form class="psd-week" data-disputes-window-form>
+                    <label class="g-select-btn psd-week-select"><span class="ed-sr">Billing week</span><select data-disputes-week aria-label="Billing week" disabled><option value="">Loading weeks…</option></select><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></label>
+                </form>
+                <button type="button" class="g-icon-close" data-close-disputes aria-label="Close dispute history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg></button>
             </div>
+            <p class="admin-form-error" data-disputes-error hidden></p>
+            <div class="psd-outcomes" data-disputes-summary></div>
+            <div class="psd-dispute-list" data-disputes-list><span class="ed-skel g-skel-line"></span></div>
         </div>
     </div>
-
-    <div class="partner-profile-toast" data-sales-toast hidden><strong>Payment recorded</strong><span>The order balance is up to date.</span></div>
 
     <?php render_admin_notification_drawer(); ?>
     <?php render_admin_chrome_script(); ?>
     <script type="module" src="../partner-admin.js?v=<?php echo urlencode($adminJsVersion ?: '1'); ?>"></script>
+    <script defer src="../growth-charts.js?v=<?php echo urlencode((string) @filemtime(dirname(__DIR__) . '/growth-charts.js')); ?>"></script>
     <script type="module" src="../partner-sales.js?v=<?php echo urlencode($salesJsVersion ?: '1'); ?>"></script>
 </body>
 </html>

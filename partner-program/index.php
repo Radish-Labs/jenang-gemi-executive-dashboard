@@ -35,7 +35,6 @@ $adminJsVersion = (string) @filemtime(dirname(__DIR__) . '/partner-admin.js');
                     </div>
                     <div class="admin-topbar-actions" data-admin-home-chrome>
                         <div class="g-top-actions">
-                            <a class="ed-frame-btn g-hide-phone" href="https://partner.jenanggemi.com" target="_blank" rel="noopener">Partner portal <span aria-hidden="true">↗</span></a>
                             <a class="ed-frame-btn" href="../partner-profiles/">Partner directory</a>
                             <a class="ed-frame-btn is-primary" href="../partner-profiles/#add"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg><span>Add partner</span></a>
                         </div>
@@ -51,9 +50,9 @@ $adminJsVersion = (string) @filemtime(dirname(__DIR__) . '/partner-admin.js');
                         <a class="ed-kpi" href="#program-needs"><span class="ed-kpi-label">Stock orders waiting</span><strong class="ed-kpi-value" data-program-orders>–</strong><span class="ed-kpi-meta">To arrange in Store Ops</span></a>
                     </section>
 
-                    <div class="ed-row g-row-5-7">
+                    <div class="ed-row g-row-5-7 g-row-start">
                         <section class="g-table-card" id="program-needs">
-                            <div class="g-table-head"><h2>Needs you</h2><span class="g-grow"></span><span class="g-caption" data-program-needs-count></span></div>
+                            <div class="g-table-head g-needs-head"><h2>Needs you</h2><span class="g-grow"></span><span class="g-caption" data-program-needs-count></span></div>
                             <div class="g-needs-list" data-program-needs-list><span class="ed-skel g-skel-line"></span><span class="ed-skel g-skel-line"></span><span class="ed-skel g-skel-line"></span></div>
                         </section>
                         <section class="g-card g-chart-card">
@@ -73,15 +72,16 @@ $adminJsVersion = (string) @filemtime(dirname(__DIR__) . '/partner-admin.js');
                         <div class="g-table-head">
                             <h2>Partners this month</h2>
                             <span class="g-grow"></span>
-                            <label class="g-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input type="search" placeholder="Partner or code" aria-label="Search partners" data-program-search></label>
+                            <label class="g-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input type="search" placeholder="Partner or code" aria-label="Partner or code" data-program-search></label>
+                            <button type="button" class="g-head-btn" data-program-export><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg>Export CSV</button>
                         </div>
                         <div class="g-table-scroll">
                             <table class="g-table is-stack">
-                                <thead><tr><th scope="col">Partner</th><th scope="col">Class</th><th scope="col" class="is-num">Orders</th><th scope="col" class="is-num">Order value</th><th scope="col" class="is-num">Unpaid</th><th scope="col">Billing</th></tr></thead>
+                                <thead data-program-head><tr><th scope="col" aria-sort="none"><button type="button" class="g-th" data-sort="name">Partner</button></th><th scope="col" aria-sort="none"><button type="button" class="g-th" data-sort="partnerClass">Class</button></th><th scope="col" class="is-num" aria-sort="none"><button type="button" class="g-th" data-sort="orders">Orders</button></th><th scope="col" class="is-num" aria-sort="none"><button type="button" class="g-th" data-sort="value">Order value</button></th><th scope="col" class="is-num" aria-sort="none"><button type="button" class="g-th" data-sort="unpaid">Unpaid</button></th><th scope="col" aria-sort="none"><button type="button" class="g-th" data-sort="billing">Billing</button></th></tr></thead>
                                 <tbody data-program-partners-table><tr class="g-skel-row"><td colspan="6"><span class="ed-skel"></span></td></tr></tbody>
                             </table>
                         </div>
-                        <div class="g-table-foot"><span data-program-foot></span></div>
+                        <div class="g-table-foot"><span data-program-foot></span><span class="g-grow"></span><div class="g-pager" data-program-pager hidden><button type="button" class="g-page-btn" data-program-page="-1" aria-label="Previous page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button><span data-program-page-text>1 / 1</span><button type="button" class="g-page-btn" data-program-page="1" aria-label="Next page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div></div>
                     </section>
                 </main>
             </div>

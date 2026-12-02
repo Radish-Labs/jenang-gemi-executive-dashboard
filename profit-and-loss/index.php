@@ -45,71 +45,66 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/pnl.js');
             </header>
 
             <main class="pnl-layout pnl-v2-layout fin-page fin-pnl" data-pnl-view>
-                <section class="pnl-v2-bottom-line" aria-labelledby="pnl-bottom-line-title">
-                    <h2 id="pnl-bottom-line-title" class="fin-sr admin-sr-only">Bottom line</h2>
-                    <dl class="pnl-v2-totals">
-                        <div><dt>Revenue counted<small><span class="pnl-v2-yoy" data-pnl-yoy="revenue" hidden></span>Non-Partner sales + Partner payments + other posted revenue</small></dt><dd data-pnl-revenue-total>—</dd></div>
-                        <div class="is-cost"><dt>Costs subtracted<small><span class="pnl-v2-yoy" data-pnl-yoy="cost" hidden></span>Sold-product COGS + Rp1.000/unit packing + posted OpEx</small></dt><dd data-pnl-cost-total>—</dd></div>
-                        <div class="is-profit"><dt>Net profit<small><span class="pnl-v2-yoy" data-pnl-yoy="net" hidden></span><span class="pnl-v2-compare" data-pnl-compare hidden></span><span data-pnl-net-margin>—</span></small></dt><dd data-pnl-net-profit>—</dd></div>
-                        <div class="pnl-v2-retention">
-                            <svg viewBox="0 0 42 42" aria-hidden="true">
-                                <circle class="pnl-v2-ring-track" cx="21" cy="21" r="15.9155"/>
-                                <circle class="pnl-v2-ring-value" data-pnl-retention-ring cx="21" cy="21" r="15.9155"/>
-                            </svg>
-                            <div><strong data-pnl-margin>—</strong><span>of revenue kept</span></div>
-                            <p><span><i></i><b data-pnl-spent-rate>—</b> costs</span><span><i></i><b data-pnl-profit-rate>—</b> profit</span></p>
-                        </div>
-                    </dl>
+                <section class="ed-kpis pnl-totals" aria-label="Profit and loss totals">
+                    <article class="ed-kpi"><span class="ed-kpi-label">Revenue</span><strong class="ed-kpi-value" data-pnl-revenue-total>—</strong><span class="ed-kpi-meta"><span class="ed-kpi-tone" data-pnl-yoy="revenue" hidden></span><span data-pnl-revenue-meta>&nbsp;</span></span></article>
+                    <article class="ed-kpi"><span class="ed-kpi-label">Gross profit</span><strong class="ed-kpi-value" data-pnl-gross-total>—</strong><span class="ed-kpi-meta"><span data-pnl-gross-meta>&nbsp;</span></span></article>
+                    <article class="ed-kpi"><span class="ed-kpi-label">Operating costs</span><strong class="ed-kpi-value" data-pnl-cost-total>—</strong><span class="ed-kpi-meta"><span class="ed-kpi-tone" data-pnl-yoy="cost" hidden></span><span data-pnl-cost-meta>&nbsp;</span></span></article>
+                    <article class="ed-kpi pnl-net-kpi"><span class="ed-kpi-label" data-pnl-net-label>Net profit</span><strong class="ed-kpi-value" data-pnl-net-profit>—</strong><span class="ed-kpi-meta"><span class="ed-kpi-tone" data-pnl-yoy="net" hidden></span><span data-pnl-net-margin>&nbsp;</span><svg class="ed-kpi-spark" data-pnl-net-spark viewBox="0 0 86 30" aria-hidden="true"></svg></span></article>
                 </section>
 
                 <nav class="pnl-v2-tabs" aria-label="Profit and loss views">
-                    <div role="tablist">
+                    <div role="tablist" data-pnl-tablist>
+                        <span class="pnl-tab-pill" data-pnl-tab-pill aria-hidden="true"></span>
                         <button type="button" id="pnl-tab-statement" class="is-active" role="tab" aria-selected="true" aria-controls="pnl-panel-statement" data-pnl-tab="statement">Statement</button>
                         <button type="button" id="pnl-tab-monthly" role="tab" aria-selected="false" aria-controls="pnl-panel-monthly" data-pnl-tab="monthly">Monthly performance</button>
                         <button type="button" id="pnl-tab-allocation" role="tab" aria-selected="false" aria-controls="pnl-panel-allocation" data-pnl-tab="allocation">Profit allocation</button>
                     </div>
-                    <p class="pnl-v2-tab-note"><span data-pnl-bottom-period role="status" aria-live="polite">Loading current period…</span><span data-pnl-status>Loading financial report…</span></p>
+                    <p class="pnl-v2-tab-note" data-pnl-bottom-period role="status" aria-live="polite">Loading financial report…</p>
                 </nav>
 
                 <section id="pnl-panel-statement" class="pnl-v2-tab-panel" role="tabpanel" aria-labelledby="pnl-tab-statement" data-pnl-tab-panel="statement">
-                    <div class="pnl-grid pnl-v2-statement-grid">
+                    <div class="pnl-v2-statement-grid">
                         <article class="pnl-panel pnl-bridge-panel">
-                            <div class="pnl-panel-head"><h2 data-pnl-period-title>Statement</h2><a class="pnl-v2-action" href="../profit-loss/">Open Accounting ↗</a></div>
+                            <div class="pnl-statement-head"><h2>Statement</h2><span data-pnl-period-title>Loading the period…</span></div>
                             <p class="pnl-bridge-compare-note" data-pnl-compare-note hidden></p>
-                            <div class="pnl-bridge-columns" aria-hidden="true"><span>Line</span><span>Amount</span><span>Of revenue</span><span data-pnl-compare-heading>vs last year</span></div>
-                            <div class="pnl-bridge" data-pnl-bridge></div>
+                            <div class="pnl-statement" role="table" aria-label="Profit and loss statement">
+                                <div class="pnl-bridge-columns" role="row"><span role="columnheader">Line</span><span role="columnheader">Amount</span><span role="columnheader">Of revenue</span><span role="columnheader" data-pnl-compare-heading>vs last year</span></div>
+                                <div class="pnl-bridge-rows" role="rowgroup" data-pnl-bridge><p class="pnl-bridge-empty">Loading the statement…</p></div>
+                            </div>
                         </article>
 
                         <div class="pnl-v2-side">
-                            <article class="pnl-panel pnl-v2-story">
-                                <h3>For every Rp100 of counted revenue, <strong data-pnl-hundred-profit>—</strong></h3>
-                                <p data-pnl-cost-copy>Loading the exact cost share…</p>
-                                <div class="pnl-v2-composition-head"><span>How counted revenue was used</span><strong data-pnl-revenue-caption>—</strong></div>
-                                <div class="pnl-v2-composition" data-pnl-composition aria-label="Revenue composition"></div>
-                                <div class="pnl-v2-composition-legend" data-pnl-composition-legend></div>
+                            <article class="pnl-panel pnl-chart-card pnl-consumed" aria-labelledby="pnl-consumed-title">
+                                <h2 id="pnl-consumed-title">What consumed profit</h2>
+                                <p data-pnl-consumed-sub>Costs after COGS</p>
+                                <div class="pnl-donut" data-pnl-expense-composition><p class="pnl-chart-empty">Loading…</p></div>
                             </article>
-
-                            <article class="pnl-panel pnl-v2-expenses">
-                                <div class="pnl-panel-head"><div><h2>What consumed profit</h2><p>Operating expenses in this period</p></div><a class="pnl-v2-action" href="./expense-settings/">Manage categories →</a></div>
-                                <div class="pnl-v2-expense-overview">
-                                    <div class="pnl-v2-expense-composition" data-pnl-expense-composition aria-label="Operating expense composition"></div>
-                                    <p><span>Operating expense rate</span><strong data-pnl-expense-rate>—</strong><small><b data-pnl-expense-total>—</b> of revenue</small></p>
-                                </div>
-                                <div class="pnl-expense-mix" data-pnl-expense-mix></div>
+                            <article class="pnl-panel pnl-chart-card pnl-net-chart" aria-labelledby="pnl-net-chart-title">
+                                <h2 id="pnl-net-chart-title">Net profit by month</h2>
+                                <p data-pnl-trend-sub>—</p>
+                                <div class="pnl-legend" aria-hidden="true"><span><i></i>Net profit</span></div>
+                                <div class="pnl-bars" data-pnl-trend aria-label="Net profit by month"></div>
                             </article>
+                            <a class="pnl-categories-link" href="./expense-settings/">Which categories count, and how<span>Expense categories →</span></a>
                         </div>
                     </div>
+
+                    <section class="pnl-v2-formula" aria-label="Exact profit calculation">
+                        <div><b>1</b><p><strong>Revenue counted</strong><span>Seller-received sales from walk-ins, WhatsApp, and online platforms (Partner excluded) + confirmed Partner payments + other revenue not already counted − refunds</span><em data-pnl-formula-revenue>—</em></p></div>
+                        <i aria-hidden="true">→</i>
+                        <div><b>2</b><p><strong>Gross profit</strong><span>Net revenue − COGS of products sold − Rp1.000 for every unit sold. Purchase-order payments and actual packing purchases are not used.</span><em data-pnl-formula-gross>—</em></p></div>
+                        <i aria-hidden="true">→</i>
+                        <div><b>3</b><p><strong>Net profit</strong><span>Gross profit − posted operating expenses. It does not use an imported or estimated Gross Profit value.</span><em data-pnl-formula-net>—</em><small data-pnl-review-status>Checking Accounting review items…</small></p></div>
+                    </section>
                 </section>
 
                 <section id="pnl-panel-monthly" class="pnl-panel pnl-monthly-panel pnl-v2-tab-panel" role="tabpanel" aria-labelledby="pnl-tab-monthly" data-pnl-tab-panel="monthly" hidden>
-                    <div class="pnl-panel-head"><div><h2>Monthly net profit</h2><p>Choose a month to focus the statement</p></div></div>
-                    <div class="pnl-trend" data-pnl-trend aria-label="Monthly net profit trend"></div>
-                    <div class="admin-table-wrap pnl-table-wrap">
-                        <table class="admin-table pnl-table">
-                            <thead><tr><th>Month</th><th>Revenue</th><th>Product COGS</th><th>Packing @ Rp1.000</th><th>Gross Profit</th><th>Ad Cost</th><th>Other OpEx</th><th>Net Profit</th><th>Margin</th></tr></thead>
-                            <tbody data-pnl-months><tr><td colspan="9" class="admin-empty">Loading monthly statement.</td></tr></tbody>
-                        </table>
+                    <div class="pnl-monthly-head"><h2>Monthly performance</h2><p data-pnl-monthly-sub>—</p></div>
+                    <div class="pnl-months" role="table" aria-label="Monthly performance">
+                        <div class="pnl-month-row is-head" role="row"><span role="columnheader">Month</span><span role="columnheader">Revenue</span><span role="columnheader">Gross profit</span><span role="columnheader">Operating costs</span><span role="columnheader">Net profit</span><span role="columnheader">Margin</span></div>
+                        <div role="rowgroup" data-pnl-months><p class="pnl-bridge-empty">Loading monthly statement…</p></div>
                     </div>
+                    <p class="pnl-monthly-foot">Net profit follows the same rules as the statement</p>
                 </section>
 
                 <section id="pnl-panel-allocation" class="pnl-v2-tab-panel pnl-v2-allocation" role="tabpanel" data-pnl-tab-panel="allocation" hidden aria-labelledby="pnl-tab-allocation pnl-allocation-title">
@@ -137,21 +132,13 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/pnl.js');
                         </section>
                     </aside>
                 </section>
-
-                <section class="pnl-v2-formula" aria-label="Exact profit calculation">
-                    <div><b>1</b><p><strong>Revenue counted</strong><span>Seller-received sales from walk-ins, WhatsApp, and online platforms (Partner excluded) + confirmed Partner payments + other revenue not already counted − refunds</span><em data-pnl-formula-revenue>—</em></p></div>
-                    <i aria-hidden="true">→</i>
-                    <div><b>2</b><p><strong>Gross profit</strong><span>Net revenue − COGS of products sold − Rp1.000 for every unit sold. Purchase-order payments and actual packing purchases are not used.</span><em data-pnl-formula-gross>—</em></p></div>
-                    <i aria-hidden="true">→</i>
-                    <div><b>3</b><p><strong>Net profit</strong><span>Gross profit − posted operating expenses. It does not use an imported or estimated Gross Profit value.</span><em data-pnl-formula-net>—</em><small data-pnl-review-status>Checking Accounting review items…</small></p></div>
-                </section>
             </main>
         </div>
     </div>
     <dialog class="pnl-allocation-dialog fin-dialog" data-pnl-allocation-dialog aria-labelledby="pnl-allocation-settings-title">
         <form class="pnl-allocation-form" data-pnl-allocation-form>
             <div class="pnl-allocation-dialog-head">
-                <div><h2 id="pnl-allocation-settings-title">Change the split</h2><span>Selected month: <b data-pnl-allocation-period>—</b></span><p>Rename, change percentages or add sub-splits. Each level must add up to 100%.</p></div>
+                <div><h2 id="pnl-allocation-settings-title">Change the <span data-pnl-allocation-period>—</span> split</h2><p>Rename, change percentages or add sub-splits. Each level must add up to 100%.</p></div>
                 <button type="button" class="pnl-dialog-close ed-icon-btn" data-pnl-close-allocation aria-label="Close allocation settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
             </div>
             <div class="pnl-allocation-editor" data-pnl-allocation-editor></div>

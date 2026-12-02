@@ -11,7 +11,7 @@ const styles = fs.readFileSync(path.join(root, 'admin.css'), 'utf8');
 assert.match(page, /data-pnl-allocation-tree/, 'The P&L must show the profit allocation tree.');
 assert.match(page, /data-pnl-edit-allocation/, 'The P&L must provide allocation settings.');
 assert.match(page, /data-pnl-add-allocation/, 'Allocation settings must allow new top-level items.');
-assert.match(page, /Selected month:[\s\S]*data-pnl-allocation-period/, 'Allocation settings must identify the selected month.');
+assert.match(page, /Change the <span data-pnl-allocation-period>/, 'Allocation settings must name the month in the dialog title.');
 assert.match(script, /data-pnl-add-child/, 'Allocation settings must allow deeper sub-splits.');
 assert.match(script, /action: 'save_allocation_tree'/, 'Allocation settings must persist the hierarchy.');
 assert.match(script, /year: state\.year, month, allocation_tree:/, 'Allocation settings must save against a specific month.');

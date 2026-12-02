@@ -32,7 +32,7 @@ header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
                     </div>
                 </div>
                 <div class="admin-topbar-actions" data-admin-home-chrome>
-                    <a class="ed-frame-btn" href="../dashboard/?view=po-history"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2.5"/></svg><span>Purchase history</span></a>
+                    <a class="ed-frame-btn is-text" href="../dashboard/?view=po-history"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2.5"/></svg><span>Purchase history</span></a>
                     <button type="button" class="ed-frame-btn" data-purchases-export disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5M5 19.5h14"/></svg><span>Export CSV</span></button>
                     <?php render_admin_topbar_action_buttons('inventory-recap'); ?>
                 </div>
@@ -40,14 +40,16 @@ header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
             <main class="product-purchases-layout">
                 <form class="pp-card pp-filters product-purchases-filters" data-purchases-form aria-label="Purchase history filters">
                     <label class="pp-field is-product product-purchases-picker"><span>Product</span><select data-purchases-product aria-label="Product"><option value="">All products</option></select></label>
-                    <label class="pp-field"><span>Period</span><select data-purchases-period><option value="last30">Last 30 days</option><option value="month">This month</option><option value="lastmonth">Last month</option><option value="year">This year</option><option value="all">All time</option><option value="custom">Custom dates</option></select></label>
+                    <label class="pp-field"><span>Period</span><select data-purchases-period><option value="year">This year</option><option value="last30">Last 30 days</option><option value="month">This month</option><option value="lastmonth">Last month</option><option value="all">All time</option><option value="custom">Custom dates</option></select></label>
                     <label class="pp-field"><span>From</span><input type="date" data-purchases-start required></label>
                     <label class="pp-field"><span>To</span><input type="date" data-purchases-end required></label>
-                    <button type="submit" class="admin-primary-btn" data-purchases-apply>Apply</button>
-                    <p class="pp-filters-status product-purchases-status" data-purchases-status role="status" aria-live="polite">Loading purchase history…</p>
+                    <div class="pp-filters-foot">
+                        <p class="pp-filters-status product-purchases-status" data-purchases-status role="status" aria-live="polite">Loading purchase history…</p>
+                        <button type="submit" class="admin-primary-btn" data-purchases-apply>Apply</button>
+                    </div>
                 </form>
                 <section class="pp-results product-purchases-results" data-purchases-results hidden aria-label="Purchase report">
-                    <div class="pp-report-head product-purchases-report-head">
+                    <div class="pp-report-head product-purchases-report-head" data-purchases-head hidden>
                         <div>
                             <h2 data-purchases-title>All products</h2>
                             <p data-purchases-caption></p>
@@ -56,14 +58,14 @@ header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
                     </div>
                     <div class="ed-kpis pp-kpis product-purchases-metrics">
                         <article class="ed-kpi"><span class="ed-kpi-label">Units bought</span><strong class="ed-kpi-value" data-purchases-ordered>0</strong><span class="ed-kpi-meta" data-purchases-order-count></span></article>
-                        <article class="ed-kpi"><span class="ed-kpi-label">Purchase value</span><strong class="ed-kpi-value" data-purchases-value>Rp0</strong><span class="ed-kpi-meta" data-purchases-avg>Ordered units × PO unit cost</span></article>
+                        <article class="ed-kpi"><span class="ed-kpi-label">Purchase value</span><strong class="ed-kpi-value" data-purchases-value>Rp 0</strong><span class="ed-kpi-meta">At saved PO unit cost</span></article>
                         <article class="ed-kpi"><span class="ed-kpi-label">Received so far</span><strong class="ed-kpi-value" data-purchases-received>0</strong><span class="ed-kpi-meta" data-purchases-received-share>Received to date from these POs</span></article>
-                        <article class="ed-kpi" data-purchases-remaining-card><span class="ed-kpi-label">Still to arrive</span><strong class="ed-kpi-value" data-purchases-remaining>0</strong><span class="ed-kpi-meta">Ordered units less received units</span></article>
+                        <article class="ed-kpi"><span class="ed-kpi-label">Average unit cost</span><strong class="ed-kpi-value" data-purchases-avg>Rp 0</strong><span class="ed-kpi-meta" data-purchases-avg-change>&nbsp;</span></article>
                     </div>
                     <section class="pp-card pp-chart-card" aria-labelledby="purchases-chart-title">
                         <div class="pp-card-head">
                             <div>
-                                <h2 id="purchases-chart-title" data-purchases-chart-title>Bought by product</h2>
+                                <h2 id="purchases-chart-title" data-purchases-chart-title>Bought each month</h2>
                                 <p data-purchases-chart-sub>Units on confirmed purchase orders</p>
                             </div>
                             <span class="pp-grow"></span>
@@ -76,17 +78,24 @@ header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
                     </section>
                     <section class="pp-card pp-table-card product-purchases-panel">
                         <div class="pp-card-head">
-                            <h2 data-purchases-table-title>Products purchased</h2>
+                            <h2 data-purchases-table-title>By product</h2>
                             <span class="pp-grow"></span>
                             <label class="pp-search product-purchases-search" data-purchases-search-label><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><span class="admin-sr-only">Search purchased products</span><input type="search" data-purchases-search aria-label="Search purchased products" placeholder="Product or SKU"></label>
                         </div>
                         <div class="pp-table-wrap product-purchases-table-wrap" tabindex="0" role="region" aria-label="Purchase history table">
                             <table class="pp-table product-purchases-table"><thead data-purchases-table-head></thead><tbody data-purchases-rows></tbody></table>
                         </div>
-                        <div class="pp-card-foot" data-purchases-foot></div>
+                        <div class="pp-card-foot">
+                            <span data-purchases-foot></span>
+                            <span class="pp-grow"></span>
+                            <span class="pp-pager" data-purchases-pager hidden>
+                                <button type="button" class="pp-page-btn" data-purchases-page-prev aria-label="Previous page" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+                                <span data-purchases-page-text>1 / 1</span>
+                                <button type="button" class="pp-page-btn" data-purchases-page-next aria-label="Next page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+                            </span>
+                        </div>
                     </section>
                 </section>
-                <p class="pp-foot-note product-purchases-note">Dates include both days in Jakarta time and use the PO confirmation date (creation date for older POs). Drafts and cancelled POs are left out. Received units are receipts to date for those orders; purchase value is the order value, whatever has been paid.</p>
             </main>
         </div>
     </div>

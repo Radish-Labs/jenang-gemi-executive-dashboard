@@ -150,40 +150,71 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                     </div>
                     <div class="admin-topbar-actions">
                         <div class="ed-view-actions" data-ed-view-actions="overview">
-                            <span class="ed-live admin-live-pill" data-overview-freshness="checking" title="Changes arrive as they happen"><i class="admin-live-dot" aria-hidden="true"></i><span data-overview-freshness-label>Checking</span><small data-overview-last-updated>Updated after marketplace sync</small></span>
+                            <span class="ed-live admin-live-pill" data-overview-freshness="checking" title="Live: changes arrive as they happen"><i class="admin-live-dot" aria-hidden="true"></i><span data-overview-freshness-label>Updating</span><span class="ed-live-clock" data-overview-clock aria-hidden="true"></span><small class="ed-sr" data-overview-last-updated>Updated after marketplace sync</small></span>
                             <label class="ed-year" data-overview-year-controls><span class="ed-sr">Year</span><select class="admin-overview-year-select" data-overview-year-select aria-label="Select sales year" disabled><option>Loading...</option></select></label>
                             <button type="button" class="ed-frame-btn" data-sales-recap-toggle aria-expanded="false">Sales recap</button>
                             <button type="button" class="ed-frame-btn is-icon" data-overview-refresh aria-label="Refresh dashboard view" title="Refresh view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.34 5.66"/><path d="M20 4v7h-7"/></svg><span class="ed-sr" data-overview-refresh-label>Refresh view</span></button>
                         </div>
                         <div class="ed-view-actions" data-ed-view-actions="daily">
-                            <label class="ed-year ed-month" title="Opens on the current month in your timezone"><span class="ed-sr">Month</span><input type="month" data-daily-month></label>
+                            <span class="ed-live" data-daily-live data-overview-freshness="checking" title="Live: changes arrive as they happen"><i aria-hidden="true"></i><span data-live-label>Updating</span><span class="ed-live-clock" data-daily-clock></span></span>
+                            <label class="ed-year ed-month" title="Opens on the current month in your timezone"><span class="ed-sr">Month</span><svg class="ed-month-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5.5h12a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7.5a2 2 0 0 1 2-2zM4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg><input type="month" data-daily-month><span class="ed-month-label" data-daily-month-label aria-hidden="true"></span><svg class="ed-month-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></label>
                             <button type="button" class="ed-frame-btn daily-export-btn" data-daily-export disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11"/><path d="m7 10 5 5 5-5"/><path d="M5 19h14"/></svg><span>Export PDF</span></button>
                         </div>
                         <div class="ed-view-actions" data-ed-view-actions="orders">
+                            <span class="ed-live" data-orders-live data-overview-freshness="checking" title="Live: new orders arrive as the marketplaces report them"><i aria-hidden="true"></i><span data-live-label>Updating</span><span class="ed-live-clock"></span></span>
                             <button type="button" class="ed-frame-btn admin-orders-ops-btn" data-view-switch="store-ops">Store operations</button>
                             <button type="button" class="ed-frame-btn admin-orders-arrangement-btn" data-view-switch="shipment-arrangement">Shipments</button>
                         </div>
                         <div class="ed-view-actions" data-ed-view-actions="wallet">
+                            <span class="ed-live" data-wallet-live data-overview-freshness="checking" title="Live: wallets refresh as the marketplaces report"><i aria-hidden="true"></i><span data-live-label>Updating</span><span class="ed-live-clock" data-wallet-clock></span></span>
                             <button type="button" class="ed-frame-btn admin-wallet-backtrack" data-wallet-backtrack>Backtrack</button>
-                            <button type="button" class="ed-frame-btn admin-wallet-backtrack admin-wallet-refresh" data-wallet-refresh>Hard Refresh</button>
+                            <button type="button" class="ed-frame-btn admin-wallet-backtrack admin-wallet-refresh" data-wallet-refresh><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2-4.9M19 5v3.5h-3.5"/></svg><span data-wallet-refresh-label>Hard refresh</span></button>
                         </div>
                         <div class="ed-view-actions admin-inventory-global-actions" data-ed-view-actions="inventory-recap">
-	                                <button type="button" class="ed-frame-btn admin-inventory-overflow-action" data-view-switch="purchase-order" data-purchase-mode-open="overflow">
-	                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-	                                    Buy overflow
-	                                </button>
-	                                <button type="button" class="ed-frame-btn is-light admin-inventory-order-action" data-view-switch="purchase-order" data-purchase-mode-open="reorder">
-	                                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h8.78a2 2 0 0 0 1.95-1.57L21 7H5.12"/></svg>
-	                                    Order low stock
-	                                </button>
+	                                <button type="button" class="ed-frame-btn admin-inventory-overflow-action" data-view-switch="purchase-order" data-purchase-mode-open="overflow">Buy overflow</button>
+	                                <button type="button" class="ed-frame-btn is-light admin-inventory-order-action" data-view-switch="purchase-order" data-purchase-mode-open="reorder">Order low stock</button>
 	                            </div>
+	                        <div class="ed-view-actions" data-ed-view-actions="store-ops">
+                            <span class="ed-live" data-store-ops-live data-overview-freshness="checking" title="Live: refreshes every 30 seconds"><i aria-hidden="true"></i><span data-live-label>Updating</span><span class="ed-live-clock"></span></span>
+                            <button type="button" class="ed-frame-btn" data-view-switch="shipment-arrangement">Shipments</button>
+                            <button type="button" class="ed-frame-btn" data-store-ops-refresh><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2-4.9M19 5v3.5h-3.5"/></svg>Refresh</button>
+                        </div>
+                        <div class="ed-view-actions" data-ed-view-actions="shipment-arrangement">
+                            <span class="ed-live" data-arrangement-live data-overview-freshness="checking" title="Live: shipments refresh every minute"><i aria-hidden="true"></i><span data-live-label>Updating</span><span class="ed-live-clock"></span></span>
+                            <button type="button" class="ed-frame-btn" data-view-switch="orders" data-arrangement-schedule-action>All orders</button>
+                            <button type="button" class="ed-frame-btn" data-arrangement-refresh data-arrangement-schedule-action><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2-4.9M19 5v3.5h-3.5"/></svg>Refresh</button>
+                        </div>
+                        <div class="ed-view-actions" data-ed-view-actions="purchase-order">
+	                            <button type="button" class="ed-frame-btn" data-view-switch="po-history">Purchase history</button>
+	                        </div>
+	                        <div class="ed-view-actions" data-ed-view-actions="po-history">
+	                            <a class="ed-frame-btn" href="../product-purchases/">Purchases by product</a>
+	                            <button type="button" class="ed-frame-btn is-light" data-view-switch="purchase-order" data-purchase-mode-open="reorder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg>New purchase</button>
+	                        </div>
+	                        <div class="ed-view-actions" data-ed-view-actions="po-detail">
+	                            <span class="ed-pill ed-po-topbar-status" data-po-detail-tag hidden></span>
+	                            <button type="button" class="ed-frame-btn" data-po-detail-copy>Copy text</button>
+	                            <button type="button" class="ed-frame-btn" data-po-detail-print><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V5h10v4M7 17H6a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-1M8 14h8v6H8z"/></svg>Print</button>
+	                        </div>
                         <div class="ed-view-actions" data-ed-view-actions="home">
-                            <a class="ed-frame-btn" href="../affiliate-program/">Affiliate program</a>
+                            <span class="ed-live" data-home-live data-overview-freshness="checking" title="Live: landing-page visits arrive as they happen"><i aria-hidden="true"></i><span data-live-label>Updating</span><span class="ed-live-clock"></span></span>
+                            <a class="ed-frame-btn" href="./?view=website" data-view-switch="website">Websites</a>
+                        </div>
+                        <div class="ed-view-actions" data-ed-view-actions="context">
+                            <button type="button" class="ed-frame-btn" data-chart-info="Use Activity &amp; signals when trusted spreadsheet or manual history needs to appear in the executive charts. Pick a period, enter only the values you know, and save. Blank fields leave that metric untouched. Monthly periods replace that month in Revenue by month and the year totals; the May 1–19 daily entries are added up into May. Revenue and gross profit are rupiah amounts; orders and items are whole numbers."><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M17 14v4a1.5 1.5 0 0 1-1.5 1.5H6.5A1.5 1.5 0 0 1 5 18V8.5A1.5 1.5 0 0 1 6.5 7H10"/></svg>How it works</button>
+                        </div>
+                        <div class="ed-view-actions" data-ed-view-actions="website">
+                            <span class="ed-live" data-website-live data-overview-freshness="checking" title="Live: website visits arrive as they happen"><i aria-hidden="true"></i><span data-live-label>Updating</span><span class="ed-live-clock" data-website-live-clock></span></span>
+                            <a class="ed-frame-btn" href="https://jenanggemi.com/" target="_blank" rel="noopener noreferrer" data-website-visit><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M17 14v4a1.5 1.5 0 0 1-1.5 1.5H6.5A1.5 1.5 0 0 1 5 18V8.5A1.5 1.5 0 0 1 6.5 7H10"/></svg>View website</a>
+                            <a class="ed-frame-btn" href="./?view=hard-set" data-dashboard-view-link="hard-set">Order activation</a>
+                        </div>
+                        <div class="ed-view-actions" data-ed-view-actions="hard-set">
+                            <span class="ed-title-tag" data-hard-set-tag><i aria-hidden="true"></i><span>Off</span></span>
                         </div>
                         <div class="ed-view-actions" data-ed-view-actions="ad-view">
                             <label class="ed-year"><span class="ed-sr">Account</span><select data-ad-view-account><option value="all">All Shopee accounts</option><option value="jenang-gemi-shopee">Jenang Gemi</option><option value="zero-shopee">ZERO</option><option value="zfit-shopee">ZFIT</option></select></label>
-<span class="ed-live admin-ad-view-sync-status"><span class="admin-status-dot"></span><span data-ad-view-status>Waiting for first load</span></span>
-                        <button type="button" class="ed-frame-btn" data-ad-view-sync>Sync ads</button>
+<span class="ed-live admin-ad-view-sync-status" data-ad-view-live data-overview-freshness="checking"><i aria-hidden="true"></i><span data-live-label>Updating</span><span class="ed-live-clock" data-ad-view-clock></span><span class="ed-sr" data-ad-view-status>Waiting for first load</span></span>
+                        <button type="button" class="ed-frame-btn" data-ad-view-sync><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 0 1 12-4.9M19 12a7 7 0 0 1-12 4.9M17 3.5v3.6h-3.6M7 20.5v-3.6h3.6"/></svg><span>Sync ads</span></button>
                         </div>
                         <div class="admin-search-shell admin-search-shell-topbar" data-dashboard-search-shell>
                             <div class="admin-search-surface" aria-hidden="true">
@@ -219,53 +250,76 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                 <section class="ad-monitor" data-ad-monitor data-endpoint="../api/ad-monitor/" data-csrf="<?php echo htmlspecialchars($marketplaceAuthCsrf, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" aria-labelledby="ad-monitor-title">
                     <div data-monitor-compact hidden><button type="button" class="admin-ghost-btn" data-monitor-reopen aria-expanded="false" aria-controls="ad-monitor-body">Show Shopee ad status</button><span class="ad-monitor-dismissed-note">Hidden in this browser · monitoring stays on</span></div>
                     <div id="ad-monitor-body" data-monitor-body>
-                    <div class="ad-monitor-header"><h2 id="ad-monitor-title" data-monitor-summary aria-live="polite">Checking Shopee ad status…</h2><div class="ad-monitor-header-actions"><button type="button" class="admin-ghost-btn" data-monitor-refresh>Reload saved status</button><button type="button" class="admin-ghost-btn ad-monitor-close" data-monitor-close aria-label="Close Shopee ad status" title="Hide this notice in this browser"><span aria-hidden="true">×</span></button></div></div>
-                    <p>Pause alerts watch ads previously seen running or selected as expected running. Reload reads saved observations; it does not start a Shopee sync.</p>
+                    <div class="ad-monitor-header" role="status"><i class="ad-monitor-dot" aria-hidden="true"></i><h2 id="ad-monitor-title" aria-live="polite"><strong data-monitor-summary>Checking Shopee ad status…</strong> <span data-monitor-detail></span></h2><div class="ad-monitor-header-actions"><button type="button" class="ad-monitor-review" data-monitor-review aria-expanded="false" aria-controls="ad-monitor-review">Review ads</button><button type="button" class="ad-monitor-reload" data-monitor-refresh>Reload status</button><button type="button" class="ad-monitor-close" data-monitor-close aria-label="Hide in this browser" title="Hide in this browser · monitoring stays on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div></div>
+                    <div class="ad-monitor-review-panel" id="ad-monitor-review" data-monitor-review-panel hidden>
+                    <p data-monitor-error hidden></p>
                     <ul data-monitor-account-status class="ad-monitor-account-status-list" aria-label="Monitoring status by account"></ul>
-                    <p>Coverage: product-level ads returned by Shopee. Shop GMV Max coverage is not yet verified.</p>
-                    <p data-monitor-error hidden role="status"></p>
-                    <details><summary>Review ads and monitoring choices</summary><div data-monitor-details></div><p><a href="https://seller.shopee.co.id/" target="_blank" rel="noopener noreferrer">Open Shopee Seller Centre</a> to inspect restrictions and make any delivery changes. This dashboard does not resume ads.</p></details>
+                    <div data-monitor-details></div>
+                    <p class="ad-monitor-note">Pause alerts watch ads previously seen running or selected as expected running. Reload reads saved observations; it does not start a Shopee sync. Coverage: product-level ads returned by Shopee; Shop GMV Max coverage is not yet verified.</p>
+                    <p class="ad-monitor-links"><a href="./?view=ad-view" data-dashboard-view-link="ad-view">Open Shopee ads</a><a href="https://seller.shopee.co.id/" target="_blank" rel="noopener noreferrer">Open Shopee Seller Centre</a><span>This dashboard does not resume ads.</span></p>
+                    </div>
                     </div>
                 </section>
                 <div class="ed-kpis" data-ed-overview-kpis>
-                    <a class="ed-kpi" href="#sales-recap" data-sales-recap-toggle-proxy><span class="ed-kpi-label">Revenue, year to date</span><strong class="ed-kpi-value" data-overview-summary-sales>Rp0</strong><span class="ed-kpi-meta"><span class="ed-kpi-tone" data-ed-kpi-tone="revenue"></span><span data-ed-kpi-meta="revenue">Seller-received revenue</span><svg class="ed-kpi-spark" data-ed-kpi-spark="revenue" viewBox="0 0 86 30" aria-hidden="true"></svg></span></a>
-                    <a class="ed-kpi" href="../profit-and-loss/"><span class="ed-kpi-label">Gross profit</span><strong class="ed-kpi-value" data-overview-summary-aov>Rp0</strong><span class="ed-kpi-meta"><span data-ed-kpi-meta="gross_profit">After product cost</span><svg class="ed-kpi-spark" data-ed-kpi-spark="gross_profit" viewBox="0 0 86 30" aria-hidden="true"></svg></span></a>
+                    <a class="ed-kpi" href="#sales-recap" data-sales-recap-toggle-proxy><span class="ed-kpi-label">Revenue, year to date</span><strong class="ed-kpi-value" data-overview-summary-sales>Rp 0</strong><span class="ed-kpi-meta"><span class="ed-kpi-tone" data-ed-kpi-tone="revenue"></span><span data-ed-kpi-meta="revenue">Seller-received revenue</span><svg class="ed-kpi-spark" data-ed-kpi-spark="revenue" viewBox="0 0 86 30" aria-hidden="true"></svg></span></a>
+                    <a class="ed-kpi" href="../profit-and-loss/"><span class="ed-kpi-label">Gross profit</span><strong class="ed-kpi-value" data-overview-summary-aov>Rp 0</strong><span class="ed-kpi-meta"><span data-ed-kpi-meta="gross_profit">After product cost</span><svg class="ed-kpi-spark" data-ed-kpi-spark="gross_profit" viewBox="0 0 86 30" aria-hidden="true"></svg></span></a>
                     <a class="ed-kpi" href="./?view=orders" data-dashboard-view-link="orders"><span class="ed-kpi-label">Orders</span><strong class="ed-kpi-value" data-overview-summary-best-month>0</strong><span class="ed-kpi-meta"><span data-overview-summary-best-month-meta>0 items</span><svg class="ed-kpi-spark" data-ed-kpi-spark="orders" viewBox="0 0 86 30" aria-hidden="true"></svg></span></a>
-                    <a class="ed-kpi" href="./?view=wallet" data-dashboard-view-link="wallet"><span class="ed-kpi-label">Marketplace fees</span><strong class="ed-kpi-value" data-overview-summary-orders>Rp0</strong><span class="ed-kpi-meta"><span data-ed-kpi-meta="fees">Platform deductions</span><svg class="ed-kpi-spark" data-ed-kpi-spark="fees" viewBox="0 0 86 30" aria-hidden="true"></svg></span></a>
+                    <a class="ed-kpi" href="./?view=wallet" data-dashboard-view-link="wallet"><span class="ed-kpi-label">Marketplace fees</span><strong class="ed-kpi-value" data-overview-summary-orders>Rp 0</strong><span class="ed-kpi-meta"><span data-ed-kpi-meta="fees">Platform deductions</span><svg class="ed-kpi-spark" data-ed-kpi-spark="fees" viewBox="0 0 86 30" aria-hidden="true"></svg></span></a>
                 </div>
 
-                <section class="admin-sales-recap" data-sales-recap aria-hidden="true">
-                    <article class="admin-sales-recap-sheet">
-                        <div class="admin-sales-recap-head">
-                            <div>
-                                <span class="admin-panel-kicker">Sales Recap</span>
-                                <h3 data-sales-recap-title>Yearly recap</h3>
-                                <span class="admin-panel-meta" data-sales-recap-meta>Waiting for sales data</span>
-                            </div>
-                            <div class="admin-sales-recap-actions">
-                                <button type="button" class="admin-sales-recap-icon" data-sales-recap-copy aria-label="Copy Sales Recap" title="Copy Sales Recap" disabled>
-                                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
-                                </button>
-                                <button type="button" class="admin-sales-recap-icon" data-sales-recap-download aria-label="Download Sales Recap CSV" title="Download Sales Recap CSV" disabled>
-                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-                                </button>
-                                <button type="button" class="admin-sales-recap-icon admin-sales-recap-close" data-sales-recap-close aria-label="Close Sales Recap" title="Close Sales Recap">
-                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
-                                </button>
-                            </div>
-                        </div>
-                        <div class="admin-sales-recap-table-wrap">
-                            <table class="admin-sales-recap-table">
-                                <thead data-sales-recap-head>
-                                    <tr><th>Metric</th><th>Total</th></tr>
-                                </thead>
-                                <tbody data-sales-recap-body>
-                                    <tr><td colspan="2" class="admin-empty">Loading Sales Recap.</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </article>
+                <!-- PhoneOverview board: below 768px the overview has its own layout. The period tabs drive the
+                     tiles, where the sales came from and the top products; the revenue and syrup flavour
+                     cards further down are shared with the desktop layout. -->
+                <div class="ed-ph-periods admin-sliding-chart-toggle" data-sliding-chart-toggle data-ph-periods role="group" aria-label="Period">
+                    <button type="button" class="admin-toggle-pill is-active" data-ph-period="today">Today</button>
+                    <button type="button" class="admin-toggle-pill" data-ph-period="month">This month</button>
+                    <button type="button" class="admin-toggle-pill" data-ph-period="year">This year</button>
+                </div>
+                <div class="ed-ph-kpis" data-ph-kpis aria-live="polite">
+                    <div class="ed-ph-kpi"><span>Revenue</span><strong data-ph-kpi="revenue">—</strong><small data-ph-kpi-meta="revenue"></small></div>
+                    <div class="ed-ph-kpi"><span>Orders</span><strong data-ph-kpi="orders">—</strong><small data-ph-kpi-meta="orders"></small></div>
+                    <div class="ed-ph-kpi"><span>Gross profit</span><strong data-ph-kpi="gross_profit">—</strong><small data-ph-kpi-meta="gross_profit"></small></div>
+                    <div class="ed-ph-kpi"><span>Direct orders</span><strong data-ph-kpi="direct">—</strong><small data-ph-kpi-meta="direct"></small></div>
+                </div>
+                <section class="ed-ph-card ed-ph-sources" aria-labelledby="ph-sources-title">
+                    <div class="ed-ph-head"><h2 id="ph-sources-title" data-ph-sources-title>Where today’s sales came from</h2><span data-ph-sources-total></span></div>
+                    <div class="ed-ph-share" data-ph-sources-bar role="img" aria-label="Share by account"></div>
+                    <div class="ed-ph-sources-list" data-ph-sources-list><p class="ed-ph-empty">Loading today’s sales…</p></div>
                 </section>
+                <section class="ed-ph-card ed-ph-top" aria-labelledby="ph-top-title">
+                    <h2 id="ph-top-title" data-ph-top-title>Top products today</h2>
+                    <p class="ed-ph-sub">Units</p>
+                    <div class="ed-ph-rank" data-ph-top-list><p class="ed-ph-empty">Loading products…</p></div>
+                </section>
+
+                <dialog class="ed-recap ed-plain" data-sales-recap aria-labelledby="sales-recap-title">
+                    <div class="ed-recap-head">
+                        <div class="ed-recap-copy">
+                            <h2 id="sales-recap-title" data-sales-recap-title>Sales recap</h2>
+                            <p data-sales-recap-meta>Waiting for sales data</p>
+                        </div>
+                        <button type="button" class="ed-recap-btn" data-sales-recap-copy disabled>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h10v11H9zM5 15V4h10"/></svg><span data-sales-recap-label>Copy</span>
+                        </button>
+                        <button type="button" class="ed-recap-btn" data-sales-recap-download disabled>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg><span data-sales-recap-label>Download CSV</span>
+                        </button>
+                        <button type="button" class="ed-recap-close" data-sales-recap-close aria-label="Close sales recap">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+                        </button>
+                    </div>
+                    <div class="ed-recap-scroll">
+                        <table class="ed-recap-table">
+                            <thead data-sales-recap-head>
+                                <tr><th scope="col">Metric</th><th scope="col" class="is-total">Total</th></tr>
+                            </thead>
+                            <tbody data-sales-recap-body>
+                                <tr><td colspan="2" class="admin-empty">Loading the sales recap…</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="ed-recap-foot" data-sales-recap-foot>Copy pastes straight into a spreadsheet.</p>
+                </dialog>
 
                 <section class="admin-main-grid ed-overview-grid">
                     <div class="ed-row ed-row-8-4">
@@ -274,19 +328,16 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                             <div>
                                 <div class="admin-chart-title-row">
                                     <h3 data-overview-trend-title>Revenue by month</h3>
-                                    <button type="button" class="admin-chart-info-btn" aria-label="About revenue by month" data-chart-info="Shows how the selected year is performing month by month. Use the buttons to switch between seller-received revenue, gross profit after product cost, completed orders, and items sold. Historical values saved in Open Context are included. If the current month is still in progress, the dotted point estimates where it may finish based on the pace so far."><span class="admin-chart-info-icon" aria-hidden="true"></span></button>
                                 </div>
-                                <span class="admin-panel-meta" data-overview-trend-meta>Selected year</span>
+                                <span class="admin-panel-meta" data-overview-trend-meta>Solid is what came in · dotted is what this month is on pace for</span>
                             </div>
+                            <div class="ed-chart-tools">
                             <div class="admin-panel-inline-toggles admin-sliding-chart-toggle" data-overview-metric-controls data-sliding-chart-toggle role="group" aria-label="Revenue chart metric">
                                 <button type="button" class="admin-toggle-pill is-active" data-overview-metric="revenue"><span>Revenue</span></button>
-                                <button type="button" class="admin-toggle-pill" data-overview-metric="gross_profit"><span>Gross Profit</span></button>
-                                <button type="button" class="admin-toggle-pill" data-overview-metric="orders"><span>Orders QTY</span></button>
-                                <button type="button" class="admin-toggle-pill" data-overview-metric="item_count"><span>Items QTY</span></button>
+                                <button type="button" class="admin-toggle-pill" data-overview-metric="gross_profit"><span>Gross profit</span></button>
+                                <button type="button" class="admin-toggle-pill" data-overview-metric="orders"><span>Orders</span></button>
+                                <button type="button" class="admin-toggle-pill" data-overview-metric="item_count"><span>Items</span></button>
                             </div>
-                        </div>
-                        <div class="admin-chart-surface">
-                            <canvas class="admin-chart-canvas admin-chart-canvas-lg" data-overview-trend-chart width="1200" height="300"></canvas>
                             <div class="admin-chart-range-control" data-overview-range-shell>
                                 <button type="button" class="admin-chart-icon-btn" aria-label="Select custom chart date range" data-overview-range-toggle><span class="admin-chart-icon-calendar" aria-hidden="true"></span></button>
                                 <button type="button" class="admin-chart-icon-btn admin-chart-reset-btn" aria-label="Reset custom chart date range" data-overview-range-reset hidden><span class="admin-chart-icon-restart" aria-hidden="true"></span></button>
@@ -304,38 +355,188 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                                     </div>
                                 </div>
                             </div>
+                            </div>
+                        </div>
+                        <div class="ed-chart-legend" data-overview-trend-legend aria-hidden="true"></div>
+                        <div class="admin-chart-surface">
+                            <canvas class="admin-chart-canvas admin-chart-canvas-lg" data-overview-trend-chart width="1200" height="300"></canvas>
                         </div>
                     </article>
                     <article class="admin-panel admin-panel-chart admin-overview-hourly-card" data-chart-id="C4">
                         <div class="admin-panel-head">
                             <div>
                                 <div class="admin-chart-title-row">
-                                    <h3 data-overview-hourly-title>Today Orders QTY by hour</h3>
-                                    <button type="button" class="admin-chart-info-btn" aria-label="About today by hour" data-chart-info="Shows today's marketplace activity by hour in the selected timezone. Use it to spot the hours when customers are buying, then switch metrics to compare orders, units, revenue, or gross profit."><span class="admin-chart-info-icon" aria-hidden="true"></span></button>
+                                    <h3 data-overview-hourly-title>Today by hour</h3>
                                 </div>
-                                <span class="admin-panel-meta" data-overview-hourly-meta>0 orders</span>
+                                <span class="admin-panel-meta" data-overview-hourly-meta>0 orders so far</span>
                             </div>
                             <div class="admin-panel-inline-toggles admin-sliding-chart-toggle" data-sliding-chart-toggle role="group" aria-label="Hourly chart metric">
                                 <button type="button" class="admin-toggle-pill is-active" data-overview-hourly-metric="orders"><span>Orders</span></button>
-                                <button type="button" class="admin-toggle-pill" data-overview-hourly-metric="gross_profit"><span>Gross Profit</span></button>
+                                <button type="button" class="admin-toggle-pill" data-overview-hourly-metric="gross_profit"><span>Gross profit</span></button>
                                 <button type="button" class="admin-toggle-pill" data-overview-hourly-metric="revenue"><span>Revenue</span></button>
-                                <button type="button" class="admin-toggle-pill" data-overview-hourly-metric="item_count"><span>QTY Sold</span></button>
+                                <button type="button" class="admin-toggle-pill" data-overview-hourly-metric="item_count"><span>Units</span></button>
                             </div>
                         </div>
+                        <div class="ed-chart-legend" aria-hidden="true"><span><i class="is-box" style="background:var(--ed-ink)"></i>Today</span><span><i class="is-box" style="background:var(--ed-ghost)"></i>7-day average</span></div>
                         <div class="admin-chart-surface admin-chart-surface-tight">
                             <canvas class="admin-chart-canvas" data-overview-hourly-chart width="880" height="280"></canvas>
                         </div>
                     </article>
                     </div>
-                    <div class="ed-row ed-row-2">
-                    <article class="admin-panel admin-panel-chart" data-chart-id="C2">
+                    <div class="ed-row ed-row-6-3-3">
+                    <article class="admin-panel admin-panel-chart admin-panel-wide" data-chart-id="C5">
                         <div class="admin-panel-head">
                             <div>
                                 <div class="admin-chart-title-row">
-                                    <h3>Order volume</h3>
-                                    <button type="button" class="admin-chart-info-btn" aria-label="About order volume" data-chart-info="Compares monthly demand. Orders means completed marketplace orders, Items means units inside those orders, and AOV means average seller-received rupiah per order. Use it to see whether growth is coming from more buyers, bigger baskets, or both."><span class="admin-chart-info-icon" aria-hidden="true"></span></button>
+                                    <h3>Units by account</h3>
                                 </div>
-                                <span class="admin-panel-meta">Live from stored order facts</span>
+                                <span class="admin-panel-meta">Monthly units sold, <span data-ed-overview-year>this year</span></span>
+                            </div>
+                        </div>
+                        <div class="ed-chart-legend" data-overview-account-legend aria-hidden="true"></div>
+                        <div class="admin-chart-surface">
+                            <canvas class="admin-chart-canvas" data-overview-account-stack-chart width="1200" height="300"></canvas>
+                        </div>
+                    </article>
+                    <section class="admin-panel admin-panel-chart admin-customer-lifecycle-card" data-chart-id="CL" data-customer-lifecycle data-customer-profiles-href="../customer-profiles/" aria-labelledby="overview-customers-title">
+                        <div class="admin-panel-head">
+                            <div>
+                                <h3 id="overview-customers-title">Customers</h3>
+                                <span class="admin-panel-meta"><span class="ed-mono-ink" data-customer-lifecycle-total>—</span> identified · by order count</span>
+                            </div>
+                        </div>
+                        <div class="admin-customer-lifecycle-chart" data-customer-lifecycle-chart aria-live="polite">
+                            <p class="admin-empty">Loading customers…</p>
+                        </div>
+                        <small class="ed-sr" data-customer-lifecycle-status>Customers grouped by their distinct order count; item rows are collapsed first</small>
+                    </section>
+                    <section class="admin-panel admin-panel-chart admin-repeat-orders-card" data-chart-id="RO" data-repeat-order-trend aria-labelledby="overview-repeat-title">
+                        <div class="admin-panel-head">
+                            <div>
+                                <h3 id="overview-repeat-title">Repeat orders</h3>
+                                <span class="admin-panel-meta">Share from returning customers</span>
+                            </div>
+                        </div>
+                        <div class="admin-repeat-orders-summary">
+                            <strong data-repeat-order-current>—</strong>
+                            <span data-repeat-order-delta></span>
+                        </div>
+                        <div class="admin-repeat-orders-bars" data-repeat-order-chart role="img" aria-label="Repeat share by month"></div>
+                        <small class="admin-repeat-orders-foot" data-repeat-order-status title="Identified Shopee, TikTok and Tokopedia orders after the buyer’s first recorded marketplace order; partner, website, WhatsApp and walk-in orders are excluded">Shopee, TikTok and Tokopedia orders with a known buyer</small>
+                    </section>
+                    </div>
+                    <div class="ed-row ed-row-3" id="flavor-share">
+                    <article class="admin-panel admin-panel-chart admin-flavor-chart-card" data-chart-id="C6">
+                        <div class="admin-panel-head">
+                            <div>
+                                <h3>Syrup flavours</h3>
+                                <span class="admin-panel-meta"><span data-overview-flavor-share-label>Share of units</span>, <span data-ed-overview-year>this year</span></span>
+                            </div>
+                            <div class="admin-panel-inline-toggles admin-sliding-chart-toggle" data-sliding-chart-toggle role="group" aria-label="Syrup flavour chart metric">
+                                <button type="button" class="admin-toggle-pill is-active" data-overview-flavor-metric="quantity"><span>Units</span></button>
+                                <button type="button" class="admin-toggle-pill" data-overview-flavor-metric="net_revenue"><span>Rp</span></button>
+                            </div>
+                        </div>
+                        <div class="ed-donut">
+                        <a class="admin-chart-surface admin-flavor-chart-link" href="./product-flavors/?product=syrup" aria-label="Open the Syrup flavour and size breakdown">
+                            <canvas class="admin-chart-canvas" data-overview-syrup-flavor-chart width="272" height="272"></canvas>
+                        </a>
+                        <div class="admin-expandable-chart-legend" data-overview-chart-legend="syrup" aria-label="Syrup flavour legend"></div>
+                        </div>
+                    </article>
+                    <article class="admin-panel admin-panel-chart admin-flavor-chart-card" data-chart-id="C7">
+                        <div class="admin-panel-head">
+                            <div>
+                                <h3>Drops flavours</h3>
+                                <span class="admin-panel-meta"><span data-overview-flavor-share-label>Share of units</span>, <span data-ed-overview-year>this year</span></span>
+                            </div>
+                            <div class="admin-panel-inline-toggles admin-sliding-chart-toggle" data-sliding-chart-toggle role="group" aria-label="Drops flavour chart metric">
+                                <button type="button" class="admin-toggle-pill is-active" data-overview-flavor-metric="quantity"><span>Units</span></button>
+                                <button type="button" class="admin-toggle-pill" data-overview-flavor-metric="net_revenue"><span>Rp</span></button>
+                            </div>
+                        </div>
+                        <div class="ed-donut">
+                        <a class="admin-chart-surface admin-flavor-chart-link" href="./product-flavors/?product=drops" aria-label="Open the Drops flavour and size breakdown">
+                            <canvas class="admin-chart-canvas" data-overview-drops-flavor-chart width="272" height="272"></canvas>
+                        </a>
+                        <div class="admin-expandable-chart-legend" data-overview-chart-legend="drops" aria-label="Drops flavour legend"></div>
+                        </div>
+                    </article>
+                    <article class="admin-panel admin-panel-chart admin-flavor-chart-card" data-chart-id="C8">
+                        <div class="admin-panel-head">
+                            <div>
+                                <h3>Bubur flavours</h3>
+                                <span class="admin-panel-meta"><span data-overview-flavor-share-label>Share of units</span>, <span data-ed-overview-year>this year</span></span>
+                            </div>
+                            <div class="admin-panel-inline-toggles admin-sliding-chart-toggle" data-sliding-chart-toggle role="group" aria-label="Bubur flavour chart metric">
+                                <button type="button" class="admin-toggle-pill is-active" data-overview-flavor-metric="quantity"><span>Units</span></button>
+                                <button type="button" class="admin-toggle-pill" data-overview-flavor-metric="net_revenue"><span>Rp</span></button>
+                            </div>
+                        </div>
+                        <div class="ed-donut">
+                        <a class="admin-chart-surface admin-flavor-chart-link" href="./product-flavors/?product=bubur" aria-label="Open the Bubur flavour and size breakdown">
+                            <canvas class="admin-chart-canvas" data-overview-bubur-flavor-chart width="272" height="272"></canvas>
+                        </a>
+                        <div class="admin-expandable-chart-legend" data-overview-chart-legend="bubur" aria-label="Bubur flavour legend"></div>
+                        </div>
+                    </article>
+                    </div>
+                    <article class="admin-panel admin-panel-chart admin-panel-wide admin-location-heatmap-card" data-chart-id="C12">
+                        <div class="admin-panel-head">
+                            <div>
+                                <h3>Orders by province</h3>
+                                <span class="admin-panel-meta" data-overview-location-status>Loading order locations</span>
+                            </div>
+                            <div class="admin-location-legend" aria-hidden="true">
+                                <span>Fewer</span>
+                                <i class="admin-location-steps" data-overview-location-steps><b></b><b></b><b></b><b></b><b></b><b></b><b></b></i>
+                                <span>More</span>
+                            </div>
+                        </div>
+                        <div class="admin-location-heatmap-shell">
+                            <div class="admin-location-map" data-overview-location-map aria-label="Indonesia orders by province heat map"></div>
+                            <aside class="admin-location-summary" aria-label="Top provinces by order count">
+                                <div class="admin-location-list" data-overview-location-list></div>
+                            </aside>
+                        </div>
+                    </article>
+                    <div class="ed-row ed-row-8-4">
+                    <article class="admin-panel admin-panel-chart admin-product-mix-card admin-sku-product-card" data-chart-id="C13">
+                        <div class="admin-panel-head">
+                            <div>
+                                <h3>Sales by product</h3>
+                                <span class="admin-panel-meta"><span data-overview-product-unit-label>Units</span> per month, <span data-ed-overview-year>this year</span></span>
+                            </div>
+                            <div class="admin-panel-inline-toggles admin-sliding-chart-toggle" data-sliding-chart-toggle role="group" aria-label="Product chart metric">
+                                <button type="button" class="admin-toggle-pill is-active" data-overview-product-metric="quantity"><span>Units</span></button>
+                                <button type="button" class="admin-toggle-pill" data-overview-product-metric="net_revenue"><span>Rp</span></button>
+                            </div>
+                        </div>
+                        <div class="admin-expandable-chart-legend ed-chart-legend" data-overview-chart-legend="sku-product" aria-label="Product legend"></div>
+                        <div class="admin-chart-surface">
+                            <canvas class="admin-chart-canvas" data-overview-product-stack-chart width="760" height="300"></canvas>
+                        </div>
+                    </article>
+                    <article class="admin-panel admin-panel-chart ed-volume-card" data-chart-id="C14">
+                        <div class="admin-panel-head">
+                            <div>
+                                <h3>Volume mix</h3>
+                                <span class="admin-panel-meta"><span data-overview-volume-unit-label>Units</span> by size, <span data-ed-overview-year>this year</span></span>
+                            </div>
+                            <div class="admin-panel-inline-toggles admin-sliding-chart-toggle" data-ed-volume-seg data-sliding-chart-toggle role="group" aria-label="Volume mix product">
+                                <button type="button" class="admin-toggle-pill is-active" aria-pressed="true" data-ed-volume="syrup">Syrup</button>
+                                <button type="button" class="admin-toggle-pill" aria-pressed="false" data-ed-volume="drops">Drops</button>
+                            </div>
+                        </div>
+                        <div class="ed-donut" data-ed-volume-pane="syrup" aria-label="Syrup volume mix"><span class="ed-sr ed-volume-sizes">550ml, 250ml, 60ml, 50ml</span><div class="admin-chart-surface"><canvas class="admin-chart-canvas" data-overview-syrup-volume-chart width="272" height="272"></canvas></div><div class="admin-expandable-chart-legend" data-overview-chart-legend="volume-syrup" aria-label="Syrup size legend"></div></div>
+                        <div class="ed-donut" data-ed-volume-pane="drops" aria-label="Drops volume mix" hidden><span class="ed-sr ed-volume-sizes">30ml, 10ml, 5ml</span><div class="admin-chart-surface"><canvas class="admin-chart-canvas" data-overview-drops-volume-chart width="272" height="272"></canvas></div><div class="admin-expandable-chart-legend" data-overview-chart-legend="volume-drops" aria-label="Drops size legend"></div></div>
+                    </article>
+                    </div>
+                    <article class="admin-panel admin-panel-chart ed-order-volume-card" data-chart-id="C2">
+                        <div class="admin-panel-head">
+                            <div>
+                                <h3>Order volume</h3>
+                                <span class="admin-panel-meta" data-overview-volume-meta>Orders per month, <span data-ed-overview-year>this year</span></span>
                             </div>
                             <div class="admin-panel-inline-toggles admin-sliding-chart-toggle" data-sliding-chart-toggle role="group" aria-label="Order volume chart metric">
                                 <button type="button" class="admin-toggle-pill is-active" data-overview-volume-metric="orders"><span>Orders</span></button>
@@ -347,226 +548,48 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                             <canvas class="admin-chart-canvas" data-overview-orders-chart width="880" height="280"></canvas>
                         </div>
                     </article>
-                    <article class="admin-panel admin-panel-chart admin-panel-wide" data-chart-id="C5">
-                        <div class="admin-panel-head">
-                            <div>
-                                <div class="admin-chart-title-row">
-                                    <h3>Units sold by platform account</h3>
-                                    <button type="button" class="admin-chart-info-btn" aria-label="About units sold by platform account" data-chart-info="Shows which marketplace accounts are supplying the units each month. Each color is one account, so a tall segment means that account drove more item sales in that month."><span class="admin-chart-info-icon" aria-hidden="true"></span></button>
-                                </div>
-                                <span class="admin-panel-meta">Monthly unit contribution by account</span>
-                            </div>
-                        </div>
-                        <div class="admin-chart-surface">
-                            <canvas class="admin-chart-canvas" data-overview-account-stack-chart width="1200" height="300"></canvas>
-                        </div>
-                    </article>
-                    </div>
-                    <div class="ed-row ed-row-2">
-                    <a class="admin-panel admin-panel-chart admin-customer-lifecycle-card" data-chart-id="CL" data-customer-lifecycle href="../customer-profiles/" aria-label="Open Customer Profiles and the full customer lifecycle analysis">
-                        <div class="admin-panel-head">
-                            <div>
-                                <div class="admin-chart-title-row">
-                                    <h3>Customer lifecycle</h3>
-                                    <span class="admin-customer-lifecycle-open" aria-hidden="true">Open profiles ↗</span>
-                                </div>
-                                <span class="admin-panel-meta">Customers grouped by their distinct order count · all recorded history</span>
-                            </div>
-                            <div class="admin-customer-lifecycle-summary">
-                                <strong data-customer-lifecycle-total>—</strong>
-                                <span>profiled customers</span>
-                            </div>
-                        </div>
-                        <div class="admin-customer-lifecycle-chart" data-customer-lifecycle-chart aria-live="polite">
-                            <p class="admin-empty">Loading customer lifecycle…</p>
-                        </div>
-                        <small class="admin-customer-lifecycle-status" data-customer-lifecycle-status>Based on one count per order, not item rows</small>
-                    </a>
-                    <article class="admin-panel admin-panel-chart admin-repeat-orders-card" data-chart-id="RO" data-repeat-order-trend>
-                        <div class="admin-panel-head">
-                            <div>
-                                <div class="admin-chart-title-row">
-                                    <h3>Repeat customer order share</h3>
-                                    <button type="button" class="admin-chart-info-btn" aria-label="About repeat customer order share" data-chart-info="Shows the percentage of identified Shopee, TikTok, and Tokopedia orders in each month that came after that customer's first recorded marketplace order. Partner, website, WhatsApp, and walk-in orders are excluded. An earlier order can be from the same month or any previous month. Orders without a stable marketplace buyer identity are excluded."><span class="admin-chart-info-icon" aria-hidden="true"></span></button>
-                                </div>
-                                <span class="admin-panel-meta">Shopee · TikTok · Tokopedia · same-month and prior history</span>
-                            </div>
-                            <div class="admin-repeat-orders-summary">
-                                <strong data-repeat-order-current>—</strong>
-                                <span data-repeat-order-delta>Current month</span>
-                            </div>
-                        </div>
-                        <div class="admin-chart-surface admin-repeat-orders-chart">
-                            <canvas class="admin-chart-canvas admin-repeat-orders-canvas" data-repeat-order-chart width="880" height="240"></canvas>
-                        </div>
-                        <small class="admin-customer-lifecycle-status" data-repeat-order-status>Loading identified customer orders…</small>
-                    </article>
-                    </div>
-                    <div class="ed-row ed-row-3" id="flavor-share">
-                    <article class="admin-panel admin-panel-chart admin-flavor-chart-card" data-chart-id="C6">
-                        <div class="admin-panel-head">
-                            <div>
-                                <div class="admin-chart-title-row">
-                                    <h3>Syrup flavor share</h3>
-                                    <button type="button" class="admin-chart-info-btn" aria-label="About syrup flavor share" data-chart-info="Shows sold SKUs whose SKU Database brand is exactly ZERO and product is exactly Syrup, grouped by flavor. Switch between Qty and Rp to compare units sold with seller-received revenue."><span class="admin-chart-info-icon" aria-hidden="true"></span></button>
-                                </div>
-                                <span class="admin-panel-meta">Most popular syrup flavors</span>
-                            </div>
-                            <div class="admin-panel-inline-toggles admin-sliding-chart-toggle" data-sliding-chart-toggle role="group" aria-label="Syrup flavor chart metric">
-                                <button type="button" class="admin-toggle-pill is-active" data-overview-flavor-metric="quantity"><span>Qty</span></button>
-                                <button type="button" class="admin-toggle-pill" data-overview-flavor-metric="net_revenue"><span>Rp</span></button>
-                            </div>
-                        </div>
-                        <a class="admin-chart-surface admin-flavor-chart-link" href="./product-flavors/?product=syrup" aria-label="Open Syrup flavor and volume breakdown">
-                            <canvas class="admin-chart-canvas admin-chart-canvas-lg" data-overview-syrup-flavor-chart width="720" height="440"></canvas>
-                            <span class="admin-chart-detail-cue">Open breakdown <i aria-hidden="true">↗</i></span>
-                        </a>
-                        <div class="admin-expandable-chart-legend" data-overview-chart-legend="syrup" aria-label="Syrup flavor legend"></div>
-                    </article>
-                    <article class="admin-panel admin-panel-chart admin-flavor-chart-card" data-chart-id="C7">
-                        <div class="admin-panel-head">
-                            <div>
-                                <div class="admin-chart-title-row">
-                                    <h3>Drops flavor share</h3>
-                                    <button type="button" class="admin-chart-info-btn" aria-label="About drops flavor share" data-chart-info="Shows sold SKUs whose SKU Database brand is exactly ZERO and product is exactly Drops, grouped by flavor. Switch between Qty and Rp to compare units sold with seller-received revenue."><span class="admin-chart-info-icon" aria-hidden="true"></span></button>
-                                </div>
-                                <span class="admin-panel-meta">Most popular drops flavors</span>
-                            </div>
-                            <div class="admin-panel-inline-toggles admin-sliding-chart-toggle" data-sliding-chart-toggle role="group" aria-label="Drops flavor chart metric">
-                                <button type="button" class="admin-toggle-pill is-active" data-overview-flavor-metric="quantity"><span>Qty</span></button>
-                                <button type="button" class="admin-toggle-pill" data-overview-flavor-metric="net_revenue"><span>Rp</span></button>
-                            </div>
-                        </div>
-                        <a class="admin-chart-surface admin-flavor-chart-link" href="./product-flavors/?product=drops" aria-label="Open Drops flavor and volume breakdown">
-                            <canvas class="admin-chart-canvas admin-chart-canvas-lg" data-overview-drops-flavor-chart width="720" height="440"></canvas>
-                            <span class="admin-chart-detail-cue">Open breakdown <i aria-hidden="true">↗</i></span>
-                        </a>
-                        <div class="admin-expandable-chart-legend" data-overview-chart-legend="drops" aria-label="Drops flavor legend"></div>
-                    </article>
-                    <article class="admin-panel admin-panel-chart admin-flavor-chart-card" data-chart-id="C8">
-                        <div class="admin-panel-head">
-                            <div>
-                                <div class="admin-chart-title-row">
-                                    <h3>Bubur flavor share</h3>
-                                    <button type="button" class="admin-chart-info-btn" aria-label="About Bubur flavor share" data-chart-info="Shows sold SKUs whose SKU Database brand is exactly Jenang Gemi and product is exactly Bubur, grouped by flavor."><span class="admin-chart-info-icon" aria-hidden="true"></span></button>
-                                </div>
-                                <span class="admin-panel-meta">Most popular Bubur flavors</span>
-                            </div>
-                            <div class="admin-panel-inline-toggles admin-sliding-chart-toggle" data-sliding-chart-toggle role="group" aria-label="Bubur flavor chart metric">
-                                <button type="button" class="admin-toggle-pill is-active" data-overview-flavor-metric="quantity"><span>Qty</span></button>
-                                <button type="button" class="admin-toggle-pill" data-overview-flavor-metric="net_revenue"><span>Rp</span></button>
-                            </div>
-                        </div>
-                        <a class="admin-chart-surface admin-flavor-chart-link" href="./product-flavors/?product=bubur" aria-label="Open Bubur flavor and volume breakdown">
-                            <canvas class="admin-chart-canvas admin-chart-canvas-lg" data-overview-bubur-flavor-chart width="720" height="440"></canvas>
-                            <span class="admin-chart-detail-cue">Open breakdown <i aria-hidden="true">↗</i></span>
-                        </a>
-                        <div class="admin-expandable-chart-legend" data-overview-chart-legend="bubur" aria-label="Bubur flavor legend"></div>
-                    </article>
-                    </div>
-                    <article class="admin-panel admin-panel-chart admin-panel-wide admin-location-heatmap-card" data-chart-id="C12">
-                        <div class="admin-panel-head">
-                            <div>
-                                <div class="admin-chart-title-row">
-                                    <h3>Orders by province</h3>
-                                    <button type="button" class="admin-chart-info-btn" aria-label="About orders by province" data-chart-info="Maps distinct completed marketplace orders by Indonesian province for the selected year. Darker blue means more matched order addresses. Rows without a recognizable province stay out of the map count."><span class="admin-chart-info-icon" aria-hidden="true"></span></button>
-                                </div>
-                                <span class="admin-panel-meta" data-overview-location-status>Loading order locations</span>
-                            </div>
-                        </div>
-                        <div class="admin-location-heatmap-shell">
-                            <div class="admin-location-map" data-overview-location-map aria-label="Indonesia orders by province heat map"></div>
-                            <aside class="admin-location-summary" aria-label="Top provinces by order count">
-                                <div class="admin-location-legend" aria-hidden="true">
-                                    <span>Fewer</span>
-                                    <i class="admin-location-steps"><b></b><b></b><b></b><b></b><b></b><b></b><b></b></i>
-                                    <span>More orders</span>
-                                </div>
-                                <div class="admin-location-list" data-overview-location-list></div>
-                            </aside>
-                        </div>
-                    </article>
-                    <div class="ed-row ed-row-8-4">
-                    <article class="admin-panel admin-panel-chart admin-product-mix-card admin-sku-product-card" data-chart-id="C13">
-                        <div class="admin-panel-head">
-                            <div>
-                                <div class="admin-chart-title-row">
-                                    <h3>Sales by SKU product</h3>
-                                    <button type="button" class="admin-chart-info-btn" aria-label="About sales by SKU product" data-chart-info="Stacks each month by the general SKU DB product field, such as Bubur, Syrup, or Drops. Sticker SKUs are excluded, and the chart does not split bars by flavor or volume."><span class="admin-chart-info-icon" aria-hidden="true"></span></button>
-                                </div>
-                                <span class="admin-panel-meta">General SKU product field only</span>
-                            </div>
-                            <div class="admin-panel-inline-toggles admin-sliding-chart-toggle" data-sliding-chart-toggle role="group" aria-label="Product chart metric">
-                                <button type="button" class="admin-toggle-pill is-active" data-overview-product-metric="quantity"><span>Qty</span></button>
-                                <button type="button" class="admin-toggle-pill" data-overview-product-metric="net_revenue"><span>Rp</span></button>
-                            </div>
-                        </div>
-                        <div class="admin-chart-surface">
-                            <canvas class="admin-chart-canvas" data-overview-product-stack-chart width="760" height="300"></canvas>
-                        </div>
-                        <div class="admin-expandable-chart-legend" data-overview-chart-legend="sku-product" aria-label="SKU product legend"></div>
-                    </article>
-                    <article class="admin-panel admin-panel-chart ed-volume-card" data-chart-id="C14">
-                        <div class="admin-panel-head">
-                            <div>
-                                <div class="admin-chart-title-row"><h3>Volume mix</h3></div>
-                                <span class="admin-panel-meta">Share by bottle size, <span data-ed-overview-year>this year</span></span>
-                            </div>
-                            <div class="ed-seg" data-ed-volume-seg role="group" aria-label="Product">
-                                <button type="button" aria-pressed="true" data-ed-volume="syrup">Syrup</button>
-                                <button type="button" aria-pressed="false" data-ed-volume="drops">Drops</button>
-                            </div>
-                        </div>
-                        <div class="admin-chart-surface" data-ed-volume-pane="syrup" aria-label="Syrup volume mix"><p class="ed-volume-sizes">550ml, 250ml, 60ml, 50ml</p><canvas class="admin-chart-canvas admin-chart-canvas-lg" data-overview-syrup-volume-chart width="620" height="340"></canvas></div>
-                        <div class="admin-chart-surface" data-ed-volume-pane="drops" aria-label="Drops volume mix" hidden><p class="ed-volume-sizes">30ml, 10ml, 5ml</p><canvas class="admin-chart-canvas admin-chart-canvas-lg" data-overview-drops-volume-chart width="620" height="340"></canvas></div>
-                    </article>
-                    </div>
                 </section>
                     </section>
 
                     <section class="admin-view admin-context-view" data-view-panel="context">
                         <section class="admin-context-toolbar">
                             <div class="admin-context-intro"><h2>Manual history</h2><p>Enter trusted spreadsheet figures so they appear in the overview charts. Blank fields leave a metric untouched.</p></div>
-                            <div class="admin-context-segments" role="group" aria-label="Context period">
-                                <button type="button" class="admin-context-segment is-active" data-context-group="2025">2025</button>
-                                <button type="button" class="admin-context-segment" data-context-group="2026-months">2026 Jan-Apr</button>
-                                <button type="button" class="admin-context-segment" data-context-group="2026-may">May 1-19</button>
+                            <div class="admin-context-segments admin-sliding-chart-toggle" data-sliding-chart-toggle role="group" aria-label="Context period">
+                                <button type="button" class="admin-context-segment admin-toggle-pill is-active" data-context-group="2025">2025</button>
+                                <button type="button" class="admin-context-segment admin-toggle-pill" data-context-group="2026-months">2026 Jan–Apr</button>
+                                <button type="button" class="admin-context-segment admin-toggle-pill" data-context-group="2026-may">May 1–19</button>
                             </div>
-                            <button type="button" class="admin-chart-info-btn admin-context-info" aria-label="How to use Open Context" data-chart-info="Use Open Context when trusted spreadsheet or manual history needs to appear in the executive charts. Pick a period, enter only the values you know, and save. Blank fields leave that metric untouched. Monthly periods replace that month; the May 1-19 daily entries are combined into May."><span class="admin-chart-info-icon" aria-hidden="true"></span></button>
                             <span class="admin-context-status" data-context-status aria-live="polite">Ready</span>
                             <button type="button" class="admin-primary-btn admin-context-save" data-context-save>Save changes</button>
                         </section>
                         <section class="admin-context-workspace">
-                            <nav class="admin-context-periods" data-context-periods aria-label="Editable context periods"></nav>
+                            <nav class="admin-context-periods" data-context-periods aria-label="Editable periods"></nav>
                             <article class="admin-context-editor">
                                 <div class="admin-context-period-mark">
-                                    <strong data-context-period-title>January 2025</strong><span class="admin-context-period-note">Replaces this month in the charts</span>
-                                    <button type="button" class="admin-chart-info-btn" aria-label="About this period" data-chart-info="These saved values feed the C1 chart and annual totals for the selected period. Revenue and Gross Profit are rupiah amounts. Orders QTY and Items QTY are whole numbers, not rupiah."><span class="admin-chart-info-icon" aria-hidden="true"></span></button>
+                                    <strong data-context-period-title>January 2025</strong><span class="admin-context-period-note" data-context-period-note>Replaces this month in the charts</span>
                                 </div>
                                 <form class="admin-context-form" data-context-form autocomplete="off">
-                                    <label class="admin-context-field">
-                                        <span class="admin-context-field-icon">Rp</span><span class="admin-context-field-name">Revenue</span>
-                                        <input type="text" inputmode="numeric" data-context-field="revenue" aria-label="Revenue" placeholder="Not entered"><small class="admin-context-field-help">Seller revenue after marketplace deductions</small>
-                                        <button type="button" class="admin-chart-info-btn" aria-label="About Revenue" data-chart-info="Money the business actually receives for the period after marketplace deductions. Do not enter the customer-paid checkout total if it includes platform fees that the business never keeps."><span class="admin-chart-info-icon" aria-hidden="true"></span></button>
+                                    <label class="admin-context-field" title="Money the business actually receives for the period after marketplace deductions, not the customer-paid checkout total">
+                                        <span class="admin-context-field-label"><span class="admin-context-field-icon" aria-hidden="true">Rp</span><span class="admin-context-field-name">Revenue</span></span>
+                                        <input type="text" inputmode="numeric" data-context-field="revenue" aria-label="Revenue" placeholder="Leave blank to keep"><small class="admin-context-field-help">Seller revenue after marketplace deductions</small>
                                     </label>
-                                    <label class="admin-context-field">
-                                        <span class="admin-context-field-icon">Rp</span><span class="admin-context-field-name">Gross profit</span>
-                                        <input type="text" inputmode="numeric" data-context-field="gross_profit" aria-label="Gross Profit" placeholder="Not entered"><small class="admin-context-field-help">Revenue minus product cost</small>
-                                        <button type="button" class="admin-chart-info-btn" aria-label="About Gross Profit" data-chart-info="Revenue left after product cost for the same period. This is before administration, marketing, loan, or other operating expenses."><span class="admin-chart-info-icon" aria-hidden="true"></span></button>
+                                    <label class="admin-context-field" title="Revenue left after product cost for the same period, before administration, marketing, loan or other operating expenses">
+                                        <span class="admin-context-field-label"><span class="admin-context-field-icon" aria-hidden="true">Rp</span><span class="admin-context-field-name">Gross profit</span></span>
+                                        <input type="text" inputmode="numeric" data-context-field="gross_profit" aria-label="Gross Profit" placeholder="Leave blank to keep"><small class="admin-context-field-help">Revenue minus product cost</small>
                                     </label>
-                                    <label class="admin-context-field">
-                                        <span class="admin-context-field-icon">#</span><span class="admin-context-field-name">Orders</span>
-                                        <input type="text" inputmode="numeric" data-context-field="orders_qty" aria-label="Orders quantity" placeholder="Not entered"><small class="admin-context-field-help">Completed orders</small>
-                                        <button type="button" class="admin-chart-info-btn" aria-label="About Orders QTY" data-chart-info="Completed marketplace orders counted in this period. Cancelled, unpaid, refunded, returned, rejected, failed, expired, or closed orders should stay out."><span class="admin-chart-info-icon" aria-hidden="true"></span></button>
+                                    <label class="admin-context-field" title="Completed orders only: cancelled, unpaid, refunded, returned, rejected, failed, expired or closed orders stay out">
+                                        <span class="admin-context-field-label"><span class="admin-context-field-icon" aria-hidden="true">#</span><span class="admin-context-field-name">Orders</span></span>
+                                        <input type="text" inputmode="numeric" data-context-field="orders_qty" aria-label="Orders quantity" placeholder="Leave blank to keep"><small class="admin-context-field-help">Count of completed orders</small>
                                     </label>
-                                    <label class="admin-context-field">
-                                        <span class="admin-context-field-icon">×</span><span class="admin-context-field-name">Items</span>
-                                        <input type="text" inputmode="numeric" data-context-field="items_qty" aria-label="Items quantity" placeholder="Not entered"><small class="admin-context-field-help">Units inside those orders</small>
-                                        <button type="button" class="admin-chart-info-btn" aria-label="About Items QTY" data-chart-info="Total units inside the completed orders. One order can contain more than one item, so this number is often higher than Orders QTY."><span class="admin-chart-info-icon" aria-hidden="true"></span></button>
+                                    <label class="admin-context-field" title="Total units inside the completed orders; one order can hold more than one item">
+                                        <span class="admin-context-field-label"><span class="admin-context-field-icon" aria-hidden="true">×</span><span class="admin-context-field-name">Items</span></span>
+                                        <input type="text" inputmode="numeric" data-context-field="items_qty" aria-label="Items quantity" placeholder="Leave blank to keep"><small class="admin-context-field-help">Units sold</small>
                                     </label>
                                 </form>
-                                <div class="admin-context-progress">
-                                    <span data-context-progress-bar></span>
+                                <div class="admin-context-preview">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18l5-5 3.5 3.5L20 9M15 9h5v5"/></svg>
+                                    <span data-context-preview>January 2025 uses these figures in Revenue by month and the year totals.</span>
+                                    <a href="./?view=overview" data-dashboard-view-link="overview">See it in the overview</a>
                                 </div>
                                 <p class="admin-form-error" data-context-error hidden></p>
                             </article>
@@ -576,10 +599,10 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                     <section class="admin-view admin-view-daily" data-view-panel="daily">
                 <section class="daily-sheet-shell ed-daily">
                     <div class="ed-kpis" data-ed-daily-kpis>
-                        <div class="ed-kpi"><span class="ed-kpi-label">Today so far</span><strong class="ed-kpi-value" data-ed-daily-today>Rp0</strong><span class="ed-kpi-meta"><span data-ed-daily-today-meta>No orders yet today</span></span></div>
-                        <div class="ed-kpi"><span class="ed-kpi-label">Month to date</span><strong class="ed-kpi-value" data-daily-summary-revenue>Rp0</strong><span class="ed-kpi-meta"><span data-ed-daily-month-meta>This month</span></span></div>
-                        <div class="ed-kpi"><span class="ed-kpi-label">Average per day</span><strong class="ed-kpi-value" data-daily-summary-average>Rp0</strong><span class="ed-kpi-meta"><span data-ed-daily-average-meta>Calendar days so far</span></span></div>
-                        <div class="ed-kpi"><span class="ed-kpi-label">Items this month</span><strong class="ed-kpi-value" data-daily-summary-qty>0</strong><span class="ed-kpi-meta"><span><span data-daily-summary-orders>0</span> orders</span></span></div>
+                        <div class="ed-kpi"><span class="ed-kpi-label">Today so far</span><strong class="ed-kpi-value" data-ed-daily-today>Rp 0</strong><span class="ed-kpi-meta"><span data-ed-daily-today-meta>No orders yet today</span></span></div>
+                        <div class="ed-kpi"><span class="ed-kpi-label">Month to date</span><strong class="ed-kpi-value" data-daily-summary-revenue>Rp 0</strong><span class="ed-kpi-meta"><span data-ed-daily-month-meta>This month</span></span></div>
+                        <div class="ed-kpi"><span class="ed-kpi-label">Average per day</span><strong class="ed-kpi-value" data-daily-summary-average>Rp 0</strong><span class="ed-kpi-meta"><span class="ed-kpi-tone" data-ed-daily-average-tone></span><span data-ed-daily-average-meta>Calendar days so far</span></span></div>
+                        <div class="ed-kpi"><span class="ed-kpi-label">Items this month</span><strong class="ed-kpi-value" data-daily-summary-qty>0</strong><span class="ed-kpi-meta"><span data-ed-daily-items-meta>Across all accounts</span><span class="ed-sr"><span data-daily-summary-orders>0</span> orders</span></span></div>
                     </div>
 
                     <article class="admin-panel admin-panel-chart daily-trend-panel">
@@ -594,6 +617,7 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                                 <button type="button" class="admin-toggle-pill" data-daily-metric="orders"><span>Orders</span></button>
                             </div>
                         </div>
+                        <div class="ed-chart-legend" data-daily-trend-legend aria-hidden="true"></div>
                         <div class="admin-chart-surface daily-trend-chart-surface">
                             <canvas class="admin-chart-canvas daily-trend-chart" data-daily-trend-chart width="1200" height="260"></canvas>
                         </div>
@@ -603,7 +627,8 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                         <div class="admin-panel-head">
                             <div>
                                 <h3>Daily spreadsheet</h3>
-                                <span class="admin-panel-meta" data-daily-status>Loading current month Daily.</span>
+                                <span class="admin-panel-meta">Opens on today; click a day to see its orders</span>
+                                <span class="ed-sr" data-daily-status aria-live="polite">Loading current month Daily.</span>
                             </div>
                             <a class="admin-ghost-btn" href="./?view=orders" data-dashboard-view-link="orders">Open orders</a>
                         </div>
@@ -618,6 +643,7 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                             <tfoot data-daily-sheet-foot></tfoot>
                         </table>
                     </div>
+                    <p class="daily-sheet-foot-line" data-daily-foot-line></p>
                     </article>
 
                     <div class="admin-panel daily-sheet-footbar">
@@ -630,11 +656,10 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                                 </div>
                             </fieldset>
                             <label class="daily-column-name-field">
-                                <span class="ed-sr">Column name</span>
-                                <input type="text" data-daily-platform-name name="column_name" placeholder="Column name, e.g. Wholesale" maxlength="48" required title="The name is added under every selected channel.">
+                                <span>Column name</span>
+                                <input type="text" data-daily-platform-name name="column_name" placeholder="Wholesale" maxlength="48" required title="The name is added under every selected channel.">
                             </label>
-                            <button type="submit" class="admin-soft-btn daily-add-platform-btn" data-daily-platform-add disabled>
-                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                            <button type="submit" class="admin-primary-btn daily-add-platform-btn" data-daily-platform-add disabled>
                                 <span>Add column</span>
                             </button>
                             <p class="daily-platform-feedback" data-daily-platform-feedback hidden aria-live="polite"></p>
@@ -646,47 +671,58 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                 </section>
                     </section>
 
-                    <section class="admin-view admin-orders-view" data-view-panel="orders">
+                    <section class="admin-view admin-orders-view ed-orders" data-view-panel="orders">
+                <div class="ed-order-channels" data-ed-order-channels role="group" aria-label="Channel"></div>
                 <section class="admin-main-grid">
                     <article class="admin-panel admin-panel-table admin-panel-wide">
-                        <div class="ed-order-channels" data-ed-order-channels role="group" aria-label="Channel"></div>
                         <div class="admin-panel-head admin-orders-toolbar">
-                            <div class="admin-orders-cancellation-quick ed-seg" data-orders-cancellation-quick role="group" aria-label="Cancellation status">
-                                <button type="button" data-toggle-order-cancellation="active">Not canceled</button>
-                                <button type="button" data-toggle-order-cancellation="canceled">Canceled</button>
+                            <div class="admin-orders-cancellation-quick ed-seg" data-orders-cancellation-quick data-sliding-chart-toggle role="group" aria-label="Cancellation status">
+                                <button type="button" class="admin-toggle-pill" data-toggle-order-cancellation="active">Not canceled<span class="ed-stock-count" data-orders-cancellation-count="active"></span></button>
+                                <button type="button" class="admin-toggle-pill" data-toggle-order-cancellation="canceled">Canceled<span class="ed-stock-count" data-orders-cancellation-count="canceled"></span></button>
                             </div>
-                            <div class="admin-orders-copy">
-                                <div class="admin-sr-only"><h3>All orders</h3></div>
-                                <span class="admin-panel-meta" data-orders-status>Loading marketplace, partner, WhatsApp, website, and walk-in orders</span>
-                                <span class="admin-orders-payment-audit is-automatic ed-sr" data-orders-payment-audit>Order and payment statuses reconcile automatically in the background</span>
-                            </div>
+                            <div class="admin-sr-only"><h3>All orders</h3></div>
+                            <span class="ed-stock-gap" aria-hidden="true"></span>
                             <div class="admin-orders-actions">
-                                <button type="button" class="admin-ghost-btn admin-orders-icon-btn admin-orders-filter-open-btn" data-orders-filter-open aria-label="Open order filters">
-                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6.2 7.1v5.2l-3.6 1.8v-7z"/></svg>
-                                    <span data-orders-filter-open-label>Filters</span>
-                                </button>
-                                <button type="button" class="admin-link-btn admin-orders-reset-btn" data-orders-filter-reset aria-label="Reset order filters" hidden>
-                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
-                                </button>
-                                <button type="button" class="admin-ghost-btn admin-orders-load-btn" data-orders-load-more hidden>Load older</button>
-                                <button type="button" class="admin-ghost-btn admin-orders-export-btn" data-orders-export disabled title="Choose both a start and end date in Filters"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11"/><path d="m7 10 5 5 5-5"/><path d="M5 19h14"/></svg>Export CSV</button>
+                                <label class="ed-stock-search ed-orders-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><span class="ed-sr">Search loaded orders</span><input type="search" data-orders-search placeholder="Order ID, product, buyer, address" autocomplete="off"></label>
+                                <button type="button" class="ed-stock-filter ed-orders-filter-btn" data-orders-date-range aria-haspopup="dialog" aria-expanded="false"><span>Date</span><b data-orders-date-range-label>All time</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></button>
+                                <label class="ed-stock-filter ed-orders-paid"><span>Paid</span><select data-orders-paid-select aria-label="Filter by payment"><option value="">Any</option><option value="paid">Paid</option><option value="unpaid">Unpaid</option></select></label>
+                                <div class="ed-orders-product">
+                                    <button type="button" class="ed-stock-filter ed-orders-filter-btn" data-orders-product-filter aria-haspopup="dialog" aria-expanded="false" aria-controls="orders-product-pop"><span>Product</span><b data-orders-product-label>Any</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></button>
+                                    <div class="ed-orders-product-pop" id="orders-product-pop" role="dialog" aria-label="Filter by company, product or flavour" data-orders-product-pop hidden>
+                                        <label class="ed-orders-product-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><span class="ed-sr">Search company, product, flavour or SKU</span><input type="search" data-orders-catalog-search placeholder="Company, product, flavour or SKU" autocomplete="off"></label>
+                                        <div class="ed-orders-product-tree" data-orders-company-tree><p class="admin-empty">Loading SKU database.</p></div>
+                                        <div class="ed-orders-product-foot"><button type="button" class="ed-orders-tool" data-orders-product-clear>Any product</button><button type="button" class="ed-orders-tool is-primary" data-orders-product-done>Done</button></div>
+                                    </div>
+                                </div>
+                                <button type="button" class="ed-orders-tool admin-orders-load-btn" data-orders-load-more hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v4l2.5 1.5M20 12a8 8 0 1 1-2.3-5.7M20 4v3.5h-3.5"/></svg><span data-orders-load-label>Load older</span></button>
+                                <button type="button" class="ed-orders-tool admin-orders-export-btn" data-orders-export disabled title="Choose a start and an end date first"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg><span data-orders-export-label>Export CSV</span></button>
                             </div>
                         </div>
-                        <div class="admin-orders-filter-bar" data-orders-active-filters hidden></div>
+                        <div class="ed-orders-phone" data-orders-phone>
+                            <div class="ed-orders-phone-chips" role="group" aria-label="Order filters">
+                                <button type="button" class="ed-ochip" data-orders-phone-chip="date" aria-haspopup="dialog"><span data-orders-phone-label="date">All time</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></button>
+                                <button type="button" class="ed-ochip" data-orders-phone-chip="account" aria-haspopup="listbox" aria-expanded="false"><span data-orders-phone-label="account">All accounts</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></button>
+                                <button type="button" class="ed-ochip" data-orders-phone-chip="status" aria-haspopup="listbox" aria-expanded="false"><span data-orders-phone-label="status">Any status</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></button>
+                                <button type="button" class="ed-ochip" data-orders-phone-chip="paid" aria-pressed="false">Paid</button>
+                                <button type="button" class="ed-ochip" data-orders-phone-chip="unpaid" aria-pressed="false">Unpaid</button>
+                            </div>
+                            <div class="ed-orders-phone-menu" role="listbox" data-orders-phone-menu hidden></div>
+                            <p class="ed-orders-phone-sum"><span data-orders-phone-summary>Loading orders</span><span>Newest first</span></p>
+                        </div>
                         <div class="admin-table-wrap admin-orders-table-wrap" data-orders-scroll>
                             <table class="admin-table admin-orders-table">
                                 <thead>
                                     <tr>
-                                        <th>Time</th>
-                                        <th>Order ID</th>
-                                        <th>Channel</th>
-                                        <th>Product</th>
-                                        <th class="is-num">Qty</th>
-                                        <th>PO</th>
-                                        <th class="is-num">Net revenue</th>
-                                        <th class="is-num">COGS</th>
-                                        <th>Funds</th>
-                                        <th>Buyer</th>
+                                        <th aria-sort="descending"><button type="button" class="ed-th" data-orders-sort="time">Time<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M7 13l5 5 5-5"/></svg></button></th>
+                                        <th aria-sort="none"><button type="button" class="ed-th" data-orders-sort="id">Order ID<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M7 13l5 5 5-5"/></svg></button></th>
+                                        <th aria-sort="none"><button type="button" class="ed-th" data-orders-sort="channel">Channel<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M7 13l5 5 5-5"/></svg></button></th>
+                                        <th aria-sort="none"><button type="button" class="ed-th" data-orders-sort="product">Product<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M7 13l5 5 5-5"/></svg></button></th>
+                                        <th class="is-num" aria-sort="none"><button type="button" class="ed-th" data-orders-sort="qty">Qty<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M7 13l5 5 5-5"/></svg></button></th>
+                                        <th aria-sort="none"><button type="button" class="ed-th" data-orders-sort="po">PO<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M7 13l5 5 5-5"/></svg></button></th>
+                                        <th class="is-num" aria-sort="none"><button type="button" class="ed-th" data-orders-sort="net">Net revenue<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M7 13l5 5 5-5"/></svg></button></th>
+                                        <th class="is-num" aria-sort="none"><button type="button" class="ed-th" data-orders-sort="cogs">COGS<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M7 13l5 5 5-5"/></svg></button></th>
+                                        <th aria-sort="none"><button type="button" class="ed-th" data-orders-sort="funds">Funds<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M7 13l5 5 5-5"/></svg></button></th>
+                                        <th aria-sort="none"><button type="button" class="ed-th" data-orders-sort="buyer">Buyer<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M7 13l5 5 5-5"/></svg></button></th>
                                     </tr>
                                 </thead>
 	                                <tbody data-orders-table-body>
@@ -694,21 +730,31 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
 	                                </tbody>
 	                            </table>
 	                        </div>
+	                        <div class="ed-stock-foot ed-orders-foot">
+	                            <span class="admin-panel-meta" data-orders-status>Loading marketplace, partner, WhatsApp, website, and walk-in orders</span>
+	                            <span class="admin-orders-payment-audit is-automatic ed-sr" data-orders-payment-audit>Order and payment statuses reconcile automatically in the background</span>
+	                            <span class="ed-orders-pager" data-orders-pager>
+	                                <button type="button" class="ed-orders-page-btn" data-orders-page="-1" aria-label="Previous page" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+	                                <span class="ed-orders-page-text" data-orders-page-text aria-live="polite">1 / 1</span>
+	                                <button type="button" class="ed-orders-page-btn" data-orders-page="1" aria-label="Next page" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+	                            </span>
+	                        </div>
+	                        <button type="button" class="ed-orders-more" data-orders-phone-more hidden>Load 20 more</button>
 	                    </article>
 	                </section>
 	                    </section>
 
 	                    <section class="admin-view admin-wallet-view" data-view-panel="wallet">
 	                <section class="ed-kpis admin-wallet-summary" aria-label="Wallet totals">
-	                    <div class="ed-kpi"><span class="ed-kpi-label">Ready to withdraw</span><strong class="ed-kpi-value" data-wallet-total-balance>Rp0</strong><span class="ed-kpi-meta"><span>Across all connected wallets</span></span></div>
-	                    <div class="ed-kpi"><span class="ed-kpi-label">Still in escrow</span><strong class="ed-kpi-value" data-wallet-total-outstanding>Rp0</strong><span class="ed-kpi-meta"><span data-ed-wallet-escrow-meta>Waiting for delivery</span></span></div>
-	                    <div class="ed-kpi"><span class="ed-kpi-label">Released this month</span><strong class="ed-kpi-value" data-wallet-total-released>Rp0</strong><span class="ed-kpi-meta"><span class="ed-kpi-tone" data-wallet-released-change></span><span data-wallet-released-meta>Paid out by the marketplaces</span></span></div>
-	                    <div class="ed-kpi" data-wallet-oldest-card><span class="ed-kpi-label">Oldest unreleased</span><strong class="ed-kpi-value" data-wallet-oldest>—</strong><span class="ed-kpi-meta"><span data-wallet-oldest-meta>Orders still waiting for their money</span></span></div>
+	                    <div class="ed-kpi"><span class="ed-kpi-label">Ready to withdraw</span><strong class="ed-kpi-value" data-wallet-total-balance>Rp 0</strong><span class="ed-kpi-meta"><span data-ed-wallet-balance-meta>Across all connected wallets</span></span></div>
+	                    <div class="ed-kpi"><span class="ed-kpi-label">Still in escrow</span><strong class="ed-kpi-value" data-wallet-total-outstanding>Rp 0</strong><span class="ed-kpi-meta"><span data-ed-wallet-escrow-meta>Waiting for delivery</span></span></div>
+	                    <div class="ed-kpi"><span class="ed-kpi-label">Released this month</span><strong class="ed-kpi-value" data-wallet-total-released>Rp 0</strong><span class="ed-kpi-meta"><span class="ed-kpi-tone" data-wallet-released-change></span><span data-wallet-released-meta>Paid out by the marketplaces</span></span></div>
+	                    <div class="ed-kpi" data-wallet-oldest-card><span class="ed-kpi-label"><i class="ed-kpi-dot" aria-hidden="true"></i>Oldest unreleased</span><strong class="ed-kpi-value" data-wallet-oldest>—</strong><span class="ed-kpi-meta"><span data-wallet-oldest-meta>Orders still waiting for their money</span></span></div>
 	                </section>
 
 	                <section class="admin-panel admin-panel-table admin-panel-wide admin-wallet-panel">
 	                    <div class="admin-panel-head">
-	                        <div><h3>Withdrawable balances</h3><span class="admin-panel-meta" data-wallet-status>Loading wallets</span></div>
+	                        <h3>Withdrawable balances</h3>
 	                        <div class="admin-wallet-mode admin-sliding-chart-toggle" data-sliding-chart-toggle role="group" aria-label="Wallet mode">
 	                            <button type="button" class="admin-toggle-pill is-active" data-wallet-mode="wallet"><span>Wallets</span></button>
 	                            <button type="button" class="admin-toggle-pill" data-wallet-mode="api"><span>API</span></button>
@@ -726,20 +772,24 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
 	                                    <th class="is-num">In escrow</th>
 	                                    <th class="is-num">Orders waiting</th>
 	                                    <th>Updated</th>
+	                                    <th class="admin-wallet-set-col"><span class="ed-sr">Set a balance by hand</span></th>
 	                                </tr>
 	                            </thead>
 	                            <tbody data-wallet-table-body>
-	                                <tr><td colspan="6" class="admin-empty">Loading wallets.</td></tr>
+	                                <tr><td colspan="7" class="admin-empty">Loading wallets.</td></tr>
 	                            </tbody>
 	                        </table>
+	                        <div class="admin-wallet-backtrack-row" data-wallet-backtrack-row role="status" hidden><svg class="admin-wallet-backtrack-spin" data-wallet-backtrack-icon viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 1-9 9"/></svg><span data-wallet-backtrack-text></span><button type="button" class="admin-wallet-set-link" data-wallet-backtrack-stop>Stop</button></div>
+	                        <p class="admin-wallet-foot" data-wallet-status aria-live="polite">Loading wallets</p>
 	                    </div>
 	                    <div class="admin-wallet-api" data-wallet-api-panel hidden>
 	                        <div class="admin-wallet-api-bar">
-	                            <input type="text" data-wallet-api-input value="Jenang Gemi Shopee Wallet Info" autocomplete="off" spellcheck="false" aria-label="Wallet API query">
+	                            <label class="admin-wallet-api-field"><span aria-hidden="true">GET</span><input type="text" data-wallet-api-input value="Jenang Gemi Shopee Wallet Info" autocomplete="off" spellcheck="false" aria-label="Wallet API query"></label>
 	                            <button type="button" class="admin-wallet-action" data-wallet-api-run>Run</button>
 	                            <button type="button" class="admin-wallet-action is-secondary" data-wallet-api-copy>Copy</button>
 		                        </div>
 		                        <pre class="admin-wallet-api-output" data-wallet-api-output>{}</pre>
+		                        <p class="admin-wallet-api-foot" data-wallet-api-foot aria-live="polite">Example response · Run reads live wallets · read only</p>
 		                    </div>
 		                </section>
 
@@ -747,186 +797,132 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
 	                    <div class="admin-panel-head">
 	                        <div><h3>Released to wallets</h3><span class="admin-panel-meta" data-wallet-release-meta>Money released per week, last 12 weeks</span></div>
 	                    </div>
+	                    <div class="ed-chart-legend" data-wallet-release-legend aria-hidden="true"></div>
 	                    <div class="admin-chart-surface">
 	                        <canvas class="admin-chart-canvas" data-wallet-release-chart width="1200" height="260"></canvas>
 	                    </div>
 	                </section>
 		                    </section>
 
-	                    <section class="admin-view admin-inventory-recap-view" data-view-panel="inventory-recap">
-	                        <header class="admin-inventory-trigger-hero">
-	                            <div>
-	                                <span class="admin-panel-kicker">Inventory · purchasing</span>
-	                                <h2>Reorder triggers</h2>
-	                                <p>See what stock will remain after every listed Store Ops order is fulfilled. Confirmed incoming POs cover that commitment before another purchase is raised.</p>
-	                            </div>
-	                        </header>
-	                        <section class="admin-inventory-po-board" aria-label="Purchase orders">
-	                            <div class="admin-inventory-po-board-head">
-	                                <div>
-	                                    <span class="admin-panel-kicker">Purchase orders</span>
-	                                    <h3>Stock already on the way</h3>
-	                                </div>
-	                                <div class="admin-inventory-po-board-tools">
-	                                    <span data-inventory-po-summary>Loading purchase orders</span>
-	                                    <div class="admin-inventory-utility-bar">
-	                                        <a href="../dashboard/?view=po-history" data-view-switch="po-history">See History</a>
-	                                        <form class="admin-inventory-global-days" data-inventory-global-days-form>
-	                                            <label>
-	                                                <span>Order days</span>
-	                                                <input type="number" min="1" max="90" step="0.5" value="22.5" data-inventory-global-days>
-	                                            </label>
-	                                            <button type="submit" data-inventory-global-days-save title="Apply order days">
-	                                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
-	                                                <span data-inventory-global-days-save-label>Apply</span>
-	                                            </button>
-	                                            <small data-inventory-global-days-message>Applies to all products</small>
-	                                        </form>
-	                                    </div>
-	                                </div>
-	                            </div>
-	                            <div class="admin-inventory-po-list" data-inventory-po-list>
-	                                <p class="admin-empty">Loading purchase orders.</p>
+	                    <section class="admin-view admin-inventory-recap-view ed-stock" data-view-panel="inventory-recap">
+	                        <div class="ed-kpis ed-stock-kpis" aria-live="polite">
+	                            <div class="ed-kpi" data-inventory-kpi-need><span class="ed-kpi-label"><i class="ed-stock-kpi-dot" aria-hidden="true"></i>Need a purchase</span><strong class="ed-kpi-value" data-inventory-recap-triggered>0</strong><span class="ed-kpi-meta"><span data-inventory-recap-triggered-meta>Projected at or below trigger</span></span></div>
+	                            <div class="ed-kpi"><span class="ed-kpi-label">Median cover</span><strong class="ed-kpi-value" data-inventory-recap-cover>—</strong><span class="ed-kpi-meta"><span data-inventory-recap-cover-meta>Days of sales in stock</span></span></div>
+	                            <div class="ed-kpi"><span class="ed-kpi-label">On the way</span><strong class="ed-kpi-value" data-inventory-recap-incoming>0 POs</strong><span class="ed-kpi-meta"><span data-inventory-recap-incoming-meta>Nothing in transit</span></span></div>
+	                            <div class="ed-kpi"><span class="ed-kpi-label">Initial purchases</span><strong class="ed-kpi-value" data-inventory-recap-initial>0</strong><span class="ed-kpi-meta"><span>New SKUs never bought</span></span></div>
+	                        </div>
+	                        <section class="ed-stock-incoming" aria-labelledby="ed-stock-incoming-title">
+	                            <div class="ed-stock-incoming-head"><h2 id="ed-stock-incoming-title">Already on the way</h2><span data-inventory-po-summary>Counted in coverage below</span></div>
+	                            <div class="ed-stock-po-grid" data-inventory-po-list>
+	                                <p class="ed-stock-po-empty">Loading purchase orders.</p>
 	                            </div>
 	                        </section>
-	                        <div class="admin-inventory-trigger-summary" aria-live="polite">
-	                            <div><span>Stock alerts</span><strong data-inventory-recap-triggered>0</strong><small>Projected at or below trigger</small></div>
-	                            <div><span>Units to buy</span><strong data-inventory-recap-suggested>0</strong><small>After MOQ rounding</small></div>
-	                            <div><span>Manual triggers</span><strong data-inventory-recap-manual>0</strong><small>Automatic model off</small></div>
-	                            <div><span>Current stock value</span><strong data-inventory-recap-stock-value>Rp0</strong><small>On-hand units × COGS</small></div>
-	                            <div class="admin-inventory-trigger-status"><span>Store Ops commitments</span><strong data-inventory-recap-status>Reading listed orders</strong><small data-inventory-recap-window>Live Store Ops queue</small></div>
-	                        </div>
-	                        <div class="admin-inventory-recap-controls">
-	                            <div class="admin-inventory-filters" role="group" aria-label="Filter products by trigger status">
-	                                <button type="button" class="is-active" data-inventory-filter="triggered">Needs purchase <span class="admin-inventory-filter-alert" data-inventory-partial-alert hidden aria-hidden="true"></span></button>
-	                                <button type="button" data-inventory-filter="initial">Initial purchases</button>
-	                                <button type="button" data-inventory-filter="all">All products</button>
+	                        <section class="ed-stock-table" aria-label="Stock coverage by product">
+	                            <div class="ed-stock-toolbar">
+	                                <div class="admin-sliding-chart-toggle ed-stock-tabs" data-sliding-chart-toggle role="group" aria-label="Filter products by trigger status">
+	                                    <button type="button" class="admin-toggle-pill is-active" data-inventory-filter="triggered">Needs purchase<span class="ed-stock-count" data-inventory-filter-count="triggered">0</span><span class="admin-inventory-filter-alert" data-inventory-partial-alert hidden aria-hidden="true"></span></button>
+	                                    <button type="button" class="admin-toggle-pill" data-inventory-filter="initial">Initial purchases<span class="ed-stock-count" data-inventory-filter-count="initial">0</span></button>
+	                                    <button type="button" class="admin-toggle-pill" data-inventory-filter="all">All products<span class="ed-stock-count" data-inventory-filter-count="all">0</span></button>
+	                                </div>
+	                                <span class="ed-stock-gap" aria-hidden="true"></span>
+	                                <label class="ed-stock-search">
+	                                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
+	                                    <span class="ed-sr">Search products</span>
+	                                    <input type="search" data-inventory-product-search placeholder="Search products" autocomplete="off">
+	                                </label>
+	                                <label class="ed-stock-filter"><span>Brand</span><select data-inventory-product-brand aria-label="Filter by brand"><option value="">All</option></select></label>
+	                                <label class="ed-stock-filter"><span>Product</span><select data-inventory-product-type aria-label="Filter by product"><option value="">All</option></select></label>
+	                                <form class="ed-stock-filter ed-stock-orderdays" data-inventory-global-days-form title="Order days apply to every product">
+	                                    <label><span>Order days</span><input type="number" min="1" max="90" step="0.5" value="22.5" inputmode="decimal" data-inventory-global-days aria-label="Order days for every product"></label>
+	                                    <button type="submit" class="ed-sr admin-sr-only" data-inventory-global-days-save><span data-inventory-global-days-save-label>Apply</span></button>
+	                                </form>
 	                            </div>
-	                            <div class="admin-inventory-product-search" role="search" aria-label="Search inventory products">
-	                                <label class="admin-inventory-product-search-query">
-	                                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-	                                    <span class="admin-sr-only">Search products</span>
-	                                    <input type="search" data-inventory-product-search placeholder="Search products..." autocomplete="off">
-	                                </label>
-	                                <label class="admin-inventory-product-search-filter">
-	                                    <span>Brand</span>
-	                                    <select data-inventory-product-brand aria-label="Filter by brand">
-	                                        <option value="">All brands</option>
-	                                    </select>
-	                                </label>
-	                                <label class="admin-inventory-product-search-filter">
-	                                    <span>Product</span>
-	                                    <select data-inventory-product-type aria-label="Filter by product">
-	                                        <option value="">All products</option>
-	                                    </select>
-	                                </label>
-	                                <label class="admin-inventory-product-search-filter">
-	                                    <span>Flavor</span>
-	                                    <select data-inventory-product-flavor aria-label="Filter by flavor from SKU DB">
-	                                        <option value="">All flavors</option>
-	                                    </select>
-	                                </label>
-	                                <label class="admin-inventory-product-search-volume">
-	                                    <span>Volume</span>
-	                                    <input type="number" min="0" step="0.1" inputmode="decimal" data-inventory-product-volume placeholder="250" aria-label="Filter by exact product volume">
-	                                </label>
+	                            <div class="ed-stock-scroll" data-inventory-recap-list>
+	                                <p class="ed-stock-empty">Calculating product triggers.</p>
 	                            </div>
-	                        </div>
-	                        <div class="admin-inventory-visual-list" data-inventory-recap-list>
-	                            <p class="admin-empty">Calculating product triggers.</p>
-	                        </div>
+	                            <div class="ed-stock-foot">
+	                                <span data-inventory-recap-foot>Reading listed Store Ops orders</span>
+	                                <small class="ed-stock-days-message" data-inventory-global-days-message role="status"></small>
+	                                <span class="ed-stock-gap" aria-hidden="true"></span>
+	                                <div class="ed-stock-pager" data-inventory-pager>
+	                                    <button type="button" class="ed-stock-page-btn" data-inventory-page="-1" aria-label="Previous page" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+	                                    <span data-inventory-page-text>1 / 1</span>
+	                                    <button type="button" class="ed-stock-page-btn" data-inventory-page="1" aria-label="Next page" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+	                                </div>
+	                            </div>
+	                        </section>
 	                    </section>
 
-	                    <section class="admin-view admin-purchase-order-view" data-view-panel="purchase-order">
-                        <div class="ed-purchase-layout">
-                        <div class="ed-purchase-main">
-	                        <div class="admin-purchase-toolbar">
-	                            <div class="admin-purchase-heading">
-                                <button type="button" class="admin-back-icon-button admin-purchase-back" data-view-switch="inventory-recap" aria-label="Back to Inventory Recap" title="Back to Inventory Recap">
-                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg>
-	                                </button>
-	                                <span class="admin-panel-kicker" data-purchase-plan-kicker>Triggered products only</span>
-	                                <strong data-purchase-plan-title>MOQ-ready purchase plan</strong>
-	                                <span data-purchase-plan-status>Loading current recommendations</span>
+	                    <section class="admin-view admin-purchase-order-view ed-plan" data-view-panel="purchase-order">
+	                        <div class="ed-purchase-layout">
+	                            <div class="ed-purchase-main">
+	                                <div class="ed-plan-card ed-plan-modes">
+	                                    <div class="admin-purchase-mode-picker" role="radiogroup" aria-label="Purchase order type">
+	                                        <button type="button" role="radio" class="is-active" data-purchase-plan-mode="reorder" aria-checked="true">
+	                                            <i aria-hidden="true"></i>
+	                                            <span><strong>Reorder low stock</strong><small>Automatic, MOQ-ready recommendations</small></span>
+	                                        </button>
+	                                        <button type="button" role="radio" data-purchase-plan-mode="overflow" aria-checked="false">
+	                                            <i aria-hidden="true"></i>
+	                                            <span><strong>Buy overflow stock</strong><small>Any product, the exact extra quantity</small></span>
+	                                        </button>
+	                                    </div>
+	                                </div>
+	                                <section class="ed-plan-card ed-plan-list-card" aria-labelledby="ed-plan-title">
+	                                    <div class="ed-plan-head">
+	                                        <div class="ed-plan-heading">
+	                                            <h2 id="ed-plan-title" data-purchase-plan-title>Recommended order</h2>
+	                                            <p data-purchase-plan-status>Loading current recommendations</p>
+	                                        </div>
+	                                        <div class="admin-purchase-selection-bar ed-plan-tools">
+	                                            <label class="ed-plan-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><span class="ed-sr">Search products</span><input type="search" data-purchase-plan-search placeholder="Search name or SKU" autocomplete="off"></label>
+	                                            <button type="button" class="ed-plan-toggle-all" data-purchase-plan-toggle-all disabled aria-pressed="false">Select all</button>
+	                                        </div>
+	                                    </div>
+	                                    <div class="admin-overflow-product-adder ed-plan-adder" data-overflow-product-adder hidden>
+	                                        <label class="ed-plan-search ed-plan-adder-search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg><span class="ed-sr">Find a product to add</span><input type="search" data-overflow-product-search placeholder="Add a product: type its name or SKU" autocomplete="off"></label>
+	                                        <div class="admin-overflow-product-results ed-plan-results" data-overflow-product-results aria-live="polite"></div>
+	                                    </div>
+	                                    <div class="admin-purchase-list ed-plan-list" data-purchase-plan-list role="list">
+	                                        <p class="ed-plan-empty">Loading recommended products.</p>
+	                                    </div>
+	                                    <details class="admin-purchase-advanced ed-plan-advanced" data-purchase-plan-advanced>
+	                                        <summary>Advanced</summary>
+	                                        <div class="admin-purchase-rule" data-purchase-plan-rule>
+	                                            <span>Each product triggers at 25% of its monthly average. One shared order-days setting on Stock coverage sets every quantity, then it rounds up to the product's MOQ.</span>
+	                                            <code>75% order 19 ÷ MOQ 11 → buy 22</code>
+	                                        </div>
+	                                        <label class="admin-purchase-no-cogs">
+	                                            <input type="checkbox" data-purchase-plan-no-cogs>
+	                                            <span><strong>No COGS</strong><small>Every product in this PO costs Rp 0. The PO counts as paid and adds no Accounting expense.</small></span>
+	                                        </label>
+	                                    </details>
+	                                </section>
 	                            </div>
-	                            	                        </div>
-	                        <div class="admin-purchase-mode-picker" role="group" aria-label="Purchase order type">
-	                            <button type="button" class="is-active" data-purchase-plan-mode="reorder" aria-pressed="true">
-	                                <strong>Reorder low stock</strong>
-	                                <span>Use the automatic MOQ-ready recommendations</span>
-	                            </button>
-	                            <button type="button" data-purchase-plan-mode="overflow" aria-pressed="false">
-	                                <strong>Buy overflow stock</strong>
-	                                <span>Add any product and pay for the exact extra quantity</span>
-	                            </button>
+	                            <aside class="ed-purchase-summary" aria-label="Purchase order summary">
+	                                <h2 data-purchase-plan-po-title>New purchase order</h2>
+	                                <dl class="ed-plan-totals">
+	                                    <dt>Products</dt><dd data-purchase-plan-lines>0</dd>
+	                                    <dt>Units</dt><dd data-purchase-plan-units>0</dd>
+	                                    <dt class="is-total">Total</dt><dd class="is-total" data-purchase-plan-total>Rp 0</dd>
+	                                </dl>
+	                                <div class="admin-purchase-ledger-meta ed-plan-cash">
+	                                    <span>Accounting cash <strong data-inventory-recap-cash>Rp 0</strong></span>
+	                                    <span class="ed-sr admin-sr-only">Purchase total <strong data-inventory-recap-cost>Rp 0</strong></span>
+	                                    <span data-inventory-recap-funding>Waiting for inventory</span>
+	                                </div>
+	                                <label class="admin-purchase-order-note">
+	                                    <span>Purchase note</span>
+	                                    <textarea rows="3" data-purchase-plan-note placeholder="Shown on the PO PDF"></textarea>
+	                                </label>
+	                                <div class="admin-purchase-actions ed-purchase-actions">
+	                                    <button type="button" data-purchase-plan-copy disabled>Copy text</button>
+	                                    <button type="button" data-purchase-plan-download disabled>Draft PDF</button>
+	                                    <button type="button" class="is-primary" data-purchase-plan-place disabled>Confirm order</button>
+	                                </div>
+	                                <p class="ed-purchase-caption">Confirming sends the order to Store Ops and records it in Accounting</p>
+	                            </aside>
 	                        </div>
-	                        	                        <div class="admin-purchase-rule" data-purchase-plan-rule>
-	                            <strong>How quantities are chosen</strong>
-	                            <span>Trigger at 25% of the monthly average. One shared Order Days setting controls every product, then each quantity rounds up to its MOQ.</span>
-	                            <code>75% order 19 ÷ MOQ 11 → buy 22</code>
-	                        </div>
-	                        <div class="admin-purchase-selection-bar">
-	                            <div>
-	                                <button type="button" data-purchase-plan-toggle-all disabled aria-pressed="false">Select all</button>
-	                                <span>Choose the products to include in this purchase order</span>
-	                            </div>
-	                            <label class="admin-purchase-search"><span>Search products</span><input type="search" data-purchase-plan-search placeholder="Search name or SKU" autocomplete="off"></label>
-	                        </div>
-	                        <div class="admin-overflow-product-adder" data-overflow-product-adder hidden>
-	                            <div>
-	                                <span class="admin-panel-kicker">Add products</span>
-	                                <strong>What extra stock did production make?</strong>
-	                                <p>Search the complete product catalog, add a product, then enter the exact quantity. MOQ rounding is not applied to overflow orders.</p>
-	                            </div>
-	                            <label class="admin-overflow-product-search">
-	                                <span>Find a product</span>
-	                                <input type="search" data-overflow-product-search placeholder="Type a product name or SKU" autocomplete="off">
-	                            </label>
-	                            <div class="admin-overflow-product-results" data-overflow-product-results aria-live="polite"></div>
-	                        </div>
-	                        <div class="admin-purchase-list" data-purchase-plan-list>
-	                            <p class="admin-empty">Loading recommended products.</p>
-	                        </div>
-	                        	                        <details class="admin-purchase-advanced" data-purchase-plan-advanced>
-	                            <summary>Advanced</summary>
-	                            <label class="admin-purchase-no-cogs">
-	                                <input type="checkbox" data-purchase-plan-no-cogs>
-	                                <span><strong>No COGS</strong><small>Every product in this PO costs Rp0. The PO counts as paid and adds no Accounting expense.</small></span>
-	                            </label>
-	                        </details>
-	                        	                                                </div>
-                        <aside class="admin-panel ed-purchase-summary" aria-label="Purchase order summary">
-                            <h3>Purchase order</h3>
-                            <div class="admin-purchase-total">
-	                            <span><b data-purchase-plan-lines>0</b> products</span>
-	                            <strong data-purchase-plan-total>Rp0</strong>
-	                        </div>
-                            <div class="admin-purchase-ledger-meta">
-	                            <span>Accounting cash <strong data-inventory-recap-cash>Rp0</strong></span>
-	                            <span>Purchase total <strong data-inventory-recap-cost>Rp0</strong></span>
-	                            <span data-inventory-recap-funding>Waiting for inventory</span>
-	                        </div>
-                            <label class="admin-purchase-order-note">
-	                            <span>Purchase note</span>
-	                            <textarea rows="3" data-purchase-plan-note placeholder="Add a supplier, delivery date, or production instruction"></textarea>
-	                        </label>
-                            <div class="admin-purchase-actions ed-purchase-actions">
-	                                <button type="button" data-purchase-plan-copy disabled>
-	                                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
-	                                    Copy text
-	                                </button>
-	                                <button type="button" class="is-primary" data-purchase-plan-place disabled>
-	                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 3v4m10-4v4M6 11h12v9H6z"/><path d="m9 15 2 2 4-4"/></svg>
-	                                    Confirm Order
-	                                </button>
-	                                <button type="button" data-purchase-plan-download disabled>
-	                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-	                                    Save Draft PDF
-	                                </button>
-	                            </div>
-                            <p class="ed-purchase-caption">Confirming sends the order to Store Ops and records it in Accounting.</p>
-                        </aside>
-                        </div>
 <div class="admin-purchase-success-modal" data-purchase-order-modal hidden>
 	                            <div class="admin-purchase-success-backdrop" aria-hidden="true"></div>
 	                            <section role="dialog" aria-modal="true" aria-labelledby="purchase-order-success-title">
@@ -946,31 +942,46 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
 	                        </div>
 	                    </section>
 
-	                    <section class="admin-view admin-po-history-view" data-view-panel="po-history">
-	                        <header class="admin-po-page-head">
-	                            <div>
-	                                <button type="button" class="admin-back-icon-button admin-purchase-back" data-view-switch="inventory-recap" aria-label="Back to Inventory Recap" title="Back to Inventory Recap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></button>
-	                                <span class="admin-panel-kicker">Purchasing · archive</span>
-	                                <h2>PO History</h2>
-	                                <p>Search every draft, active, received, and cancelled purchase order by number, tag, or product.</p>
+	                    <section class="admin-view admin-po-history-view ed-stock ed-po" data-view-panel="po-history">
+	                        <h2 class="ed-sr admin-sr-only">Purchase history</h2>
+	                        <div class="ed-kpis ed-stock-kpis" aria-live="polite">
+	                            <div class="ed-kpi"><span class="ed-kpi-label">Bought this year</span><strong class="ed-kpi-value" data-po-kpi="bought">—</strong><span class="ed-kpi-meta"><span data-po-kpi-meta="bought">Reading purchase orders</span><svg class="ed-kpi-spark" data-po-kpi-spark="bought" viewBox="0 0 86 30" aria-hidden="true"></svg></span></div>
+	                            <div class="ed-kpi"><span class="ed-kpi-label">Waiting to arrive</span><strong class="ed-kpi-value" data-po-kpi="waiting">—</strong><span class="ed-kpi-meta"><span data-po-kpi-meta="waiting">Confirmed, not yet received</span></span></div>
+	                            <div class="ed-kpi" data-po-kpi-card="due"><span class="ed-kpi-label"><i class="ed-stock-kpi-dot" aria-hidden="true"></i>Still to pay</span><strong class="ed-kpi-value" data-po-kpi="due">—</strong><span class="ed-kpi-meta"><span data-po-kpi-meta="due">Confirmed purchase orders</span></span></div>
+	                            <div class="ed-kpi"><span class="ed-kpi-label">Average lead time</span><strong class="ed-kpi-value" data-po-kpi="lead">—</strong><span class="ed-kpi-meta"><span class="ed-kpi-tone" data-po-kpi-tone="lead"></span><span data-po-kpi-meta="lead">Confirmed to fully received</span><svg class="ed-kpi-spark" data-po-kpi-spark="lead" viewBox="0 0 86 30" aria-hidden="true"></svg></span></div>
+	                        </div>
+	                        <section class="ed-stock-table" aria-label="Purchase orders">
+	                            <div class="ed-stock-toolbar">
+	                                <div class="admin-sliding-chart-toggle ed-stock-tabs" data-sliding-chart-toggle role="group" aria-label="Filter purchase orders">
+	                                    <button type="button" class="admin-toggle-pill is-active" data-po-history-tab="all">All<span class="ed-stock-count" data-po-history-count="all"></span></button>
+	                                    <button type="button" class="admin-toggle-pill" data-po-history-tab="open">Open<span class="ed-stock-count" data-po-history-count="open"></span></button>
+	                                    <button type="button" class="admin-toggle-pill" data-po-history-tab="draft">Drafts<span class="ed-stock-count" data-po-history-count="draft"></span></button>
+	                                </div>
+	                                <span class="ed-stock-gap" aria-hidden="true"></span>
+	                                <label class="ed-stock-search">
+	                                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
+	                                    <span class="ed-sr">Search purchase orders</span>
+	                                    <input type="search" data-po-history-search placeholder="PO number, tag, product or SKU" autocomplete="off">
+	                                </label>
+	                                <button type="button" class="ed-po-export" data-po-history-export><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg>Export CSV</button>
 	                            </div>
-	                            <label class="admin-po-history-search"><span>Search PO history</span><input type="search" data-po-history-search placeholder="PO number, tag, product, or SKU"></label>
-	                        </header>
-	                        <a class="admin-ghost-btn" href="../product-purchases/">Purchases by product →</a>
-	                        <div class="admin-po-history-list" data-po-history-list><p class="admin-empty">Loading purchase orders.</p></div>
+	                            <div class="ed-stock-scroll" data-po-history-list><p class="ed-stock-empty">Loading purchase orders.</p></div>
+	                            <div class="ed-stock-foot">
+	                                <span data-po-history-foot>Loading purchase orders</span>
+	                                <span class="ed-stock-gap" aria-hidden="true"></span>
+	                                <div class="ed-stock-pager" data-po-history-pager hidden>
+	                                    <button type="button" class="ed-stock-page-btn" data-po-history-page="-1" aria-label="Previous page" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+	                                    <span data-po-history-page-text>1 / 1</span>
+	                                    <button type="button" class="ed-stock-page-btn" data-po-history-page="1" aria-label="Next page" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+	                                </div>
+	                            </div>
+	                        </section>
 	                    </section>
 
-	                    <section class="admin-view admin-po-detail-view" data-view-panel="po-detail">
-	                        <header class="admin-po-page-head">
-	                            <div>
-	                                <button type="button" class="admin-back-icon-button admin-purchase-back" data-view-switch="po-history" aria-label="Back to PO History" title="Back to PO History"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></button>
-	                                <span class="admin-panel-kicker">Purchase order</span>
-	                                <h2 data-po-detail-number>PO breakdown</h2>
-	                                <p data-po-detail-status>Loading order details.</p>
-	                            </div>
-	                            <div class="admin-po-detail-actions" data-po-detail-actions></div>
-	                        </header>
-	                        <div class="admin-po-detail-content" data-po-detail-content><p class="admin-empty">Loading purchase order.</p></div>
+	                    <section class="admin-view admin-po-detail-view ed-stock ed-po" data-view-panel="po-detail">
+	                        <h2 class="ed-sr admin-sr-only" data-po-detail-number>Purchase order</h2>
+	                        <p class="ed-sr admin-sr-only" data-po-detail-status>Loading order details.</p>
+	                        <div class="ed-po-detail" data-po-detail-content><p class="ed-stock-empty">Loading purchase order.</p></div>
 	                    </section>
 
 	                    <div class="admin-po-payment-modal" data-po-payment-modal hidden>
@@ -993,7 +1004,7 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
 	                                <input type="file" name="proofs[]" accept="application/pdf,image/png,image/jpeg,image/webp,.pdf,.png,.jpg,.jpeg,.webp" required multiple data-po-payment-proof>
 	                                <small data-po-payment-proof-name>Required · up to 5 PDF, PNG, JPG, or WebP files · maximum 10 MB each</small>
 	                            </label>
-	                            <div class="admin-po-payment-total"><span>Payment now</span><strong data-po-payment-total>Rp0</strong></div>
+	                            <div class="admin-po-payment-total"><span>Payment now</span><strong data-po-payment-total>Rp 0</strong></div>
 	                            <button type="submit" class="admin-po-payment-confirm" data-po-payment-confirm>
 	                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
 	                                <span>Confirm payment</span>
@@ -1006,176 +1017,147 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
 	                    </div>
 
                     <section class="admin-view admin-shipment-arrangement" data-view-panel="shipment-arrangement" data-shipment-arrangement data-shipment-arrangement-endpoint="../api/shipment-arrangement/">
-                        <section class="admin-arrangement-hero">
-                            <div>
-                                <span class="admin-panel-kicker">Orders · Ops</span>
-                                <h2>Shipment arrangement</h2>
-                                <p>See what is waiting, when the courier is due, and which handovers need attention.</p>
+                        <h2 class="ed-sr admin-sr-only">Shipment arrangement</h2>
+                        <nav class="sa-tabs" aria-label="Shipment arrangement sections">
+                            <div class="sa-tabs-list" role="tablist">
+                                <button type="button" role="tab" class="is-active" data-arrangement-tab="schedule" aria-selected="true">Schedule</button>
+                                <button type="button" role="tab" data-arrangement-tab="rules" aria-selected="false">Pickup rules</button>
                             </div>
-                            <div class="admin-arrangement-hero-actions">
-                                <span class="admin-arrangement-live" data-arrangement-live><i></i> Connecting</span>
-                                <button type="button" class="admin-arrangement-text-button" data-arrangement-refresh>Refresh</button>
-                            </div>
-                        </section>
-
-                        <nav class="admin-arrangement-tabs" aria-label="Shipment arrangement sections">
-                            <button type="button" class="is-active" data-arrangement-tab="schedule" aria-selected="true">Schedule</button>
-                            <button type="button" data-arrangement-tab="rules" aria-selected="false">Pickup rules</button>
+                            <span class="sa-tabs-meta" data-arrangement-access hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10.5h10a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5.5a2 2 0 0 1 2-2zM8.5 10.5V8a3.5 3.5 0 0 1 6.8-1.2"/></svg><span data-arrangement-access-label></span></span>
                         </nav>
 
-                        <section data-arrangement-page="schedule">
-                            <div class="admin-arrangement-workspace is-schedule">
-                                <main class="admin-arrangement-primary">
-                                    <div class="shipment-metrics" aria-label="Filter shipments by status">
-                                        <button type="button" class="is-red" data-shipment-filter="attention" aria-pressed="false"><strong data-arrangement-metric="attention">—</strong><span>Needs attention</span><small>Missed or needs review</small></button>
-                                        <button type="button" class="is-amber" data-shipment-filter="soon" aria-pressed="false"><strong data-arrangement-metric="soon">—</strong><span>Pickup / ship-by soon</span><small>Open windows &amp; approaching times</small></button>
-                                        <button type="button" data-shipment-filter="pending" aria-pressed="false"><strong data-arrangement-metric="pending">—</strong><span>Awaiting pickup</span><small>All outstanding shipments</small></button>
-                                        <button type="button" class="is-green" data-shipment-filter="complete" aria-pressed="false"><strong data-arrangement-metric="complete">—</strong><span data-shipment-completed-label>Picked up today</span><small>Confirmed by marketplace</small></button>
-                                    </div>
-                                    <p class="shipment-notice" data-shipment-notice role="status" hidden></p>
-                                    <header class="shipment-toolbar">
-                                        <div><h3>Pickup timeline</h3><span data-arrangement-window-label>Loading schedule</span></div>
-                                        <div class="shipment-day-nav" aria-label="Timeline day">
-                                            <button type="button" data-shipment-day="-1" aria-label="Previous day">‹</button>
-                                            <button type="button" data-shipment-today>Today</button>
-                                            <input type="date" data-shipment-date aria-label="Select timeline date">
-                                            <button type="button" data-shipment-day="1" aria-label="Next day">›</button>
-                                        </div>
-                                    </header>
-                                    <div class="shipment-filters">
-                                        <button type="button" data-shipment-filter="all" class="is-selected" aria-pressed="true">All statuses</button>
-                                        <select data-shipment-account aria-label="Filter by shop"><option value="">All shops</option></select>
-                                        <input type="search" data-shipment-search placeholder="Find order or courier…" aria-label="Find order, package or courier">
-                                        <details class="shipment-legend"><summary>How to read</summary><div><p><i class="is-blue"></i>Bar = booked pickup window</p><p><i class="is-amber"></i>Diamond = final ship-by deadline</p><p><i class="is-red"></i>Red = time passed, pickup unconfirmed</p><p><i class="is-green"></i>Green = marketplace confirmed pickup</p><small>Pickup approaching: within 2 hours. Ship-by soon: within 4 hours. All times are WIB. A missed window means collection is not yet confirmed; marketplace updates may lag.</small></div></details>
-                                    </div>
-                                    <section class="admin-arrangement-rescheduler" data-arrangement-rescheduler hidden></section>
-                                    <div class="admin-arrangement-agenda" data-arrangement-map aria-busy="true">
-                                        <p class="admin-empty">Loading pickup windows and outstanding shipments…</p>
-                                    </div>
-                                </main>
+                        <section class="sh-schedule" data-arrangement-page="schedule">
+                            <div class="shipment-metrics" role="group" aria-label="Shipment status">
+                                <button type="button" class="is-red" data-shipment-filter="attention" aria-pressed="false"><strong data-arrangement-metric="attention">—</strong><span>Needs attention</span><small>Missed window or needs review</small></button>
+                                <button type="button" class="is-amber" data-shipment-filter="soon" aria-pressed="false"><strong data-arrangement-metric="soon">—</strong><span>Pickup soon</span><small>Window open or ship-by soon</small></button>
+                                <button type="button" data-shipment-filter="pending" aria-pressed="false"><strong data-arrangement-metric="pending">—</strong><span>Awaiting pickup</span><small>Every outstanding shipment</small></button>
+                                <button type="button" class="is-green" data-shipment-filter="complete" aria-pressed="false"><strong data-arrangement-metric="complete">—</strong><span data-shipment-completed-label>Picked up today</span><small>Confirmed by the marketplace</small></button>
                             </div>
+                            <p class="shipment-notice" data-shipment-notice role="status" hidden></p>
+                            <section class="shipment-board" aria-labelledby="shipment-board-title">
+                                <div class="shipment-toolbar">
+                                    <h3 id="shipment-board-title">Pickup timeline</h3>
+                                    <div class="shipment-day-nav" role="group" aria-label="Timeline day">
+                                        <button type="button" data-shipment-day="-1" aria-label="Previous day"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+                                        <button type="button" class="shipment-day-label" data-shipment-pick-day aria-haspopup="dialog" title="Choose a day"><span data-arrangement-window-label>Today</span></button>
+                                        <button type="button" data-shipment-day="1" aria-label="Next day"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+                                    </div>
+                                    <button type="button" class="shipment-today" data-shipment-today hidden>Back to today</button>
+                                    <input type="date" class="shipment-date" data-shipment-date tabindex="-1" aria-hidden="true">
+                                    <span class="shipment-gap" aria-hidden="true"></span>
+                                    <label class="ed-stock-filter shipment-select"><span>Status</span><select data-shipment-status aria-label="Filter by status"><option value="all">All</option><option value="attention">Needs attention</option><option value="soon">Pickup soon</option><option value="pending">Awaiting pickup</option><option value="complete">Picked up</option></select></label>
+                                    <label class="ed-stock-filter shipment-select"><span>Shop</span><select data-shipment-account aria-label="Filter by shop"><option value="">All shops</option></select></label>
+                                    <label class="shipment-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input type="search" data-shipment-search placeholder="Find order or courier" aria-label="Find order, package or courier"></label>
+                                </div>
+                                <div class="admin-arrangement-agenda" data-arrangement-map aria-busy="true">
+                                    <p class="admin-empty">Loading pickup windows and outstanding shipments…</p>
+                                </div>
+                                <details class="shipment-legend"><summary>How to read this</summary><p>Each block is a courier pickup window for one shop. The number is how many parcels are waiting for it. A red outline means the window or ship-by time was missed, amber means it is open or due soon, grey is on track, green means the marketplace confirmed every pickup. All times are WIB.</p></details>
+                            </section>
                         </section>
 
-                        <section data-arrangement-page="rules" hidden>
-                            <div class="admin-arrangement-workspace is-rules">
-                                <main class="admin-arrangement-primary admin-arrangement-rules">
-                                    <div class="admin-arrangement-rules-head">
-                                        <div>
-                                            <span class="admin-panel-kicker">Live worker policy</span>
-                                            <h3>Pickup and handover rules</h3>
-                                            <p>See the complete decision path, then change retry, deadline, drop-off, and weekend behavior.</p>
-                                        </div>
-                                        <button type="button" class="admin-arrangement-text-button" data-arrangement-apply-monday hidden>Apply Monday to all days</button>
-                                    </div>
-
-                                    <div class="admin-arrangement-access" data-arrangement-unlock>
-                                        <h3>Unlock pickup rules</h3>
-                                        <p>Branch-tier credentials are required because these rules directly control the Hostinger arrangement worker.</p>
-                                        <form class="admin-arrangement-unlock-form" data-arrangement-unlock-form>
-                                            <label><span>Username</span><input name="username" autocomplete="username" required></label>
-                                            <label><span>Password</span><input name="password" type="password" autocomplete="current-password" required></label>
-                                            <button type="submit" class="admin-primary-btn">Unlock editor</button>
-                                        </form>
-                                    </div>
-
-                                    <form data-arrangement-policy-form hidden>
-                                        <div data-arrangement-rule-grid></div>
-                                        <details class="admin-arrangement-advanced">
-                                            <summary>
-                                                <span>Advanced settings</span>
-                                                <small>Arrangement hours and handover exceptions</small>
-                                            </summary>
-                                            <div data-arrangement-advanced-grid></div>
-                                        </details>
-                                        <p class="admin-form-error" data-arrangement-error hidden></p>
-                                        <div class="admin-arrangement-savebar">
-                                            <span class="admin-panel-meta" data-arrangement-policy-meta></span>
-                                            <div>
-                                                <button type="button" class="admin-arrangement-secondary-button" data-arrangement-cancel>Cancel</button>
-                                                <button type="submit" class="admin-primary-btn" data-arrangement-save>Save changes</button>
-                                            </div>
-                                        </div>
-                                    </form>
-                                </main>
-
-                                <aside class="admin-arrangement-guide">
-                                    <section>
-                                        <h3>ZERO Shopee default</h3>
-                                        <ol>
-                                            <li>Choose a usable weekday pickup first.</li>
-                                            <li>Retry while another weekday still falls before ship-by.</li>
-                                            <li>Use drop-off only when waiting would miss ship-by.</li>
-                                            <li>If Saturday is the final chance, use the Weekend Dependent rule.</li>
-                                        </ol>
+                        <section class="sa-rules" data-arrangement-page="rules" hidden>
+                            <p class="sa-rules-empty" data-shipment-rules-unavailable hidden>Pickup rules are unavailable. Refresh to retry.</p>
+                            <form class="sa-rules-form" data-arrangement-policy-form hidden novalidate>
+                                <div class="sa-rules-grid">
+                                    <section class="sa-card sa-flow" aria-labelledby="sa-flow-title">
+                                        <div><h3 id="sa-flow-title">ZERO Shopee · how each order gets handed over</h3><p class="sa-sub">The highlighted path updates as you change the controls, before you save</p></div>
+                                        <div class="sa-flow-body" data-arrangement-rule-grid></div>
                                     </section>
-                                    <section class="admin-arrangement-example">
-                                        <span>Permanent safety boundary</span>
-                                        <strong>Editing these rules never un-pauses Hard Set</strong>
-                                    </section>
-                                    <p>The highlighted decision map updates before you save, so you can review the effect of every control.</p>
-                                    <p class="admin-arrangement-instant-note"><strong>Instant orders remain manual only.</strong> Pickup-rule edits do not change their approval requirement.</p>
-                                </aside>
+                                    <div class="sa-rules-side">
+                                        <section class="sa-card" aria-labelledby="sa-days-title">
+                                            <div class="sa-card-head"><h3 id="sa-days-title">Order day → pickup day</h3><span class="sa-card-note">All shops</span></div>
+                                            <div class="sa-daymap" role="table" aria-labelledby="sa-days-title" data-arrangement-day-map></div>
+                                        </section>
+                                        <section class="sa-card" aria-labelledby="sa-hours-title">
+                                            <div class="sa-card-head"><div><h3 id="sa-hours-title">Arrangement hours</h3><p class="sa-sub">When the worker books, per day</p></div><button type="button" class="sa-btn is-sm" data-arrangement-apply-monday>Apply Monday to all</button></div>
+                                            <div class="sa-hours" data-arrangement-advanced-grid></div>
+                                        </section>
+                                    </div>
+                                </div>
+                                <div class="sa-savebar" data-arrangement-savebar>
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/></svg>
+                                    <span class="sa-savebar-note">These rules never turn website order activation back on, and Instant orders always stay manual.</span>
+                                    <span class="sa-dirty" data-arrangement-dirty role="status">No unsaved changes</span>
+                                    <span class="ed-sr" data-arrangement-policy-meta></span>
+                                    <button type="button" class="sa-btn" data-arrangement-cancel>Cancel</button>
+                                    <button type="submit" class="sa-pbtn" data-arrangement-save>Save rules</button>
+                                    <p class="sa-error" data-arrangement-error role="alert" hidden></p>
+                                </div>
+                            </form>
+                            <div class="sa-savebar sa-unlock" data-arrangement-unlock hidden>
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10.5h10a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5.5a2 2 0 0 1 2-2zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>
+                                <span class="sa-savebar-note">Read only. Branch-tier credentials unlock these rules, because they control the live arrangement worker.</span>
+                                <form class="sa-unlock-form" data-arrangement-unlock-form>
+                                    <label class="sa-fld"><span class="ed-sr">Username</span><input name="username" autocomplete="username" placeholder="Username" required></label>
+                                    <label class="sa-fld"><span class="ed-sr">Password</span><input name="password" type="password" autocomplete="current-password" placeholder="Password" required></label>
+                                    <button type="submit" class="sa-pbtn">Unlock</button>
+                                </form>
+                                <p class="sa-error" data-arrangement-unlock-error role="alert" hidden></p>
                             </div>
                         </section>
 
                         <div class="admin-arrangement-event-overlay" data-arrangement-event-overlay aria-hidden="true" hidden>
-                            <section class="admin-arrangement-event-dialog" role="dialog" aria-modal="true" aria-labelledby="arrangement-event-title" aria-describedby="arrangement-event-subtitle" tabindex="-1">
-                                <header class="admin-arrangement-event-dialog-head">
-                                    <div class="admin-arrangement-event-heading">
-                                        <span class="admin-panel-kicker" data-arrangement-event-kicker>Pickup inspector</span>
-                                        <h3 id="arrangement-event-title" data-arrangement-event-title>Pickup event</h3>
-                                        <p id="arrangement-event-subtitle" data-arrangement-event-subtitle></p>
+                            <section class="sa-dlg sa-inspector" role="dialog" aria-modal="true" aria-labelledby="arrangement-event-title" aria-describedby="arrangement-event-subtitle" tabindex="-1" data-arrangement-inspector>
+                                <header class="sa-dlg-head">
+                                    <div>
+                                        <h3 id="arrangement-event-title" data-arrangement-event-title>Pickup</h3>
+                                        <p id="arrangement-event-subtitle" class="sa-sub" data-arrangement-event-subtitle></p>
                                     </div>
-                                    <button type="button" class="admin-arrangement-event-close" data-arrangement-event-close>
-                                        <span aria-hidden="true">×</span>
-                                        <strong>Close</strong>
-                                    </button>
+                                    <button type="button" class="sa-btn is-sm" data-arrangement-event-close>Close</button>
                                 </header>
-                                <div class="admin-arrangement-event-layout">
-                                    <nav aria-label="Orders in this pickup" data-arrangement-event-orders></nav>
-                                    <main aria-live="polite" data-arrangement-order-detail></main>
+                                <span class="sa-progress" data-arrangement-event-progress role="progressbar" aria-label="Picked up" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></span>
+                                <div class="sa-dlg-body">
+                                    <nav class="sa-dlg-list" aria-label="Orders in this pickup" data-arrangement-event-orders></nav>
+                                    <main class="sa-dlg-detail" aria-live="polite" data-arrangement-order-detail></main>
                                 </div>
                             </section>
+                            <section class="sa-dlg sa-move" role="dialog" aria-modal="true" aria-labelledby="arrangement-move-title" aria-describedby="arrangement-move-subtitle" tabindex="-1" data-arrangement-move hidden></section>
                         </div>
                     </section>
 
 	                    <section class="admin-view admin-store-ops-layout" data-view-panel="store-ops" data-store-ops-dashboard data-store-ops-endpoint="../api/store-ops/">
-                <section class="admin-metric-grid admin-store-ops-metrics">
-                    <article class="admin-metric-card"><span>Fulfilled</span><strong data-store-ops-metric="fulfilled_today">0</strong><small>In selected period</small></article>
-                    <article class="admin-metric-card"><span>Active Claims</span><strong data-store-ops-metric="active_claims">0</strong><small>Currently owned orders</small></article>
-                    <article class="admin-metric-card"><span>Avg Fulfillment</span><strong data-store-ops-metric="average_fulfillment_label">0s</strong><small>Claim to fulfilled</small></article>
-                    <article class="admin-metric-card"><span>Scan Errors</span><strong data-store-ops-metric="scan_errors">0</strong><small>Rejected or wrong scans</small></article>
-                    <article class="admin-metric-card"><span>Throughput</span><strong data-store-ops-throughput>0</strong><small data-store-ops-throughput-detail>No fulfilled orders yet</small></article>
+                <h2 class="ed-sr admin-sr-only">Store operations</h2>
+                <section class="ed-kpis ed-stock-kpis ed-ops-kpis" aria-label="Fulfillment totals">
+                    <div class="ed-kpi"><span class="ed-kpi-label" data-store-ops-fulfilled-label>Fulfilled today</span><strong class="ed-kpi-value" data-store-ops-metric="fulfilled_today">0</strong><span class="ed-kpi-meta"><span class="ed-kpi-tone" data-store-ops-delta="fulfilled"></span><span data-store-ops-period>Today so far</span></span></div>
+                    <div class="ed-kpi"><span class="ed-kpi-label">Active claims</span><strong class="ed-kpi-value" data-store-ops-metric="active_claims">0</strong><span class="ed-kpi-meta"><span>Being picked right now</span></span></div>
+                    <div class="ed-kpi"><span class="ed-kpi-label">Average pick time</span><strong class="ed-kpi-value" data-store-ops-metric="average_fulfillment_label">0s</strong><span class="ed-kpi-meta"><span class="ed-kpi-tone" data-store-ops-delta="pick"></span><span data-store-ops-pick-meta>Claim to fulfilled</span></span></div>
+                    <div class="ed-kpi" data-store-ops-errors-card><span class="ed-kpi-label"><i class="ed-stock-kpi-dot" aria-hidden="true"></i>Scan errors</span><strong class="ed-kpi-value" data-store-ops-metric="scan_errors">0</strong><span class="ed-kpi-meta"><span>Wrong SKU scanned</span></span></div>
                 </section>
+                <div class="ed-ops-charts">
+                    <section class="ed-ops-card ed-ops-hourly" aria-labelledby="ed-ops-hourly-title">
+                        <h2 id="ed-ops-hourly-title">Fulfilled by hour</h2>
+                        <p data-store-ops-hourly-meta>Orders fulfilled in each hour</p>
+                        <div class="ed-ops-hourly-chart" data-store-ops-hourly role="img" aria-label="Orders fulfilled by hour"></div>
+                    </section>
+                    <section class="ed-ops-card ed-ops-people" aria-labelledby="ed-ops-people-title">
+                        <h2 id="ed-ops-people-title">Throughput by person</h2>
+                        <p data-store-ops-throughput-meta>Orders fulfilled</p>
+                        <ol class="ed-ops-people-list" data-store-ops-throughput-list></ol>
+                        <p class="ed-ops-people-foot"><span class="ed-sr" data-store-ops-throughput>0</span><span data-store-ops-throughput-detail>No fulfilled orders yet</span></p>
+                    </section>
+                </div>
 
                 <section class="admin-panel admin-panel-wide admin-store-ops-filter-panel">
-                    <div class="admin-panel-head">
-                        <div>
-                            <span class="admin-panel-kicker">Ops</span>
-                            <h3>Fulfillment activity</h3>
-                            <span class="admin-panel-meta" data-store-ops-status>Loading</span>
-                        </div>
-                        <div class="admin-store-ops-heading-actions"><button type="button" class="admin-ghost-btn" data-store-ops-refresh>Refresh</button><button type="button" class="admin-primary-btn" data-view-switch="shipment-arrangement">Shipment Arrangement</button></div>
-                    </div>
                     <form class="admin-store-ops-filter-grid" data-store-ops-filters>
                         <label>
-                            <span>Date From</span>
+                            <span>From</span>
                             <input type="date" name="date_from" data-store-ops-date-from>
                         </label>
                         <label>
-                            <span>Date To</span>
+                            <span>To</span>
                             <input type="date" name="date_to" data-store-ops-date-to>
                         </label>
                         <div class="admin-store-ops-employee-field">
                             <span id="store-ops-employees-label">Employee</span>
                             <details class="admin-store-ops-employee-picker">
-                                <summary data-store-ops-employee-summary>All employees</summary>
+                                <summary data-store-ops-employee-summary>Everyone</summary>
                                 <div><select name="employees" multiple data-store-ops-employees aria-labelledby="store-ops-employees-label"></select><small>Select employees, then Apply.</small></div>
                             </details>
                         </div>
                         <label>
                             <span>Source</span>
-                            <input type="search" name="source" placeholder="shopee, tiktok, partner" data-store-ops-source>
+                            <input type="search" name="source" placeholder="Channel" data-store-ops-source>
                         </label>
                         <label>
                             <span>Order ID</span>
@@ -1186,13 +1168,13 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                             <button type="button" class="admin-toggle-pill is-active" data-status-value="">All</button>
                             <button type="button" class="admin-toggle-pill" data-status-value="CLAIMED">Claimed</button>
                             <button type="button" class="admin-toggle-pill" data-status-value="SCAN_IN_PROGRESS">Scanning</button>
-                            <button type="button" class="admin-toggle-pill" data-status-value="SCAN_COMPLETED">Scan Done</button>
-                            <button type="button" class="admin-toggle-pill" data-status-value="LABEL_PRINTED">Printed</button>
+                            <button type="button" class="admin-toggle-pill" data-status-value="SCAN_COMPLETED">Scan done</button>
+                            <button type="button" class="admin-toggle-pill" data-status-value="LABEL_PRINTED">Label printed</button>
                             <button type="button" class="admin-toggle-pill" data-status-value="FULFILLED">Fulfilled</button>
                         </div>
                         <div class="admin-store-ops-filter-actions">
-                            <button type="submit" class="admin-primary-btn">Apply</button>
                             <button type="button" class="admin-ghost-btn" data-store-ops-reset>Reset</button>
+                            <button type="submit" class="admin-primary-btn">Apply</button>
                         </div>
                     </form>
                 </section>
@@ -1200,9 +1182,7 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                 <section class="admin-panel admin-panel-wide">
                     <div class="admin-panel-head">
                         <div>
-                            <span class="admin-panel-kicker">Orders</span>
                             <h3>Fulfillment log</h3>
-                            <span class="admin-panel-meta" data-store-ops-table-meta>Newest activity first</span>
                         </div>
                     </div>
                     <div class="admin-table-wrap admin-store-ops-table-wrap">
@@ -1212,12 +1192,12 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                                     <th>Order ID</th>
                                     <th>Source</th>
                                     <th>Status</th>
-                                    <th>Employee</th>
+                                    <th>Packed by</th>
                                     <th>Claimed</th>
-                                    <th>Scan Complete</th>
-                                    <th>Label Print</th>
+                                    <th>Scanned</th>
+                                    <th>Label</th>
                                     <th>Fulfilled</th>
-                                    <th>Duration</th>
+                                    <th class="is-num">Took</th>
                                 </tr>
                             </thead>
                             <tbody data-store-ops-table-body>
@@ -1225,6 +1205,7 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                             </tbody>
                         </table>
                     </div>
+                    <div class="ed-stock-foot ed-ops-foot"><span data-store-ops-table-meta>Newest activity first</span><span class="ed-stock-gap" aria-hidden="true"></span><span class="ed-ops-status ed-sr" data-store-ops-status role="status">Loading</span><span class="ed-orders-pager" data-store-ops-pager hidden><button type="button" class="ed-orders-page-btn" data-store-ops-page="-1" aria-label="Previous page" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button><span class="ed-orders-page-text" data-store-ops-page-text aria-live="polite">1 / 1</span><button type="button" class="ed-orders-page-btn" data-store-ops-page="1" aria-label="Next page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></span></div>
                 </section>
 
                 <div class="admin-modal-shell admin-store-ops-drawer" data-store-ops-drawer hidden>
@@ -1307,18 +1288,18 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
 
                 <section class="admin-control-strip admin-control-strip-compact admin-campaign-controls">
                     <div class="admin-control-group">
-                        <span class="admin-control-label">Timeframe</span>
+                        <span class="admin-control-label ed-sr">Timeframe</span>
                         <div class="admin-toggle-row admin-sliding-chart-toggle" data-home-timeframe-controls data-sliding-chart-toggle role="group" aria-label="Campaign timeframe">
                             <button type="button" class="admin-toggle-pill" data-home-timeframe="1h"><span>1H</span></button>
-                            <button type="button" class="admin-toggle-pill is-active" data-home-timeframe="24h"><span>24H</span></button>
-                            <button type="button" class="admin-toggle-pill" data-home-timeframe="7d"><span>7D</span></button>
+                            <button type="button" class="admin-toggle-pill" data-home-timeframe="24h"><span>24H</span></button>
+                            <button type="button" class="admin-toggle-pill is-active" data-home-timeframe="7d"><span>7D</span></button>
                             <button type="button" class="admin-toggle-pill" data-home-timeframe="30d"><span>30D</span></button>
                             <button type="button" class="admin-toggle-pill" data-home-timeframe="90d"><span>90D</span></button>
-                            <button type="button" class="admin-toggle-pill" data-home-timeframe="all"><span>ALL</span></button>
+                            <button type="button" class="admin-toggle-pill" data-home-timeframe="all"><span>All</span></button>
                         </div>
                     </div>
                     <div class="admin-control-group">
-                        <span class="admin-control-label">Trend Metric</span>
+                        <span class="admin-control-label ed-sr">Trend metric</span>
                         <div class="admin-toggle-row admin-sliding-chart-toggle" data-home-metric-controls data-sliding-chart-toggle role="group" aria-label="Campaign trend metric">
                             <button type="button" class="admin-toggle-pill is-active" data-home-metric="views"><span>Views</span></button>
                             <button type="button" class="admin-toggle-pill" data-home-metric="order_now_clicks"><span>Order Now</span></button>
@@ -1328,10 +1309,10 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                 </section>
 
                 <section class="admin-metric-grid">
-                    <article class="admin-metric-card"><span>Total Views</span><strong data-home-summary-total-views>0</strong><small>All campaign page views</small></article>
-                    <article class="admin-metric-card"><span>Order Now Clicks</span><strong data-home-summary-order-clicks>0</strong><small>Sticky + hero CTA demand</small></article>
-                    <article class="admin-metric-card"><span>Checkout Clicks</span><strong data-home-summary-checkout-clicks>0</strong><small>WhatsApp intent clicks</small></article>
-                    <article class="admin-metric-card"><span>Avg. Time Spent</span><strong data-home-summary-time-spent>0s</strong><small>Average dwell time per session</small></article>
+                    <article class="admin-metric-card"><span>Views</span><strong data-home-summary-total-views>0</strong><small><span data-home-summary-time-spent>0s</span> average visit</small></article>
+                    <article class="admin-metric-card"><span>Order Now clicks</span><strong data-home-summary-order-clicks>0</strong><small data-home-summary-order-meta>Sticky and hero buttons</small></article>
+                    <article class="admin-metric-card"><span>Checkouts</span><strong data-home-summary-checkout-clicks>0</strong><small data-home-summary-checkout-meta>WhatsApp checkout clicks</small></article>
+                    <article class="admin-metric-card"><span>Best source</span><strong data-home-summary-best-source>—</strong><small data-home-summary-best-source-meta>Share of views</small></article>
                 </section>
 
                 <section class="admin-main-grid">
@@ -1341,7 +1322,6 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                                 <span class="admin-panel-kicker">Trend</span>
                                 <div class="admin-chart-title-row">
                                     <h3 data-home-trend-title>Views over time</h3>
-                                    <button type="button" class="admin-chart-info-btn" aria-label="About campaign trend" data-chart-info="Shows how the campaign landing pages are moving over time. Switch the metric to compare page views, Order Now clicks, or checkout clicks, and use the Bubur/Jamu buttons to see each product line separately or together."><span class="admin-chart-info-icon" aria-hidden="true"></span></button>
                                 </div>
                             </div>
                             <span class="admin-panel-meta" data-home-trend-meta>Live over selected timeframe</span>
@@ -1361,11 +1341,11 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                                 <span class="admin-panel-kicker">Time of Day</span>
                                 <div class="admin-chart-title-row">
                                     <h3>Activity by hour</h3>
-                                    <button type="button" class="admin-chart-info-btn" aria-label="About activity by hour" data-chart-info="Groups the selected campaign metric by hour in the selected timezone. It helps reveal when people are most active so posting, ads, or live sessions can be timed around stronger demand windows."><span class="admin-chart-info-icon" aria-hidden="true"></span></button>
                                 </div>
                             </div>
-                            <span class="admin-panel-meta">Peak engagement hours</span>
+                            <span class="admin-panel-meta" data-home-hour-meta>Average over the 7 days</span>
                         </div>
+                        <div class="ed-chart-legend" aria-hidden="true"><span><i class="is-box" style="background:var(--ed-p1)"></i><span data-home-hour-legend>Views</span></span></div>
                         <div class="admin-chart-surface">
                             <canvas class="admin-chart-canvas admin-chart-canvas-tall" data-home-hour-chart width="1000" height="420"></canvas>
                         </div>
@@ -1375,13 +1355,17 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                         <div class="admin-panel-head">
                             <div>
                                 <span class="admin-panel-kicker">Cart Composition</span>
-                                <h3>Product added to cart</h3>
+                                <h3>Added to cart</h3>
                             </div>
-                            <span class="admin-panel-meta" data-home-product-cart-meta>Share of cart adds</span>
+                            <span class="admin-panel-meta" data-home-product-cart-meta>From the landing pages</span>
                         </div>
-                        <div class="admin-product-cart-rundown" data-home-product-cart-rundown>
-                            <p class="admin-empty">Belum ada data.</p>
+                        <div class="admin-table-wrap admin-campaign-cart-wrap">
+                            <table class="admin-table admin-campaign-cart-table">
+                                <thead><tr><th>Product</th><th>Page</th><th class="is-num">Added</th><th class="is-num">Checked out</th><th class="is-num">Rate</th></tr></thead>
+                                <tbody data-home-product-cart-rundown><tr><td colspan="5" class="admin-empty">Loading cart adds…</td></tr></tbody>
+                            </table>
                         </div>
+                        <p class="admin-campaign-cart-foot" data-home-product-cart-foot></p>
                     </article>
 
                 </section>
@@ -1389,16 +1373,6 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
 
                     <section class="admin-view" data-view-panel="ad-view">
                 <section class="admin-ad-view-toolbar">
-
-                    <div class="admin-ad-view-timeframes" role="group" aria-label="Ad performance timeframe">
-                        <span>Timeframe</span>
-                        <div>
-                            <button type="button" class="is-active" data-ad-view-timeframe="today">Today</button>
-                            <button type="button" data-ad-view-timeframe="7d">7D</button>
-                            <button type="button" data-ad-view-timeframe="30d">30D</button>
-                            <button type="button" data-ad-view-timeframe="custom">Custom</button>
-                        </div>
-                    </div>
                     <div class="admin-ad-view-custom-range" data-ad-view-custom-range hidden>
                         <label><span>From</span><input type="date" data-ad-view-start-date></label>
                         <label><span>To</span><input type="date" data-ad-view-end-date></label>
@@ -1412,81 +1386,95 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                 <section class="admin-ad-view-workspace">
                     <article class="admin-panel admin-ad-view-live-panel">
                         <div class="admin-panel-head">
-                            <div><span class="admin-panel-kicker">Shopee Ads</span><h3>Live ads</h3></div>
-                            <span class="admin-panel-meta" data-ad-view-live-meta>Loading active campaigns</span>
+                            <div class="admin-ad-view-live-title"><h3>Live ads</h3><span class="admin-panel-meta" data-ad-view-live-meta>Loading active campaigns</span></div>
+                            <div class="admin-ad-view-timeframes admin-panel-inline-toggles admin-sliding-chart-toggle" data-sliding-chart-toggle role="group" aria-label="Ad performance timeframe">
+                                <button type="button" class="admin-toggle-pill is-active" data-ad-view-timeframe="today">Today</button>
+                                <button type="button" class="admin-toggle-pill" data-ad-view-timeframe="7d">7D</button>
+                                <button type="button" class="admin-toggle-pill" data-ad-view-timeframe="30d">30D</button>
+                                <button type="button" class="admin-toggle-pill" data-ad-view-timeframe="custom">Custom</button>
+                            </div>
                         </div>
                         <div class="admin-ad-view-live-header" aria-hidden="true"><span>Ad</span><span>Cost</span><span>Net revenue</span><span>Net ROAS</span></div>
                         <div class="admin-ad-view-live-list" data-ad-view-live-list>
                             <p class="admin-empty">Syncing live Shopee ads.</p>
                         </div>
+                        <p class="admin-ad-view-live-foot">Images come from each ad’s Shopee listing. Net ROAS is money we actually receive ÷ ad cost.</p>
                     </article>
 
-                    <aside class="admin-panel admin-ad-view-credit-panel">
+                    <div class="admin-ad-view-side">
+                    <aside class="admin-panel admin-ad-view-credit-panel" id="ad-credit">
 <div class="admin-ad-view-credits" data-ad-view-credits aria-label="Current ad credit by Shopee account"></div>
                     </aside>
+                    <section class="admin-panel admin-ad-view-paused-panel" data-ad-view-paused aria-labelledby="ad-view-paused-title" hidden>
+                        <div class="admin-ad-view-paused-head"><h3 id="ad-view-paused-title">Paused</h3><span class="admin-panel-meta" data-ad-view-paused-meta></span></div>
+                        <div class="admin-ad-view-paused-list" data-ad-view-paused-list></div>
+                    </section>
+                    </div>
                 </section>
 
                         <article class="admin-panel admin-ad-view-trend-panel">
-                            <div class="admin-panel-head">
-                                <div><span class="admin-panel-kicker">Selected ad over time</span><h3 data-ad-view-trend-title>Select a live ad</h3></div>
-                                <span class="admin-panel-meta" data-ad-view-trend-meta>Select up to four metrics</span>
+                            <div class="admin-ad-view-detail-head" data-ad-view-detail-head>
+                                <div class="admin-ad-view-detail-empty"><strong>Select a live ad</strong><span>Its Shopee metrics and profitability will appear here.</span></div>
                             </div>
                             <section class="admin-ad-view-kpis" aria-label="Select chart metrics">
-                                <button type="button" data-ad-view-summary-metric="impressions" aria-pressed="false"><i></i><span>Impressions</span><strong data-ad-view-kpi="impressions">0</strong></button>
-                                <button type="button" data-ad-view-summary-metric="clicks" aria-pressed="false"><i></i><span>Clicks</span><strong data-ad-view-kpi="clicks">0</strong></button>
-                                <button type="button" class="is-selected" data-ad-view-summary-metric="broad_orders" aria-pressed="true"><i></i><span>Orders</span><strong data-ad-view-kpi="broad-orders">0</strong></button>
-                                <button type="button" data-ad-view-summary-metric="broad_items" aria-pressed="false"><i></i><span>Items sold</span><strong data-ad-view-kpi="broad-items">0</strong></button>
-                                <button type="button" class="is-selected" data-ad-view-summary-metric="expense" aria-pressed="true"><i></i><span>Ad cost</span><strong data-ad-view-kpi="expense">Rp0</strong></button>
-                                <button type="button" class="is-selected" data-ad-view-summary-metric="net_revenue" aria-pressed="true"><i></i><span>Net revenue</span><strong data-ad-view-kpi="net-revenue">Rp0</strong></button>
-                                <button type="button" class="is-selected" data-ad-view-summary-metric="net_roas" aria-pressed="true"><i></i><span>Net ROAS</span><strong data-ad-view-kpi="net-roas">0.00x</strong></button>
+                                <button type="button" data-ad-view-summary-metric="impressions" aria-pressed="false"><i></i><span>Impressions</span><strong data-ad-view-kpi="impressions">0</strong><small data-ad-view-kpi-change="impressions"></small></button>
+                                <button type="button" data-ad-view-summary-metric="clicks" aria-pressed="false"><i></i><span>Clicks</span><strong data-ad-view-kpi="clicks">0</strong><small data-ad-view-kpi-change="clicks"></small></button>
+                                <button type="button" class="is-selected" data-ad-view-summary-metric="broad_orders" aria-pressed="true"><i></i><span>Orders</span><strong data-ad-view-kpi="broad-orders">0</strong><small data-ad-view-kpi-change="broad_orders"></small></button>
+                                <button type="button" data-ad-view-summary-metric="broad_items" aria-pressed="false"><i></i><span>Items sold</span><strong data-ad-view-kpi="broad-items">0</strong><small data-ad-view-kpi-change="broad_items"></small></button>
+                                <button type="button" class="is-selected" data-ad-view-summary-metric="expense" aria-pressed="true"><i></i><span>Ad cost</span><strong data-ad-view-kpi="expense">Rp 0</strong><small data-ad-view-kpi-change="expense"></small></button>
+                                <button type="button" data-ad-view-summary-metric="net_revenue" aria-pressed="false" title="Net revenue is order-backed: Shopee-attributed sales × the actual seller net-to-gross ratio for matching SKU orders. It is an estimate because Shopee order payloads do not expose the Ads campaign ID; profitability never treats customer-paid sale value as money received."><i></i><span>Net revenue</span><strong data-ad-view-kpi="net-revenue">Rp 0</strong><small data-ad-view-kpi-change="net_revenue"></small></button>
+                                <button type="button" class="is-selected" data-ad-view-summary-metric="net_roas" aria-pressed="true"><i></i><span>Net ROAS</span><strong data-ad-view-kpi="net-roas">0.00×</strong><small data-ad-view-kpi-change="net_roas"></small></button>
                             </section>
+                            <div class="admin-ad-view-chart-head">
+                                <h3 data-ad-view-trend-title>Select a live ad</h3>
+                                <span class="admin-panel-meta" data-ad-view-trend-meta>Select up to four metrics</span>
+                                <div class="ed-chart-legend" data-ad-view-chart-legend aria-hidden="true"></div>
+                            </div>
                             <div class="admin-chart-surface"><canvas class="admin-chart-canvas admin-chart-canvas-lg" data-ad-view-chart width="1200" height="390"></canvas></div>
                         </article>
 
+                <div class="ed-row admin-ad-view-profit-row">
                 <article class="admin-panel admin-ad-view-detail-panel" data-ad-view-detail>
                     <div class="admin-ad-view-detail-empty">
                         <strong>Select a live ad</strong>
                         <span>Its profitability, COGS, and insights will appear here.</span>
                     </div>
                 </article>
+                <article class="admin-panel admin-ad-view-insights-panel" aria-labelledby="ad-view-insights-title">
+                    <div class="admin-panel-head"><h3 id="ad-view-insights-title">What the numbers say</h3></div>
+                    <div class="admin-ad-view-insights" data-ad-view-insights></div>
+                </article>
+                </div>
 
-                <details class="admin-panel admin-ad-view-compare-panel" data-ad-view-comparison>
-                    <summary><span><strong>Compare two live ads</strong><small>Optional matched-period view</small></span><i>Open comparison</i></summary>
-                    <div class="admin-ad-view-compare-content">
-                    <div class="admin-panel-head">
-                        <div><span class="admin-panel-kicker">Matched Comparison</span><h3>Old ad versus new ad</h3></div>
-                        <span class="admin-panel-meta" data-ad-view-compare-meta>Choose two campaigns</span>
-                    </div>
-                    <div class="admin-ad-view-compare-controls">
-                        <label><span>Old / baseline</span><select data-ad-view-compare-a></select></label>
-                        <span class="admin-ad-view-versus">VS</span>
-                        <label><span>New / challenger</span><select data-ad-view-compare-b></select></label>
+                <section class="admin-panel admin-ad-view-compare-panel" data-ad-view-comparison aria-labelledby="ad-view-compare-title">
+                    <div class="admin-ad-view-compare-head">
+                        <div class="admin-ad-view-compare-title"><h3 id="ad-view-compare-title">Compare two live ads</h3><span class="admin-panel-meta" data-ad-view-compare-meta>Daily averages over the same period</span></div>
+                        <label class="admin-ad-view-compare-pick"><span aria-hidden="true">A</span><select data-ad-view-compare-a aria-label="Ad A"></select><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></label>
+                        <label class="admin-ad-view-compare-pick"><span aria-hidden="true">B</span><select data-ad-view-compare-b aria-label="Ad B"></select><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></label>
                     </div>
                     <div class="admin-ad-view-scorecard" data-ad-view-scorecard>
-                        <p class="admin-empty">Select two campaigns to compare daily averages.</p>
+                        <p class="admin-empty">Pick two live ads to compare their daily averages.</p>
                     </div>
-                    <p class="admin-ad-view-disclaimer">Estimated net revenue is order-backed: Shopee-attributed sales × the actual seller net-to-gross ratio for matching SKU orders. It is an estimate because Shopee order payloads do not expose the Ads campaign ID; profitability never treats customer-paid sale value as money received.</p>
-                    </div>
-                </details>
+                </section>
 
                 <section class="admin-main-grid">
                     <article class="admin-panel admin-ad-view-action-panel">
-                        <div class="admin-panel-head"><div><span class="admin-panel-kicker">Decision Log</span><h3>Add an action marker</h3></div></div>
+                        <div class="admin-panel-head"><div><span class="admin-panel-kicker">Decision Log</span><h3>Add an action marker</h3><span class="admin-panel-meta">So you remember why the line moved</span></div></div>
                         <form class="admin-ad-view-action-form" data-ad-view-action-form>
                             <label><span>Campaign</span><select name="campaign_key" data-ad-view-action-campaign required></select></label>
                             <label><span>Action</span><select name="event_type"><option value="budget">Budget changed</option><option value="bid">Bid changed</option><option value="roas_target">ROAS target changed</option><option value="keyword">Keyword changed</option><option value="listing">Listing changed</option><option value="price">Price or voucher changed</option><option value="stock">Stock event</option><option value="promotion">Marketplace promotion</option><option value="note">Other note</option></select></label>
                             <label><span>When</span><input type="datetime-local" name="event_at" required></label>
-                            <label class="admin-ad-view-field-wide"><span>Title</span><input name="title" placeholder="Budget increased for payday test" required></label>
-                            <label><span>Before</span><input name="before_value" placeholder="Rp100,000/day"></label>
-                            <label><span>After</span><input name="after_value" placeholder="Rp175,000/day"></label>
-                            <label class="admin-ad-view-field-wide"><span>Tags</span><input name="tags" placeholder="payday, scale-test, voucher"></label>
-                            <label class="admin-ad-view-field-wide"><span>Notes</span><textarea name="note" rows="3" placeholder="Reason, hypothesis, or external context"></textarea></label>
-                            <button class="admin-primary-btn" type="submit">Add to timeline</button>
+                            <label class="admin-ad-view-field-wide"><span>Title</span><input name="title" placeholder="Budget raised for payday test" required></label>
+                            <label><span>Before</span><input name="before_value" placeholder="Rp 175.000/day"></label>
+                            <label><span>After</span><input name="after_value" placeholder="Rp 250.000/day"></label>
+                            <label class="admin-ad-view-field-wide"><span>Tags</span><input name="tags" placeholder="payday, scale-test"></label>
+                            <label class="admin-ad-view-field-wide"><span>Notes</span><textarea name="note" rows="3" placeholder="Why you changed it, what you expect, anything outside Shopee"></textarea></label>
+                            <button class="admin-primary-btn" type="submit">Add to the timeline</button>
                         </form>
                     </article>
 
                     <article class="admin-panel admin-ad-view-events-panel">
-                        <div class="admin-panel-head"><div><span class="admin-panel-kicker">Timeline</span><h3>Actions in this period</h3></div></div>
+                        <div class="admin-panel-head"><div><span class="admin-panel-kicker">Timeline</span><h3>Actions in this period</h3></div><span class="admin-panel-meta" data-ad-view-events-meta></span></div>
                         <div class="admin-event-feed" data-ad-view-events><p class="admin-empty">No actions recorded in this period.</p></div>
                     </article>
                 </section>
@@ -1532,204 +1520,131 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                 </dialog>
             </section>
 
-                    <section class="admin-view" data-view-panel="website">
-                <section class="admin-website-header" data-website-header>
-                    <div class="admin-website-header-copy">
-                        <div class="admin-website-title-row">
-                            <button type="button" class="admin-back-icon-button admin-website-back-button" data-website-back hidden aria-label="Back to website selector" title="Back to website selector">
-                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg>
-                            </button>
-                            <h2 data-website-hero-title>Your web ecosystem.</h2>
-                        </div>
-                        <p data-website-hero-copy>See the storefronts you own and the growth channels that bring people to them—all from one connected workspace.</p>
-                        <a class="admin-website-blog-entry" href="../blog-builder/">
-                            <span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M5 3h9l5 5v13H5z"/><path d="M8 13h8M8 17h6"/></svg></span>
-                            <strong>Open ZERO Blog Studio</strong>
-                            <small>Write, review &amp; schedule articles</small>
-                            <b aria-hidden="true">→</b>
-                        </a>
+                    <section class="admin-view ed-ws" data-view-panel="website">
+                <div class="ed-ws-head" data-website-header>
+                    <div class="ed-ws-sites" role="tablist" aria-label="Site" data-website-selector>
+                        <span class="ed-ws-sites-thumb" aria-hidden="true"></span>
+                        <button type="button" role="tab" aria-selected="true" data-website-open="jenang_gemi"><img class="ed-ws-logo is-jg" src="../assets/launch/jg-logo.png" alt="Jenang Gemi" width="92" height="18"><small>jenanggemi.com</small></button>
+                        <button type="button" role="tab" aria-selected="false" data-website-open="zero"><img class="ed-ws-logo is-zero" src="../assets/launch/zero-logo.png" alt="ZERO" width="56" height="16"><small>zerofoods.id</small></button>
                     </div>
-                    <div class="admin-website-selector admin-website-ecosystem" data-website-selector aria-label="Website ecosystem navigation">
-                        <div class="admin-website-ecosystem-map">
-                            <svg class="admin-website-ecosystem-paths" viewBox="0 0 720 430" preserveAspectRatio="none" aria-hidden="true">
-                                <path d="M140 336 C140 242 250 250 250 156" />
-                                <path d="M580 336 C580 242 470 250 470 156" />
-                                <path d="M250 156 C320 156 315 86 360 86 C405 86 400 156 470 156" />
-                            </svg>
+                    <div class="ed-ws-tabs" role="tablist" aria-label="Section" data-website-tabs>
+                        <button type="button" role="tab" aria-selected="true" data-website-tab="analytics">Analytics</button>
+                        <button type="button" role="tab" aria-selected="false" data-website-tab="items" data-website-tab-site="jenang_gemi">Items for sale</button>
+                        <button type="button" role="tab" aria-selected="false" data-website-tab="catalog" data-website-tab-site="zero" hidden>Catalog</button>
+                        <button type="button" role="tab" aria-selected="false" data-website-tab="voucher" data-website-tab-site="zero" hidden>Event voucher</button>
+                        <button type="button" role="tab" aria-selected="false" data-website-tab="discounts">Discounts</button>
+                    </div>
+                    <span class="ed-ws-status"><i aria-hidden="true"></i><span data-website-last-updated>Waiting for the first sync</span><span class="ed-ws-status-ips">· <span data-website-excluded-ip-count>0</span> <span data-website-excluded-ip-word>owner IPs</span> hidden from these numbers</span></span>
+                </div>
 
-                            <div class="admin-website-storefronts" aria-label="Owned storefront analytics">
-                                <button type="button" class="admin-website-selection-card" data-website-open="jenang_gemi">
-                                    <span class="admin-website-node-index">01</span>
-                                    <span class="admin-website-node-mark" aria-hidden="true">JG</span>
-                                    <span class="admin-website-node-copy">
-                                        <small>Owned storefront</small>
-                                        <strong>jenanggemi.com</strong>
-                                        <em>Traffic, checkout, sales &amp; store settings</em>
-                                    </span>
-                                    <span class="admin-website-node-action">Enter analytics <b aria-hidden="true">↗</b></span>
-                                </button>
-                                <button type="button" class="admin-website-selection-card" data-website-open="zero">
-                                    <span class="admin-website-node-index">02</span>
-                                    <span class="admin-website-node-mark admin-website-node-mark-zero" aria-hidden="true">0</span>
-                                    <span class="admin-website-node-copy">
-                                        <small>Owned storefront</small>
-                                        <strong>zerofoods.id</strong>
-                                        <em>Traffic, checkout, sales &amp; product setup</em>
-                                    </span>
-                                    <span class="admin-website-node-action">Enter analytics <b aria-hidden="true">↗</b></span>
-                                </button>
-                            </div>
-
-                            <div class="admin-website-growth-label" aria-hidden="true">
-                                <span>Growth loop</span>
-                                <i></i>
-                            </div>
-
-                            <div class="admin-website-growth-nodes" aria-label="Website growth channels">
-                                <a class="admin-website-growth-node admin-website-growth-node-campaigns" href="../dashboard/?view=campaigns" data-dashboard-view-link="home">
-                                    <span class="admin-website-growth-icon" aria-hidden="true">
-                                        <svg viewBox="0 0 32 32"><path d="M5 13h13l7-5v16l-7-5H5z"/><path d="m9 19 2 7h5l-2-7M27 13v6"/></svg>
-                                    </span>
-                                    <span class="admin-website-growth-copy">
-                                        <small>Attract</small>
-                                        <strong>Campaigns</strong>
-                                        <em>Build and read the landing-page journey</em>
-                                    </span>
-                                    <span class="admin-website-growth-arrow" aria-hidden="true">→</span>
-                                </a>
-                                <a class="admin-website-growth-node admin-website-growth-node-affiliates" href="../affiliate-program/">
-                                    <span class="admin-website-growth-icon" aria-hidden="true">
-                                        <svg viewBox="0 0 32 32"><circle cx="16" cy="7" r="3"/><circle cx="8" cy="23" r="4"/><circle cx="24" cy="23" r="4"/><path d="M16 10v5M10.5 19.5l4-4h3l4 4"/></svg>
-                                    </span>
-                                    <span class="admin-website-growth-copy">
-                                        <small>Amplify</small>
-                                        <strong>Affiliates</strong>
-                                        <em>Manage partners, reach and attributed sales</em>
-                                    </span>
-                                    <span class="admin-website-growth-arrow" aria-hidden="true">→</span>
-                                </a>
-                            </div>
+                <div class="ed-ws-detail" data-website-detail>
+                <div class="ed-ws-pane" data-website-pane="analytics">
+                    <div class="ed-ws-toolbar">
+                        <div class="ed-ws-seg is-time admin-sliding-chart-toggle" data-website-timeframe-controls data-sliding-chart-toggle role="radiogroup" aria-label="Timeframe">
+                            <button type="button" role="radio" aria-checked="false" class="admin-toggle-pill" data-website-timeframe="1h">1H</button>
+                            <button type="button" role="radio" aria-checked="false" class="admin-toggle-pill" data-website-timeframe="24h">24H</button>
+                            <button type="button" role="radio" aria-checked="true" class="admin-toggle-pill is-active" data-website-timeframe="7d">7D</button>
+                            <button type="button" role="radio" aria-checked="false" class="admin-toggle-pill" data-website-timeframe="30d">30D</button>
+                            <button type="button" role="radio" aria-checked="false" class="admin-toggle-pill" data-website-timeframe="90d">90D</button>
+                            <button type="button" role="radio" aria-checked="false" class="admin-toggle-pill" data-website-timeframe="all">All</button>
+                        </div>
+                        <div class="ed-ws-seg is-metric admin-sliding-chart-toggle" data-website-metric-controls data-sliding-chart-toggle role="radiogroup" aria-label="Chart">
+                            <button type="button" role="radio" aria-checked="true" class="admin-toggle-pill is-active" data-website-metric="visitors">Visitors</button>
+                            <button type="button" role="radio" aria-checked="false" class="admin-toggle-pill" data-website-metric="page_views">Page views</button>
+                            <button type="button" role="radio" aria-checked="false" class="admin-toggle-pill" data-website-metric="add_to_cart_events">Add to cart</button>
+                            <button type="button" role="radio" aria-checked="false" class="admin-toggle-pill" data-website-metric="checkout_clicks">Checkout</button>
+                        </div>
+                        <span class="ed-ws-links"><a class="ed-ws-link" href="../blog-builder/">Blog studio</a><a class="ed-ws-link" href="../dashboard/?view=campaigns" data-dashboard-view-link="home">Campaigns</a><a class="ed-ws-link" href="../affiliate-program/">Affiliates</a></span>
+                    </div>
+                    <div class="ed-ws-kpis" aria-label="Website traffic">
+                        <div class="ed-ws-kpi"><span>Visitors</span><strong data-website-summary-total-visitors>—</strong><small>Unique sessions</small></div>
+                        <div class="ed-ws-kpi"><span>Page views</span><strong data-website-summary-page-views>—</strong><small>Browser page loads</small></div>
+                        <div class="ed-ws-kpi"><span>Add to cart</span><strong data-website-summary-add-to-cart>—</strong><small data-website-cart-share>Of visitors</small></div>
+                        <div class="ed-ws-kpi"><span>Checkout intent</span><strong data-website-summary-checkout>—</strong><small data-website-checkout-note>WhatsApp checkout clicks</small></div>
+                        <div class="ed-ws-kpi"><span>Time on site</span><strong data-website-summary-time-spent>—</strong><small>Average per visit</small></div>
+                    </div>
+                    <div class="ed-ws-split">
+                        <article class="ed-ws-card ed-ws-chart" data-chart-id="WS">
+                            <div class="ed-ws-card-head"><div><h2 data-website-trend-title>Visitors by day</h2><p data-website-trend-meta>Last 7 days</p></div></div>
+                            <div class="ed-chart-legend" aria-hidden="true"><span><i data-website-legend-swatch></i><span data-website-legend-label>Visitors</span></span></div>
+                            <div class="admin-chart-surface"><canvas class="admin-chart-canvas" data-website-trend-chart width="1200" height="400"></canvas></div>
+                        </article>
+                        <div class="ed-ws-sales" aria-label="Website sales">
+                            <div class="ed-ws-kpi"><span>Top region</span><strong data-website-summary-top-region>—</strong><small data-website-region-share>Of visitors</small></div>
+                            <div class="ed-ws-kpi" title="Paid website orders, all time"><span>Paid orders</span><strong data-website-paid-orders>—</strong><small>Confirmed only</small></div>
+                            <div class="ed-ws-kpi" title="Units on paid orders, all time"><span>Paid units</span><strong data-website-paid-quantity>—</strong><small>Line-item units</small></div>
+                            <div class="ed-ws-kpi" title="Revenue of paid orders after discounts, all time"><span>Paid revenue</span><strong data-website-paid-revenue>—</strong><small>After discounts</small></div>
                         </div>
                     </div>
-                </section>
-
-                <div data-website-detail hidden>
-                <section class="admin-control-strip admin-control-strip-compact admin-website-controls">
-                    <div class="admin-control-group">
-                        <span class="admin-control-label">Timeframe</span>
-                        <div class="admin-toggle-row admin-sliding-chart-toggle" data-website-timeframe-controls data-sliding-chart-toggle role="group" aria-label="Website timeframe">
-                            <button type="button" class="admin-toggle-pill" data-website-timeframe="1h"><span>1H</span></button>
-                            <button type="button" class="admin-toggle-pill" data-website-timeframe="24h"><span>24H</span></button>
-                            <button type="button" class="admin-toggle-pill is-active" data-website-timeframe="7d"><span>7D</span></button>
-                            <button type="button" class="admin-toggle-pill" data-website-timeframe="30d"><span>30D</span></button>
-                            <button type="button" class="admin-toggle-pill" data-website-timeframe="90d"><span>90D</span></button>
-                            <button type="button" class="admin-toggle-pill" data-website-timeframe="all"><span>ALL</span></button>
-                        </div>
-                    </div>
-                    <div class="admin-control-group">
-                        <span class="admin-control-label">Trend Metric</span>
-                        <div class="admin-toggle-row admin-sliding-chart-toggle" data-website-metric-controls data-sliding-chart-toggle role="group" aria-label="Website trend metric">
-                            <button type="button" class="admin-toggle-pill is-active" data-website-metric="visitors"><span>Visitors</span></button>
-                            <button type="button" class="admin-toggle-pill" data-website-metric="page_views"><span>Page Views</span></button>
-                            <button type="button" class="admin-toggle-pill" data-website-metric="add_to_cart_events"><span>Add To Cart</span></button>
-                            <button type="button" class="admin-toggle-pill" data-website-metric="checkout_clicks"><span>Checkout</span></button>
-                        </div>
-                    </div>
-                    <div class="admin-live-status admin-website-live-status">
-                        <strong>Live</strong>
-                        <span data-website-last-updated>Waiting for first sync</span>
-                        <small><span data-website-excluded-ip-count>0</span> IPs hidden from website analytics</small>
-                    </div>
-                </section>
-
-                <section class="admin-website-bento" aria-label="Website analytics summary">
-                    <article class="admin-website-bento-card admin-website-bento-card-hero"><span>Total Visitors</span><strong data-website-summary-total-visitors>0</strong><small>Unique tracked website sessions</small></article>
-                    <article class="admin-website-bento-card"><span>Page Views</span><strong data-website-summary-page-views>0</strong><small>Browser page loads only</small></article>
-                    <article class="admin-website-bento-card"><span>Add to Cart</span><strong data-website-summary-add-to-cart>0</strong><small>Tracked product additions</small></article>
-                    <article class="admin-website-bento-card"><span>Checkout Intent</span><strong data-website-summary-checkout>0</strong><small>WhatsApp checkout clicks</small></article>
-                    <article class="admin-website-bento-card"><span>Avg. Time Spent</span><strong data-website-summary-time-spent>0s</strong><small>Average per website session</small></article>
-                    <article class="admin-website-bento-card admin-website-bento-card-wide"><span>Top Region</span><strong data-website-summary-top-region>Unknown</strong><small>Most active region in selected timeframe</small></article>
-                    <article class="admin-website-bento-card"><span>Paid Orders</span><strong data-website-paid-orders>0</strong><small>Confirmed website sales only</small></article>
-                    <article class="admin-website-bento-card"><span>Paid QTY</span><strong data-website-paid-quantity>0</strong><small>Paid line-item units</small></article>
-                    <article class="admin-website-bento-card admin-website-bento-card-revenue"><span>Paid Revenue</span><strong data-website-paid-revenue>Rp0</strong><small>Net revenue after discounts</small></article>
-                </section>
-
-                <section class="admin-main-grid" data-jenang-gemi-store-panel hidden>
-                    <article class="admin-panel admin-panel-wide">
-                        <div class="admin-panel-head">
-                            <div><span class="admin-panel-kicker">Jenang Gemi Store</span><h3>Items For Sale</h3></div>
-                            <span class="admin-panel-meta">Exact SKU DB linkage, stock, COGS, independent pricing, and availability.</span>
-                        </div>
-                        <form class="admin-store-form" data-jg-item-form>
-                            <input type="hidden" name="item_key">
-                            <label><span>SKU DB code</span><input name="sku" maxlength="12" placeholder="12 character SKU" required></label>
-                            <label><span>Website price</span><input name="price" type="number" min="0" step="1" required></label>
-                            <label class="admin-checkbox-line"><input name="is_active" type="checkbox"><span>Visible for sale on Jenang Gemi website</span></label>
-                            <button type="submit" class="admin-primary-btn">Save Website Settings</button>
-                        </form>
-                        <p class="admin-form-error" data-jg-store-error hidden></p>
-                        <div class="admin-table-wrap">
-                            <table class="admin-table">
-                                <thead><tr><th>SKU</th><th>Product</th><th>Variant</th><th>Size</th><th>Stock</th><th>COGS</th><th>Price</th><th>Status</th><th>Edit</th></tr></thead>
-                                <tbody data-jg-item-table><tr><td colspan="9" class="admin-empty">Loading Jenang Gemi catalog...</td></tr></tbody>
+                    <article class="ed-ws-card ed-ws-tcard ed-ws-orders">
+                        <div class="ed-ws-tcard-head"><div><h2>Latest website orders</h2></div><a class="ed-ws-tbtn" href="./?view=orders" data-dashboard-view-link="orders">All orders</a></div>
+                        <div class="ed-ws-tscroll">
+                            <table class="ed-ws-table">
+                                <thead><tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col" class="is-num">Items</th><th scope="col" class="is-num">Total</th><th scope="col">Status</th></tr></thead>
+                                <tbody data-website-orders><tr><td colspan="5" class="admin-empty">Loading orders…</td></tr></tbody>
                             </table>
                         </div>
+                        <div class="ed-table-foot"><span data-website-orders-foot></span></div>
                     </article>
-                    <article class="admin-panel admin-panel-wide">
-                        <div class="admin-panel-head">
-                            <div><span class="admin-panel-kicker">Jenang Gemi Discounts</span><h3>Scheduled Discount Groups</h3></div>
-                            <span class="admin-panel-meta">Overlapping active discounts on the same item are rejected.</span>
-                        </div>
-                        <form class="admin-store-form admin-store-form-discount" data-jg-discount-form>
-                            <input type="hidden" name="id">
-                            <label><span>Name</span><input name="name" maxlength="160" required></label>
-                            <label><span>Type</span><select name="discount_type" class="admin-select"><option value="fixed">Fixed amount</option><option value="percent">Percent</option></select></label>
-                            <label><span>Amount</span><input name="amount" type="number" min="0" step="1" required></label>
-                            <label><span>Starts</span><input name="starts_on" type="date" required></label>
-                            <label><span>Ends</span><input name="ends_on" type="date" required></label>
-                            <label class="admin-checkbox-line"><input name="is_active" type="checkbox" checked><span>Discount active</span></label>
-                            <div class="admin-store-sku-picker" data-jg-discount-items><p class="admin-empty">Load catalog items first.</p></div>
-                            <button type="submit" class="admin-primary-btn">Save Discount</button>
-                            <button type="button" class="admin-ghost-btn" data-jg-discount-reset>New Discount</button>
-                        </form>
-                        <div class="admin-note-stack" data-jg-discount-list><p class="admin-empty">No Jenang Gemi discounts yet.</p></div>
-                    </article>
-                </section>
+                </div>
 
-                <section class="admin-main-grid" data-zero-store-panel hidden>
-                    <article class="admin-panel admin-panel-wide admin-zero-voucher-panel">
-                        <div class="admin-panel-head">
-                            <div>
-                                <span class="admin-panel-kicker">Event Voucher</span>
-                                <h3>ZERO Website Voucher</h3>
-                            </div>
-                            <span class="admin-panel-meta">The code is stored as a one-way hash and is never included in the public website source or catalog feed.</span>
+                <div class="ed-ws-site" data-jenang-gemi-store-panel hidden>
+                <div class="ed-ws-pane ed-ws-items" data-website-pane="items" hidden>
+                    <article class="ed-ws-card ed-ws-tcard">
+                        <div class="ed-ws-tcard-head">
+                            <div><h2>Items for sale</h2><p>Linked to the SKU database · price and visibility are set here</p></div>
+                            <label class="ed-ws-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input type="search" placeholder="SKU or product" aria-label="SKU or product" data-ws-items-search></label>
                         </div>
-                        <form class="admin-store-form admin-zero-voucher-form" data-zero-voucher-form>
-                            <label>
-                                <span>Voucher code</span>
-                                <input name="code" type="password" minlength="4" maxlength="64" autocomplete="new-password" placeholder="Enter a new code">
-                                <small data-zero-voucher-code-hint>No voucher code saved yet.</small>
-                            </label>
-                            <label><span>Discount</span><div class="admin-input-suffix"><input name="discount_percent" type="number" min="0.01" max="100" step="0.01" value="15" required><span>%</span></div></label>
-                            <label><span>Starts (WIB)</span><input name="starts_at" type="datetime-local" required></label>
-                            <label><span>Ends (WIB)</span><input name="ends_at" type="datetime-local" required></label>
-                            <label>
-                                <span>Other discounts</span>
-                                <select name="stacking_mode" class="admin-select">
-                                    <option value="compound">Compound — apply voucher on top</option>
-                                    <option value="override">Override — voucher replaces other discounts</option>
-                                </select>
-                            </label>
-                            <label class="admin-checkbox-line"><input name="is_enabled" type="checkbox" checked><span>Voucher enabled</span></label>
-                            <button type="submit" class="admin-primary-btn">Save Event Voucher</button>
-                        </form>
-                        <p class="admin-form-error admin-zero-voucher-error" data-zero-voucher-error hidden></p>
-                        <div class="admin-zero-voucher-status" data-zero-voucher-status>
-                            <strong>Not configured</strong>
-                            <span>Save a code and schedule to make the event voucher available.</span>
+                        <div class="ed-ws-tscroll">
+                            <table class="ed-ws-table ed-ws-items-table">
+                                <thead><tr><th scope="col">SKU</th><th scope="col">Product</th><th scope="col" class="is-num">Stock</th><th scope="col" class="is-num">COGS</th><th scope="col" class="is-num">Price</th><th scope="col">Status</th><th scope="col"><span class="ed-sr">Edit</span></th></tr></thead>
+                                <tbody data-ws-items-body><tr><td colspan="7" class="admin-empty">Loading the Jenang Gemi catalog…</td></tr></tbody>
+                            </table>
                         </div>
+                        <div class="ed-table-foot"><span data-ws-items-foot></span><span class="ed-pager" data-ws-items-pager hidden><button type="button" aria-label="Previous page" data-ws-items-page="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button><span data-ws-items-page-text></span><button type="button" aria-label="Next page" data-ws-items-page="1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></span></div>
                     </article>
+                    <section class="ed-ws-card ed-ws-edit" aria-labelledby="ed-ws-item-title">
+                        <form class="ed-ws-edit-form" data-ws-item-form novalidate>
+                            <div><h2 id="ed-ws-item-title" data-ws-item-title>Choose an item</h2><p class="ed-ws-mono" data-ws-item-meta>Pick Edit on a row to change its price or visibility</p></div>
+                            <label class="ed-ws-field" data-ws-item-sku-field hidden><span class="ed-ws-lab">SKU database code</span><input name="sku" maxlength="12" placeholder="12-character SKU" autocomplete="off" spellcheck="false"></label>
+                            <label class="ed-ws-field"><span class="ed-ws-lab">Website price</span><span class="ed-ws-fld"><span>Rp</span><input name="price" inputmode="numeric" autocomplete="off" aria-label="Website price" class="is-money"></span><small data-ws-item-margin></small></label>
+                            <button type="button" role="switch" aria-checked="false" class="ed-ws-switch" data-ws-item-visible><span class="ed-ws-switch-track" aria-hidden="true"></span><span><span data-ws-item-visible-label>Hidden from the website</span><small>On jenanggemi.com</small></span></button>
+                            <p class="admin-form-error" data-jg-store-error hidden></p>
+                            <div class="ed-ws-actions"><button type="button" class="ed-ws-btn" data-ws-item-cancel>Cancel</button><button type="submit" class="ed-ws-pbtn" data-ws-item-save>Save</button></div>
+                        </form>
+                    </section>
+                </div>
+                <div class="ed-ws-pane ed-ws-disc" data-website-pane="discounts" data-ws-discounts="jenang_gemi" hidden></div>
+                </div>
+
+                <div class="ed-ws-site" data-zero-store-panel hidden>
+                <div class="ed-ws-pane ed-ws-voucher" data-website-pane="voucher" hidden>
+                    <section class="ed-ws-card" aria-labelledby="ed-ws-voucher-title">
+                        <form class="ed-ws-voucher-form" data-zero-voucher-form>
+                            <div><h2 id="ed-ws-voucher-title">Event voucher</h2><p>The code is saved as a one-way hash and never appears in the website’s source or catalog feed.</p></div>
+                            <div class="ed-ws-voucher-grid">
+                                <label class="ed-ws-field"><span class="ed-ws-lab">Voucher code <span data-zero-voucher-code-hint>· none saved</span></span><span class="ed-ws-fld"><input name="code" type="password" minlength="4" maxlength="64" autocomplete="new-password" placeholder="New code" class="is-code"></span></label>
+                                <label class="ed-ws-field"><span class="ed-ws-lab">Discount</span><span class="ed-ws-fld"><input name="discount_percent" type="number" min="0.01" max="100" step="0.01" value="15" required class="is-money"><span>%</span></span></label>
+                                <label class="ed-ws-switch is-field"><input type="checkbox" role="switch" name="is_enabled" checked><span data-zero-voucher-switch-label>Voucher on</span></label>
+                                <label class="ed-ws-field"><span class="ed-ws-lab">Starts · WIB</span><input name="starts_at" type="datetime-local" required></label>
+                                <label class="ed-ws-field"><span class="ed-ws-lab">Ends · WIB</span><input name="ends_at" type="datetime-local" required></label>
+                            </div>
+                            <fieldset class="ed-ws-field"><legend class="ed-ws-lab">With other discounts</legend>
+                                <div class="ed-ws-choice">
+                                    <label><input type="radio" name="stacking_mode" value="compound" checked><span><strong>Add on top</strong><small>The voucher applies after other discounts</small></span></label>
+                                    <label><input type="radio" name="stacking_mode" value="override"><span><strong>Replace others</strong><small>Only the voucher applies</small></span></label>
+                                </div>
+                            </fieldset>
+                            <p class="admin-form-error" data-zero-voucher-error hidden></p>
+                            <div class="ed-ws-actions"><button type="reset" class="ed-ws-btn" data-zero-voucher-cancel>Cancel</button><button type="submit" class="ed-ws-pbtn">Save voucher</button></div>
+                        </form>
+                    </section>
+                    <section class="ed-ws-card ed-ws-voucher-state" data-zero-voucher-status aria-live="polite">
+                        <span class="ed-ws-state"><i aria-hidden="true"></i><span>Not set up</span></span>
+                        <p>Save a code and its dates to offer the event voucher.</p>
+                    </section>
+                </div>
+                <div class="ed-ws-pane ed-ws-catalog" data-website-pane="catalog" hidden>
 
                     <article class="admin-panel admin-panel-wide zero-catalog-panel" data-zero-catalog-editor>
                         <div class="admin-panel-head"><div><span class="admin-panel-kicker">ZERO Store</span><h3>Website catalog</h3><p>Manage each flavor and all its sizes in one place.</p></div><div class="admin-inline-actions"><a class="admin-soft-btn" href="https://zerofoods.id/catalog/" target="_blank" rel="noopener">View website ↗</a><button type="button" class="admin-primary-btn" data-catalog-add>Add flavor / size</button></div></div>
@@ -1738,292 +1653,190 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                         <div class="zero-catalog-workspace"><div class="zero-catalog-list" data-catalog-list><p class="admin-empty">Loading flavors…</p></div><form data-catalog-editor-form class="zero-catalog-editor"><p class="admin-empty">Select a flavor to edit its sizes.</p></form></div>
                         <dialog class="zero-catalog-dialog" data-catalog-add-dialog><form data-catalog-add-form><div class="admin-panel-head"><div><span class="admin-panel-kicker">SKU Database → Website</span><h3>Add flavor / size</h3></div><button type="button" class="admin-soft-btn" data-catalog-add-close aria-label="Close">×</button></div><label>Find a SKU<input type="search" placeholder="Product, flavor, size or SKU…" data-catalog-candidate-search></label><div class="zero-catalog-candidates" data-catalog-candidates></div><p data-catalog-add-status role="status"></p><div class="admin-inline-actions"><a class="admin-soft-btn" href="/sku-db/new/" target="_blank" rel="noopener">Create a new SKU ↗</a><button type="submit" class="admin-primary-btn">Add selected sizes</button></div></form></dialog>
                     </article>
-
-                    <article class="admin-panel admin-panel-wide">
-                        <div class="admin-panel-head">
-                            <div>
-                                <span class="admin-panel-kicker">Discounts</span>
-                                <h3>Discount Groups</h3>
-                            </div>
-                            <span class="admin-panel-meta">A SKU can be scheduled in multiple discounts, but date ranges cannot overlap for the same SKU.</span>
-                        </div>
-                        <div class="admin-store-toolbar">
-                            <label class="admin-store-filter admin-store-filter-wide">
-                                <span class="admin-control-label">Search Discount Groups</span>
-                                <input type="search" data-zero-discount-search placeholder="Search by name, item, SKU, type, or date">
-                            </label>
-                        </div>
-                        <form class="admin-store-form admin-store-form-discount" data-zero-discount-form>
-                            <input type="hidden" name="id">
-                            <input type="hidden" name="is_active" value="1">
-                            <input type="hidden" name="starts_on" data-zero-discount-start>
-                            <input type="hidden" name="ends_on" data-zero-discount-end>
-                            <label><span>Discount name</span><input name="name" maxlength="160" placeholder="Launch bundle" required></label>
-                            <label>
-                                <span>Type</span>
-                                <select name="discount_type" class="admin-select">
-                                    <option value="fixed">Fixed amount</option>
-                                    <option value="percent">Percent</option>
-                                </select>
-                            </label>
-                            <label><span>Amount</span><input name="amount" type="number" min="0" step="1" value="0" required></label>
-                            <div class="admin-store-date-range">
-                                <span class="admin-control-label">Start / End</span>
-                                <button type="button" class="admin-chart-icon-btn" data-zero-discount-calendar-toggle aria-label="Select discount date range"><span class="admin-chart-icon-calendar" aria-hidden="true"></span></button>
-                                <strong data-zero-discount-range-label>Select date range</strong>
-                                <div class="admin-chart-range-popover admin-store-calendar-popover" data-zero-discount-calendar hidden>
-                                    <div class="admin-range-calendar">
-                                        <div class="admin-range-calendar-head">
-                                            <button type="button" class="admin-range-nav" data-zero-discount-month-prev aria-label="Previous month"></button>
-                                            <strong data-zero-discount-month></strong>
-                                            <button type="button" class="admin-range-nav admin-range-nav-next" data-zero-discount-month-next aria-label="Next month"></button>
-                                        </div>
-                                        <div class="admin-range-weekdays" aria-hidden="true"><span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span><span>Min</span></div>
-                                        <div class="admin-range-grid" data-zero-discount-calendar-grid></div>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="admin-store-sku-picker" data-zero-discount-sku-picker>
-                                <span class="admin-control-label">Included SKUs</span>
-                                <p class="admin-empty">Load ZERO SKUs first, then choose SKUs for the discount.</p>
-                            </div>
-                            <button type="submit" class="admin-primary-btn">Save Discount</button>
-                            <button type="button" class="admin-ghost-btn" data-zero-discount-reset>New Discount</button>
-                        </form>
-                        <p class="admin-form-error" data-zero-store-error hidden></p>
-                        <div class="admin-note-stack" data-zero-discount-list>
-                            <p class="admin-empty">No discounts yet.</p>
-                        </div>
-                    </article>
-                </section>
-
-                <section class="admin-main-grid admin-website-analytics-grid">
-                    <article class="admin-panel admin-panel-chart admin-panel-wide">
-                        <div class="admin-panel-head">
-                            <div>
-                                <span class="admin-panel-kicker">Analytics</span>
-                                <div class="admin-chart-title-row">
-                                    <h3 data-website-trend-title>Website visitors over time</h3>
-                                    <button type="button" class="admin-chart-info-btn" aria-label="About website visitors over time" data-chart-info="Shows official website traffic over the selected timeframe. Visitors are unique tracked sessions, Page Views are page loads, and saved internal or excluded IPs are removed before the chart is shown."><span class="admin-chart-info-icon" aria-hidden="true"></span></button>
-                                </div>
-                            </div>
-                            <span class="admin-panel-meta" data-website-trend-meta>Official website only</span>
-                        </div>
-                        <div class="admin-chart-surface">
-                            <canvas class="admin-chart-canvas admin-chart-canvas-lg" data-website-trend-chart width="1200" height="360"></canvas>
-                        </div>
-                    </article>
-                </section>
+                </div>
+                <div class="ed-ws-pane ed-ws-disc" data-website-pane="discounts" data-ws-discounts="zero" hidden></div>
+                <p class="admin-form-error" data-zero-store-error hidden></p>
+                </div>
                 </div>
                     </section>
 
-                    <section class="admin-view admin-hard-set-view" data-view-panel="hard-set">
-                <section class="admin-hard-set-hero">
-                    <div>
-                        <span class="admin-chip admin-chip-accent">Hard Set</span>
-                        <h2>Hard Set</h2>
-                        <p class="admin-hard-set-subtitle">Big Set</p>
-                        <p data-hard-set-explanation>Website metrics are live, but website ingestion and automatic marketplace shipment arrangement remain OFF until this switch is activated.</p>
+                    <section class="admin-view ed-act" data-view-panel="hard-set">
+                <section class="ed-act-card ed-act-hero" aria-labelledby="ed-act-title">
+                    <div class="ed-act-hero-copy">
+                        <div><h2 id="ed-act-title">Big Set</h2><p data-hard-set-activation>Checking the cutover…</p></div>
+                        <strong class="ed-act-state" data-hard-set-state>…</strong>
+                        <p class="ed-act-explain" data-hard-set-explanation>Website metrics are live. Website order intake and automatic marketplace shipment arrangement stay off until Big Set is switched on.</p>
                     </div>
-                    <div class="admin-hard-set-state"><span>Current state</span><strong data-hard-set-state>Loading</strong><small data-hard-set-activation></small></div>
+                    <div class="ed-act-switch-wrap">
+                        <button type="button" class="ed-act-switch" role="switch" data-hard-set-switch aria-checked="false" aria-label="Turn on Big Set" disabled>
+                            <span class="ed-act-knob" aria-hidden="true"><svg viewBox="0 0 24 24"><path data-hard-set-knob-icon d="M7 10.5h10a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5.5a2 2 0 0 1 2-2zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg></span>
+                        </button>
+                        <span class="ed-act-note" data-hard-set-switch-note>Unlock with Branch credentials to use the switch</span>
+                    </div>
                 </section>
-                <section class="admin-hard-set-access" data-hard-set-access>
-                    <div class="admin-hard-set-lock-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24"><rect x="4.5" y="10" width="15" height="10" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v2.5"/></svg>
+                <section class="ed-act-card ed-act-lock" data-hard-set-access aria-labelledby="ed-act-lock-title">
+                    <div class="ed-act-lock-head">
+                        <span class="ed-act-lock-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path data-hard-set-lock-icon d="M7 10.5h10a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5.5a2 2 0 0 1 2-2zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg></span>
+                        <div><h2 id="ed-act-lock-title" data-hard-set-access-title>Unlock the switch</h2><p data-hard-set-access-note>Same Branch username and password as the SKU database</p></div>
                     </div>
-                    <div class="admin-hard-set-access-copy">
-                        <span class="admin-panel-kicker">Branch-tier lock</span>
-                        <h3 data-hard-set-access-title>Unlock Big Set controls</h3>
-                        <p data-hard-set-access-note>Use the same Branch username and password as the SKU Database.</p>
-                    </div>
-                    <form class="admin-hard-set-access-form" data-hard-set-unlock-form>
-                        <input name="username" autocomplete="username" placeholder="Branch username" required>
-                        <input name="password" type="password" autocomplete="current-password" placeholder="Branch password" required>
-                        <button type="submit" class="admin-primary-btn">Unlock Big Set</button>
+                    <form class="ed-act-lock-form" data-hard-set-unlock-form>
+                        <input name="username" autocomplete="username" placeholder="Branch username" aria-label="Branch username" required>
+                        <input name="password" type="password" autocomplete="current-password" placeholder="Branch password" aria-label="Branch password" required>
+                        <button type="submit" class="ed-act-primary">Unlock controls</button>
                     </form>
+                    <div class="ed-act-signed" data-hard-set-signed hidden><span>Signed in</span><b data-hard-set-user></b></div>
+                    <button type="button" class="ed-act-secondary" data-hard-set-relock hidden>Lock again</button>
                     <p class="admin-form-error" data-hard-set-access-error hidden></p>
                 </section>
-                <section class="admin-hard-set-switch-stage">
-                    <button type="button" class="admin-hard-set-switch" data-hard-set-switch aria-label="Activate Big Set" aria-pressed="false" disabled>
-                        <span class="admin-hard-set-track"><span class="admin-hard-set-knob"></span></span>
-                        <strong data-hard-set-switch-label>OFF</strong>
-                    </button>
-                    <p data-hard-set-switch-note>The cutover timestamp is permanent. Automatic shipment arrangement is permanently pause-locked.</p>
+                <section class="ed-act-card ed-act-ready" aria-labelledby="ed-act-ready-title">
+                    <div class="ed-act-card-head">
+                        <div><h2 id="ed-act-ready-title">Readiness</h2><p class="ed-act-ready-line" data-hard-set-ready-line><i aria-hidden="true"></i><span>Checking…</span></p></div>
+                        <button type="button" class="ed-act-btn" data-hard-set-recheck><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2-4.9M19 5v3.5h-3.5"/></svg>Check again</button>
+                    </div>
+                    <div class="ed-act-ready-grid" data-hard-set-readiness aria-live="polite"><p class="admin-empty">Loading readiness…</p></div>
                 </section>
-                <section class="admin-hard-set-readiness" data-hard-set-readiness>
-                    <article class="admin-panel"><p class="admin-empty">Loading ZERO Website readiness...</p></article>
-                    <article class="admin-panel"><p class="admin-empty">Loading Jenang Gemi Website readiness...</p></article>
-                </section>
-                <section class="admin-panel admin-hard-set-audit-panel">
-                    <div class="admin-panel-head"><div><span class="admin-panel-kicker">Permanent Audit</span><h3>Activation record</h3></div></div>
-                    <div class="admin-note-stack" data-hard-set-audit><p class="admin-empty">No activation event.</p></div>
+                <section class="ed-act-card ed-act-audit" aria-labelledby="ed-act-audit-title">
+                    <div><h2 id="ed-act-audit-title">Activation record</h2><p>Permanent · cannot be edited or removed</p></div>
+                    <div class="ed-act-events" data-hard-set-audit><p class="ed-act-none">Loading…</p></div>
                 </section>
                     </section>
 
                     <section class="admin-view admin-view-settings" data-view-panel="settings">
-                <section class="admin-settings-grid admin-settings-grid-minimal">
-                    <article class="admin-panel admin-settings-card admin-settings-theme-card">
-                        <div class="admin-settings-card-head">
-                            <div><span class="admin-panel-kicker">Appearance</span><h3>Appearance</h3></div>
-                            <div class="admin-theme-options admin-theme-toggle" data-theme-options role="group" aria-label="Dashboard theme">
-                                <button type="button" class="admin-theme-option" data-theme-option="dark" aria-pressed="false"><span>Dark</span></button>
-                                <button type="button" class="admin-theme-option" data-theme-option="light" aria-pressed="false"><span>Light</span></button>
-                                <button type="button" class="admin-theme-option" data-theme-option="system" aria-pressed="false"><span>System</span></button>
-                            </div>
+                <!-- Preferences board: theme tiles, locale with a live preview, Shopee authorization, ignored
+                     browsers, the assistant connection and an API health summary. -->
+                <section class="ed-pref" aria-label="Appearance and preferences">
+                    <article class="ed-pref-card ed-pref-theme" aria-labelledby="pref-theme-title">
+                        <div class="ed-pref-head"><div><h2 id="pref-theme-title">Theme</h2><p>Saved for this browser</p></div></div>
+                        <div class="ed-pref-themes" data-theme-options role="radiogroup" aria-labelledby="pref-theme-title">
+                            <button type="button" role="radio" class="ed-pref-tile" data-theme-option="dark" aria-checked="false" aria-pressed="false"><span class="ed-pref-mini" aria-hidden="true"><span class="ed-pref-mini-nav"><i></i><i></i><i></i></span><span class="ed-pref-mini-panel"><i></i><i></i><i></i></span></span><span class="ed-pref-tile-label"><span class="ed-pref-radio" aria-hidden="true"><i></i></span>Dark</span></button>
+                            <button type="button" role="radio" class="ed-pref-tile" data-theme-option="light" aria-checked="false" aria-pressed="false"><span class="ed-pref-mini is-light" aria-hidden="true"><span class="ed-pref-mini-nav"><i></i><i></i><i></i></span><span class="ed-pref-mini-panel"><i></i><i></i><i></i></span></span><span class="ed-pref-tile-label"><span class="ed-pref-radio" aria-hidden="true"><i></i></span>Light</span></button>
+                            <button type="button" role="radio" class="ed-pref-tile" data-theme-option="system" aria-checked="false" aria-pressed="false"><span class="ed-pref-mini is-system" aria-hidden="true"><span class="ed-pref-mini-nav"><i></i><i></i><i></i></span><span class="ed-pref-mini-panel"><i></i><i></i><i></i></span><span class="ed-pref-mini-split"><i></i><i></i></span></span><span class="ed-pref-tile-label"><span class="ed-pref-radio" aria-hidden="true"><i></i></span>System</span></button>
                         </div>
+                        <p class="ed-pref-note" data-theme-note>Charcoal panels on a near-black frame.</p>
                     </article>
 
-                    <div class="admin-settings-lock-zone">
-                        <a class="admin-settings-lock-icon" href="../logout/" aria-label="Lock Dashboard" title="Lock Dashboard">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-                        </a>
-                    </div>
-
-                    <article class="admin-panel admin-settings-card admin-regional-card admin-settings-card-wide">
-                        <div class="admin-settings-card-head">
-                            <div><span class="admin-panel-kicker">Regional Defaults</span><h3>Locale and time</h3></div>
-                            <div class="admin-regional-preview" aria-label="Regional formatting preview">
-                                <strong data-regional-preview-date>Loading time preview</strong>
-                                <span data-regional-preview-currency>Rp1.234.567</span>
+                    <article class="ed-pref-card ed-pref-locale" aria-labelledby="pref-locale-title">
+                        <div class="ed-pref-head">
+                            <div><h2 id="pref-locale-title">Locale and time</h2><p>Used on every page and export</p></div>
+                            <div class="ed-pref-preview" aria-live="polite" aria-label="Formatting preview">
+                                <strong data-regional-preview-date>Loading the preview…</strong>
+                                <span data-regional-preview-currency>Rp 1.234.567</span>
                             </div>
                         </div>
-                        <form class="admin-regional-grid" data-regional-defaults-form>
-                            <label class="admin-affiliate-field">
-                                <span>Timezone</span>
-                                <select class="admin-select" name="timezone" data-regional-setting>
-                                    <option value="Asia/Jakarta">Jakarta - WIB</option>
-                                    <option value="Asia/Singapore">Singapore - SGT</option>
+                        <form class="ed-pref-locale-grid" data-regional-defaults-form>
+                            <div class="ed-pref-field" data-pref-field="timezone">
+                                <span id="pref-timezone-label">Timezone</span>
+                                <select name="timezone" data-regional-setting hidden>
+                                    <option value="Asia/Jakarta">Jakarta · WIB</option>
+                                    <option value="Asia/Singapore">Singapore · SGT</option>
                                     <option value="UTC">UTC</option>
-                                    <option value="America/New_York">US Eastern - ET</option>
-                                    <option value="America/Los_Angeles">US Pacific - PT</option>
+                                    <option value="America/New_York">US Eastern · ET</option>
+                                    <option value="America/Los_Angeles">US Pacific · PT</option>
                                 </select>
-                            </label>
-                            <label class="admin-affiliate-field">
-                                <span>Number format</span>
-                                <select class="admin-select" name="numberLocale" data-regional-setting>
-                                    <option value="id-ID">Indonesia - 1.234.567</option>
-                                    <option value="en-US">United States - 1,234,567</option>
-                                    <option value="en-GB">United Kingdom - 1,234,567</option>
+                                <button type="button" class="ed-pref-select" data-pref-select="timezone" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="pref-timezone-label pref-timezone-value"><span id="pref-timezone-value" data-pref-shown></span><small data-pref-hint></small><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></button>
+                                <div class="ed-pref-menu" role="listbox" data-pref-menu="timezone" aria-labelledby="pref-timezone-label" tabindex="-1" hidden></div>
+                            </div>
+                            <div class="ed-pref-field" data-pref-field="numberLocale">
+                                <span id="pref-number-label">Number format</span>
+                                <select name="numberLocale" data-regional-setting hidden>
+                                    <option value="id-ID">Indonesia</option>
+                                    <option value="en-US">United States</option>
+                                    <option value="en-GB">United Kingdom</option>
                                 </select>
-                            </label>
-                            <label class="admin-affiliate-field">
-                                <span>Date format</span>
-                                <select class="admin-select" name="dateFormat" data-regional-setting>
+                                <button type="button" class="ed-pref-select" data-pref-select="numberLocale" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="pref-number-label pref-number-value"><span id="pref-number-value" data-pref-shown></span><small data-pref-hint></small><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></button>
+                                <div class="ed-pref-menu" role="listbox" data-pref-menu="numberLocale" aria-labelledby="pref-number-label" tabindex="-1" hidden></div>
+                            </div>
+                            <div class="ed-pref-field">
+                                <span id="pref-date-label">Date format</span>
+                                <select name="dateFormat" data-regional-setting hidden>
                                     <option value="dmy">Day Month Year</option>
                                     <option value="mdy">Month Day Year</option>
-                                    <option value="iso">ISO Year-Month-Day</option>
+                                    <option value="iso">Year-Month-Day</option>
                                 </select>
-                            </label>
-                            <label class="admin-affiliate-field">
-                                <span>Currency</span>
-                                <select class="admin-select" name="currencyDisplay" data-regional-setting>
-                                    <option value="symbol">Rp symbol</option>
-                                    <option value="code">IDR code</option>
+                                <div class="ed-pref-seg" role="radiogroup" aria-labelledby="pref-date-label" data-pref-seg="dateFormat"></div>
+                            </div>
+                            <div class="ed-pref-field">
+                                <span id="pref-currency-label">Currency</span>
+                                <select name="currencyDisplay" data-regional-setting hidden>
+                                    <option value="symbol">Rp</option>
+                                    <option value="code">IDR</option>
                                 </select>
-                            </label>
+                                <div class="ed-pref-seg" role="radiogroup" aria-labelledby="pref-currency-label" data-pref-seg="currencyDisplay"></div>
+                            </div>
                         </form>
                     </article>
 
-                    <article class="admin-panel admin-settings-card admin-settings-device-card admin-settings-card-wide">
-                        <div class="admin-settings-card-head">
-                            <div><span class="admin-panel-kicker">Device Exclusions</span><h3>Browsers and devices</h3></div>
+                    <article class="ed-pref-card ed-pref-shopee" data-marketplace-auth-card aria-labelledby="pref-shopee-title">
+                        <div class="ed-pref-head">
+                            <div><h2 id="pref-shopee-title">Shopee authorization</h2><p>Renew a shop without API keys. The current connection keeps working until Shopee confirms the new one.</p></div>
+                            <button type="button" class="ed-pref-btn" data-marketplace-auth-refresh><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2-4.9M19 5v3.5h-3.5"/></svg>Refresh status</button>
                         </div>
+                        <div class="ed-pref-notice" data-marketplace-auth-notice role="status" aria-live="polite" hidden></div>
+                        <div class="ed-pref-shops" data-marketplace-auth-list aria-live="polite">
+                            <p class="ed-pref-empty">Checking Shopee authorization…</p>
+                        </div>
+                        <p class="ed-pref-foot">Shopee asks the shop owner or an administrator to sign in and confirm. The dashboard does the rest.</p>
+                    </article>
 
-                        <div class="admin-device-current">
-                            <div class="admin-device-current-main">
-                                <span>Current browser</span>
-                                <code data-current-device-id>Loading current device ID...</code>
+                    <article class="ed-pref-card ed-pref-devices" aria-labelledby="pref-devices-title">
+                        <div class="ed-pref-head"><div><h2 id="pref-devices-title">Browsers and devices</h2><p>Ignored browsers are left out of website visitor numbers</p></div></div>
+                        <div class="ed-pref-me">
+                            <span class="ed-pref-me-line">This browser<b data-current-device-id>Reading this browser’s ID…</b></span>
+                            <div class="ed-pref-me-row">
+                                <label class="ed-pref-input"><input type="text" name="current_device_label" data-current-device-label placeholder="Label" aria-label="Label for this browser" maxlength="120"></label>
+                                <button type="button" class="ed-pref-primary" data-ignore-current-device disabled>Ignore this browser</button>
                             </div>
-                            <div class="admin-device-current-actions">
-                                <label class="admin-affiliate-field admin-device-label-field">
-                                    <span>Label</span>
-                                    <input type="text" name="current_device_label" data-current-device-label placeholder="Example: Sales iPhone" maxlength="120">
-                                </label>
-                                <button type="button" class="admin-primary-btn admin-device-ignore-btn" data-ignore-current-device disabled>Ignore current</button>
+                        </div>
+                        <button type="button" class="ed-pref-add" data-pref-add-device aria-expanded="false" aria-controls="pref-add-device">Add another device ID<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button>
+                        <form class="ed-pref-add-form" id="pref-add-device" data-device-exclusion-form hidden>
+                            <label class="ed-pref-input is-mono"><input type="text" name="device_id" placeholder="device-2a4f…" aria-label="Device ID" maxlength="120" required></label>
+                            <button type="submit" class="ed-pref-btn">Ignore</button>
+                        </form>
+                        <p class="admin-form-error ed-pref-error" data-device-exclusion-error hidden></p>
+                        <div class="ed-pref-ignored">
+                            <span class="ed-pref-ignored-head">Ignored · <span data-device-exclusion-count>0</span></span>
+                            <div class="ed-pref-ignored-list" data-device-exclusion-list>
+                                <p class="ed-pref-none">No ignored browsers yet</p>
                             </div>
-                        </div>
-
-                        <details class="admin-device-manual-entry">
-                            <summary>Add another device ID</summary>
-                            <form class="admin-settings-form" data-device-exclusion-form>
-                                <label class="admin-affiliate-field">
-                                    <span>Device ID</span>
-                                    <input type="text" name="device_id" placeholder="Example: device-2a4f..." maxlength="120" required>
-                                </label>
-                                <label class="admin-affiliate-field">
-                                    <span>Label</span>
-                                    <input type="text" name="label" placeholder="Example: Sales iPhone" maxlength="120">
-                                </label>
-                                <button type="submit" class="admin-primary-btn">Add device</button>
-                            </form>
-                        </details>
-
-                        <p class="admin-form-error" data-device-exclusion-error hidden></p>
-
-                        <div class="admin-settings-device-list-head">
-                            <span>Ignored devices</span>
-                        </div>
-                        <div class="admin-settings-chip-row admin-settings-device-list" data-device-exclusion-list>
-                            <p class="admin-empty">Belum ada device yang dikecualikan.</p>
                         </div>
                     </article>
 
-                    <article class="admin-panel admin-settings-card admin-settings-card-wide admin-marketplace-auth-card" data-marketplace-auth-card>
-                        <div class="admin-settings-card-head admin-marketplace-auth-head">
-                            <div>
-                                <span class="admin-panel-kicker">Marketplace access</span>
-                                <h3>Shopee authorization</h3>
-                                <p>Renew a shop without handling API keys or asking a developer. API Ingest keeps using the current connection until Shopee verifies the replacement.</p>
-                            </div>
-                            <button type="button" class="admin-ghost-btn" data-marketplace-auth-refresh>Refresh status</button>
+                    <article class="ed-pref-card ed-pref-assistant" aria-labelledby="pref-assistant-title">
+                        <div class="ed-pref-head">
+                            <div><h2 id="pref-assistant-title">Assistant connection</h2><p>Approve or switch off each capability in Manage. Activity is kept 180 days.</p></div>
+                            <a class="ed-pref-btn" href="../assistant/settings/" aria-label="Manage assistant connection">Manage<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
                         </div>
-                        <div class="admin-marketplace-auth-notice" data-marketplace-auth-notice role="status" aria-live="polite" hidden></div>
-                        <div class="admin-marketplace-auth-list" data-marketplace-auth-list aria-live="polite">
-                            <p class="admin-empty">Checking Shopee authorization status...</p>
-                        </div>
-                        <p class="admin-marketplace-auth-footnote">Shopee will ask the shop owner or administrator to sign in, complete OTP if required, and confirm access. The Dashboard handles everything else.</p>
+                        <ul class="ed-pref-caps" aria-label="Capabilities the owner can approve">
+                            <li><i aria-hidden="true"></i><span>Read product sales in the configured accounts</span></li>
+                            <li><i aria-hidden="true"></i><span>Read dashboard business tables</span></li>
+                            <li><i aria-hidden="true"></i><span>Read P&amp;L and allocations for named recipients</span></li>
+                            <li><i aria-hidden="true"></i><span>Read and write monthly report notes</span></li>
+                        </ul>
                     </article>
 
-                    <article class="admin-panel admin-settings-card admin-settings-card-wide">
-                        <div class="admin-settings-card-head"><div><span class="admin-panel-kicker">Assistant access</span><h3>Assistant connection</h3><p>Choose read and report-note write capabilities, review activity, and revoke persistent access.</p></div></div>
-                        <a class="admin-destination-button" href="../assistant/settings/">Manage assistant connection</a>
-                    </article>
-
-                    <article class="admin-panel admin-settings-card admin-settings-destination-card admin-settings-card-wide">
-                        <div class="admin-settings-destination-copy">
-                            <span class="admin-settings-destination-icon" aria-hidden="true">
-                                <svg viewBox="0 0 24 24"><path d="M22 12h-4M6 12H2M12 6V2M12 22v-4"/><circle cx="12" cy="12" r="4"/><path d="m16.24 7.76 2.83-2.83M4.93 19.07l2.83-2.83M16.24 16.24l2.83 2.83M4.93 4.93l2.83 2.83"/></svg>
-                            </span>
-                            <div>
-                                <span class="admin-panel-kicker">Advanced</span>
-                                <h3>API health</h3>
-                                <p>Run operational checks for marketplace ingest, Store Ops, and dashboard databases.</p>
-                            </div>
+                    <article class="ed-pref-card ed-pref-health" aria-labelledby="pref-health-title" data-pref-health>
+                        <div class="ed-pref-head">
+                            <div><h2 id="pref-health-title">API health</h2><p data-pref-health-meta>Checks marketplace ingest, Store Ops and the dashboard databases</p></div>
+                            <a class="ed-pref-btn" href="../api-health/" aria-label="Open API health">Open<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
                         </div>
-                        <a class="admin-destination-button" href="../api-health/">
-                            <span>Open API health</span>
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-                        </a>
+                        <div class="ed-pref-health-count"><strong data-pref-health-pass>—</strong><span data-pref-health-of>Checking…</span></div>
+                        <div class="ed-pref-health-bar" data-pref-health-bar role="img" aria-label="Checks not run yet"></div>
+                        <div class="ed-pref-health-list" data-pref-health-list></div>
                     </article>
 
-                    <dialog class="admin-marketplace-auth-dialog" data-marketplace-auth-dialog aria-labelledby="shopee-renew-title">
-                        <form method="dialog" class="admin-marketplace-auth-dialog-card">
-                            <div class="admin-marketplace-auth-dialog-icon" aria-hidden="true">S</div>
-                            <div>
-                                <span class="admin-panel-kicker">Secure handoff</span>
-                                <h3 id="shopee-renew-title">Renew Shopee authorization</h3>
-                                <p data-marketplace-auth-dialog-shop>Preparing the selected shop...</p>
-                            </div>
+                    <dialog class="ed-pref-dialog" data-marketplace-auth-dialog aria-labelledby="shopee-renew-title">
+                        <form method="dialog" class="ed-pref-dialog-card">
+                            <div><h2 id="shopee-renew-title" data-marketplace-auth-dialog-title>Renew Shopee</h2><p data-marketplace-auth-dialog-shop>Secure handoff to Shopee</p></div>
                             <ol>
-                                <li>Continue to Shopee and sign in as the owner or administrator of the named shop.</li>
-                                <li>Check that Shopee shows <strong>Auto Transactions</strong>, then confirm authorization.</li>
-                                <li>Wait for Shopee to return you here. API Ingest verifies the shop before changing its connection.</li>
+                                <li><span aria-hidden="true">1</span><span>Sign in to Shopee as the owner or an administrator of this shop.</span></li>
+                                <li><span aria-hidden="true">2</span><span>Check that Shopee lists Auto Transactions, then confirm.</span></li>
+                                <li><span aria-hidden="true">3</span><span>Shopee sends you back here. API Ingest checks the shop before switching.</span></li>
+                                <li><span aria-hidden="true">4</span><span>If Shopee shows another shop, cancel and switch accounts. A mismatch is rejected.</span></li>
                             </ol>
-                            <p class="admin-marketplace-auth-dialog-warning">If Shopee shows a different shop, cancel and switch accounts. The Dashboard will reject a mismatched shop.</p>
                             <p class="admin-form-error" data-marketplace-auth-dialog-error hidden></p>
-                            <div class="admin-marketplace-auth-dialog-actions">
-                                <button type="submit" value="cancel" class="admin-ghost-btn" data-marketplace-auth-cancel>Cancel</button>
-                                <button type="button" class="admin-primary-btn" data-marketplace-auth-continue>Continue to Shopee</button>
+                            <div class="ed-pref-dialog-actions">
+                                <button type="submit" value="cancel" class="ed-pref-btn" data-marketplace-auth-cancel>Cancel</button>
+                                <button type="button" class="ed-pref-primary" data-marketplace-auth-continue>Continue to Shopee<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M17 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h4"/></svg></button>
                             </div>
                         </form>
                     </dialog>
@@ -2033,27 +1846,25 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
             </div>
         </div>
     </div>
-    <nav class="admin-mobile-tabbar" aria-label="Executive Dashboard mobile navigation">
-        <button type="button" class="admin-mobile-tab is-active" data-view-switch="overview" aria-label="Open overview">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/><path d="M9.5 20v-6h5v6"/></svg>
-            <span>Home</span>
+    <!-- Phone tab bar: the phone boards' four tabs. Overview and Orders switch views in place; every
+         other page is in the menu. data-ed-tabs tells mobile.js the bar is already in its final shape. -->
+    <nav class="admin-mobile-tabbar" data-ed-tabs="4" aria-label="Main">
+        <button type="button" class="admin-mobile-tab is-active" data-view-switch="overview" data-ed-tab="overview">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z"/></svg>
+            <span>Overview</span>
         </button>
-        <button type="button" class="admin-mobile-tab" data-view-switch="orders" aria-label="Open orders">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>
+        <button type="button" class="admin-mobile-tab" data-view-switch="orders" data-ed-tab="orders">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v16H6zM9 8h6M9 12h6M9 16h4"/></svg>
             <span>Orders</span>
         </button>
-        <button type="button" class="admin-mobile-tab" data-view-switch="inventory-recap" aria-label="Open inventory recap">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 16h6M19 13l3 3-3 3"/><path d="M21 10V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l2-1.14"/><path d="M3.29 7 12 12l8.71-5M12 22V12"/></svg>
-            <span>Inventory</span>
-        </button>
-        <button type="button" class="admin-mobile-tab" data-view-switch="daily" aria-label="Open daily report">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/><path d="M8 14h3M8 17h6"/></svg>
-            <span>Daily</span>
-        </button>
-        <button type="button" class="admin-mobile-tab" data-mobile-nav-more aria-label="Open all navigation" aria-expanded="false">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>
-            <span>More</span>
-        </button>
+        <a class="admin-mobile-tab" href="/whatsapp-orders/" data-ed-tab="new-order">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg>
+            <span>New order</span>
+        </a>
+        <a class="admin-mobile-tab" href="/profit-loss/" data-ed-tab="money">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7.5h12.5a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6.5A1.5 1.5 0 0 1 5.5 5H16M16 13.25h.01"/></svg>
+            <span>Money</span>
+        </a>
     </nav>
     <aside class="admin-notification-drawer admin-partner-billing-drawer" data-billing-notification-drawer role="dialog" aria-label="Notifications" aria-hidden="true">
         <div class="admin-notification-head">
@@ -2071,25 +1882,36 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
         <div class="admin-notification-list admin-partner-billing-list" data-billing-notification-list aria-live="polite"><p class="admin-empty">Loading notifications...</p></div>
     </aside>
     <div class="admin-notification-backdrop" data-billing-notification-backdrop hidden></div>
-    <dialog class="admin-hard-set-dialog" data-hard-set-dialog aria-labelledby="hard-set-confirm-title">
+    <dialog class="admin-hard-set-dialog ed-act-confirm" role="alertdialog" data-hard-set-dialog aria-labelledby="hard-set-confirm-title" aria-describedby="hard-set-confirm-copy">
         <form method="dialog" data-hard-set-form>
-            <span class="admin-panel-kicker">Irreversible cutover</span>
-            <h2 id="hard-set-confirm-title">Activate Big Set?</h2>
-            <p>This permanently establishes the Store Ops cutover timestamp and frozen marketplace account scope. Automatic shipment arrangement starts paused and can be resumed separately with Branch-tier access.</p>
-            <label><span>Type <strong>ACTIVATE BIG SET</strong></span><input name="confirmation" autocomplete="off" required></label>
+            <div class="ed-act-confirm-head">
+                <span class="ed-act-confirm-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10.3 4.6 2.9 17.5A2 2 0 0 0 4.6 20.5h14.8a2 2 0 0 0 1.7-3L13.7 4.6a2 2 0 0 0-3.4 0zM12 10v4M12 17h.01"/></svg></span>
+                <div><h2 id="hard-set-confirm-title">Turn on Big Set for good?</h2><p id="hard-set-confirm-copy">This sets the Store Ops cutover time and freezes the marketplace account scope. It cannot be undone. Automatic shipment arrangement starts paused; resume it separately.</p></div>
+            </div>
+            <label class="ed-act-confirm-field"><span>Type <b>ACTIVATE BIG SET</b> to confirm</span><input name="confirmation" autocomplete="off" spellcheck="false" aria-label="Confirmation phrase" required></label>
             <p class="admin-form-error" data-hard-set-error hidden></p>
-            <div class="admin-modal-actions"><button type="button" class="admin-ghost-btn" data-hard-set-cancel>Cancel</button><button type="submit" class="admin-danger-btn">Activate Permanently</button></div>
+            <div class="ed-act-confirm-actions"><button type="button" class="ed-act-secondary" data-hard-set-cancel>Keep it off</button><button type="submit" class="ed-act-danger">Turn on permanently</button></div>
         </form>
     </dialog>
-    <dialog class="admin-hard-set-dialog daily-column-remove-dialog" data-daily-column-remove-dialog aria-labelledby="daily-column-remove-title">
-        <form method="dialog" data-daily-column-remove-form>
-            <input type="text" name="username" autocomplete="username" value="Executive Admin" hidden>
-            <span class="admin-panel-kicker">Protected change</span>
-            <h2 id="daily-column-remove-title">Are you sure?</h2>
-            <p>Remove <strong data-daily-column-remove-name>this manual column</strong> from the Daily sheet? Enter the Executive Dashboard PIN to confirm.</p>
-            <label><span>Dashboard PIN</span><input type="password" name="pin" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="current-password" placeholder="Enter 6-digit PIN" data-daily-column-remove-pin required></label>
-            <p class="admin-form-error" data-daily-column-remove-error hidden></p>
-            <div class="admin-modal-actions"><button type="button" class="admin-ghost-btn" data-daily-column-remove-cancel>Keep column</button><button type="submit" class="admin-danger-btn" data-daily-column-remove-submit>Verify PIN &amp; remove</button></div>
+    <dialog class="daily-column-remove-dialog" role="alertdialog" data-daily-column-remove-dialog aria-labelledby="daily-column-remove-title" aria-describedby="daily-column-remove-copy">
+        <form method="dialog" novalidate data-daily-column-remove-form>
+            <div class="daily-column-remove-head">
+                <h2 id="daily-column-remove-title">Remove the “<span data-daily-column-remove-name>manual</span>” column?</h2>
+                <p id="daily-column-remove-copy">Its numbers leave the Daily sheet. Enter the dashboard PIN to confirm.</p>
+            </div>
+            <div class="daily-pin-field">
+                <input type="hidden" name="pin" value="" data-daily-column-remove-pin>
+                <div class="daily-pin-boxes" role="group" aria-label="Dashboard PIN" data-daily-pin-boxes>
+                    <input type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="PIN digit 1 of 6" data-daily-pin-digit>
+                    <input type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="PIN digit 2 of 6" data-daily-pin-digit>
+                    <input type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="PIN digit 3 of 6" data-daily-pin-digit>
+                    <input type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="PIN digit 4 of 6" data-daily-pin-digit>
+                    <input type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="PIN digit 5 of 6" data-daily-pin-digit>
+                    <input type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="PIN digit 6 of 6" data-daily-pin-digit>
+                </div>
+                <small class="daily-pin-error" role="alert" data-daily-column-remove-error></small>
+            </div>
+            <div class="daily-column-remove-actions"><button type="button" class="admin-ghost-btn" data-daily-column-remove-cancel>Keep column</button><button type="submit" class="admin-danger-btn" data-daily-column-remove-submit>Check PIN and remove</button></div>
         </form>
     </dialog>
     <dialog class="admin-hard-set-dialog daily-column-edit-dialog" data-daily-column-edit-dialog aria-labelledby="daily-column-edit-title">
@@ -2102,146 +1924,25 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
             <div class="admin-modal-actions"><button type="button" class="admin-ghost-btn" data-daily-column-edit-cancel>Cancel</button><button type="submit" class="admin-primary-btn">Save name</button></div>
         </form>
     </dialog>
-    <div class="admin-modal-shell admin-orders-filter-modal" data-orders-filter-modal hidden>
-        <button type="button" class="admin-modal-backdrop" data-orders-filter-close aria-label="Close order filters"></button>
-        <section class="admin-modal-card admin-orders-filter-card" role="dialog" aria-modal="true" aria-labelledby="orders-filter-title">
-            <div class="admin-modal-head admin-orders-filter-head">
-                <div class="admin-orders-filter-heading">
-                    <span class="admin-panel-kicker">Order Filters</span>
-                    <h3 id="orders-filter-title">Find the exact orders you need</h3>
-                    <p>Choose a sales channel or account, date range, company, product, or flavor. Selections update the table immediately.</p>
-                </div>
-                <span class="admin-orders-filter-count" data-orders-filter-count>No filters selected</span>
-                <button type="button" class="admin-orders-icon-btn" data-orders-filter-close aria-label="Close order filters">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
-                </button>
-            </div>
-            <div class="admin-orders-filter-body">
-                <div class="admin-orders-filter-primary">
-                    <section class="admin-orders-filter-section admin-orders-source-section">
-                        <div class="admin-orders-filter-section-head">
-                            <div>
-                                <span class="admin-orders-filter-step">1</span>
-                                <div><h4>Sales channel / account</h4><p>Filter by marketplace, partner, website, WhatsApp, walk-in, or a specific shop.</p></div>
-                            </div>
-                        </div>
-                        <div class="admin-orders-source-list" data-orders-platforms>
-                            <p class="admin-empty">Accounts appear after orders load.</p>
-                        </div>
-                    </section>
-                    <section class="admin-orders-filter-section admin-orders-date-section">
-                        <div class="admin-orders-filter-section-head">
-                            <div>
-                                <span class="admin-orders-filter-step">2</span>
-                                <div><h4>Date range</h4><p>Use a shortcut or select exact start and end dates.</p></div>
-                            </div>
-                        </div>
-                        <div class="admin-orders-quick-ranges" aria-label="Quick date ranges">
-                            <button type="button" data-orders-quick-range="all">All time</button>
-                            <button type="button" data-orders-quick-range="today">Today</button>
-                            <button type="button" data-orders-quick-range="7-days">Last 7 days</button>
-                            <button type="button" data-orders-quick-range="30-days">Last 30 days</button>
-                            <button type="button" data-orders-quick-range="month">This month</button>
-                        </div>
-                        <div class="admin-orders-date-range">
-                            <div class="admin-orders-date-field">
-                                <span>From</span>
-                                <button type="button" class="admin-orders-date-button" data-orders-date-toggle="start">
-                                    <span data-orders-start-label>Any start date</span>
-                                    <i class="admin-chart-icon-calendar" aria-hidden="true"></i>
-                                </button>
-                            </div>
-                            <div class="admin-orders-date-field">
-                                <span>To</span>
-                                <button type="button" class="admin-orders-date-button" data-orders-date-toggle="end">
-                                    <span data-orders-end-label>Any end date</span>
-                                    <i class="admin-chart-icon-calendar" aria-hidden="true"></i>
-                                </button>
-                            </div>
-                            <div class="admin-orders-date-popover admin-chart-range-popover" data-orders-date-popover hidden>
-                                <div class="admin-range-calendar">
-                                    <div class="admin-range-calendar-head">
-                                        <button type="button" class="admin-range-nav" aria-label="Previous month" data-orders-date-prev></button>
-                                        <strong data-orders-date-month></strong>
-                                        <button type="button" class="admin-range-nav admin-range-nav-next" aria-label="Next month" data-orders-date-next></button>
-                                    </div>
-                                    <div class="admin-range-weekdays" aria-hidden="true">
-                                        <span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span>
-                                    </div>
-                                    <div class="admin-range-grid" data-orders-date-grid></div>
-                                </div>
-                            </div>
-                        </div>
-                    </section>
-                    <section class="admin-orders-filter-section admin-orders-payment-section">
-                        <div class="admin-orders-filter-section-head">
-                            <div>
-                                <span class="admin-orders-filter-step">3</span>
-                                <div><h4>Cancellation status</h4><p>Show only non-canceled orders or only canceled orders.</p></div>
-                            </div>
-                        </div>
-                        <div class="admin-orders-payment-filters" data-orders-cancellation-filters>
-                            <button type="button" data-toggle-order-cancellation="active">Non-canceled</button>
-                            <button type="button" data-toggle-order-cancellation="canceled">Canceled</button>
-                        </div>
-                    </section>
-                    <section class="admin-orders-filter-section admin-orders-payment-section">
-                        <div class="admin-orders-filter-section-head">
-                            <div>
-                                <span class="admin-orders-filter-step">4</span>
-                                <div><h4>Payment status</h4><p>Show paid or unpaid orders. Canceled orders are controlled above.</p></div>
-                            </div>
-                        </div>
-                        <div class="admin-orders-payment-filters" data-orders-payment-filters>
-                            <button type="button" data-toggle-order-payment="paid">Paid</button>
-                            <button type="button" data-toggle-order-payment="unpaid">Unpaid</button>
-                        </div>
-                    </section>
-                </div>
-                <section class="admin-orders-filter-section admin-orders-catalog-section">
-                    <div class="admin-orders-filter-section-head">
-                        <div>
-                            <span class="admin-orders-filter-step">5</span>
-                            <div><h4>Products and flavors</h4><p>Narrow the result further using your SKU catalog.</p></div>
-                        </div>
-                    </div>
-                    <label class="admin-orders-filter-search">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
-                        <input type="search" data-orders-catalog-search placeholder="Search company, product, flavor, or SKU" autocomplete="off">
-                    </label>
-                    <div class="admin-orders-catalog-browser" data-orders-company-tree>
-                        <p class="admin-empty">Loading SKU database.</p>
-                    </div>
-                </section>
-            </div>
-            <div class="admin-modal-actions admin-orders-filter-actions">
-                <div class="admin-orders-filter-result">
-                    <strong data-orders-filter-result>All loaded order lines</strong>
-                    <span>Filters apply immediately to the table and CSV export.</span>
-                </div>
-                <button type="button" class="admin-ghost-btn" data-orders-filter-clear>Clear all</button>
-                <button type="button" class="admin-primary-btn" data-orders-filter-close data-orders-filter-done>Show all orders</button>
-            </div>
-        </section>
-    </div>
     <dialog class="admin-hard-set-dialog admin-order-payment-dialog" data-order-payment-dialog aria-labelledby="order-payment-title">
-        <form method="dialog" data-order-payment-form>
-            <span class="admin-panel-kicker">Confirm payment</span>
-            <h2 id="order-payment-title">Mark direct order as paid</h2>
-            <p><strong data-order-payment-id>-</strong> will be added to Accounting when you confirm how the customer paid.</p>
-            <div class="admin-order-payment-methods">
-                <label><input type="radio" name="payment_method" value="cash"><span>Cash<small>Add to Cash Office</small></span></label>
-                <label><input type="radio" name="payment_method" value="bank" checked><span>Bank<small>Add to Bank Balance</small></span></label>
+        <form method="dialog" class="ed-pay-form" data-order-payment-form>
+            <div class="ed-pay-head">
+                <h2 id="order-payment-title">Mark <span data-order-payment-id>order</span> as paid</h2>
+                <p>The payment goes into Accounting once you say how the customer paid.</p>
+            </div>
+            <div class="admin-order-payment-methods ed-pay-choices" role="radiogroup" aria-label="Paid into">
+                <label class="ed-pay-choice"><input type="radio" name="payment_method" value="cash"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v10H4zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg><span><strong>Cash</strong><small>Added to the cash office</small></span></label>
+                <label class="ed-pay-choice"><input type="radio" name="payment_method" value="bank" checked><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 5l9 5M5 10v8M9 10v8M15 10v8M19 10v8M3 20h18"/></svg><span><strong>Bank</strong><small>Added to the bank balance</small></span></label>
             </div>
             <p class="admin-form-error" data-order-payment-error hidden></p>
             <div class="admin-modal-actions"><button type="button" class="admin-ghost-btn" data-order-payment-cancel>Cancel</button><button type="submit" class="admin-primary-btn" data-order-payment-confirm>Confirm paid</button></div>
         </form>
     </dialog>
     <dialog class="ad-monitor-dialog" data-monitor-confirm aria-labelledby="monitor-confirm-title">
-        <h2 id="monitor-confirm-title" data-monitor-confirm-title></h2><p data-monitor-confirm-description></p><p data-monitor-confirm-error role="status"></p>
+        <h2 id="monitor-confirm-title" data-monitor-confirm-title></h2><p data-monitor-confirm-description></p><dl class="ad-monitor-dialog-summary" data-monitor-confirm-summary></dl><p data-monitor-confirm-error role="status"></p>
         <div class="ad-monitor-actions"><button type="button" class="admin-ghost-btn" data-monitor-confirm-cancel>Cancel</button><button type="button" class="admin-primary-btn" data-monitor-confirm-save>Confirm monitoring choice</button></div>
     </dialog>
-    <script src="../ad-monitor.js?v=exec3.98.52" defer></script>
+    <script src="../ad-monitor.js?v=<?php echo urlencode((string) @filemtime(dirname(__DIR__) . '/ad-monitor.js')); ?>" defer></script>
     <script type="module" src="../admin.js?v=<?php echo urlencode($adminJsVersion ?: '1'); ?>"></script>
     <script type="module" src="../partner-billing-notifications.js?v=<?php echo urlencode((string) @filemtime(dirname(__DIR__) . '/partner-billing-notifications.js')); ?>"></script>
     <script src="../store-ops.js?v=<?php echo urlencode($storeOpsJsVersion ?: '1'); ?>" defer></script>

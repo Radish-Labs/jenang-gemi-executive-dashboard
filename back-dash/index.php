@@ -12,20 +12,21 @@ $whatsappWebhookUrl = 'https://jenanggemi.com/whatsapp-webhook.php';
 $conversionWebhookUrl = 'https://jenanggemi.com/conversion-webhook.php';
 $configPath = '/public_html/whatsapp-config.local.php';
 $ingestBaseUrl = jg_dashboard_marketplace_api_base_url();
-$storeOpsBaseUrl = rtrim(jg_dashboard_env_value('JG_STORE_OPS_BASE_URL') ?: (string) (jg_dashboard_load_local_config()['store_ops_base_url'] ?? 'https://store.jenanggemi.com'), '/');
+$ingestBaseLabel = preg_replace('#^https?://#', '', rtrim($ingestBaseUrl, '/'));
+// Paths only (the ingest base is named above the table); tokens are never shown.
 $apiDocs = [
-    ['API Ingest', 'GET', $ingestBaseUrl . '/', 'Root service identity and reachability.', 'ok, service'],
-    ['API Ingest', 'GET', $ingestBaseUrl . '/health', 'Health probe for the ingest deployment.', 'ok, service'],
-    ['Sales', 'GET', $ingestBaseUrl . '/sales/summary?year=YYYY&setup_token=[redacted]', 'Yearly marketplace rollup used by the executive overview.', 'months, months[].accounts, months[].platforms, accounts, platforms, products, totals'],
-    ['Sales', 'GET', $ingestBaseUrl . '/sales/orders?start_date=YYYY-MM-DD&end_date=YYYY-MM-DD&setup_token=[redacted]', 'Item-level marketplace orders for the Orders page.', 'timestamp, order_id, sku, quantity, net seller revenue, marketplace fees, contact fields'],
-    ['Sales', 'GET', $ingestBaseUrl . '/sales/sync?start_date=YYYY-MM-DD&end_date=YYYY-MM-DD&setup_token=[redacted]', 'Date-range backfill for all configured marketplace APIs.', 'sync.accounts[], stored order count, refreshed sales summary'],
-    ['Sales', 'GET', $ingestBaseUrl . '/sales/recalculate?year=YYYY&setup_token=[redacted]', 'Retroactively rebuilds normalized revenue, items, and rollups from raw marketplace JSON already stored locally.', 'recalculate.scanned, recalculate.recalculated, months, totals'],
-    ['Shopee', 'GET', $ingestBaseUrl . '/shopee/auth/status?account=ACCOUNT&setup_token=[redacted]', 'Shopee authorization status for a marketplace account.', 'status.shop_id, token flags, token expiry'],
-    ['Shopee', 'GET', $ingestBaseUrl . '/shopee/orders/listed?account=ACCOUNT&setup_token=[redacted]', 'Listed Shopee orders currently used as order feed health.', 'orders[]'],
-    ['Store Ops', 'GET', $storeOpsBaseUrl . '/api/orders/', 'Protected Store Ops orders route. A 401 still means the route exists.', 'Authenticated order payload'],
-    ['Store Ops', 'GET', $storeOpsBaseUrl . '/store-home.js', 'Store Ops deployed frontend asset checked for live-order marker.', 'deployment marker only'],
-    ['Dashboard Proxy', 'GET', '../api/sales/?year=YYYY', 'Authenticated dashboard proxy for sales summary plus SKU enrichment.', 'sales summary + products.syrup_flavors'],
-    ['Dashboard Proxy', 'GET', '../api/api-health/?run=1', 'Runs all configured API and database probes.', 'summary, checks, failures'],
+    ['API Ingest', 'GET', '/', 'Service identity and reachability', 'ok, service'],
+    ['API Ingest', 'GET', '/health', 'Health probe for the ingest deployment', 'ok, service'],
+    ['Sales', 'GET', '/sales/summary?year=', 'Yearly rollup for the overview', 'months, accounts, totals'],
+    ['Sales', 'GET', '/sales/orders?start_date&end_date', 'Item-level orders for All orders', 'order_id, sku, net revenue'],
+    ['Sales', 'GET', '/sales/sync?start_date&end_date', 'Date-range backfill for every API', 'sync.accounts, stored'],
+    ['Sales', 'GET', '/sales/recalculate?year=', 'Rebuilds rollups from stored raw JSON', 'scanned, recalculated'],
+    ['Shopee', 'GET', '/shopee/auth/status?account=', 'Shopee authorization for one account', 'shop_id, token expiry'],
+    ['Shopee', 'GET', '/shopee/orders/listed?account=', 'Listed orders, used as feed health', 'orders'],
+    ['Store Ops', 'GET', '/api/orders/', 'Protected orders route; 401 means it exists', 'order payload'],
+    ['Store Ops', 'GET', '/store-home.js', 'Deployed frontend, checked for the live marker', 'deployment marker'],
+    ['Dashboard', 'GET', '../api/sales/?year=', 'Proxy for the sales summary with SKU details', 'summary, syrup_flavors'],
+    ['Dashboard', 'GET', '../api/api-health/?run=1', 'Runs every API and database probe', 'summary, checks, failures'],
 ];
 ?>
 <!DOCTYPE html>
@@ -58,55 +59,52 @@ $apiDocs = [
                     </div>
                 </header>
 
-                <main class="admin-layout">
+                <main class="admin-layout g-connections">
                     <section class="g-card g-sync-strip" aria-label="Unattended marketplace sync" data-marketplace-sync-status>
-                        <div class="admin-note-card"><strong>24/7 sync</strong><span>Loading the latest unattended marketplace sync run.</span></div>
+                        <span class="g-sync-state"><i aria-hidden="true"></i>24/7 sync</span><span class="g-sync-note">Loading the latest unattended run…</span>
                     </section>
 
-                    <div class="ed-row ed-row-2">
-                        <section class="g-card">
-                            <div class="g-card-head">
-                                <div><h2>Backfill seller revenue</h2><p>Pull exact revenue for a date range</p></div>
-                                <small data-backfill-status>Ready</small>
-                            </div>
-                            <div class="g-backfill-grid">
-                                <label class="g-field" for="backfill-start-date"><span>Start date</span><input id="backfill-start-date" class="admin-date-input" type="date" data-backfill-start-date></label>
-                                <label class="g-field" for="backfill-end-date"><span>End date</span><input id="backfill-end-date" class="admin-date-input" type="date" data-backfill-end-date></label>
-                            </div>
-                            <div class="admin-note-stack g-notes" data-backfill-output>
-                                <div class="admin-note-card"><strong>Scope</strong><span>Runs API Ingest for Shopee and TikTok over these dates, then refreshes order rows and FIFO cost allocations.</span></div>
-                            </div>
-                            <div class="g-card-actions"><button type="button" class="ed-btn is-primary" data-backfill-run>Run backfill</button></div>
-                        </section>
-
-                        <section class="g-card">
-                            <div class="g-card-head"><div><h2>WhatsApp webhook</h2><p>Paste these into Meta when connecting the WhatsApp Business number</p></div></div>
-                            <dl class="g-kv">
-                                <div><dt>Callback URL</dt><dd><code><?php echo htmlspecialchars($whatsappWebhookUrl, ENT_QUOTES, 'UTF-8'); ?></code></dd><dd><button type="button" class="ed-btn is-quiet is-small" data-copy-value="<?php echo htmlspecialchars($whatsappWebhookUrl, ENT_QUOTES, 'UTF-8'); ?>">Copy</button></dd></div>
-                                <div><dt>Config file</dt><dd><code><?php echo htmlspecialchars($configPath, ENT_QUOTES, 'UTF-8'); ?></code></dd><dd><button type="button" class="ed-btn is-quiet is-small" data-copy-value="<?php echo htmlspecialchars($configPath, ENT_QUOTES, 'UTF-8'); ?>">Copy</button></dd></div>
-                                <div><dt>Config keys</dt><dd><code>whatsapp_verify_token · whatsapp_app_secret · conversion_webhook_secret</code></dd><dd></dd></div>
-                                <div><dt>Fallback webhook</dt><dd><code><?php echo htmlspecialchars($conversionWebhookUrl, ENT_QUOTES, 'UTF-8'); ?></code></dd><dd><button type="button" class="ed-btn is-quiet is-small" data-copy-value="<?php echo htmlspecialchars($conversionWebhookUrl, ENT_QUOTES, 'UTF-8'); ?>">Copy</button></dd></div>
-                            </dl>
-                        </section>
-                    </div>
-
-                    <section class="g-table-card">
-                        <div class="g-table-head">
-                            <div><h2>Known ingest and proxy APIs</h2><p>Ingest base <code><?php echo htmlspecialchars($ingestBaseUrl, ENT_QUOTES, 'UTF-8'); ?></code> from config · tokens are never shown · also watched by API health</p></div>
-                            <span class="g-grow"></span>
-                            <label class="g-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input type="search" placeholder="Area, path or field" aria-label="Filter APIs" data-api-filter></label>
+                    <section class="g-card g-col-5 g-backfill">
+                        <div class="g-card-head">
+                            <div><h2>Backfill seller revenue</h2><p>Pull exact revenue for a date range</p></div>
+                            <small data-backfill-status>Ready</small>
                         </div>
-                        <div class="g-table-scroll">
+                        <div class="g-backfill-grid">
+                            <label class="g-field" for="backfill-start-date"><span>Start date</span><span class="g-date-field"><span class="g-date-text" data-date-text>–</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5.5h12a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7.5a2 2 0 0 1 2-2zM4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg><input id="backfill-start-date" class="g-date-native" type="date" data-backfill-start-date></span></label>
+                            <label class="g-field" for="backfill-end-date"><span>End date</span><span class="g-date-field"><span class="g-date-text" data-date-text>–</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5.5h12a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7.5a2 2 0 0 1 2-2zM4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg><input id="backfill-end-date" class="g-date-native" type="date" data-backfill-end-date></span></label>
+                        </div>
+                        <div class="g-progress" data-backfill-progress hidden role="status"><span>Backfill running · Shopee escrow detail can take a while</span><i><b></b></i></div>
+                        <p class="g-info-note" data-backfill-output><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 11v5M12 8h.01"/></svg><span>Runs API Ingest for Shopee and TikTok over these dates, then refreshes order rows and FIFO cost allocations.</span></p>
+                        <div class="g-card-actions"><button type="button" class="ed-btn is-primary" data-backfill-run>Run backfill</button></div>
+                    </section>
+
+                    <section class="g-card g-col-7">
+                        <div class="g-card-head"><div><h2>WhatsApp webhook</h2><p>Paste these into Meta when connecting the WhatsApp Business number</p></div></div>
+                        <dl class="g-kv g-hook">
+                            <div><dt>Callback URL</dt><dd><code><?php echo htmlspecialchars($whatsappWebhookUrl, ENT_QUOTES, 'UTF-8'); ?></code></dd><dd><button type="button" class="g-copy-btn is-small" data-copy-value="<?php echo htmlspecialchars($whatsappWebhookUrl, ENT_QUOTES, 'UTF-8'); ?>">Copy</button></dd></div>
+                            <div><dt>Config file</dt><dd><code><?php echo htmlspecialchars($configPath, ENT_QUOTES, 'UTF-8'); ?></code></dd><dd><button type="button" class="g-copy-btn is-small" data-copy-value="<?php echo htmlspecialchars($configPath, ENT_QUOTES, 'UTF-8'); ?>">Copy</button></dd></div>
+                            <div><dt>Config keys</dt><dd><code>whatsapp_verify_token · whatsapp_app_secret · conversion_webhook_secret</code></dd><dd></dd></div>
+                            <div><dt>Fallback webhook</dt><dd><code><?php echo htmlspecialchars($conversionWebhookUrl, ENT_QUOTES, 'UTF-8'); ?></code></dd><dd><button type="button" class="g-copy-btn is-small" data-copy-value="<?php echo htmlspecialchars($conversionWebhookUrl, ENT_QUOTES, 'UTF-8'); ?>">Copy</button></dd></div>
+                        </dl>
+                    </section>
+
+                    <section class="g-table-card g-col-12">
+                        <div class="g-table-head">
+                            <div><h2>Known ingest and proxy APIs</h2><p>Ingest base <?php echo htmlspecialchars($ingestBaseLabel, ENT_QUOTES, 'UTF-8'); ?> from config · tokens are never shown · also watched by API health</p></div>
+                            <span class="g-grow"></span>
+                            <label class="g-search is-220"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input type="search" placeholder="Area, path or field" aria-label="Area, path or field" data-api-filter></label>
+                        </div>
+                        <div class="g-table-scroll g-api-scroll">
                             <table class="g-table is-stack g-api-table">
-                                <thead><tr><th scope="col">Area</th><th scope="col">Method</th><th scope="col">Endpoint</th><th scope="col">What it is for</th><th scope="col">Fields used</th></tr></thead>
+                                <thead><tr><th scope="col" class="g-w-118">Area</th><th scope="col" class="g-w-70">Method</th><th scope="col" class="g-w-300">Path</th><th scope="col">What it is for</th><th scope="col">Fields used</th></tr></thead>
                                 <tbody data-api-rows>
                                     <?php foreach ($apiDocs as $apiDoc): ?>
                                     <tr>
                                         <td><strong><?php echo htmlspecialchars($apiDoc[0], ENT_QUOTES, 'UTF-8'); ?></strong></td>
-                                        <td class="g-cell-muted g-cell-mono"><?php echo htmlspecialchars($apiDoc[1], ENT_QUOTES, 'UTF-8'); ?></td>
-                                        <td><code class="g-wrap-code"><?php echo htmlspecialchars($apiDoc[2], ENT_QUOTES, 'UTF-8'); ?></code></td>
+                                        <td class="g-cell-muted"><?php echo htmlspecialchars($apiDoc[1], ENT_QUOTES, 'UTF-8'); ?></td>
+                                        <td class="g-cell-mono g-wrap-code"><?php echo htmlspecialchars($apiDoc[2], ENT_QUOTES, 'UTF-8'); ?></td>
                                         <td><?php echo htmlspecialchars($apiDoc[3], ENT_QUOTES, 'UTF-8'); ?></td>
-                                        <td class="g-cell-fields"><?php echo htmlspecialchars($apiDoc[4], ENT_QUOTES, 'UTF-8'); ?></td>
+                                        <td class="g-cell-mono g-cell-muted g-cell-fields"><?php echo htmlspecialchars($apiDoc[4], ENT_QUOTES, 'UTF-8'); ?></td>
                                     </tr>
                                     <?php endforeach; ?>
                                     <tr class="g-empty-row" data-api-empty hidden><td colspan="5"><div class="g-table-empty"><strong>No APIs match</strong><span>Try an area, a path or a field name.</span></div></td></tr>
@@ -116,70 +114,51 @@ $apiDocs = [
                         <div class="g-table-foot"><span><?php echo count($apiDocs); ?> endpoints · the ingest service has no OpenAPI listing, so this list comes from config and code</span></div>
                     </section>
 
-                    <section class="g-table-card">
+                    <section class="g-table-card g-col-12">
                         <div class="g-table-head">
                             <div><h2>Overview formulas and sources</h2><p>From the sales audit block, so formula changes apply to stored orders without a new backfill</p></div>
-                            <span class="g-grow"></span>
-                            <span class="g-caption" data-calculation-audit-status>Loading audit</span>
                         </div>
                         <div class="g-table-scroll">
                             <table class="g-table is-stack g-audit-table">
-                                <thead><tr><th scope="col">Metric</th><th scope="col">Now</th><th scope="col">Meaning</th><th scope="col">Formula</th><th scope="col">Source fields</th></tr></thead>
+                                <thead><tr><th scope="col" class="g-w-150">Metric</th><th scope="col">Meaning</th><th scope="col" class="g-w-290">Formula</th><th scope="col" class="g-w-200">Source</th><th scope="col" class="is-num g-w-110">Now</th></tr></thead>
                                 <tbody data-calculation-audit-metrics>
                                     <tr class="g-skel-row"><td colspan="5"><span class="ed-skel"></span></td></tr>
                                     <tr class="g-skel-row"><td colspan="5"><span class="ed-skel"></span></td></tr>
                                 </tbody>
                             </table>
                         </div>
-                        <details class="g-details">
-                            <summary>Field provenance, raw integrity and API calls</summary>
-                            <div class="g-details-grid">
-                                <div class="admin-note-stack g-notes" data-financial-source-audit><div class="admin-note-card"><strong>JSON field provenance</strong><span>Loading marketplace revenue source paths.</span></div></div>
-                                <div class="admin-note-stack g-notes" data-raw-integrity-audit><div class="admin-note-card"><strong>Raw integrity</strong><span>Loading raw JSON recompute deltas.</span></div></div>
-                                <div class="admin-note-stack g-notes" data-calculation-audit-apis><div class="admin-note-card"><strong>Revenue source</strong><span>Seller-received money comes from API Ingest stored order facts and marketplace rollups, not customer-paid gross revenue.</span></div></div>
-                            </div>
-                            <p class="g-caption">Returned by <code>../api/sales/?year=<?php echo htmlspecialchars($dashboardPrefetchYear, ENT_QUOTES, 'UTF-8'); ?>&amp;refresh=1&amp;audit=1</code>.</p>
-                        </details>
+                        <div class="g-table-foot"><span data-calculation-audit-status>Loading audit</span></div>
                     </section>
 
-                    <div class="ed-row ed-row-2">
-                        <section class="g-card">
-                            <div class="g-card-head"><div><h2>Order code format</h2><p>Keep the code on the first line so it still matches when customers add text below</p></div></div>
-                            <div class="g-code-parts">
-                                <div><span>Source</span><strong>FB YT TK IG</strong></div>
-                                <div><span>Product</span><strong>JGB JGJ</strong></div>
-                                <div><span>Pack</span><strong>15 30 60</strong></div>
-                                <div><span>Flavour</span><strong>OR KL VA GU</strong></div>
-                            </div>
-                            <dl class="g-kv is-compact">
-                                <div><dt>Pattern</dt><dd><code>(FB|YT|TK|IG)(JGB|JGJ)(15|30|60)(OR|KL|VA|GU)</code></dd></div>
-                                <div><dt>Example</dt><dd><code class="g-strong-code">YTJGB30GU</code></dd></div>
-                            </dl>
-                        </section>
+                    <section class="g-card g-col-5">
+                        <div class="g-card-head"><div><h2>Order code format</h2><p>Keep the code on the first line so it still matches when customers add text below</p></div></div>
+                        <div class="g-code-parts">
+                            <div><span>Source</span><strong>YT</strong><small>FB YT TK IG</small></div>
+                            <div><span>Product</span><strong>JGB</strong><small>JGB JGJ</small></div>
+                            <div><span>Pack</span><strong>30</strong><small>15 30 60</small></div>
+                            <div><span>Flavour</span><strong>GU</strong><small>OR KL VA GU</small></div>
+                        </div>
+                        <div class="g-code-example">Example<b>YTJGB30GU</b></div>
+                    </section>
 
-                        <section class="g-card">
-                            <div class="g-card-head"><div><h2>Test a WhatsApp message</h2><p>Check the parser before connecting Meta</p></div></div>
-                            <div class="g-parser">
-                                <label class="g-field"><span class="ed-sr">Incoming WhatsApp text</span><textarea id="message-test-input" class="admin-sandbox-textarea" spellcheck="false" rows="6">YTJGB30GU
-
+                    <section class="g-card g-col-7">
+                        <div class="g-card-head"><div><h2>Test a WhatsApp message</h2><p>Check the parser before connecting Meta</p></div></div>
+                        <div class="g-parser">
+                            <label class="g-field"><span class="ed-sr">Incoming WhatsApp text</span><textarea id="message-test-input" class="admin-sandbox-textarea" spellcheck="false" rows="5">YTJGB30GU
 Halo Admin Jenang Gemi, saya ingin order Jenang Gemi Bubur.
 Rasa yang dipilih: Gula Aren
 Paket yang dipilih: 30 Sachet</textarea></label>
-                                <div class="admin-note-stack g-notes" data-parser-output>
-                                    <div class="admin-note-card"><strong>Status</strong><span>Waiting for a test message.</span></div>
-                                </div>
-                            </div>
-                            <div class="g-card-actions">
-                                <button type="button" class="ed-btn is-primary" data-parser-run>Test parser</button>
-                                <button type="button" class="ed-btn" data-parser-fill>Load example</button>
-                            </div>
-                        </section>
-                    </div>
+                            <div class="g-parse-result" data-parser-output role="status" aria-live="polite"><strong><i aria-hidden="true"></i>Waiting for a test</strong></div>
+                        </div>
+                        <div class="g-card-actions">
+                            <button type="button" class="ed-btn is-primary" data-parser-run>Test parser</button>
+                            <button type="button" class="ed-btn" data-parser-fill>Load example</button>
+                        </div>
+                    </section>
                 </main>
             </div>
         </div>
     </div>
-    <div class="g-toast" data-copy-toast role="status" aria-live="polite" hidden></div>
     <?php render_admin_notification_drawer(); ?>
     <?php render_admin_chrome_script(); ?>
     <script>
@@ -193,237 +172,130 @@ Paket yang dipilih: 30 Sachet</textarea></label>
         })();
 
         (() => {
+            const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[char]));
+            const zone = { timeZone: 'Asia/Jakarta' };
+            const clock = (date) => new Intl.DateTimeFormat('en-GB', { ...zone, hour: '2-digit', minute: '2-digit', hour12: false }).format(date).replace(':', '.');
+
+            /* ---------- 24/7 sync strip and the formulas table, from the sales audit block ---------- */
             const status = document.querySelector('[data-calculation-audit-status]');
             const metricsBody = document.querySelector('[data-calculation-audit-metrics]');
-            const apiList = document.querySelector('[data-calculation-audit-apis]');
             const syncStatusNode = document.querySelector('[data-marketplace-sync-status]');
-            const sourceAuditNode = document.querySelector('[data-financial-source-audit]');
-            const rawIntegrityNode = document.querySelector('[data-raw-integrity-audit]');
-            if (!status || !metricsBody || !apiList || !syncStatusNode || !sourceAuditNode || !rawIntegrityNode) return;
+            const METRIC_NAMES = { revenue: 'Revenue', gross_revenue: 'Gross revenue', net_revenue: 'Net seller revenue', orders: 'Orders', items: 'Items', average_order_value: 'Average order', marketplace_fees: 'Marketplace fees', cogs: 'Cost of goods', gross_profit: 'Gross profit' };
+            const MONEY = ['revenue', 'net_revenue', 'gross_revenue', 'marketplace_fees', 'cogs', 'gross_profit', 'average_order_value'];
+            // Compact Rupiah from Rp 1M (Rp 612.4M), full below it (Rp 25.392); counts in id-ID (24.118).
+            const metricValue = (key, value) => {
+                const n = Number(value || 0);
+                if (!MONEY.includes(key)) return n.toLocaleString('id-ID');
+                const abs = Math.abs(n);
+                if (abs >= 1e9) return `Rp ${(n / 1e9).toFixed(abs >= 1e11 ? 0 : 1)}B`;
+                if (abs >= 1e6) return `Rp ${(n / 1e6).toFixed(abs >= 1e8 ? 0 : 1)}M`;
+                return `Rp ${Math.round(n).toLocaleString('id-ID')}`;
+            };
+            if (status && metricsBody && syncStatusNode) {
+                window.fetch('../api/sales/?year=<?php echo urlencode($dashboardPrefetchYear); ?>&refresh=1&audit=1', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+                    .then((response) => response.json())
+                    .then((data) => {
+                        const calculations = data && typeof data === 'object' ? data.calculations || {} : {};
+                        const metrics = calculations.metrics || {};
+                        const currentValues = calculations.current_values || {};
+                        const sync = data && typeof data === 'object' && data.sync_status ? data.sync_status : {};
+                        const accounts = Array.isArray(sync.accounts) ? sync.accounts : [];
+                        const stored = accounts.reduce((sum, account) => sum + Number(account.stored || 0), 0);
+                        const failing = accounts.filter((account) => !account.ok && !account.skipped);
+                        // finished_at arrives as ISO 8601 (often UTC, "+00:00"); show the Jakarta wall time.
+                        const finishedDate = /[zZ]|[+-]\d\d:?\d\d$/.test(String(sync.finished_at || '')) ? new Date(sync.finished_at) : null;
+                        const finished = finishedDate && !Number.isNaN(finishedDate.getTime())
+                            ? new Intl.DateTimeFormat('en-GB', { ...zone, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(finishedDate)
+                            : (String(sync.finished_at || '').match(/\d{2}:\d{2}:\d{2}/)?.[0] || '–');
+                        const chip = (key, value) => `<span class="g-sync-chip">${escapeHtml(key)}<b>${escapeHtml(value)}</b></span>`;
+                        const healthy = Boolean(sync.ok) && !failing.length;
+                        syncStatusNode.innerHTML = `
+                            <span class="g-sync-state${healthy ? '' : ' is-bad'}"><i aria-hidden="true"></i>${healthy ? '24/7 sync is running' : '24/7 sync needs attention'}</span>
+                            <span class="g-sync-note">${escapeHtml(sync.message || 'No sync status returned.')}${accounts.length ? ` · ${accounts.length} account${accounts.length === 1 ? '' : 's'}` : ''}${stored ? ` · ${stored.toLocaleString('id-ID')} orders stored` : ''}${failing.length ? ` · <span class="is-bad-text">${failing.map((account) => escapeHtml(account.account_key || account.platform)).join(', ')} failed</span>` : ''}</span>
+                            <span class="g-sync-chips">${chip('mode', sync.mode || '–')}${chip('finished_at', finished)}${chip('age', sync.age_seconds === undefined || sync.age_seconds === null ? '–' : `${Number(sync.age_seconds).toLocaleString('id-ID')} s`)}</span>`;
+                        const rows = Object.entries(metrics).map(([key, metric]) => `
+                            <tr>
+                                <td><strong>${escapeHtml(METRIC_NAMES[key] || key.replace(/_/g, ' '))}</strong></td>
+                                <td>${escapeHtml(metric.definition || '')}</td>
+                                <td class="g-cell-mono">${escapeHtml(currentValues[key]?.formula || metric.formula || '')}</td>
+                                <td class="g-cell-mono g-cell-muted g-wrap-code">${escapeHtml((metric.dashboard_json_paths || metric.field_precedence || []).join(', '))}</td>
+                                <td class="is-num" data-label="Now">${escapeHtml(metricValue(key, currentValues[key]?.value || 0))}</td>
+                            </tr>`).join('');
+                        metricsBody.innerHTML = rows || '<tr class="g-empty-row"><td colspan="5"><div class="g-table-empty"><strong>No formulas returned</strong><span>The sales audit block came back empty.</span></div></td></tr>';
+                        const generated = calculations.generated_at ? new Date(String(calculations.generated_at).replace(' ', 'T') + (/[zZ]|[+-]\d\d:?\d\d$/.test(calculations.generated_at) ? '' : '+07:00')) : new Date();
+                        status.textContent = `Audit loaded ${Number.isNaN(generated.getTime()) ? clock(new Date()) : clock(generated)} WIB`;
+                    })
+                    .catch((error) => {
+                        status.textContent = 'Audit unavailable';
+                        syncStatusNode.innerHTML = '<span class="g-sync-state is-bad"><i aria-hidden="true"></i>24/7 sync status unavailable</span>';
+                        metricsBody.innerHTML = `<tr class="g-empty-row"><td colspan="5"><div class="g-table-empty is-error"><strong>The audit could not load</strong><span>${escapeHtml(error.message || 'Unable to load calculation audit.')}</span></div></td></tr>`;
+                    });
+            }
 
-            const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
-                '&': '&amp;',
-                '<': '&lt;',
-                '>': '&gt;',
-                '"': '&quot;',
-                "'": '&#039;'
-            }[char]));
-            const listFields = (fields) => Array.isArray(fields) ? fields.map((field) => `<code>${escapeHtml(field)}</code>`).join(' ') : '';
-
-            window.fetch('../api/sales/?year=<?php echo urlencode($dashboardPrefetchYear); ?>&refresh=1&audit=1', {
-                credentials: 'same-origin',
-                headers: { Accept: 'application/json' }
-            })
-                .then((response) => response.json())
-                .then((data) => {
-                    const calculations = data && typeof data === 'object' ? data.calculations || {} : {};
-                    const metrics = calculations.metrics || {};
-                    const currentValues = calculations.current_values || {};
-                    const apiCalls = Array.isArray(calculations.upstream_api_calls) ? calculations.upstream_api_calls : [];
-                    const financialSources = Array.isArray(calculations.financial_source_summary) ? calculations.financial_source_summary : [];
-                    const rawIntegrity = calculations.raw_integrity && typeof calculations.raw_integrity === 'object' ? calculations.raw_integrity : {};
-                    const syncStatus = data && typeof data === 'object' && data.sync_status ? data.sync_status : {};
-                    const formatIdr = (value) => `Rp${Number(value || 0).toLocaleString('id-ID')}`;
-                    const formatMetricValue = (key, value) => ['revenue', 'net_revenue', 'gross_revenue', 'marketplace_fees', 'cogs', 'gross_profit', 'average_order_value'].includes(key)
-                        ? formatIdr(value)
-                        : Number(value || 0).toLocaleString('id-ID');
-                    const componentsFor = (key) => {
-                        const row = currentValues[key] || {};
-                        const components = Array.isArray(row.components) ? row.components : [];
-                        return components.map((component) => `<span class="admin-code-block">${escapeHtml(component.path || '')}: ${escapeHtml(formatMetricValue(key, component.value || 0))}</span>`).join(' ');
-                    };
-                    const metricRows = Object.entries(metrics).map(([key, metric]) => `
-                        <tr>
-                            <td><strong>${escapeHtml(key.replace(/_/g, ' '))}</strong></td>
-                            <td>${escapeHtml(formatMetricValue(key, currentValues[key]?.value || 0))}</td>
-                            <td>${escapeHtml(metric.definition || '')}</td>
-                            <td>${escapeHtml(currentValues[key]?.formula || metric.formula || '')}</td>
-                            <td>${componentsFor(key) || listFields(metric.dashboard_json_paths || metric.field_precedence || [])}</td>
-                        </tr>
-                    `).join('');
-                    metricsBody.innerHTML = metricRows || '<tr><td colspan="5" class="admin-empty">No calculation metadata returned.</td></tr>';
-                    apiList.innerHTML = apiCalls.map((api) => `
-                        <div class="admin-note-card">
-                            <strong>${escapeHtml(api.name || api.endpoint || 'API call')}</strong>
-                            <span><span class="admin-code-block">${escapeHtml(api.method || 'GET')} ${escapeHtml(api.endpoint || '')}</span> ${escapeHtml(api.used_for || '')}</span>
-                            <span>${listFields(api.json_paths || [])}</span>
-                        </div>
-                    `).join('') || '<div class="admin-note-card"><strong>API calls</strong><span>No API call metadata returned.</span></div>';
-                    syncStatusNode.innerHTML = `
-                        <div class="admin-note-card">
-                            <strong>24/7 Sync</strong>
-                            <span>${syncStatus.ok ? 'Fresh' : 'Needs attention'} • ${escapeHtml(syncStatus.message || 'No sync status returned.')}</span>
-                            <span><span class="admin-code-block">mode: ${escapeHtml(syncStatus.mode || '-')}</span> <span class="admin-code-block">finished_at: ${escapeHtml(syncStatus.finished_at || '-')}</span> <span class="admin-code-block">age_seconds: ${escapeHtml(syncStatus.age_seconds ?? '-')}</span></span>
-                        </div>
-                        ${(Array.isArray(syncStatus.accounts) ? syncStatus.accounts : []).map((account) => `
-                            <div class="admin-note-card">
-                                <strong>${escapeHtml(account.platform || 'marketplace')} • ${escapeHtml(account.account_key || 'account')}</strong>
-                                <span>${account.skipped
-                                    ? `Skipped • ${escapeHtml(account.reason || 'Not configured.')}`
-                                    : account.ok
-                                        ? `Synced • ${escapeHtml(Number(account.fetched || 0).toLocaleString('id-ID'))} fetched • ${escapeHtml(Number(account.stored || 0).toLocaleString('id-ID'))} stored`
-                                        : `Action required • ${escapeHtml(account.error || 'Marketplace sync failed.')}`}</span>
-                            </div>
-                        `).join('')}
-                    `;
-                    sourceAuditNode.innerHTML = financialSources.slice(0, 18).map((source) => `
-                        <div class="admin-note-card">
-                            <strong>${escapeHtml(source.metric || 'metric')} • ${escapeHtml(source.platform || 'platform')} / ${escapeHtml(source.account_key || 'account')}</strong>
-                            <span><span class="admin-code-block">${escapeHtml(source.path || 'missing')}</span> ${escapeHtml(source.source || '')}</span>
-                            <span>${escapeHtml(Number(source.orders || 0).toLocaleString('id-ID'))} orders • ${escapeHtml(formatMetricValue(source.metric || '', source.value || 0))}</span>
-                        </div>
-                    `).join('') || '<div class="admin-note-card"><strong>JSON Field Provenance</strong><span>No financial source rows returned yet. Run /sales/recalculate or wait for the next sync to populate raw-order provenance.</span></div>';
-                    rawIntegrityNode.innerHTML = Object.entries(rawIntegrity).map(([metric, row]) => `
-                        <div class="admin-note-card">
-                            <strong>${escapeHtml(metric.replace(/_/g, ' '))}</strong>
-                            <span><span class="admin-code-block">rollup: ${escapeHtml(formatMetricValue(metric, row.rollup_value || 0))}</span> <span class="admin-code-block">raw: ${escapeHtml(formatMetricValue(metric, row.raw_recomputed_value || 0))}</span> <span class="admin-code-block">delta: ${escapeHtml(formatMetricValue(metric, row.delta || 0))}</span></span>
-                        </div>
-                    `).join('') || '<div class="admin-note-card"><strong>Raw Integrity</strong><span>No raw integrity rows returned.</span></div>';
-                    status.textContent = calculations.generated_at ? `Generated ${calculations.generated_at}` : 'Audit loaded';
-                })
-                .catch((error) => {
-                    status.textContent = 'Audit unavailable';
-                    metricsBody.innerHTML = `<tr><td colspan="5" class="admin-empty">${escapeHtml(error.message || 'Unable to load calculation audit.')}</td></tr>`;
-                });
-        })();
-
-        (() => {
+            /* ---------- backfill: date fields read "01 Nov 2026" and open the native picker ---------- */
             const startDate = document.querySelector('[data-backfill-start-date]');
             const endDate = document.querySelector('[data-backfill-end-date]');
             const backfillButton = document.querySelector('[data-backfill-run]');
             const backfillStatus = document.querySelector('[data-backfill-status]');
             const backfillOutput = document.querySelector('[data-backfill-output]');
-            const formatDate = (date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(date);
+            const backfillProgress = document.querySelector('[data-backfill-progress]');
+            const isoDay = (date) => new Intl.DateTimeFormat('en-CA', zone).format(date);
+            const showDate = (input) => {
+                const text = input.closest('.g-date-field')?.querySelector('[data-date-text]');
+                if (!text) return;
+                const date = input.value ? new Date(`${input.value}T00:00:00Z`) : null;
+                text.textContent = date ? new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(date).replace('Sept', 'Sep') : 'Pick a date';
+            };
+            [startDate, endDate].forEach((input) => {
+                if (!input) return;
+                input.addEventListener('change', () => showDate(input));
+                input.addEventListener('click', () => { try { input.showPicker?.(); } catch (_) { /* older browsers open their own picker */ } });
+            });
+            const setNote = (html, tone = '') => {
+                backfillOutput.className = `g-info-note${tone ? ` ${tone}` : ''}`;
+                backfillOutput.querySelector('span').innerHTML = html;
+            };
             if (startDate && endDate && backfillButton && backfillStatus && backfillOutput) {
                 const today = new Date();
-                const yesterday = new Date(today);
-                yesterday.setDate(today.getDate() - 1);
-                if (!startDate.value) startDate.value = formatDate(yesterday);
-                if (!endDate.value) endDate.value = formatDate(today);
-
-                const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
-                    '&': '&amp;',
-                    '<': '&lt;',
-                    '>': '&gt;',
-                    '"': '&quot;',
-                    "'": '&#039;'
-                }[char]));
-
+                if (!startDate.value) startDate.value = isoDay(new Date(today.getTime() - 864e5));
+                if (!endDate.value) endDate.value = isoDay(today);
+                showDate(startDate);
+                showDate(endDate);
                 backfillButton.addEventListener('click', async () => {
-                    const payload = {
-                        start_date: startDate.value,
-                        end_date: endDate.value
-                    };
                     backfillButton.disabled = true;
+                    backfillButton.textContent = 'Running…';
                     backfillStatus.textContent = 'Running';
-                    backfillOutput.innerHTML = '<div class="admin-note-card"><strong>Status</strong><span>Backfill is running. Shopee escrow detail can take a while.</span></div>';
-
+                    backfillStatus.className = 'is-warn-text';
+                    if (backfillProgress) backfillProgress.hidden = false;
                     try {
-                        const response = await fetch('../api/orders/', {
-                            method: 'POST',
-                            credentials: 'same-origin',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify(payload)
-                        });
+                        const response = await fetch('../api/orders/', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ start_date: startDate.value, end_date: endDate.value }) });
                         const data = await response.json();
-                        if (!response.ok || data.ok === false) {
-                            throw new Error(data.message || data.error || 'Backfill failed.');
-                        }
+                        if (!response.ok || data.ok === false) throw new Error(data.message || data.error || 'Backfill failed.');
                         const orders = Array.isArray(data.orders) ? data.orders : [];
                         backfillStatus.textContent = 'Complete';
-                        backfillOutput.innerHTML = `
-                            <div class="admin-note-card">
-                                <strong>Backfilled</strong>
-                                <span>${orders.length} order item rows from ${escapeHtml(data.start_date)} to ${escapeHtml(data.end_date)}.</span>
-                            </div>
-                            <div class="admin-note-card">
-                                <strong>Next</strong>
-                                <span>Open the Executive Dashboard Orders page to inspect revenue, COGS, and FIFO PO allocations.</span>
-                            </div>
-                        `;
+                        backfillStatus.className = 'is-good-text';
+                        setNote(`Backfilled ${orders.length.toLocaleString('id-ID')} order item rows from ${escapeHtml(data.start_date)} to ${escapeHtml(data.end_date)}. Open All orders to check revenue, cost of goods and FIFO allocations.`);
                     } catch (error) {
                         backfillStatus.textContent = 'Failed';
-                        backfillOutput.innerHTML = `
-                            <div class="admin-note-card">
-                                <strong>Error</strong>
-                                <span>${escapeHtml(error.message || 'Backfill failed.')}</span>
-                            </div>
-                        `;
+                        backfillStatus.className = 'is-bad-text';
+                        setNote(escapeHtml(error.message || 'Backfill failed.'), 'is-error');
                     } finally {
                         backfillButton.disabled = false;
+                        backfillButton.textContent = 'Run backfill';
+                        if (backfillProgress) backfillProgress.hidden = true;
                     }
                 });
             }
-        })();
 
-        (() => {
-            const textarea = document.getElementById('message-test-input');
-            const output = document.querySelector('[data-parser-output]');
-            const runButton = document.querySelector('[data-parser-run]');
-            const fillButton = document.querySelector('[data-parser-fill]');
-            if (!textarea || !output || !runButton || !fillButton) return;
-
-            const exampleMessage = `YTJGB30GU
-
-Halo Admin Jenang Gemi, saya ingin order Jenang Gemi Bubur.
-Rasa yang dipilih: Gula Aren
-Paket yang dipilih: 30 Sachet`;
-
-            const maps = {
-                source: { FB: 'Facebook', YT: 'YouTube', TK: 'TikTok', IG: 'Instagram' },
-                product: { JGB: 'Jenang Gemi Bubur', JGJ: 'Jenang Gemi Jamu' },
-                flavor: { OR: 'Original', KL: 'Klepon', VA: 'Vanilla', GU: 'Gula Aren' }
-            };
-
-            const render = (html) => {
-                output.innerHTML = html;
-            };
-
-            const testParser = () => {
-                const text = textarea.value.trim();
-                const match = text.match(/\b(FB|YT|TK|IG)(JGB|JGJ)(15|30|60)(OR|KL|VA|GU)\b/i);
-
-                if (!match) {
-                    render(`
-                        <div class="admin-note-card">
-                            <strong>Status</strong>
-                            <span>Code not found. The webhook would ignore this message until one of the expected order codes appears inside it.</span>
-                        </div>
-                    `);
-                    return;
-                }
-
-                const sourceCode = match[1].toUpperCase();
-                const productCode = match[2].toUpperCase();
-                const packSize = match[3];
-                const flavorCode = match[4].toUpperCase();
-                const orderCode = match[0].toUpperCase();
-
-                render(`
-                    <div class="admin-note-card">
-                        <strong>Status</strong>
-                        <span>Matched successfully. This message would be stored as a real conversion.</span>
-                    </div>
-                    <div class="admin-note-card">
-                        <strong>Order code</strong>
-                        <span class="admin-code-block">${orderCode}</span>
-                    </div>
-                    <div class="admin-note-card">
-                        <strong>Decoded</strong>
-                        <span>${maps.source[sourceCode]} • ${maps.product[productCode]} • ${packSize} Sachet • ${maps.flavor[flavorCode]}</span>
-                    </div>
-                `);
-            };
-
-            runButton.addEventListener('click', testParser);
+            /* ---------- copy buttons: the label says Copied for a moment ---------- */
             document.querySelectorAll('[data-copy-value]').forEach((button) => button.addEventListener('click', async () => {
-                const toast = document.querySelector('[data-copy-toast]');
-                try { await navigator.clipboard.writeText(button.dataset.copyValue || ''); toast.textContent = 'Copied'; toast.classList.remove('is-error'); }
-                catch (_error) { toast.textContent = 'Copy is not available in this browser'; toast.classList.add('is-error'); }
-                toast.hidden = false;
-                clearTimeout(toast.hideTimer);
-                toast.hideTimer = setTimeout(() => { toast.hidden = true; }, 1800);
+                try { await navigator.clipboard.writeText(button.dataset.copyValue || ''); button.textContent = 'Copied'; }
+                catch (_error) { button.textContent = 'Copy failed'; }
+                clearTimeout(button.resetTimer);
+                button.resetTimer = setTimeout(() => { button.textContent = 'Copy'; }, 1600);
             }));
+
+            /* ---------- API filter ---------- */
             const apiFilter = document.querySelector('[data-api-filter]');
             apiFilter?.addEventListener('input', () => {
                 const term = apiFilter.value.trim().toLowerCase();
@@ -433,12 +305,42 @@ Paket yang dipilih: 30 Sachet`;
                     row.hidden = !match;
                     if (match) shown += 1;
                 });
-                document.querySelector('[data-api-empty]').hidden = shown > 0;
+                const empty = document.querySelector('[data-api-empty]');
+                empty.hidden = shown > 0;
+                empty.querySelector('strong').textContent = `Nothing matches “${apiFilter.value.trim()}”`;
             });
-            fillButton.addEventListener('click', () => {
-                textarea.value = exampleMessage;
-                testParser();
-            });
+
+            /* ---------- WhatsApp parser ---------- */
+            const textarea = document.getElementById('message-test-input');
+            const output = document.querySelector('[data-parser-output]');
+            const runButton = document.querySelector('[data-parser-run]');
+            const fillButton = document.querySelector('[data-parser-fill]');
+            if (!textarea || !output || !runButton || !fillButton) return;
+            const exampleMessage = `YTJGB30GU
+Halo Admin Jenang Gemi, saya ingin order Jenang Gemi Bubur.
+Rasa yang dipilih: Gula Aren
+Paket yang dipilih: 30 Sachet`;
+            const maps = {
+                source: { FB: 'Facebook', YT: 'YouTube', TK: 'TikTok', IG: 'Instagram' },
+                product: { JGB: 'Jenang Gemi Bubur', JGJ: 'Jenang Gemi Jamu' },
+                flavor: { OR: 'Original', KL: 'Klepon', VA: 'Vanilla', GU: 'Gula Aren' }
+            };
+            const testParser = () => {
+                const match = textarea.value.trim().match(/\b(FB|YT|TK|IG)(JGB|JGJ)(15|30|60)(OR|KL|VA|GU)\b/i);
+                if (!match) {
+                    output.className = 'g-parse-result is-bad';
+                    output.innerHTML = '<strong><i aria-hidden="true"></i>No order code found</strong><span>The webhook would ignore this message until one of the order codes appears in it.</span>';
+                    return;
+                }
+                const code = match[0].toUpperCase();
+                const row = (key, value) => `<span class="g-parse-row">${key}<b>${escapeHtml(value)}</b></span>`;
+                output.className = 'g-parse-result is-good';
+                output.innerHTML = `<strong><i aria-hidden="true"></i>Matched ${escapeHtml(code)}</strong>${row('Source', maps.source[match[1].toUpperCase()])}${row('Product', maps.product[match[2].toUpperCase()])}${row('Pack', `${match[3]} sachets`)}${row('Flavour', maps.flavor[match[4].toUpperCase()])}`;
+            };
+            runButton.addEventListener('click', testParser);
+            textarea.addEventListener('input', () => { output.className = 'g-parse-result'; output.innerHTML = '<strong><i aria-hidden="true"></i>Waiting for a test</strong>'; });
+            fillButton.addEventListener('click', () => { textarea.value = exampleMessage; testParser(); });
+            testParser();
         })();
     </script>
 </body>

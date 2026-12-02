@@ -80,4 +80,13 @@ history_expect(false, $receipt['can_archive'], 'Counter receipts cannot archive 
 try { jg_direct_order_invoice_detail($sku, 'COPY'); throw new RuntimeException('Copy accepted'); } catch (InvalidArgumentException $e) {}
 try { $history(channel:'invalid'); throw new RuntimeException('Invalid filter accepted'); } catch (InvalidArgumentException $e) {}
 history_expect($before, [$pdo->query('SELECT total_changes()')->fetchColumn(), $sku->query('SELECT total_changes()')->fetchColumn()], 'History and receipt reads never write to either database');
+// The history tiles: this Jakarta month (dashboard + counter, without archived or cancelled orders), money owed, the queue.
+$overview = jg_direct_order_overview($pdo, $sku, new DateTimeImmutable('2026-09-20 12:00:00', new DateTimeZone('Asia/Jakarta')));
+history_expect(['orders' => 28, 'whatsapp' => 12, 'walk_in' => 16, 'customer_total' => 4205.0, 'start' => '2026-09-01'], $overview['month'], 'Month tiles combine dashboard and counter sales');
+history_expect(['count' => 2, 'amount' => 190.0], $overview['unpaid'], 'Unpaid counts pay-later and legacy empty payments, not paid or canceled ones');
+history_expect(0, $overview['queued'], 'Nothing is queued yet');
+history_expect(0, jg_direct_order_overview($pdo, $sku, new DateTimeImmutable('2026-10-02 08:00:00', new DateTimeZone('Asia/Jakarta')))['month']['orders'], 'A new month starts from zero');
+history_expect(13, jg_direct_order_overview($pdo, null, new DateTimeImmutable('2026-09-20 12:00:00', new DateTimeZone('Asia/Jakarta')))['month']['orders'], 'Without the counter source the tiles count dashboard orders');
+$pdo->exec("UPDATE whatsapp_orders SET status = 'QUEUED' WHERE id IN (8, 2)");
+history_expect(1, jg_direct_order_overview($pdo, $sku)['queued'], 'Queued counts active queued orders only');
 echo "direct-order-history-test: ok\n";

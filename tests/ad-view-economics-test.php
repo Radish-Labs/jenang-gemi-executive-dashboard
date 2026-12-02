@@ -118,6 +118,22 @@ if (($creditAlertAccounts[0]['credit_alert_active'] ?? null) !== true
     throw new RuntimeException('Ad credit alerts must trigger when balance is equal to or below the account threshold.');
 }
 
+// The credit alert status carries today's spend per account (phone ad alert: "out around 15.00").
+$pdo->exec('CREATE TABLE ad_view_credit_alerts (account_key TEXT PRIMARY KEY, alert_threshold REAL NOT NULL)');
+$creditStatus = jgAdViewCreditAlertStatusPayload($pdo, ['accounts' => [
+    ['account_key' => 'zero-shopee', 'balance' => ['total_balance' => 80000], 'metrics' => [
+        ['campaign_id' => '1', 'metric_date' => '2026-12-02', 'expense' => 120000],
+        ['campaign_id' => '2', 'metric_date' => '2026-12-02', 'expense' => 30500.5],
+        ['campaign_id' => '1', 'metric_date' => '2026-12-01', 'expense' => 999999],
+    ]],
+    ['account_key' => 'jenang-gemi-shopee', 'balance' => ['total_balance' => 5000000]],
+]], '2026-12-02');
+$zeroStatus = array_values(array_filter($creditStatus['accounts'], static fn (array $a): bool => $a['account_key'] === 'zero-shopee'))[0] ?? [];
+$jgStatus = array_values(array_filter($creditStatus['accounts'], static fn (array $a): bool => $a['account_key'] === 'jenang-gemi-shopee'))[0] ?? [];
+if (abs(($zeroStatus['spent_today'] ?? -1) - 150500.5) > 0.001 || ($jgStatus['spent_today'] ?? null) !== 0.0 || ($zeroStatus['credit_alert_active'] ?? null) !== true) {
+    throw new RuntimeException('The credit alert status must report today\'s spend per account from the summary metrics.');
+}
+
 $tagMatchedQuantity = $quantities[$costs['JGBUBUR_ORIGINAL_30SACHET']['source_key']] ?? $quantities[$costs['JGBUBUR_ORIGINAL_30SACHET']['sku']] ?? 0;
 $weightedCogs = (($costs['JGBUBUR_ORIGINAL_30SACHET']['cogs'] * $tagMatchedQuantity) + ($costs['SKU-B']['cogs'] * $quantities['SKU-B']))
     / array_sum($quantities);

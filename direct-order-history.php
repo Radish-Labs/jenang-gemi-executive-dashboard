@@ -99,6 +99,48 @@ function jg_direct_order_history(PDO $pdo, ?PDO $skuPdo, int $page, int $perPage
         'filters' => compact('query', 'status', 'archive', 'channel')];
 }
 
+/**
+ * The history page's tiles: this month's direct orders (dashboard and counter, Jakarta month),
+ * money still owed on pay-later orders, and queued orders Store Ops cannot see yet.
+ * Archived records and cancellations stay out; nothing here follows the table filters.
+ */
+function jg_direct_order_overview(PDO $pdo, ?PDO $skuPdo, ?DateTimeImmutable $now = null): array
+{
+    $zone = new DateTimeZone('Asia/Jakarta');
+    $now = ($now ?? new DateTimeImmutable('now'))->setTimezone($zone);
+    $from = $now->modify('first day of this month')->setTime(0, 0)->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+    $month = ['orders' => 0, 'whatsapp' => 0, 'walk_in' => 0, 'customer_total' => 0.0];
+    $stmt = $pdo->prepare("SELECT COALESCE(NULLIF(sales_channel, ''), 'whatsapp') AS channel, COUNT(*) AS orders,
+            COALESCE(SUM(merchandise_total + shipping_cost), 0) AS customer_total
+        FROM whatsapp_orders WHERE archived_at IS NULL AND UPPER(TRIM(status)) <> 'CANCELLED' AND created_at >= :from
+        GROUP BY COALESCE(NULLIF(sales_channel, ''), 'whatsapp')");
+    $stmt->execute([':from' => $from]);
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $channel = $row['channel'] === 'walk_in' ? 'walk_in' : 'whatsapp';
+        $month[$channel] += (int) $row['orders'];
+        $month['orders'] += (int) $row['orders'];
+        $month['customer_total'] += (float) $row['customer_total'];
+    }
+    if ($skuPdo) {
+        $stmt = $skuPdo->prepare("SELECT COUNT(*) AS orders, COALESCE(SUM(total), 0) AS customer_total
+            FROM store_ops_walkin_invoices WHERE invoice_type = 'walk_in' AND created_at >= :from");
+        $stmt->execute([':from' => $from]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+        $month['walk_in'] += (int) ($row['orders'] ?? 0);
+        $month['orders'] += (int) ($row['orders'] ?? 0);
+        $month['customer_total'] += (float) ($row['customer_total'] ?? 0);
+    }
+    $row = $pdo->query("SELECT COUNT(*) AS orders, COALESCE(SUM(merchandise_total + shipping_cost), 0) AS amount
+        FROM whatsapp_orders WHERE archived_at IS NULL AND UPPER(TRIM(status)) <> 'CANCELLED'
+          AND LOWER(TRIM(COALESCE(payment_status, ''))) NOT IN ('paid', 'canceled')")->fetch(PDO::FETCH_ASSOC) ?: [];
+    $queued = (int) $pdo->query("SELECT COUNT(*) FROM whatsapp_orders WHERE archived_at IS NULL AND UPPER(TRIM(status)) = 'QUEUED'")->fetchColumn();
+    return [
+        'month' => $month + ['start' => $now->modify('first day of this month')->format('Y-m-d')],
+        'unpaid' => ['count' => (int) ($row['orders'] ?? 0), 'amount' => (float) ($row['amount'] ?? 0)],
+        'queued' => $queued,
+    ];
+}
+
 function jg_direct_order_invoice(array $row): array
 {
     return [

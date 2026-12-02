@@ -59,7 +59,8 @@ $api = (string) file_get_contents(dirname(__DIR__) . '/api/sku-db/index.php');
 sku_shipping_expect(
     true,
     str_contains($markup, '<input type="text" name="astra_display" readonly>')
-        && str_contains($markup, 'Shipping settings never change ASTRA.')
+        && str_contains($markup, 'data-shipping-sub')
+        && str_contains($script, '`ASTRA ${row.astra} · weight is shared with SKUs on the same ASTRA`')
         && str_contains($script, 'shippingForm.elements.astra_display.value = String(row.astra')
         && !str_contains($script, "shippingForm?.elements.astra?.addEventListener"),
     'Shipping Profile must display the existing ASTRA value without editing it.'

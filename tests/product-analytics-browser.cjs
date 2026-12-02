@@ -85,13 +85,18 @@ const server = http.createServer((req, res) => {
     const errors = []; page.on('pageerror', (error) => errors.push(error.message));
     await page.clock.setFixedTime(new Date(clockTime));
     await page.addInitScript(() => {
-      for (const method of ['setTransform', 'fillText', 'arc']) {
+      // The board draws plain lines (no dot per point), so the series' points are the vertices of
+      // the longest stroked path.
+      for (const method of ['setTransform', 'fillText', 'beginPath', 'moveTo', 'lineTo', 'stroke']) {
         const original = CanvasRenderingContext2D.prototype[method];
         CanvasRenderingContext2D.prototype[method] = function (...args) {
           if (this.canvas.matches('[data-history-chart]')) {
-            if (method === 'setTransform') window.analyticsChartDraw = { labels: [], points: 0 };
-            if (method === 'fillText') window.analyticsChartDraw.labels.push(args[0]);
-            if (method === 'arc') window.analyticsChartDraw.points++;
+            if (method === 'setTransform') window.analyticsChartDraw = { labels: [], points: 0, path: 0 };
+            const draw = window.analyticsChartDraw;
+            if (draw && method === 'fillText') draw.labels.push(args[0]);
+            if (draw && method === 'beginPath') draw.path = 0;
+            if (draw && (method === 'moveTo' || method === 'lineTo')) draw.path++;
+            if (draw && method === 'stroke') draw.points = Math.max(draw.points, draw.path);
           }
           return original.apply(this, args);
         };
@@ -112,7 +117,7 @@ const server = http.createServer((req, res) => {
         await page.waitForFunction(() => window.analyticsChartDraw?.labels.includes('04:00'));
         assert.equal(await page.locator('[data-history-body] tr').count(), 5);
         assert.equal(await page.evaluate(() => window.analyticsChartDraw.points), 5, 'Today must draw an hourly series, not a single daily point');
-        assert.match(await page.locator('#sales-history-title').innerText(), /Hourly/);
+        assert.match(await page.locator('#sales-history-title').innerText(), /by hour/);
         assert.match(await page.locator('[data-history-head]').innerText(), /Hour \(WIB\)/i);
         assert.match(await page.locator('[data-history-body]').innerText(), /00:00/);
         assert.match(await page.locator('[data-forecast-method]').innerText(), /current hour is still in progress/);
@@ -124,11 +129,15 @@ const server = http.createServer((req, res) => {
     assert.equal(await page.locator('[data-kpis]').isVisible(), false);
     assert.equal(lastRequest('syrup').start_date, lastRequest().start_date);
     assert.equal(lastRequest('syrup').end_date, lastRequest().end_date);
-    assert.equal(await page.locator('[data-history-head] th').count(), 5);
-    assert.match(await page.locator('[data-comparison]').innerText(), /Syrup has 6 units more/);
+    // 4.0 board: Side by side (Measure, both selections, Difference) and the four compare KPIs.
+    assert.equal(await page.locator('[data-history-head] th').count(), 4);
+    assert.match(await page.locator('[data-history-body]').innerText(), /Units sold[\s\S]*−6/);
+    assert.match(await page.locator('[data-comparison]').innerText(), /Drops 4x vs Syrup/);
     assert.match(await page.locator('[data-chart-legend]').innerText(), /Drops 4x[\s\S]*Syrup/i);
+    assert.match(await page.locator('[data-compare-pill]').innerText(), /Drops 4x[\s\S]*vs[\s\S]*Syrup · all flavours, all sizes/);
     await page.locator('[data-metric="revenue"]').click();
-    assert.match(await page.locator('[data-comparison]').innerText(), /Rp 360.000 more/);
+    assert.match(await page.locator('[data-history-body]').innerText(), /Seller revenue[\s\S]*−Rp 360\.000/);
+    assert.match(await page.locator('#sales-history-title').innerText(), /Revenue by day/);
     await page.locator('[data-compare-flavor]').selectOption('vanilla'); await ready();
     assert.equal(lastRequest('syrup').dimension, 'flavor');
     assert.equal(await page.locator('[data-compare-volume] option[value="550-ml"]').count(), 0);
@@ -158,8 +167,9 @@ const server = http.createServer((req, res) => {
     failCompare = false; await page.locator('[data-compare-retry]').click(); await ready();
     assert.equal(await page.locator('[data-comparison]').isVisible(), true);
     assert.equal(lastRequest('syrup').grain, 'hour');
-    assert.equal(await page.locator('[data-history-body] tr').count(), 5);
-    assert.match(await page.locator('#sales-history-title').innerText(), /Hourly sales comparison/);
+    assert.equal(await page.locator('[data-history-body] tr').count(), 4);
+    assert.match(await page.locator('[data-history-body]').innerText(), /Best hour/);
+    assert.match(await page.locator('#sales-history-title').innerText(), /by hour/);
     const hourlyDownloadPromise = page.waitForEvent('download'); await page.locator('[data-export]').click();
     const hourlyCsv = fs.readFileSync(await (await hourlyDownloadPromise).path(), 'utf8');
     assert.match(hourlyCsv, /2026-09-24 00:00/); assert.match(hourlyCsv, /2026-09-24 04:00/); assert.doesNotMatch(hourlyCsv, /2026-09-24 05:00/);
@@ -172,7 +182,7 @@ const server = http.createServer((req, res) => {
       await page.setViewportSize({ width: 1280, height: 1000 });
     }
     await page.locator('[data-compare-product]').selectOption('empty'); await ready();
-    assert.match(await page.locator('[data-comparison]').innerText(), /No sales in this period/);
+    assert.match(await page.locator('[data-comparison]').innerText(), /no sales in this period/i);
     assert.doesNotMatch(await page.locator('[data-comparison]').innerText(), /Infinity|NaN/);
     await page.locator('[data-compare-product]').selectOption('drops-4x'); await ready();
     assert.match(await page.locator('[data-compare-message]').innerText(), /Choose a different/);
@@ -186,8 +196,11 @@ const server = http.createServer((req, res) => {
       }
       if (process.env.ANALYTICS_REVIEW_DIR) { fs.mkdirSync(process.env.ANALYTICS_REVIEW_DIR, { recursive: true }); await page.screenshot({ path: path.join(process.env.ANALYTICS_REVIEW_DIR, `compare-${width}.png`), fullPage: true }); }
     }
-    await page.locator('[data-theme-toggle]').click();
+    // The phone shell keeps the colour switch in its menu, so switch it from the desktop top bar.
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    await page.locator('[data-theme-toggle]:visible').first().click();
     assert.equal(await page.locator('html').getAttribute('data-admin-theme'), 'light');
+    await page.setViewportSize({ width: 320, height: 1000 });
     if (process.env.ANALYTICS_REVIEW_DIR) await page.screenshot({ path: path.join(process.env.ANALYTICS_REVIEW_DIR, 'compare-light-320.png'), fullPage: true });
     await page.locator('[data-compare-clear]').click(); await ready();
     assert.equal(await page.locator('[data-comparison]').isVisible(), false);

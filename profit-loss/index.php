@@ -56,23 +56,20 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/accounting.js');
             </header>
 
             <main class="admin-accounting-view fin-page fin-accounting" data-accounting-view>
-                <section class="admin-accounting-command" aria-label="Accounting checks">
-                    <div class="admin-accounting-alert-strip" data-accounting-alerts>
-                        <div class="admin-accounting-alert"><strong>No alerts</strong><span>Checks appear after data loads.</span></div>
-                    </div>
-                    <p class="admin-accounting-status" data-accounting-status role="status">Accounting updated just now</p>
-                </section>
+                <p class="admin-accounting-status fin-sr" data-accounting-status role="status">Accounting updated just now</p>
 
                 <section class="admin-liquidity-overview" aria-labelledby="liquid-assets-title">
                     <header class="admin-liquidity-head">
                         <div>
                             <h2 id="liquid-assets-title" data-accounting-term="liquid_assets">Liquid assets</h2>
-                            <strong data-accounting-kpi="liquid-assets">Rp0</strong>
+                            <strong data-accounting-kpi="liquid-assets">Rp 0</strong>
                             <p>Money we have now plus money already owed to us</p>
                         </div>
                         <div class="admin-liquidity-projected">
-                            <span data-accounting-term="projected_after_bills">Projected after bills</span>
-                            <strong data-accounting-kpi="projected-after-bills">Rp0</strong>
+                            <span data-accounting-term="projected_after_bills">After scheduled bills</span>
+                            <strong data-accounting-kpi="projected-after-bills">Rp 0</strong>
+                            <span class="fin-phone-only" aria-hidden="true">After bills</span>
+                            <strong class="fin-phone-only fin-mono" data-accounting-kpi-short="projected-after-bills" aria-hidden="true">Rp 0</strong>
                         </div>
                     </header>
 
@@ -90,8 +87,8 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/accounting.js');
                             </span>
                             <span class="admin-liquidity-metric-copy">
                                 <span data-accounting-term="available_now">Available now</span>
-                                <strong data-accounting-kpi="available-now">Rp0</strong>
-                                <small>Bank + physical cash <b aria-hidden="true">→</b></small>
+                                <strong data-accounting-kpi="available-now">Rp 0</strong>
+                                <small data-accounting-available-note>Bank and physical cash</small>
                             </span>
                         </button>
                         <button type="button" class="admin-accounting-metric admin-liquidity-metric is-expected" data-accounting-marketplace-open aria-haspopup="dialog" aria-controls="accounting-breakdown">
@@ -100,8 +97,8 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/accounting.js');
                             </span>
                             <span class="admin-liquidity-metric-copy">
                                 <span data-accounting-term="expected">Expected</span>
-                                <strong data-accounting-kpi="expected-total">Rp0</strong>
-                                <small>Wallets + marketplace + unpaid partner bills <b aria-hidden="true">→</b></small>
+                                <strong data-accounting-kpi="expected-total">Rp 0</strong>
+                                <small>Wallets, marketplace and unpaid bills owed to us</small>
                             </span>
                         </button>
                         <button type="button" class="admin-accounting-metric admin-liquidity-metric is-outflow" data-accounting-bills-open="scheduled" aria-haspopup="dialog" aria-controls="accounting-breakdown">
@@ -109,9 +106,9 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/accounting.js');
                                 <svg viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14" rx="2"/><path d="M8 3v5M16 3v5M4 10h16M8 14h3M8 17h6"/></svg>
                             </span>
                             <span class="admin-liquidity-metric-copy">
-                                <span data-accounting-term="scheduled_outflow">Scheduled outflow</span>
-                                <strong data-accounting-kpi="scheduled-outflow-card">Rp0</strong>
-                                <small>Supplier bills + PO balances <b aria-hidden="true">→</b></small>
+                                <span data-accounting-term="scheduled_outflow">Scheduled to go out</span>
+                                <strong data-accounting-kpi="scheduled-outflow-card">Rp 0</strong>
+                                <small>Supplier bills and PO balances</small>
                             </span>
                         </button>
                     </div>
@@ -120,8 +117,8 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/accounting.js');
                 <section class="admin-accounting-workspace">
                     <article class="admin-accounting-panel admin-accounting-entry" id="accounting-entry">
                         <div class="admin-panel-head">
-                            <div><h3 data-accounting-term="daily_entry">Daily entry</h3><p>One line per money movement or bill</p></div>
-                            <span class="admin-panel-meta" data-accounting-form-status>Ready</span>
+                            <div><h3 data-accounting-term="daily_entry">Daily entry</h3><p>One line per <span class="fin-wide-only">money </span>movement<span class="fin-wide-only"> or bill</span></p></div>
+                            <span class="admin-panel-meta fin-sr" data-accounting-form-status role="status">Ready</span>
                         </div>
                         <label class="admin-accounting-mode-picker">
                             <span>What happened?</span>
@@ -134,7 +131,7 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/accounting.js');
                                 <option value="manual_income">Other money received</option>
                             </select>
                         </label>
-                        <div class="admin-accounting-helper" data-accounting-mode-helper>Money already paid from the business.</div>
+                        <div class="admin-accounting-helper fin-sr" data-accounting-mode-helper>Money already paid from the business.</div>
                         <form class="admin-accounting-form" data-accounting-form>
                             <input type="hidden" name="mode" data-accounting-mode-field value="expense_paid">
                             <div class="admin-accounting-warning" data-accounting-marketplace-warning hidden>Marketplace payouts are added automatically when they reach the bank. Do not enter them again.</div>
@@ -165,10 +162,10 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/accounting.js');
                             </div>
                             <label>
                                 <span data-accounting-term="amount">Amount</span>
-                                <input type="text" inputmode="numeric" name="amount" data-accounting-amount placeholder="Rp0" required>
+                                <span class="fin-amount"><b aria-hidden="true">Rp</b><input type="text" inputmode="numeric" name="amount" data-accounting-amount placeholder="0" required></span>
                             </label>
                             <label data-accounting-field="account_id">
-                                <span data-accounting-term="paid_from">Paid From Account</span>
+                                <span data-accounting-term="paid_from">Paid from</span>
                                 <select name="account_id" data-accounting-account-select required></select>
                             </label>
                             <label data-accounting-field="to_account_id" hidden>
@@ -193,7 +190,7 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/accounting.js');
                                 </div>
                             </label>
                             <label data-accounting-field="counterparty">
-                                <span data-accounting-term="vendor_source">Vendor / Source</span>
+                                <span data-accounting-term="vendor_source">Vendor or source</span>
                                 <input type="text" name="counterparty_name" data-accounting-counterparty-input list="accounting-counterparties" placeholder="Search or quick-create" required>
                                 <datalist id="accounting-counterparties" data-accounting-counterparty-options></datalist>
                             </label>
@@ -216,20 +213,28 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/accounting.js');
                                 <span>Transfer Fee</span>
                                 <input type="text" inputmode="numeric" name="transfer_fee_amount" placeholder="Rp0">
                             </label>
+                            <div class="fin-entry-seg admin-accounting-form-wide" data-accounting-seg-field>
+                                <span id="accounting-brand-label" data-accounting-term="brand">Brand</span>
+                                <select name="brand" data-accounting-brand-select hidden tabindex="-1" aria-hidden="true">
+                                    <option>General / Shared</option>
+                                    <option>Jenang Gemi</option>
+                                    <option>ZERO</option>
+                                    <option>ZFit</option>
+                                </select>
+                                <div class="fin-seg" role="radiogroup" aria-labelledby="accounting-brand-label" data-accounting-seg="brand"></div>
+                            </div>
+                            <div class="fin-entry-seg admin-accounting-form-wide" data-accounting-seg-field data-accounting-receipt-detail>
+                                <span id="accounting-receipt-label" data-accounting-term="receipt_status">Receipt</span>
+                                <select name="receipt_status" hidden tabindex="-1" aria-hidden="true">
+                                    <option value="missing">Missing</option>
+                                    <option value="attached">Attached</option>
+                                    <option value="not_required">Not needed</option>
+                                </select>
+                                <div class="fin-seg" role="radiogroup" aria-labelledby="accounting-receipt-label" data-accounting-seg="receipt_status"></div>
+                            </div>
                             <details class="admin-accounting-more admin-accounting-form-wide">
-                                <summary>More details <span data-accounting-more-summary>Brand, channel, receipt, reference, notes</span></summary>
+                                <summary>More details <span data-accounting-more-summary>Channel, proof, reference, notes</span></summary>
                                 <div>
-                                    <label>
-                                        <span data-accounting-term="brand">Brand</span>
-                                        <select name="brand" data-accounting-brand-select>
-                                            <option>General / Shared</option>
-                                            <option>ZERO</option>
-                                            <option>Jenang Gemi</option>
-                                            <option>ZFit</option>
-                                            <option>Superfoods</option>
-                                            <option>Other</option>
-                                        </select>
-                                    </label>
                                     <label>
                                         <span data-accounting-term="channel">Channel</span>
                                         <select name="channel" data-accounting-channel-select>
@@ -269,14 +274,6 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/accounting.js');
                                         <input type="file" name="receipt_files[]" data-accounting-receipt-file accept="application/pdf,image/png,image/jpeg,image/webp" multiple>
                                     </label>
                                     <div class="admin-accounting-receipt-selection" data-accounting-receipt-selection aria-live="polite" hidden></div>
-                                    <label data-accounting-receipt-detail>
-                                        <span data-accounting-term="receipt_status">Receipt Status</span>
-                                        <select name="receipt_status">
-                                            <option value="missing">Missing</option>
-                                            <option value="attached">Attached</option>
-                                            <option value="not_required">Not required</option>
-                                        </select>
-                                    </label>
                                     <label>
                                         <span>Reference No.</span>
                                         <input type="text" name="reference_no" maxlength="160">
@@ -293,31 +290,52 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/accounting.js');
                             </details>
                             <p class="admin-form-error" data-accounting-form-error hidden></p>
                             <div class="admin-accounting-form-actions">
+                                <button type="button" class="admin-ghost-btn fin-entry-receipt-btn" data-accounting-receipt-pick><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"/></svg>Receipt</button>
                                 <button type="reset" class="admin-ghost-btn">Clear</button>
                                 <button type="submit" class="admin-primary-btn" data-accounting-save>Save entry</button>
                             </div>
                         </form>
                     </article>
 
-                    <section class="admin-accounting-panel admin-accounting-panel-wide admin-accounting-ledger" id="accounting-ledger">
-                        <div class="admin-panel-head">
-                            <div><h3 data-accounting-term="activity_ledger">Activity ledger</h3></div>
-                            <span class="admin-panel-meta" data-accounting-ledger-meta>Selected month</span>
+                    <section class="admin-accounting-panel admin-accounting-panel-wide admin-accounting-ledger" id="accounting-ledger" aria-labelledby="accounting-ledger-title">
+                        <div class="fin-ledger-head">
+                            <h3 id="accounting-ledger-title"><span class="fin-ledger-title-full" data-accounting-term="activity_ledger">Activity ledger</span><span class="fin-ledger-title-phone">Latest entries</span></h3>
+                            <span class="fin-ledger-gap" aria-hidden="true"></span>
+                            <label class="fin-ledger-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><span class="fin-sr">Search entries</span><input type="search" data-accounting-ledger-search placeholder="Vendor, account, reference" autocomplete="off"></label>
+                            <label class="fin-pill-select"><span>Month</span><select data-accounting-month-select aria-label="Month"></select><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></label>
+                            <label class="fin-pill-select"><span>Show</span><select data-accounting-ledger-impact aria-label="Show"><option value="all">All</option><option value="cash_in">Money in</option><option value="cash_out">Money out</option><option value="obligation">Bills</option><option value="transfer">Transfers</option></select><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></label>
+                            <button type="button" class="fin-ledger-action" data-accounting-review-open aria-controls="accounting-review" hidden><b data-accounting-review-count-short>0</b> to review</button>
+                            <button type="button" class="fin-ledger-action is-quiet" data-accounting-ledger-clear aria-label="Clear filters" title="Clear filters"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+                            <button type="button" class="fin-ledger-all" data-accounting-ledger-all aria-expanded="false">All <b data-accounting-ledger-total>0</b></button>
                         </div>
-                        <div class="admin-accounting-ledger-filters" aria-label="Ledger filters">
-                            <label><span>Month</span><input type="month" data-accounting-month-select></label>
-                            <label><span>Activity</span><select data-accounting-ledger-impact><option value="all">All activity</option><option value="cash_in">Money in</option><option value="cash_out">Money out</option><option value="obligation">Bills &amp; obligations</option><option value="transfer">Transfers</option></select></label>
-                            <label class="admin-accounting-ledger-search"><span>Search entries</span><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><input type="search" data-accounting-ledger-search placeholder="Vendor, account, reference…" autocomplete="off"></span></label>
-                            <button type="button" class="admin-accounting-filter-clear" data-accounting-ledger-clear>Clear filters</button>
+                        <div class="fin-ledger-scroll">
+                            <table class="fin-ledger-table">
+                                <thead>
+                                    <tr>
+                                        <th scope="col" aria-sort="descending" data-accounting-ledger-sort="date"><button type="button">Date<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M7 13l5 5 5-5"/></svg></button></th>
+                                        <th scope="col" aria-sort="none" data-accounting-ledger-sort="title"><button type="button">What<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M7 13l5 5 5-5"/></svg></button></th>
+                                        <th scope="col" aria-sort="none" data-accounting-ledger-sort="account"><button type="button">Account<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M7 13l5 5 5-5"/></svg></button></th>
+                                        <th scope="col" aria-sort="none" data-accounting-ledger-sort="category"><button type="button">Category<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M7 13l5 5 5-5"/></svg></button></th>
+                                        <th scope="col" aria-sort="none" data-accounting-ledger-sort="amount" class="is-num"><button type="button">Amount<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M7 13l5 5 5-5"/></svg></button></th>
+                                    </tr>
+                                </thead>
+                                <tbody data-accounting-ledger-body>
+                                    <tr class="fin-ledger-skeleton"><td colspan="5"><span class="ed-skel"></span><span class="ed-skel"></span><span class="ed-skel"></span></td></tr>
+                                </tbody>
+                            </table>
                         </div>
-                        <div class="admin-accounting-ledger-columns" aria-hidden="true"><span>Date</span><span>What</span><span>Category</span><span>Amount</span></div>
-                        <div class="admin-accounting-ledger-list" data-accounting-ledger-body>
-                            <p class="admin-empty">Loading ledger.</p>
+                        <div class="ed-table-foot fin-ledger-foot">
+                            <span data-accounting-ledger-meta role="status">Loading entries…</span>
+                            <div class="ed-pager" data-accounting-ledger-pager hidden>
+                                <button type="button" data-accounting-ledger-page="-1" aria-label="Previous page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+                                <span data-accounting-ledger-page-text>1 / 1</span>
+                                <button type="button" data-accounting-ledger-page="1" aria-label="Next page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+                            </div>
                         </div>
                     </section>
                 </section>
 
-                <details class="admin-accounting-review admin-accounting-panel" id="accounting-review">
+                <details class="admin-accounting-review admin-accounting-panel" id="accounting-review" hidden>
                     <summary>
                         <span><b data-accounting-review-count>0</b> items need review</span>
                         <small>Missing receipts, categories, or possible duplicates</small>
@@ -633,37 +651,31 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/accounting.js');
                 </div>
 
                 <div class="fin-acc-bottom">
-                    <a class="admin-cash-flow-preview" href="../cash-flow/" data-accounting-cash-flow-link aria-labelledby="accounting-cash-flow-title">
-                        <div class="admin-cash-flow-preview-head">
-                            <div>
-                                <h2 id="accounting-cash-flow-title">Cash flow</h2>
-                                <p>Income received minus every cost actually paid for the selected month.</p>
-                            </div>
-                            <strong data-accounting-cash-flow-net>Rp0</strong>
+                    <section class="fin-acc-flow" aria-labelledby="accounting-cash-flow-title">
+                        <div class="fin-acc-flow-head">
+                            <h2 id="accounting-cash-flow-title">Cash flow</h2>
+                            <p>Money in against money out, last 8 weeks</p>
                         </div>
-                        <div class="admin-cash-flow-preview-chart" aria-label="Cash flow summary">
-                            <div class="is-income"><span>Income received</span><i><b data-accounting-cash-flow-income-bar></b></i><strong data-accounting-cash-flow-income>Rp0</strong></div>
-                            <div class="is-cost"><span>Costs paid</span><i><b data-accounting-cash-flow-cost-bar></b></i><strong data-accounting-cash-flow-cost>Rp0</strong></div>
+                        <div class="fin-acc-legend" aria-hidden="true"><span><i class="is-in"></i>Money in</span><span><i class="is-out"></i>Money out</span></div>
+                        <div class="fin-acc-flow-plot" data-accounting-cash-flow-plot>
+                            <canvas data-accounting-cash-flow-chart role="img" aria-label="Money in and money out for each of the last 8 weeks"></canvas>
+                            <p class="fin-acc-flow-state" data-accounting-cash-flow-state>Loading the last 8 weeks…</p>
                         </div>
-                        <div class="admin-cash-flow-preview-days" data-accounting-cash-flow-days aria-hidden="true" hidden></div>
-                        <div class="admin-cash-flow-preview-foot"><span data-accounting-cash-flow-count>Loading confirmed movements…</span><b>Open full breakdown →</b></div>
-                    </a>
+                        <a class="fin-sr" href="../cash-flow/" data-accounting-cash-flow-link>Open Cash flow</a>
+                    </section>
 
-                    <section class="admin-accounting-wallet-destination" aria-labelledby="accounting-wallet-destination-title">
-                        <div class="admin-accounting-wallet-destination-copy">
-                            <span class="admin-accounting-wallet-destination-icon" aria-hidden="true">
-                                <svg viewBox="0 0 24 24"><path d="M4 7.5h15a2 2 0 0 1 2 2V19H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h12"/><path d="M16 12h5v4h-5a2 2 0 0 1 0-4Z"/></svg>
-                            </span>
-                            <div>
-                                <h2 id="accounting-wallet-destination-title">Wallet operations</h2>
-                                <p>Review ready-to-withdraw balances, release history, and marketplace wallet details.</p>
-                            </div>
+                    <section class="fin-acc-wallets" aria-labelledby="accounting-wallet-destination-title">
+                        <div class="fin-acc-wallets-head">
+                            <h2 id="accounting-wallet-destination-title">Wallet operations</h2>
+                            <a class="fin-ledger-action" href="../dashboard/?view=wallet">All wallets</a>
                         </div>
-                        <div class="admin-accounting-wallet-list" data-accounting-wallet-list hidden></div>
-                        <a class="admin-destination-button" href="../dashboard/?view=wallet">
-                            <span>Open Wallet</span>
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-                        </a>
+                        <div class="fin-acc-wallets-body">
+                            <table class="fin-wallet-table">
+                                <thead><tr><th scope="col">Wallet</th><th scope="col" class="is-num">Ready</th><th scope="col" class="is-num">Still held</th></tr></thead>
+                                <tbody data-accounting-wallet-list><tr><td colspan="3" class="fin-wallet-empty">Loading wallets…</td></tr></tbody>
+                            </table>
+                        </div>
+                        <p class="ed-table-foot fin-acc-wallets-foot">Withdrawals land in Bank after 1–2 days</p>
                     </section>
                 </div>
             </main>
@@ -672,6 +684,7 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/accounting.js');
 </div>
 <?php render_admin_notification_drawer(); ?>
 <?php render_admin_chrome_script('../'); ?>
+<script defer src="../growth-charts.js?v=<?php echo urlencode((string) @filemtime(dirname(__DIR__) . '/growth-charts.js')); ?>"></script>
 <script type="module" src="./accounting.js?v=<?php echo urlencode($pageJsVersion ?: '1'); ?>"></script>
 </body>
 </html>

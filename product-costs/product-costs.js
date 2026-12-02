@@ -2,7 +2,9 @@ const root = document.querySelector('[data-product-costs]');
 
 if (root) {
   const api = root.dataset.apiEndpoint || '../api/product-costs/';
-  const state = { rows: [], groups: [], expandedGroups: new Set(), period: null, defaultPeriod: null, packingDefault: null, previousDefault: null, nextQuarter: null, search: '', loading: false };
+  const state = { justSaved: false, rows: [], groups: [], expandedGroups: new Set(), period: null, defaultPeriod: null, packingDefault: null, previousDefault: null, nextQuarter: null, search: '', loading: false, loaded: false, page: 0 };
+  // Nine product sizes a page, like the board ("9 of 41 product sizes", 1 / 5).
+  const pageSize = 9;
   const refs = {
     back: root.querySelector('[data-product-costs-back]'),
     month: root.querySelector('[data-cost-month]'),
@@ -10,9 +12,10 @@ if (root) {
     refresh: root.querySelector('[data-cost-refresh]'),
     status: root.querySelector('[data-cost-status]'),
     rows: root.querySelector('[data-cost-rows]'),
-    missing: root.querySelector('[data-cost-missing]'),
-    missingLabel: root.querySelector('[data-cost-missing-label]'),
-    readiness: root.querySelector('[data-cost-readiness]'),
+    pager: root.querySelector('[data-cost-pager]'),
+    pagePrev: root.querySelector('[data-cost-page-prev]'),
+    pageNext: root.querySelector('[data-cost-page-next]'),
+    pageText: root.querySelector('[data-cost-page-text]'),
     defaultForm: root.querySelector('[data-default-form]'),
     defaultTitle: root.querySelector('[data-default-title]'),
     defaultNote: root.querySelector('[data-default-note]'),
@@ -22,6 +25,9 @@ if (root) {
     packingCustomField: document.querySelector('[data-packing-custom-field]'),
     packingDefaultValue: document.querySelector('[data-packing-default-value]'),
     packingDefaultNote: document.querySelector('[data-packing-default-note]'),
+    packingDefaultMonth: document.querySelector('[data-packing-default-month]'),
+    packingDefaultUnit: document.querySelector('[data-packing-default-unit]'),
+    packingSkuCount: document.querySelector('[data-packing-sku-count]'),
     packingModal: document.querySelector('[data-packing-modal]'),
     packingForm: document.querySelector('[data-packing-form]'),
     packingTitle: document.querySelector('[data-packing-title]'),
@@ -42,11 +48,14 @@ if (root) {
     cogsQuarterLabel: document.querySelector('[data-cogs-quarter-label]')
   };
   const escapeHtml = (value) => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#039;');
-  const money = (value) => value === null || value === undefined || value === '' ? '—' : `Rp${Math.round(Number(value) || 0).toLocaleString('id-ID')}`;
+  const money = (value) => value === null || value === undefined || value === '' ? '—' : `Rp ${Math.round(Number(value) || 0).toLocaleString('id-ID')}`;
   const volume = (row) => {
     const unitName = row.unit_name || row.unitName || '';
     const unitCode = row.unit_code || row.unitCode || unitName;
-    return `${Number(row.volume || 0).toLocaleString('en-US', { maximumFractionDigits: 1 })}${String(unitCode).toLowerCase().includes('ml') ? ' ml' : ` ${unitName}`}`.trim();
+    const amount = Number(row.volume || 0);
+    const isMl = String(unitCode).toLowerCase().includes('ml');
+    if (isMl && amount >= 1000 && amount % 100 === 0) return `${(amount / 1000).toLocaleString('id-ID', { maximumFractionDigits: 1 })} L`;
+    return `${amount.toLocaleString('id-ID', { maximumFractionDigits: 1 })}${isMl ? ' ml' : ` ${unitName}`}`.trim();
   };
   const groupKey = (row) => `${row.product_id}|${Number(row.volume || 0).toFixed(2)}`;
   const request = async (url, options = {}) => {
@@ -70,11 +79,35 @@ if (root) {
       const required = requiredValues.size === 1 ? Boolean(group.rows[0].packing_required) : true;
       const status = !required && requiredValues.size === 1 ? 'not_required' : (packingValues.size === 1 && !packingValues.has('missing') ? 'complete' : 'missing');
       const custom = group.rows.some((row) => Boolean(row.packing_custom));
-      return { ...group, required, custom, status, packing: packingValues.size === 1 && !packingValues.has('missing') ? Number(group.rows[0].packing_per_item) : null, cogs: cogsValues.size === 1 ? Number(group.rows[0].cogs) : null };
+      // COGS status (the board's pill): No COGS when a variant has none, Older than 90 days when
+      // the latest recorded COGS change is more than 90 days old, otherwise Up to date.
+      const today = new Date().toISOString().slice(0, 10);
+      const lastChange = group.rows.flatMap((row) => (Array.isArray(row.cogs_history) ? row.cogs_history : []))
+        .map((change) => String(change.effective_at && String(change.effective_at).slice(0, 10) <= today ? change.effective_at : change.recorded_at || '').slice(0, 10))
+        .filter(Boolean).sort().pop() || '';
+      const noCogs = group.rows.filter((row) => !(Number(row.cogs) > 0)).length;
+      const ageDays = lastChange ? Math.floor((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${lastChange}T00:00:00Z`)) / 864e5) : 0;
+      const cogsStatus = noCogs ? 'none' : ageDays > 90 ? 'old' : 'ok';
+      return { ...group, required, custom, status, cogsStatus, noCogs, lastChange, packing: packingValues.size === 1 && !packingValues.has('missing') ? Number(group.rows[0].packing_per_item) : null, cogs: cogsValues.size === 1 ? Number(group.rows[0].cogs) : null };
     });
   };
-  const statusLabel = (status) => status === 'complete' ? 'Ready' : status === 'not_required' ? 'No packing' : 'Price needed';
-  const statusTone = (status) => status === 'complete' ? 'is-good' : status === 'not_required' ? '' : 'is-warn';
+  const statusLabel = (group) => group.cogsStatus === 'none' ? 'No COGS' : group.cogsStatus === 'old' ? 'Older than 90 days' : 'Up to date';
+  const statusTone = (group) => group.cogsStatus === 'none' ? 'is-bad' : group.cogsStatus === 'old' ? 'is-warn' : 'is-good';
+  const statusTitle = (group) => group.cogsStatus === 'none'
+    ? `${group.noCogs} of ${group.rows.length} variant${group.rows.length === 1 ? ' has' : 's have'} no COGS`
+    : group.lastChange ? `COGS last changed ${group.lastChange}` : 'COGS set when the SKU was created';
+  const variantsLabel = (group) => {
+    const names = [...new Set(group.rows.map((row) => row.flavor_name || row.sku))];
+    if (names.length === 1) return group.rows.length === 1 ? names[0] : `${group.rows.length} variants`;
+    return `${names.length} flavours`;
+  };
+  const packingCell = (group) => {
+    if (group.status === 'not_required') return '<span class="pp-muted">Not required</span>';
+    const value = group.packing === null
+      ? (group.rows.some((row) => row.packing_per_item !== null) ? '<span class="pp-tag">Mixed</span>' : '<span class="pp-warn-text">Missing</span>')
+      : money(group.packing);
+    return `${group.custom ? '<span class="pp-tag product-costs-custom-tag">Custom</span>' : ''}${value}`;
+  };
   const skuCogsDetails = (group, detailsId) => `
     <tr class="product-costs-sku-details pp-detail-row" id="${detailsId}" data-cost-details-for="${escapeHtml(group.key)}">
       <td colspan="7">
@@ -97,46 +130,72 @@ if (root) {
         </div>
       </td>
     </tr>`;
+  const renderPager = (shown, total) => {
+    const pages = Math.max(1, Math.ceil(total / pageSize));
+    if (refs.pager) refs.pager.hidden = total <= pageSize;
+    if (refs.pageText) refs.pageText.textContent = `${state.page + 1} / ${pages}`;
+    if (refs.pagePrev) refs.pagePrev.disabled = state.page <= 0;
+    if (refs.pageNext) refs.pageNext.disabled = state.page >= pages - 1;
+    if (state.loaded) refs.status.textContent = `${shown.toLocaleString('id-ID')} of ${total.toLocaleString('id-ID')} product size${total === 1 ? '' : 's'}`;
+  };
   const render = () => {
     const query = state.search.trim().toLowerCase();
-    const filtered = state.groups.filter((group) => !query || [group.brandName, group.productName, group.volume, ...group.rows.flatMap((row) => [row.sku, row.tag, row.flavor_name])].join(' ').toLowerCase().includes(query));
-    const counts = state.groups.reduce((result, group) => ({ ...result, [group.status]: (result[group.status] || 0) + 1 }), {});
-    const missingCount = counts.missing || 0;
-    refs.missing.textContent = String(missingCount);
-    refs.missingLabel.textContent = missingCount === 1 ? 'needs packing price' : 'need packing price';
-    refs.readiness.classList.toggle('is-complete', missingCount === 0);
-    refs.rows.innerHTML = filtered.length ? filtered.map((group) => {
+    const filtered = state.groups.filter((group) => !query || [group.brandName, group.productName, volume(group), ...group.rows.flatMap((row) => [row.sku, row.tag, row.flavor_name])].join(' ').toLowerCase().includes(query));
+    const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
+    state.page = Math.min(Math.max(0, state.page), pages - 1);
+    const visible = filtered.slice(state.page * pageSize, (state.page + 1) * pageSize);
+    renderPager(visible.length, filtered.length);
+    refs.rows.innerHTML = visible.length ? visible.map((group) => {
       const expanded = state.expandedGroups.has(group.key);
       const detailsId = `product-costs-skus-${state.groups.indexOf(group)}`;
-      const flavours = group.rows.map((row) => row.flavor_name || row.sku);
       return `
       <tr class="product-costs-group-row pp-group-row is-${group.status}${expanded ? ' is-expanded' : ''}" data-toggle-cost-details="${escapeHtml(group.key)}" tabindex="0" aria-expanded="${expanded}" aria-controls="${detailsId}" aria-label="${expanded ? 'Hide' : 'Show'} COGS per SKU for ${escapeHtml(group.productName)} ${escapeHtml(volume(group))}">
-        <td data-col="Status"><span class="ed-pill product-costs-status ${statusTone(group.status)} is-${group.status}">${statusLabel(group.status)}</span></td>
-        <td data-col="Product" class="pp-name"><strong>${escapeHtml(group.productName)}</strong><small>${escapeHtml(group.brandName)}</small></td>
+        <td data-col="Status"><span class="ed-pill product-costs-status ${statusTone(group)} is-${group.cogsStatus}" title="${escapeHtml(statusTitle(group))}">${statusLabel(group)}</span></td>
+        <td data-col="Product" class="pp-name" title="${escapeHtml(group.brandName)}"><strong>${escapeHtml(group.productName)}</strong></td>
         <td data-col="Volume" class="pp-nowrap">${escapeHtml(volume(group))}</td>
-        <td data-col="Variants" class="pp-name"><span class="pp-variants-cell product-costs-variant-summary"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 6 4 4-4 4"/></svg><span><span class="pp-muted">${group.rows.length} ${group.rows.length === 1 ? 'variant' : 'variants'}</span><small>${flavours.map(escapeHtml).join(' · ')}</small></span></span></td>
-        <td data-col="Current COGS" class="is-num">${group.cogs === null ? '<span class="pp-tag">Mixed</span>' : money(group.cogs)}</td>
-        <td data-col="Packing / item" class="is-num">${group.status === 'not_required' ? '<span class="pp-muted">Not required</span>' : group.packing === null ? (group.rows.some((row) => row.packing_per_item !== null) ? '<span class="pp-tag">Mixed</span>' : '<span class="pp-warn-text">Missing</span>') : money(group.packing)}${group.custom && group.status !== 'not_required' ? '<span class="pp-tag product-costs-custom-tag">Custom</span>' : ''}<small>${escapeHtml(state.period?.label || '')}</small></td>
-        <td data-col="Actions"><div class="pp-row-actions product-costs-row-actions"><button type="button" class="ed-btn is-small" data-edit-packing="${escapeHtml(group.key)}">Packing</button><button type="button" class="ed-btn is-small" data-edit-cogs="${escapeHtml(group.key)}">Set COGS</button></div></td>
+        <td data-col="Variants" class="pp-name pp-muted product-costs-variant-summary" title="${escapeHtml(group.rows.map((row) => row.flavor_name || row.sku).join(' · '))}">${escapeHtml(variantsLabel(group))}</td>
+        <td data-col="Current COGS" class="is-num">${group.cogs === null ? (group.noCogs ? '<span class="pp-tag">Mixed</span>' : '<span class="pp-tag">Mixed</span>') : group.cogs > 0 ? money(group.cogs) : '<span class="pp-muted">—</span>'}</td>
+        <td data-col="Packing / item" class="is-num"><button type="button" class="pp-cell-btn" data-edit-packing="${escapeHtml(group.key)}" aria-label="Packing for ${escapeHtml(group.productName)} ${escapeHtml(volume(group))}" title="Change packing">${packingCell(group)}</button></td>
+        <td data-col="Actions"><div class="pp-row-actions product-costs-row-actions"><button type="button" class="ed-btn is-small" data-edit-cogs="${escapeHtml(group.key)}">Set COGS</button></div></td>
       </tr>${expanded ? skuCogsDetails(group, detailsId) : ''}`;
     }).join('') : `<tr><td colspan="7" class="pp-table-empty">${state.groups.length ? '<strong>No product groups match this search</strong><span>Try a product, flavour, volume or SKU.</span>' : '<strong>No products yet</strong><span>SKUs appear here once they are in the SKU database.</span>'}</td></tr>`;
+  };
+  const syncDefaultSave = () => {
+    const submit = refs.defaultForm.querySelector('[type="submit"]');
+    const savedValue = refs.defaultForm.dataset.savedValue || '';
+    const current = parseRupiah(refs.defaultForm.elements.packing_per_item.value);
+    // As on the board the button reads Save, and Saved right after a save until the value changes.
+    const isSaved = state.justSaved && savedValue !== '' && current !== null && current === Number(savedValue);
+    submit.textContent = isSaved ? 'Saved' : 'Save';
+    submit.classList.toggle('is-saved', isSaved);
+  };
+  // The monthly packing field shows Rupiah like the board (2.500); saving sends the plain number.
+  const rupiahInput = (value) => Number(value || 0).toLocaleString('id-ID', { maximumFractionDigits: 2 });
+  const parseRupiah = (value) => {
+    const raw = String(value ?? '').trim().replace(/^rp\s*/i, '').replace(/\s+/g, '');
+    if (!raw) return null;
+    const normalized = raw.replace(/\./g, '').replace(',', '.');
+    const amount = Number(normalized);
+    return Number.isFinite(amount) && amount >= 0 ? amount : null;
   };
   const customCount = () => state.groups.filter((group) => group.custom && group.status !== 'not_required').length;
   const renderDefault = () => {
     const label = state.period?.label || 'this month';
     const saved = state.packingDefault;
     const previous = state.previousDefault;
-    refs.defaultTitle.textContent = `Packing cost per item · ${label}`;
-    const custom = customCount();
-    refs.defaultNote.textContent = `Applies to every product for ${label}${custom ? `, except ${custom} product volume${custom === 1 ? '' : 's'} with a custom price` : ''}. Give one product its own price with its Packing button.`;
+    refs.defaultTitle.textContent = 'Packing cost per item';
+    const monthName = String(label).split(' ')[0];
+    refs.defaultNote.textContent = `Boxes, tape and bubble wrap for ${monthName}, added to every item’s cost`;
     const input = refs.defaultForm.elements.packing_per_item;
-    if (document.activeElement !== input) input.value = saved ? Number(saved.packing_per_item) : (previous ? Number(previous.packing_per_item) : '');
-    refs.defaultStatus.classList.toggle('is-complete', Boolean(saved));
+    if (document.activeElement !== input) input.value = saved ? rupiahInput(saved.packing_per_item) : (previous ? rupiahInput(previous.packing_per_item) : '');
+    refs.defaultForm.dataset.savedValue = saved ? String(Number(saved.packing_per_item)) : '';
+    syncDefaultSave();
     refs.defaultStatus.classList.toggle('is-missing', !saved);
+    // The Save button reads "Saved" once this month is saved; only an unsaved month needs a note.
     refs.defaultStatus.textContent = saved
-      ? `Saved for ${label}.`
+      ? ''
       : previous
-        ? `Not saved for ${label} yet. Prefilled with ${previous.label} (${money(previous.packing_per_item)}) — press Save to use it.`
+        ? `Not saved for ${label} yet. Prefilled with ${previous.label} (${money(previous.packing_per_item)}); press Save to use it.`
         : `Not set for ${label} yet.`;
     refs.defaultError.hidden = true;
   };
@@ -160,13 +219,15 @@ if (root) {
       const payload = await request(`${api}${suffix}`);
       state.defaultPeriod = payload.default_period || null;
       state.nextQuarter = payload.next_quarter || null;
+      state.loaded = true;
       applyPayload(payload);
       refs.month.value = state.period?.key || state.defaultPeriod?.key || '';
-      if (refs.cogsQuarterLabel) refs.cogsQuarterLabel.textContent = `Starts ${state.nextQuarter?.label || 'next quarter'}`;
-      refs.status.textContent = `${state.groups.length.toLocaleString('id-ID')} grouped product volume${state.groups.length === 1 ? '' : 's'} · prices do not carry into another month`;
+      if (refs.cogsQuarterLabel) refs.cogsQuarterLabel.textContent = state.nextQuarter?.effective_at ? `From ${longDate(state.nextQuarter.effective_at)}, the normal schedule` : `Starts ${state.nextQuarter?.label || 'next quarter'}`;
     } catch (error) {
-      refs.status.textContent = error.message || 'Unable to load product costs.';
-      refs.rows.innerHTML = `<tr><td colspan="7" class="admin-empty">${escapeHtml(error.message || 'Unable to load product costs.')}</td></tr>`;
+      state.loaded = false;
+      refs.status.textContent = 'Product costs could not be loaded';
+      if (refs.pager) refs.pager.hidden = true;
+      refs.rows.innerHTML = `<tr><td colspan="7" class="pp-table-empty is-error"><strong>Product costs could not be loaded</strong><span>${escapeHtml(error.message || 'Unable to load product costs.')} Press Refresh to try again.</span></td></tr>`;
     } finally {
       state.loading = false;
       refs.refresh.disabled = false;
@@ -180,15 +241,25 @@ if (root) {
     render();
     refs.rows.querySelector(`[data-toggle-cost-details="${CSS.escape(key)}"]`)?.focus();
   };
-  const skuTokens = (group) => group.rows.map((row) => `<span class="pp-chip" title="${escapeHtml(row.flavor_name || 'Variant')}"><code>${escapeHtml(row.sku)}</code><span>${escapeHtml(row.flavor_name || 'Variant')}</span></span>`).join('');
+  const skuTokens = (group) => group.rows.map((row) => `<span class="pp-chip" title="${escapeHtml(row.flavor_name || 'Variant')}"><code>${escapeHtml(row.sku)}</code></span>`).join('');
+  const monthName = (key) => {
+    const [year, month] = String(key || '').split('-').map(Number);
+    return year && month ? new Date(Date.UTC(year, month - 1, 1)).toLocaleString('en-US', { month: 'long', timeZone: 'UTC' }) : '';
+  };
+  const monthLabel = (key) => {
+    const [year] = String(key || '').split('-');
+    return monthName(key) ? `${monthName(key)} ${year}` : '';
+  };
+  const longDate = (iso) => {
+    const date = new Date(`${String(iso).slice(0, 10)}T00:00:00Z`);
+    return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  };
   const selectedCogsSkus = () => Array.from(refs.cogsSkus.querySelectorAll('[data-cogs-variant]:checked')).map((input) => input.value);
   const updateCogsSelection = () => {
     const selected = selectedCogsSkus().length;
     const total = refs.cogsSkus.querySelectorAll('[data-cogs-variant]').length;
-    refs.cogsSelectionCount.textContent = selected === total
-      ? `All ${total} variant${total === 1 ? '' : 's'} selected`
-      : `${selected} of ${total} variants selected`;
-    refs.cogsSelectAll.hidden = selected === total;
+    refs.cogsSelectionCount.textContent = `${selected} of ${total}`;
+    refs.cogsSelectAll.disabled = selected === total;
     refs.cogsForm.querySelector('[type="submit"]').disabled = selected === 0;
     if (selected > 0) refs.cogsError.hidden = true;
   };
@@ -198,7 +269,10 @@ if (root) {
     refs.packingForm.elements.packing_required.checked = group.required;
     refs.packingForm.elements.custom_price.checked = group.custom;
     refs.packingForm.elements.packing_per_item.value = group.custom ? (group.packing ?? '') : '';
-    refs.packingDefaultValue.textContent = state.packingDefault ? money(state.packingDefault.packing_per_item) : 'Not set';
+    const periodMonth = String(state.period?.label || 'this month').split(' ')[0];
+    if (refs.packingDefaultMonth) refs.packingDefaultMonth.textContent = `Monthly packing cost for ${periodMonth}`;
+    refs.packingDefaultValue.textContent = state.packingDefault ? money(state.packingDefault.packing_per_item) : 'not set';
+    if (refs.packingDefaultUnit) refs.packingDefaultUnit.hidden = !state.packingDefault;
     refs.packingDefaultNote.textContent = !group.required
       ? 'Packing is turned off for this product.'
       : group.custom
@@ -209,8 +283,9 @@ if (root) {
     refs.packingForm.elements.start_month.value = state.period?.key || '';
     refs.packingForm.elements.end_month.value = state.period?.key || '';
     refs.packingTitle.textContent = `Packing · ${group.productName} ${volume(group)}`;
-    if (refs.packingMonthLabel) refs.packingMonthLabel.textContent = state.period?.label || 'Selected month only';
+    if (refs.packingMonthLabel) refs.packingMonthLabel.textContent = String(state.period?.label || 'Selected month').split(' ')[0];
     refs.packingSkus.innerHTML = skuTokens(group);
+    if (refs.packingSkuCount) refs.packingSkuCount.textContent = String(group.rows.length);
     refs.packingError.hidden = true;
     syncPackingRequired();
     syncPackingTiming();
@@ -219,7 +294,9 @@ if (root) {
   const syncPackingRequired = () => {
     const required = refs.packingForm.elements.packing_required.checked;
     const custom = required && refs.packingForm.elements.custom_price.checked;
-    refs.packingCustomField.hidden = !required;
+    // Like the board, the second switch stays in place and dims while packing is off.
+    refs.packingCustomField.classList.toggle('is-off', !required);
+    refs.packingForm.elements.custom_price.disabled = !required;
     refs.packingPriceField.hidden = !custom;
     refs.packingForm.elements.packing_per_item.required = custom;
   };
@@ -229,26 +306,29 @@ if (root) {
     refs.packingForm.elements.start_month.required = mode === 'period';
     refs.packingForm.elements.end_month.required = mode === 'period';
     if (refs.packingPeriod) {
+      const start = refs.packingForm.elements.start_month.value;
+      const end = refs.packingForm.elements.end_month.value;
+      const sameYear = start.slice(0, 4) === end.slice(0, 4);
       refs.packingPeriod.textContent = mode === 'period'
-        ? 'The same setting will be written to every month in the range.'
+        ? (start && end ? (start === end ? `Only ${monthLabel(start)}` : `${sameYear ? monthName(start) : monthLabel(start)} to ${monthLabel(end)}, inclusive`) : 'Choose the first and last month')
         : mode === 'retroactive'
-          ? `Overwrites January 2025 through ${state.period?.label || 'the selected month'}. Future months stay separate.`
-          : `Settings for ${state.period?.label || 'selected month'}`;
+          ? `Every month from January 2025 to ${state.period?.label || 'the selected month'}`
+          : `Only ${state.period?.label || 'the selected month'}`;
     }
   };
   const openCogs = (group) => {
     refs.cogsForm.reset();
     refs.cogsForm.elements.source_sku.value = group.sourceSku;
-    refs.cogsForm.elements.new_price.value = group.cogs ?? '';
+    refs.cogsForm.elements.new_price.value = group.cogs === null ? '' : rupiahInput(group.cogs);
     refs.cogsTitle.textContent = `Change COGS · ${group.productName} ${volume(group)}`;
     const current = document.querySelector('[data-cogs-current]');
-    if (current) current.textContent = group.cogs === null ? 'Variants have different COGS now' : `Now ${money(group.cogs)}`;
+    if (current) current.textContent = group.cogs === null ? 'Variants have different COGS now' : `Now ${money(group.cogs)}${group.lastChange ? ` since ${longDate(group.lastChange)}` : ''}`;
     refs.cogsSkus.innerHTML = group.rows.map((row) => `
-      <div class="product-costs-variant-option pp-variant">
+      <div class="product-costs-variant-option pp-variant" title="Now ${escapeHtml(money(row.cogs))}">
         <input type="checkbox" value="${escapeHtml(row.sku)}" data-cogs-variant checked hidden>
-        <span><b>${escapeHtml(`${group.productName} ${row.flavor_name || 'Variant'} ${volume(group)}`)}</b><small>${escapeHtml(row.sku)}</small></span>
-        <em>${money(row.cogs)}</em>
-        <button type="button" class="pp-variant-remove" data-remove-cogs-variant aria-label="Remove ${escapeHtml(row.flavor_name || row.sku)} from this COGS change" title="Remove from change">
+        <b>${escapeHtml(`${group.productName} ${row.flavor_name || 'Variant'} ${volume(group)}`)}</b>
+        <small>${escapeHtml(row.sku)}</small>
+        <button type="button" class="pp-variant-remove" data-remove-cogs-variant data-variant-name="${escapeHtml(row.flavor_name || row.sku)}" aria-label="Leave out ${escapeHtml(row.flavor_name || row.sku)}" title="Leave out of this change">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>
         </button>
       </div>`).join('');
@@ -260,10 +340,37 @@ if (root) {
   const syncCogsTiming = () => {
     const mode = new FormData(refs.cogsForm).get('change_mode') || 'quarterly';
     refs.cogsDateRange.hidden = mode !== 'period';
+    // As on the board, a specific period starts filled with this month (1st to last day).
+    if (mode === 'period' && !refs.cogsForm.elements.start_date.value && !refs.cogsForm.elements.end_date.value) {
+      const now = new Date();
+      const pad = (value) => String(value).padStart(2, '0');
+      const last = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+      refs.cogsForm.elements.start_date.value = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`;
+      refs.cogsForm.elements.end_date.value = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(last)}`;
+    }
     refs.cogsForm.elements.start_date.required = mode === 'period';
     refs.cogsForm.elements.end_date.required = mode === 'period';
   };
   const close = (modal) => { modal.hidden = true; };
+  const removeIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>';
+  const addIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg>';
+  const setVariantIncluded = (option, included) => {
+    const input = option.querySelector('[data-cogs-variant]');
+    const button = option.querySelector('[data-remove-cogs-variant]');
+    input.checked = included;
+    option.classList.toggle('is-left-out', !included);
+    if (button) {
+      const name = button.dataset.variantName || '';
+      button.innerHTML = included ? removeIcon : addIcon;
+      button.setAttribute('aria-label', `${included ? 'Leave out' : 'Include'} ${name}`);
+      button.title = included ? 'Leave out of this change' : 'Include in this change';
+    }
+  };
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    if (!refs.cogsModal.hidden) close(refs.cogsModal);
+    else if (!refs.packingModal.hidden) close(refs.packingModal);
+  });
   refs.back?.addEventListener('click', () => {
     if (window.history.length > 1) window.history.back();
     else window.location.href = '../sku-db/';
@@ -282,8 +389,11 @@ if (root) {
     event.preventDefault();
     toggleCogsDetails(row.dataset.toggleCostDetails);
   });
-  refs.search.addEventListener('input', () => { state.search = refs.search.value; render(); });
-  refs.month.addEventListener('change', () => load());
+  refs.search.addEventListener('input', () => { state.search = refs.search.value; state.page = 0; render(); });
+  refs.pagePrev?.addEventListener('click', () => { state.page -= 1; render(); });
+  refs.pageNext?.addEventListener('click', () => { state.page += 1; render(); });
+  refs.defaultForm.elements.packing_per_item.addEventListener('input', () => { state.justSaved = false; syncDefaultSave(); });
+  refs.month.addEventListener('change', () => { state.justSaved = false; load(); });
   refs.refresh.addEventListener('click', () => load());
   refs.packingForm.elements.packing_required.addEventListener('change', syncPackingRequired);
   refs.packingForm.elements.custom_price.addEventListener('change', () => {
@@ -296,14 +406,17 @@ if (root) {
     const submit = refs.defaultForm.querySelector('[type="submit"]');
     submit.disabled = true;
     try {
-      const payload = await request(api, { method: 'POST', body: JSON.stringify({ action: 'save_packing_default', year: state.period.year, month: state.period.month, packing_per_item: refs.defaultForm.elements.packing_per_item.value }) });
+      const amount = parseRupiah(refs.defaultForm.elements.packing_per_item.value);
+      if (amount === null) throw new Error('Enter the packing cost in rupiah, like 2.500.');
+      const payload = await request(api, { method: 'POST', body: JSON.stringify({ action: 'save_packing_default', year: state.period.year, month: state.period.month, packing_per_item: amount }) });
       refs.defaultForm.elements.packing_per_item.blur();
+      state.justSaved = true;
       applyPayload(payload);
-      refs.status.textContent = `Packing cost saved for ${state.period.label}.`;
     } catch (error) { refs.defaultError.textContent = error.message; refs.defaultError.hidden = false; }
     finally { submit.disabled = false; }
   });
   refs.packingForm.querySelectorAll('[name="change_mode"]').forEach((input) => input.addEventListener('change', syncPackingTiming));
+  ['start_month', 'end_month'].forEach((name) => refs.packingForm.elements[name].addEventListener('change', syncPackingTiming));
   refs.cogsForm.querySelectorAll('[name="change_mode"]').forEach((input) => input.addEventListener('change', syncCogsTiming));
   refs.cogsSkus.addEventListener('click', (event) => {
     const remove = event.target.closest('[data-remove-cogs-variant]');
@@ -311,17 +424,12 @@ if (root) {
     const option = remove.closest('.product-costs-variant-option');
     const input = option?.querySelector('[data-cogs-variant]');
     if (!option || !input) return;
-    input.checked = false;
-    option.hidden = true;
+    setVariantIncluded(option, !input.checked);
     updateCogsSelection();
-    const nextRemove = refs.cogsSkus.querySelector('.product-costs-variant-option:not([hidden]) [data-remove-cogs-variant]');
-    (nextRemove || refs.cogsSelectAll).focus();
+    remove.focus();
   });
   refs.cogsSelectAll.addEventListener('click', () => {
-    refs.cogsSkus.querySelectorAll('[data-cogs-variant]').forEach((input) => {
-      input.checked = true;
-      input.closest('.product-costs-variant-option').hidden = false;
-    });
+    refs.cogsSkus.querySelectorAll('.product-costs-variant-option').forEach((option) => setVariantIncluded(option, true));
     updateCogsSelection();
   });
   document.querySelectorAll('[data-close-packing]').forEach((node) => node.addEventListener('click', () => close(refs.packingModal)));
@@ -357,7 +465,9 @@ if (root) {
     const submit = refs.cogsForm.querySelector('[type="submit"]');
     submit.disabled = true;
     try {
-      const payload = await request(api, { method: 'POST', body: JSON.stringify({ action: 'save_cogs', source_sku: data.get('source_sku'), selected_skus: selectedSkus, new_price: data.get('new_price'), change_mode: mode, start_date: data.get('start_date'), end_date: data.get('end_date'), year: state.period.year, month: state.period.month }) });
+      const newPrice = parseRupiah(data.get('new_price'));
+      if (newPrice === null) throw new Error('Enter the new COGS in rupiah, like 10.400.');
+      const payload = await request(api, { method: 'POST', body: JSON.stringify({ action: 'save_cogs', source_sku: data.get('source_sku'), selected_skus: selectedSkus, new_price: newPrice, change_mode: mode, start_date: data.get('start_date'), end_date: data.get('end_date'), year: state.period.year, month: state.period.month }) });
       applyPayload(payload);
       close(refs.cogsModal);
       refs.status.textContent = mode === 'quarterly' ? `COGS scheduled for ${payload.next_quarter?.label || 'next quarter'}.` : 'COGS timeline updated.';

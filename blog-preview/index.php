@@ -30,14 +30,22 @@ $bodyHtml = is_array($post) ? jg_blog_public_body_html((string) $post['body_html
 $coverUrl = is_array($post) && !empty($post['featured_asset_id'])
     ? '/blog-preview/asset.php?token=' . rawurlencode($token) . '&amp;id=' . (int) $post['featured_asset_id']
     : '';
-$updatedLabel = '';
-if (is_array($post) && !empty($post['updated_at'])) {
+// The board's byline reads like the ZERO site: "Oleh Dina · dijadwalkan 5 Desember 2026" (or diperbarui).
+$bylineDate = '';
+if (is_array($post)) {
+    $idMonths = [1 => 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    $scheduled = trim((string) ($post['scheduled_at'] ?? ''));
+    $raw = $scheduled !== '' ? $scheduled : (string) ($post['updated_at'] ?? '');
     try {
-        $updatedLabel = (new DateTimeImmutable((string) $post['updated_at']))
-            ->setTimezone(new DateTimeZone(JG_BLOG_TIMEZONE))
-            ->format('j M Y, H:i') . ' WIB';
+        if ($raw !== '') {
+            // scheduled_at is stored as Jakarta wall time; updated_at as UTC.
+            $date = $scheduled !== ''
+                ? new DateTimeImmutable($scheduled, new DateTimeZone(JG_BLOG_TIMEZONE))
+                : (new DateTimeImmutable($raw, new DateTimeZone('UTC')))->setTimezone(new DateTimeZone(JG_BLOG_TIMEZONE));
+            $bylineDate = ($scheduled !== '' ? 'dijadwalkan ' : 'diperbarui ') . $date->format('j') . ' ' . $idMonths[(int) $date->format('n')] . ' ' . $date->format('Y');
+        }
     } catch (Throwable) {
-        $updatedLabel = '';
+        $bylineDate = '';
     }
 }
 ?>
@@ -55,6 +63,7 @@ if (is_array($post) && !empty($post['updated_at'])) {
 <body class="ed-growth ed-preview">
     <header class="preview-bar">
         <span class="preview-brand">ZERO</span>
+        <nav class="preview-nav" aria-hidden="true"><span>Shop</span><span>Stories</span><span>About</span></nav>
     </header>
 <?php if (!$post): ?>
     <main class="preview-unavailable">
@@ -68,11 +77,7 @@ if (is_array($post) && !empty($post['updated_at'])) {
             <header class="preview-article-header">
                 <span class="preview-topic"><?php echo $escape(ucfirst(strtolower((string) $topic['label']))); ?> · <?php echo (int) $post['reading_minutes']; ?> min read</span>
                 <h1><?php echo $escape($post['title']); ?></h1>
-                <div class="preview-meta">
-                    <span><?php echo $escape($post['author']); ?></span>
-                    <?php if ($updatedLabel !== ''): ?><span>Updated <?php echo $escape($updatedLabel); ?></span><?php endif; ?>
-                </div>
-                <?php if ((string) $post['excerpt'] !== ''): ?><p class="preview-excerpt"><?php echo $escape($post['excerpt']); ?></p><?php endif; ?>
+                <p class="preview-meta">Oleh <?php echo $escape($post['author']); ?><?php if ($bylineDate !== ''): ?> · <?php echo $escape($bylineDate); ?><?php endif; ?></p>
             </header>
             <?php if ($coverUrl !== ''): ?><img class="preview-cover" src="<?php echo $coverUrl; ?>" alt="<?php echo $escape($post['title']); ?>" loading="eager"><?php endif; ?>
             <div class="preview-body blog-preview-body"><?php echo $bodyHtml !== '' ? $bodyHtml : '<p class="preview-empty">This draft has no article text yet.</p>'; ?></div>

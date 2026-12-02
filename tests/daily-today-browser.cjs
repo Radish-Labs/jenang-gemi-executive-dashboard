@@ -101,7 +101,7 @@ const server = http.createServer((req, res) => {
     assert.deepEqual(await position(), before, 'Refresh and resize preserve table position');
 
     await page.locator('[data-view-switch="orders"]').first().evaluate((el) => el.click());
-    await page.locator('[data-view-switch="daily"]').first().evaluate((el) => el.click());
+    await page.locator('[data-dashboard-view-link="daily"]').first().evaluate((el) => el.click());
     await assertTodayVisible('2026-09-24');
     assert((await position())[0] > before[0], 'Reopening Daily returns to today');
     assert.equal((await position())[1], before[1], 'Finding today keeps the horizontal position');

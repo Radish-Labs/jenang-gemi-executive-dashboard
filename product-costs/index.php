@@ -48,7 +48,7 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/product-costs.js');
                 <section class="pp-card pp-packing product-costs-default" aria-labelledby="packing-default-title">
                     <div class="pp-packing-copy product-costs-default-copy">
                         <h2 id="packing-default-title" data-default-title>Packing cost per item</h2>
-                        <p data-default-note>Applies to every product unless it has a custom price in Advanced settings.</p>
+                        <p data-default-note>Boxes, tape and bubble wrap, added to every item’s cost</p>
                         <p class="pp-packing-state product-costs-default-status" data-default-status role="status"></p>
                         <p class="admin-form-error" data-default-error hidden></p>
                     </div>
@@ -58,7 +58,7 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/product-costs.js');
                             <input type="month" data-cost-month min="2025-01" max="2100-12" aria-label="Packing month">
                         </label>
                         <form class="pp-packing-form product-costs-default-form" data-default-form>
-                            <span class="pp-affix product-costs-money"><b>Rp</b><input type="number" name="packing_per_item" min="0" step="0.01" inputmode="decimal" required aria-labelledby="packing-default-title"></span>
+                            <span class="pp-affix product-costs-money"><b>Rp</b><input type="text" name="packing_per_item" inputmode="decimal" autocomplete="off" required class="is-mono" aria-labelledby="packing-default-title"></span>
                             <button type="submit" class="admin-primary-btn">Save</button>
                         </form>
                     </div>
@@ -67,11 +67,8 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/product-costs.js');
                 <section class="pp-card pp-table-card product-costs-panel">
                     <div class="pp-card-head product-costs-panel-head">
                         <div>
-                            <div class="pp-title-line product-costs-title-line">
-                                <h2>Product and volume costs</h2>
-                                <p class="pp-readiness product-costs-readiness" data-cost-readiness><i aria-hidden="true"></i><strong data-cost-missing>0</strong> <span data-cost-missing-label>need packing price</span></p>
-                            </div>
-                            <p>Click a row to see COGS per SKU. One change updates every chosen variant of that product size.</p>
+                            <h2>Product and volume costs</h2>
+                            <p>COGS comes from the latest received purchase order</p>
                         </div>
                         <label class="pp-search product-costs-search">
                             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
@@ -86,10 +83,15 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/product-costs.js');
                     </div>
                     <div class="pp-card-foot">
                         <span data-cost-status role="status">Loading product costs…</span>
+                        <span class="pp-grow"></span>
+                        <span class="pp-pager" data-cost-pager hidden>
+                            <button type="button" class="pp-page-btn" data-cost-page-prev aria-label="Previous page" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+                            <span data-cost-page-text>1 / 1</span>
+                            <button type="button" class="pp-page-btn" data-cost-page-next aria-label="Next page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+                        </span>
                     </div>
                 </section>
 
-                <p class="pp-foot-note product-costs-note"><strong>Gross profit</strong> is net revenue minus the COGS and packing cost of every physical item. Free gifts still use both costs.</p>
             </main>
         </div>
     </div>
@@ -101,32 +103,31 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/product-costs.js');
         <div class="admin-modal-head product-costs-modal-head">
             <div>
                 <h2 id="packing-modal-title" data-packing-title>Packing cost</h2>
-                <p class="product-costs-packing-summary">Monthly packing cost <b data-packing-default-value>Not set</b> per item. <span data-packing-default-note></span></p>
+                <p class="product-costs-packing-summary"><span data-packing-default-month>Monthly packing cost</span>: <span data-packing-default-value>not set</span><span data-packing-default-unit> per item</span><span class="ed-sr" data-packing-default-note></span></p>
             </div>
-            <button type="button" class="ed-icon-btn" data-close-packing aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
         </div>
         <form class="pp-dialog-form" data-packing-form>
             <input type="hidden" name="source_sku">
             <details class="product-costs-advanced" data-packing-advanced open>
                 <summary>Advanced settings</summary>
                 <div class="product-costs-advanced-body pp-dialog-form">
-                    <label class="pp-toggle product-costs-toggle"><input type="checkbox" role="switch" name="packing_required" checked><span><strong>Needs packing</strong><small>Turn this off only when this product ships without packing.</small></span></label>
-                    <label class="pp-toggle product-costs-toggle" data-packing-custom-field><input type="checkbox" role="switch" name="custom_price"><span><strong>Use its own packing price</strong><small>Ignores the monthly packing cost for the months chosen below.</small></span></label>
-                    <label class="pp-field" data-packing-price-field hidden><span>Custom packing price per physical item</span><span class="pp-affix product-costs-money"><b>Rp</b><input type="number" name="packing_per_item" min="0" step="0.01" inputmode="decimal"></span></label>
+                    <label class="pp-toggle product-costs-toggle"><input type="checkbox" role="switch" name="packing_required" checked><span><strong>Needs packing</strong><small>Turn off only when this product ships without packing</small></span></label>
+                    <label class="pp-toggle product-costs-toggle" data-packing-custom-field><input type="checkbox" role="switch" name="custom_price"><span><strong>Use its own packing price</strong><small>Ignores the monthly cost for the months below</small></span></label>
+                    <label class="pp-field" data-packing-price-field hidden><span>Price per physical item</span><span class="pp-affix product-costs-money is-right"><b>Rp</b><input type="number" name="packing_per_item" min="0" step="0.01" inputmode="decimal" class="is-mono" aria-label="Custom packing price per physical item"></span></label>
                     <fieldset class="pp-field product-costs-timing product-costs-packing-timing">
                         <legend>Which months</legend>
                         <div class="pp-seg is-fill pp-radio-seg">
                             <label><input type="radio" name="change_mode" value="monthly" checked><span data-packing-month-label>Selected month</span></label>
                             <label><input type="radio" name="change_mode" value="period"><span>A period</span></label>
-                            <label class="is-danger"><input type="radio" name="change_mode" value="retroactive"><span>Fully retroactive</span></label>
+                            <label class="is-danger" title="Fully retroactive"><input type="radio" name="change_mode" value="retroactive"><span>All months</span></label>
                         </div>
                         <small class="pp-field-note" data-packing-period></small>
                     </fieldset>
                     <div class="pp-fields product-costs-date-range" data-packing-month-range hidden>
-                        <label class="pp-field"><span>Start month</span><input type="month" name="start_month" min="2025-01" max="2100-12"></label>
-                        <label class="pp-field"><span>End month</span><input type="month" name="end_month" min="2025-01" max="2100-12"></label>
+                        <label class="pp-field"><span>Start month</span><input type="month" name="start_month" min="2025-01" max="2100-12" class="is-mono"></label>
+                        <label class="pp-field"><span>End month</span><input type="month" name="end_month" min="2025-01" max="2100-12" class="is-mono"></label>
                     </div>
-                    <div class="pp-field product-costs-affected"><span>Affected SKUs</span><div class="pp-chips pp-sku-chips" data-packing-skus></div></div>
+                    <div class="pp-field product-costs-affected"><span>Affected SKUs · <span data-packing-sku-count>0</span></span><div class="pp-chips pp-sku-chips" data-packing-skus></div></div>
                 </div>
             </details>
             <p class="admin-form-error" data-packing-error hidden></p>
@@ -141,25 +142,24 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/product-costs.js');
         <div class="admin-modal-head product-costs-modal-head">
             <div>
                 <h2 id="cost-cogs-modal-title" data-cogs-cost-title>Change COGS</h2>
-                <p>Matching variants are included. Remove any that need a different COGS; the rest keep their ASTRA-linked sizes in step.</p>
+                <p>Matching variants are included. Remove any that need a different cost.</p>
             </div>
-            <button type="button" class="ed-icon-btn" data-close-cost-cogs aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
         </div>
         <form class="pp-dialog-form" data-cogs-cost-form>
             <input type="hidden" name="source_sku">
-            <label class="pp-field"><span>New COGS for this selling size</span><span class="pp-affix product-costs-money"><b>Rp</b><input type="number" name="new_price" min="0" step="0.01" inputmode="decimal" required></span><small data-cogs-current></small></label>
+            <label class="pp-field"><span>New COGS for this size</span><span class="pp-affix product-costs-money is-right"><b>Rp</b><input type="text" name="new_price" inputmode="decimal" autocomplete="off" required class="is-mono"></span><small data-cogs-current></small></label>
             <fieldset class="pp-field pp-options product-costs-timing">
                 <legend>When it applies</legend>
                 <label class="pp-option"><input type="radio" name="change_mode" value="quarterly" checked><span><strong>Next quarter</strong><small data-cogs-quarter-label>Standard schedule</small></span></label>
-                <label class="pp-option"><input type="radio" name="change_mode" value="period"><span><strong>Specific period</strong><small>Overrides the timeline for a while, then goes back.</small></span></label>
-                <label class="pp-option is-danger"><input type="radio" name="change_mode" value="retroactive"><span><strong>Fully retroactive</strong><small>Recalculates all history and replaces earlier schedules.</small></span></label>
+                <label class="pp-option"><input type="radio" name="change_mode" value="period"><span><strong>Specific period</strong><small>Overrides the timeline for a while, then goes back</small></span></label>
+                <label class="pp-option is-danger"><input type="radio" name="change_mode" value="retroactive"><span><strong>Fully retroactive</strong><small>Recalculates all history and replaces earlier schedules</small></span></label>
             </fieldset>
             <div class="pp-fields product-costs-date-range" data-cogs-date-range hidden>
-                <label class="pp-field"><span>Start date</span><input type="date" name="start_date"></label>
-                <label class="pp-field"><span>End date</span><input type="date" name="end_date"></label>
+                <label class="pp-field"><span>From</span><input type="date" name="start_date" class="is-mono"></label>
+                <label class="pp-field"><span>To</span><input type="date" name="end_date" class="is-mono"></label>
             </div>
             <div class="pp-variants product-costs-variant-picker">
-                <div class="pp-variants-head product-costs-variant-picker-head"><span><strong>Variants to update</strong> · <small data-cogs-selection-count>All variants selected</small></span><button type="button" class="ed-btn is-small is-quiet" data-cogs-select-all hidden>Restore all</button></div>
+                <div class="pp-variants-head product-costs-variant-picker-head"><span><strong>Variants to update</strong> · <small data-cogs-selection-count>0 of 0</small></span><button type="button" class="pp-link-btn" data-cogs-select-all>Restore all</button></div>
                 <div class="pp-variant-list product-costs-variant-list" data-cogs-cost-skus></div>
             </div>
             <p class="admin-form-error" data-cogs-cost-error hidden></p>

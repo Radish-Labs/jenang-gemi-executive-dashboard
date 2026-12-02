@@ -88,8 +88,14 @@ document.addEventListener('DOMContentLoaded', () => {
     activeApprovalRequestId: null,
     pendingDelete: null,
     activeBarcodeSku: '',
-    selectedBarcodeStyle: 'standard'
+    selectedBarcodeStyle: 'compact',
+    page: 0
   };
+  // The catalog shows ten SKUs a page, like the board ("10 of 186 SKUs", 1 / 19).
+  const skuPageSize = 10;
+  const pagerPrev = document.querySelector('[data-sku-page-prev]');
+  const pagerNext = document.querySelector('[data-sku-page-next]');
+  const pagerText = document.querySelector('[data-sku-page-text]');
 
   const escapeHtml = (value) => String(value)
     .replace(/&/g, '&amp;')
@@ -109,7 +115,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload.error || `HTTP ${response.status}`);
+    if (!response.ok || payload.ok === false) throw new Error(payload.error || `HTTP ${response.status}`);
     return payload;
   };
 
@@ -372,7 +378,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const barcode = barcodeApi.buildSvg(state.activeBarcodeSku, { style: style?.id || 'standard' });
     const previewUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(barcode.svg)}`;
     barcodePreview.dataset.ratio = style?.ratio || '';
-    barcodePreview.innerHTML = `<img src="${previewUrl}" alt="${escapeHtml(style?.label || 'Standard')} EAN-13 barcode preview, ${escapeHtml(style?.ratio || '')}"><small>${escapeHtml(style?.description || '')}</small>`;
+    barcodePreview.innerHTML = `<img src="${previewUrl}" alt="${escapeHtml(style?.label || 'Standard')} EAN-13 barcode preview, ${escapeHtml(style?.ratio || '')}" title="${escapeHtml(style?.description || '')}">`;
   };
 
   const selectBarcodeStyle = (styleId) => {
@@ -406,7 +412,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const row = state.database.skus.find((item) => String(item.sku || '') === barcode.sku);
     if (barcodeModalTitle) barcodeModalTitle.textContent = `Barcode · ${row?.tag || barcode.sku}`;
     if (barcodeModalSummary) {
-      barcodeModalSummary.textContent = `SKU ${barcode.sku} · EAN-13 ${barcode.ean13}`;
+      const ean = String(barcode.ean13 || '');
+      barcodeModalSummary.textContent = `EAN-13 · ${ean.slice(0, 1)} ${ean.slice(1, 7)} ${ean.slice(7)}`;
     }
     renderBarcodeStylePicker();
     barcodeModal.hidden = false;
@@ -483,7 +490,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const formatCogsMoney = (value) => {
     const amount = Number(value);
-    return `Rp${Number.isFinite(amount) ? Math.round(amount).toLocaleString('id-ID') : '0'}`;
+    return `Rp ${Number.isFinite(amount) ? Math.round(amount).toLocaleString('id-ID') : '0'}`;
   };
 
   const formatRupiahInput = (value) => {
@@ -491,6 +498,29 @@ document.addEventListener('DOMContentLoaded', () => {
     return Number.isFinite(amount)
       ? amount.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
       : '0';
+  };
+
+  // Request dates read like the board ("1 Dec"), in the dashboard's regional setting.
+  const requestDate = (value) => {
+    const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!match) return String(value || '');
+    let locale = 'id-ID';
+    try {
+      const regional = JSON.parse(window.localStorage.getItem('jg-admin-regional-defaults') || '{}') || {};
+      locale = regional.dateFormat === 'mdy' ? 'en-US' : regional.dateFormat === 'iso' ? 'en-CA' : (regional.numberLocale && regional.numberLocale !== 'id-ID' ? 'en-GB' : 'id-ID');
+    } catch (_error) { locale = 'id-ID'; }
+    const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+    const sameYear = Number(match[1]) === new Date().getFullYear();
+    return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: sameYear ? undefined : 'numeric', timeZone: 'UTC' }).format(date);
+  };
+
+  // Create SKU money fields read like the board (36.500); saving sends the plain number.
+  const parseRupiahField = (value) => {
+    const raw = String(value ?? '').trim().replace(/^rp\s*/i, '').replace(/\s+/g, '');
+    if (!raw) return '';
+    const normalized = /^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(raw) || raw.includes(',') ? raw.replace(/\./g, '').replace(',', '.') : raw;
+    const amount = Number(normalized);
+    return Number.isFinite(amount) && amount >= 0 ? amount.toFixed(2) : null;
   };
 
   const cogsMultiplier = (row) => {
@@ -909,7 +939,23 @@ document.addEventListener('DOMContentLoaded', () => {
     if (complete && barcodeApi && createBarcodeSku !== preview) {
       try {
         const barcode = barcodeApi.buildSvg(preview, { style: 'compact' });
-        createBarcode.innerHTML = `<img src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(barcode.svg)}" alt="">`;
+        // The board draws the bars alone over the SKU number, 64px tall, each bar growing in turn.
+        // The preview draws the real EAN-13 modules one pixel wide (the download keeps its digits).
+        const modules = String(barcode.modules || '');
+        const runs = [];
+        for (let index = 0; index < modules.length;) {
+          let next = index;
+          while (next < modules.length && modules[next] === modules[index]) next += 1;
+          runs.push([modules[index], next - index]);
+          index = next;
+        }
+        let barIndex = 0;
+        createBarcode.innerHTML = `<span class="pp-barcode-bars">${runs.map(([module, length], index) => {
+          if (module !== '1') return '';
+          const gap = runs[index + 1]?.[0] === '0' ? runs[index + 1][1] : 0;
+          const delay = (barIndex++ * 0.01).toFixed(2);
+          return `<span style="width:${length}px;margin-right:${gap}px;animation-delay:${delay}s"></span>`;
+        }).join('')}</span>`;
         createBarcodeSku = preview;
       } catch (_error) {
         createBarcode.innerHTML = '';
@@ -931,10 +977,10 @@ document.addEventListener('DOMContentLoaded', () => {
     setText('[data-sku-create-name]', name || '—');
     const marginNode = document.querySelector('[data-sku-create-margin]');
     if (marginNode && applyForm instanceof HTMLFormElement) {
-      const cogs = Number(applyForm.elements.cogs?.value || 0);
-      const sale = Number(applyForm.elements.sale_price?.value || 0);
+      const cogs = Number(parseRupiahField(applyForm.elements.cogs?.value) || 0);
+      const sale = Number(parseRupiahField(applyForm.elements.sale_price?.value) || 0);
       const margin = sale > 0 ? ((sale - cogs) / sale) * 100 : null;
-      marginNode.textContent = margin === null ? 'Add a sale price' : `${margin.toLocaleString('en-US', { maximumFractionDigits: 0 })}% at Rp${Math.round(sale).toLocaleString('id-ID')}`;
+      marginNode.textContent = margin === null ? 'Add a sale price' : `${margin.toLocaleString('en-US', { maximumFractionDigits: 0 })}% at Rp ${Math.round(sale).toLocaleString('id-ID')}`;
       marginNode.classList.toggle('is-good', margin !== null && margin > 0);
       marginNode.classList.toggle('is-bad', margin !== null && margin <= 0);
     }
@@ -961,8 +1007,13 @@ document.addEventListener('DOMContentLoaded', () => {
     if (node) node.textContent = value;
   };
 
+  // The SKU database stores sizes as decimals ("10.0", ASTRA "10.00"); show them like the board (10 ml).
+  const plainNumber = (value) => {
+    const text = String(value ?? '').trim();
+    return /^-?\d+(\.\d+)?$/.test(text) ? String(Number(text)) : text;
+  };
   const volumeText = (row) => {
-    const volume = String(row?.volume ?? '').trim();
+    const volume = plainNumber(row?.volume);
     const unit = String(row?.unit_name ?? '').trim();
     if (!unit || volume.toLowerCase().endsWith(unit.toLowerCase())) return volume;
     return `${volume} ${unit}`.trim();
@@ -1001,7 +1052,6 @@ document.addEventListener('DOMContentLoaded', () => {
     setText('[data-sku-kpi-ship]', skus.filter((row) => !row.shipping_profile_complete).length.toLocaleString('id-ID'));
     const stockValue = skus.reduce((sum, row) => sum + Math.max(0, Number(row.current_stock ?? row.starting_stock ?? 0)) * Math.max(0, Number(row.cogs || 0)), 0);
     setText('[data-sku-kpi-value]', formatCompactRupiah(stockValue));
-    setText('[data-sku-total-count]', skus.length.toLocaleString('id-ID'));
     setText('[data-sku-tab-count="catalog"]', skus.length.toLocaleString('id-ID'));
     const pending = [...state.mappingRequests, ...state.requests].filter((request) => request.status === 'pending').length;
     const requestCount = state.mappingRequests.length + state.requests.length;
@@ -1013,7 +1063,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const formatCompactRupiah = (value) => {
     const amount = Number(value) || 0;
     if (Math.abs(amount) >= 1e6) return `Rp ${new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: amount >= 1e9 ? 2 : 1 }).format(amount)}`;
-    return `Rp${Math.round(amount).toLocaleString('id-ID')}`;
+    return `Rp ${Math.round(amount).toLocaleString('id-ID')}`;
   };
 
   const removeIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>';
@@ -1091,11 +1141,24 @@ document.addEventListener('DOMContentLoaded', () => {
     const flavorId = String(filterFlavor?.value || '');
     const productId = String(filterProduct?.value || '');
 
+    // "n:Name" (no brand chosen) matches every brand's product or flavour with that name.
+    const byName = (kind, value) => {
+      if (!value.startsWith('n:')) return null;
+      const name = value.slice(2).toLowerCase();
+      const keys = new Set();
+      (state.database.brands || []).forEach((item) => (item[kind] || []).forEach((entry) => {
+        if (String(entry?.name || '').trim().toLowerCase() === name) keys.add(`${item.id}|${entry.id}`);
+      }));
+      return keys;
+    };
+    const flavorKeys = byName('flavors', flavorId);
+    const productKeys = byName('products', productId);
+
     return state.database.skus.filter((row) => {
       if (brandId && row.brand_id !== brandId) return false;
       if (unitId && row.unit_id !== unitId) return false;
-      if (flavorId && row.flavor_id !== flavorId) return false;
-      if (productId && row.product_id !== productId) return false;
+      if (flavorKeys ? !flavorKeys.has(`${row.brand_id}|${row.flavor_id}`) : (flavorId && row.flavor_id !== flavorId)) return false;
+      if (productKeys ? !productKeys.has(`${row.brand_id}|${row.product_id}`) : (productId && row.product_id !== productId)) return false;
       if (!search) return true;
 
       const haystack = [
@@ -1166,31 +1229,42 @@ document.addEventListener('DOMContentLoaded', () => {
       );
     }
 
+    // As on the board, Product and Flavour work before a brand is chosen: without a brand they
+    // list every brand's names once and match SKUs by name.
+    const nameOptions = (kind) => {
+      const names = new Map();
+      (state.database.brands || []).forEach((item) => (item[kind] || []).forEach((entry) => {
+        const name = String(entry?.name || '').trim();
+        if (name && !names.has(name.toLowerCase())) names.set(name.toLowerCase(), name);
+      }));
+      return ['<option value="">All</option>', ...[...names.values()]
+        .sort((a, b) => a.localeCompare(b))
+        .map((name) => `<option value="${escapeHtml(`n:${name}`)}">${escapeHtml(name)}</option>`)].join('');
+    };
+    const nameKnown = (kind, value) => value.startsWith('n:') && (state.database.brands || [])
+      .some((item) => (item[kind] || []).some((entry) => String(entry?.name || '').trim().toLowerCase() === value.slice(2).toLowerCase()));
+
     if (filterFlavor) {
-      filterFlavor.disabled = !brand;
-      filterFlavor.title = brand ? '' : 'Choose a brand first';
-      filterFlavor.classList.toggle('admin-select-needs-brand', !brand);
-      filterFlavor.innerHTML = brand
-        ? buildEntityFilterOptions(brand.flavors || [], 'All')
-        : '<option value="">All</option>';
+      filterFlavor.disabled = false;
+      filterFlavor.title = '';
+      filterFlavor.classList.remove('admin-select-needs-brand');
+      filterFlavor.innerHTML = brand ? buildEntityFilterOptions(brand.flavors || [], 'All') : nameOptions('flavors');
       setSelectValue(
         filterFlavor,
         selectedFlavorId,
-        !!brand && (brand.flavors || []).some((item) => item.id === selectedFlavorId)
+        brand ? (brand.flavors || []).some((item) => item.id === selectedFlavorId) : nameKnown('flavors', selectedFlavorId)
       );
     }
 
     if (filterProduct) {
-      filterProduct.disabled = !brand;
-      filterProduct.title = brand ? '' : 'Choose a brand first';
-      filterProduct.classList.toggle('admin-select-needs-brand', !brand);
-      filterProduct.innerHTML = brand
-        ? buildEntityFilterOptions(brand.products || [], 'All')
-        : '<option value="">All</option>';
+      filterProduct.disabled = false;
+      filterProduct.title = '';
+      filterProduct.classList.remove('admin-select-needs-brand');
+      filterProduct.innerHTML = brand ? buildEntityFilterOptions(brand.products || [], 'All') : nameOptions('products');
       setSelectValue(
         filterProduct,
         selectedProductId,
-        !!brand && (brand.products || []).some((item) => item.id === selectedProductId)
+        brand ? (brand.products || []).some((item) => item.id === selectedProductId) : nameKnown('products', selectedProductId)
       );
     }
   };
@@ -1209,14 +1283,30 @@ document.addEventListener('DOMContentLoaded', () => {
     return 'OK';
   };
 
+  const renderPager = (shown, total) => {
+    const pages = Math.max(1, Math.ceil(total / skuPageSize));
+    if (visibleCountNode) visibleCountNode.textContent = shown.toLocaleString('id-ID');
+    setText('[data-sku-total-count]', total.toLocaleString('id-ID'));
+    if (pagerText) pagerText.textContent = `${Math.min(state.page + 1, pages)} / ${pages}`;
+    if (pagerPrev instanceof HTMLButtonElement) pagerPrev.disabled = state.page <= 0;
+    if (pagerNext instanceof HTMLButtonElement) pagerNext.disabled = state.page >= pages - 1;
+    pagerPrev?.closest('[data-sku-pager]')?.toggleAttribute('hidden', total <= skuPageSize);
+  };
+
+  // Names stay on one line like the board; only names long enough to stretch the table wrap.
+  const longName = (value, inClass = false) => (String(value || '').length > 22 ? (inClass ? ' is-long' : ' class="is-long"') : '');
+
   const renderTable = () => {
     if (!tableBody) return;
     closeSkuRowMenus();
-    const rows = filteredSkus();
-    if (visibleCountNode) visibleCountNode.textContent = String(rows.length);
+    const allRows = filteredSkus();
+    const pageCount = Math.max(1, Math.ceil(allRows.length / skuPageSize));
+    state.page = Math.min(Math.max(0, state.page), pageCount - 1);
+    const rows = allRows.slice(state.page * skuPageSize, (state.page + 1) * skuPageSize);
+    renderPager(rows.length, allRows.length);
 
     if (!rows.length) {
-      tableBody.innerHTML = `<tr><td colspan="14" class="pp-table-empty">${state.database.skus.length
+      tableBody.innerHTML = `<tr><td colspan="13" class="pp-table-empty">${state.database.skus.length
         ? '<strong>No SKUs match these filters</strong><span>Try another search, or set a filter back to All.</span>'
         : '<strong>No SKUs yet</strong><span>Create the first SKU to start the catalog.</span>'}</td></tr>`;
       return;
@@ -1272,31 +1362,19 @@ document.addEventListener('DOMContentLoaded', () => {
             data-copy-sku-tag="${escapeHtml(row.tag || '')}"
             aria-label="Copy item tag ${escapeHtml(row.tag || '')}"
             title="Copy tag"
-          >${escapeHtml(row.tag || '').replace(/_/g, '_<wbr>')}</button>
+          >${escapeHtml(row.tag || '')}</button>
         </td>
-        <td data-col="Brand"><span class="admin-sku-brand-text">${escapeHtml(row.brand_name || '')}</span></td>
-        <td data-col="Product" class="pp-name">${escapeHtml(row.product_name || '')}</td>
-        <td data-col="Flavor" class="pp-name">${escapeHtml(row.flavor_name || '')}</td>
+        <td data-col="Brand"${longName(row.brand_name)}><span class="admin-sku-brand-text">${escapeHtml(row.brand_name || '')}</span></td>
+        <td data-col="Product" class="pp-name${longName(row.product_name, true)}">${escapeHtml(row.product_name || '')}</td>
+        <td data-col="Flavor" class="pp-name${longName(row.flavor_name, true)}">${escapeHtml(row.flavor_name || '')}</td>
         <td data-col="Vol" class="pp-muted">${escapeHtml(volumeLabel)}</td>
-        <td data-col="ASTRA" class="is-num">${escapeHtml(row.astra || '')}</td>
+        <td data-col="ASTRA" class="is-num">${Number(row.astra) > 0 ? escapeHtml(plainNumber(row.astra)) : '<span class="pp-muted">–</span>'}</td>
         <td data-col="Shipping">
           <button type="button" class="admin-ghost-btn admin-sku-shipping-settings-btn${row.shipping_profile_complete ? ' is-complete' : ''} pp-ship" data-change-shipping="${escapeHtml(row.sku || '')}" aria-label="Open shipment settings for SKU ${escapeHtml(row.sku || '')}" title="${escapeHtml(shippingSummary)}">
             <span>Settings</span>
             <span class="ed-pill ${row.shipping_profile_complete ? 'is-good' : 'is-warn'}">${row.shipping_profile_complete ? 'Ready' : 'Missing size'}</span>
           </button>
           <small class="admin-table-note">${escapeHtml(shippingSummary)}</small>
-        </td>
-        <td data-col="Skip">
-          <label class="admin-sku-switch pp-switch" title="${role === 'branch' ? 'Store Ops packs it without scanning' : 'Only the Branch tier can change Skip scan'}">
-            <input
-              type="checkbox"
-              role="switch"
-              data-change-skip-scan="${escapeHtml(row.sku || '')}"
-              ${skipScan ? 'checked' : ''}
-              ${role === 'branch' ? '' : 'disabled'}
-              aria-label="Skip Scan for SKU ${escapeHtml(row.sku || '')}"
-            >
-          </label>
         </td>
         <td data-col="Stock" class="is-num">
           <span class="admin-sku-stock-pill pp-stock ${stockState}" title="${escapeHtml(skuStockLabel(stockState))}">
@@ -1340,6 +1418,19 @@ document.addEventListener('DOMContentLoaded', () => {
               <button type="button" role="menuitem" class="admin-menu-item" data-change-inventory="${escapeHtml(row.sku || '')}">Inventory</button>
               <button type="button" role="menuitem" class="admin-menu-item" data-change-sale-price="${escapeHtml(row.sku || '')}">Sale price</button>
               ${role === 'branch' ? `<i class="pp-menu-sep" role="separator"></i><button type="button" role="menuitem" class="admin-menu-item admin-menu-item-danger" data-delete-sku="${escapeHtml(row.sku || '')}"><span>Delete SKU</span><kbd>Branch</kbd></button>` : ''}
+              <i class="pp-menu-sep" role="separator"></i>
+              <label class="pp-switch pp-menu-switch" title="${role === 'branch' ? 'Store Ops packs it without scanning' : 'Only the Branch tier can change Skip scan'}">
+                <span>Skip scan</span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  data-change-skip-scan="${escapeHtml(row.sku || '')}"
+                  ${skipScan ? 'checked' : ''}
+                  ${role === 'branch' ? '' : 'disabled'}
+                  aria-label="Skip Scan for SKU ${escapeHtml(row.sku || '')}"
+                >
+                <small>Store Ops packs it without scanning</small>
+              </label>
             </div>
           </div>
         </td>
@@ -1388,7 +1479,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const mappingCards = state.mappingRequests.map((request) => renderRequestCard({
       request,
       title: `${escapeHtml(mappingTypeLabel(request.mapping_type))} · ${escapeHtml(request.proposed_name || '')}`,
-      meta: `${escapeHtml(request.brand_name ? `${request.brand_name} · ` : 'Global mapping · ')}${escapeHtml(request.requester_username || username)} · ${escapeHtml(request.created_at || '')}`,
+      meta: `${escapeHtml(request.brand_name ? `${request.brand_name} · ` : 'Global mapping · ')}${escapeHtml(request.requester_username || username)} · ${escapeHtml(requestDate(request.created_at))}`,
       actions: role === 'branch' && request.status === 'pending'
         ? `<button type="button" class="admin-primary-btn admin-sku-action-btn" data-approve-mapping-request="${request.id}"><span>Approve</span></button>
            <button type="button" class="admin-ghost-btn admin-sku-action-btn" data-deny-mapping-request="${request.id}"><span>Deny</span></button>`
@@ -1399,7 +1490,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const legacySkuCards = state.requests.map((request) => renderRequestCard({
       request,
       title: `${escapeHtml(request.brand_name || '')} · ${escapeHtml(request.product_name || '')} · ${escapeHtml(request.flavor_name || '')} · ${escapeHtml(request.volume || '')} ${escapeHtml(request.unit_name || '')}`,
-      meta: `Legacy SKU request ${escapeHtml(request.proposed_sku || '')} · ${escapeHtml(role === 'branch' ? (request.requester_username || '') : username)} · ${escapeHtml(request.created_at || '')}`,
+      meta: `Legacy SKU request ${escapeHtml(request.proposed_sku || '')} · ${escapeHtml(role === 'branch' ? (request.requester_username || '') : username)} · ${escapeHtml(requestDate(request.created_at))}`,
       actions: role === 'branch' && request.status === 'pending'
         ? `<button type="button" class="admin-primary-btn admin-sku-action-btn" data-approve-request="${request.id}"><span>Approve…</span></button>
            <button type="button" class="admin-ghost-btn admin-sku-action-btn" data-deny-request="${request.id}"><span>Deny</span></button>`
@@ -1666,6 +1757,7 @@ document.addEventListener('DOMContentLoaded', () => {
     shippingForm.elements.package_width_cm.value = Number(row.package_width_cm || 0) > 0 ? String(Number(row.package_width_cm)) : '';
     shippingForm.elements.package_height_cm.value = Number(row.package_height_cm || 0) > 0 ? String(Number(row.package_height_cm)) : '';
     setText('[data-shipping-title]', `Shipping · ${skuDisplayName(row) || row.sku}`);
+    setText('[data-shipping-sub]', row.astra ? `ASTRA ${row.astra} · weight is shared with SKUs on the same ASTRA` : 'Weight is shared with SKUs on the same ASTRA');
     setError(shippingError, '');
     shippingModal.hidden = false;
   };
@@ -1698,7 +1790,8 @@ document.addEventListener('DOMContentLoaded', () => {
     inventoryForm.elements.current_stock_display.value = String(row.current_stock ?? row.starting_stock ?? 0);
     setText('[data-inventory-title]', `Inventory · ${skuDisplayName(row) || row.sku}`);
     setText('[data-inventory-sub]', `Base stock SKU ${row.base_stock_sku || row.sku} · ${Number(row.current_stock ?? row.starting_stock ?? 0).toLocaleString('id-ID')} sellable now`);
-    if (inventoryAction instanceof HTMLSelectElement) inventoryAction.value = 'set_total';
+    // The board opens on Add (units received against a PO); Set and Subtract are one tap away.
+    if (inventoryAction instanceof HTMLSelectElement) inventoryAction.value = 'add_stock';
     inventoryForm.elements.new_stock.value = String(row.base_current_stock ?? row.current_stock ?? row.starting_stock ?? 0);
     inventoryForm.elements.quantity_to_add.value = '';
     inventoryForm.elements.quantity_to_subtract.value = '';
@@ -1775,10 +1868,14 @@ document.addEventListener('DOMContentLoaded', () => {
     approvalForm.elements.decision_notes.value = '';
 
     if (approvalSummary) {
-      approvalSummary.textContent = `Approve · ${request.brand_name} ${request.product_name} ${request.flavor_name} ${request.volume} ${request.unit_name}`.replace(/\s+/g, ' ').trim();
+      // "ZERO Matcha 500 g": the brand is left out when the product name already starts with it.
+      const brandName = String(request.brand_name || '').trim();
+      const productName = String(request.product_name || '').trim();
+      const brandPart = brandName && productName.toLowerCase().startsWith(brandName.toLowerCase()) ? '' : brandName;
+      approvalSummary.textContent = `Approve · ${brandPart} ${productName} ${request.flavor_name} ${request.volume} ${request.unit_name}`.replace(/\s+/g, ' ').trim();
     }
     if (approvalRequester) {
-      approvalRequester.textContent = `Requested by ${request.requester_username} · ${request.created_at || ''} · proposed SKU ${request.proposed_sku}`;
+      approvalRequester.textContent = `Requested by ${request.requester_username} · ${requestDate(request.created_at)} · proposed SKU ${request.proposed_sku}`;
     }
 
     setError(approvalError, '');
@@ -1893,8 +1990,8 @@ document.addEventListener('DOMContentLoaded', () => {
         tag: String(setupData.get('tag') || '').toUpperCase().replace(/\s+/g, '_'),
         starting_stock: applyData.get('starting_stock'),
         stock_trigger: applyData.get('stock_trigger'),
-        cogs: applyData.get('cogs'),
-        sale_price: applyData.get('sale_price')
+        cogs: parseRupiahField(applyData.get('cogs')) ?? applyData.get('cogs'),
+        sale_price: parseRupiahField(applyData.get('sale_price')) ?? applyData.get('sale_price')
       });
 
       applyForm.reset();
@@ -2452,15 +2549,27 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  searchInput?.addEventListener('input', renderTable);
+  const renderFirstPage = () => {
+    state.page = 0;
+    renderTable();
+  };
+  searchInput?.addEventListener('input', renderFirstPage);
   filterBrand?.addEventListener('change', () => {
     if (filterFlavor) filterFlavor.value = '';
     if (filterProduct) filterProduct.value = '';
     renderFilters();
-    renderTable();
+    renderFirstPage();
   });
   [filterUnit, filterFlavor, filterProduct].forEach((node) => {
-    node?.addEventListener('change', renderTable);
+    node?.addEventListener('change', renderFirstPage);
+  });
+  pagerPrev?.addEventListener('click', () => {
+    state.page -= 1;
+    renderTable();
+  });
+  pagerNext?.addEventListener('click', () => {
+    state.page += 1;
+    renderTable();
   });
   approvedLivePdfButton?.addEventListener('click', downloadApprovedLivePdf);
 
@@ -2503,6 +2612,10 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!(inventoryAction instanceof HTMLSelectElement)) return;
       inventoryAction.value = button.dataset.inventoryMode || 'set_total';
       inventoryAction.dispatchEvent(new Event('change', { bubbles: true }));
+      if (inventoryAction.value === 'set_total' && inventoryForm.elements.new_stock && !inventoryForm.elements.new_stock.value) {
+        inventoryForm.elements.new_stock.value = String(inventoryForm.elements.base_stock_display?.value || '');
+        updateInventoryAfter();
+      }
       const wrap = inventoryForm.querySelector('.pp-inventory-qty:not([hidden]) input');
       if (wrap instanceof HTMLInputElement) wrap.focus();
     });
@@ -2523,6 +2636,11 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
+  applyForm?.addEventListener('focusout', (event) => {
+    const input = event.target instanceof HTMLInputElement && event.target.matches('[data-rupiah-input]') ? event.target : null;
+    const amount = input ? parseRupiahField(input.value) : null;
+    if (input && amount) input.value = formatRupiahInput(amount);
+  });
   document.querySelector('[data-sku-create-view]')?.addEventListener('input', () => renderCreateSummary());
   document.querySelector('[data-sku-create-view]')?.addEventListener('change', () => renderCreateSummary());
 
@@ -2547,6 +2665,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   loadDatabase().catch((error) => {
     const message = error instanceof Error ? error.message : 'Unable to load the SKU database.';
+    if (tableBody) tableBody.innerHTML = `<tr><td colspan="13" class="pp-table-empty is-error"><strong>The SKU database could not be loaded</strong><span>${escapeHtml(message)} Refresh the page to try again.</span></td></tr>`;
+    renderPager(0, 0);
+    ['[data-sku-count]', '[data-sku-kpi-low]', '[data-sku-kpi-ship]', '[data-sku-kpi-value]'].forEach((selector) => setText(selector, '—'));
+    setText('[data-sku-kpi-brands]', 'Not loaded');
     setError(setupError, message);
     setError(applyError, message);
     setError(requestError, message);

@@ -42,23 +42,25 @@ const HOME_METRIC_UNITS = {
   checkout_clicks: 'checkouts'
 };
 
+const OVERVIEW_MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
 const OVERVIEW_METRIC_LABELS = {
   revenue: 'Revenue by month',
   gross_profit: 'Gross profit by month',
-  orders: 'Orders QTY by month',
+  orders: 'Orders by month',
   average_order_value: 'Average order value by month',
-  item_count: 'Items QTY by month'
+  item_count: 'Items by month'
 };
 
 const OVERVIEW_METRIC_SHORT_LABELS = {
   revenue: 'Revenue',
-  gross_profit: 'Gross Profit',
-  orders: 'Orders QTY',
+  gross_profit: 'Gross profit',
+  orders: 'Orders',
   average_order_value: 'AOV',
-  item_count: 'Items QTY',
-  marketplace_fees: 'Marketplace Fees',
+  item_count: 'Items',
+  marketplace_fees: 'Marketplace fees',
   cogs: 'COGS',
-  quantity: 'QTY Sold'
+  quantity: 'Units'
 };
 
 const OVERVIEW_METRIC_UNITS = {
@@ -81,7 +83,7 @@ const REPEAT_ORDER_METRIC_UNITS = {
 
 const DAILY_METRIC_LABELS = {
   revenue: 'Revenue by day',
-  qty: 'Quantity by day',
+  qty: 'Items by day',
   orders: 'Orders by day'
 };
 
@@ -265,7 +267,8 @@ const accountSeriesFromMonthlyRows = (monthRows, fallbackAccounts) => {
 const HOME_TREND_SERIES = {
   total: { label: 'Total', get color() { return getThemePalette().ink; } },
   bubur: { label: 'Bubur', get color() { return getThemePalette().categorical[0]; } },
-  jamu: { label: 'Jamu', get color() { return getThemePalette().categorical[1]; } }
+  // Campaigns board: Bubur cyan (p1), Jamu amber (p3).
+  jamu: { label: 'Jamu', get color() { return getThemePalette().categorical[2]; } }
 };
 
 const PRODUCT_CART_SERIES = {
@@ -584,14 +587,16 @@ const DAILY_CUSTOM_PLATFORMS_STORAGE_KEY = 'jg-dashboard-daily-custom-platforms'
 const ANALYTICS_DEVICE_COOKIE = 'jg_analytics_device_id';
 const ANALYTICS_DEVICE_MAX_AGE = 60 * 60 * 24 * 365 * 2;
 const SALES_RECAP_MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+// label is the spreadsheet heading the export keeps; title, note and cell are the Sales recap board's
+// row name, its grey caption and how a cell reads (compact Rupiah, whole Rupiah per unit, counts).
 const SALES_RECAP_METRICS = [
-  { key: 'pcs', label: 'Total PCS', format: 'integer' },
-  { key: 'rev', label: 'Total Rev', format: 'money' },
-  { key: 'cogs', label: 'Total COGS', format: 'money' },
-  { key: 'avgCogs', label: 'AVG COGS', format: 'money' },
-  { key: 'gp', label: 'GP', format: 'money' },
-  { key: 'avgGp', label: 'AVG GP', format: 'money' },
-  { key: 'gpPct', label: 'GP%', format: 'percent' }
+  { key: 'pcs', label: 'Total PCS', format: 'integer', title: 'Units sold', note: 'Total PCS', cell: 'integer' },
+  { key: 'rev', label: 'Total Rev', format: 'money', title: 'Revenue', note: 'Rp · seller-received', cell: 'compact' },
+  { key: 'cogs', label: 'Total COGS', format: 'money', title: 'COGS', note: 'Rp · FIFO cost of goods', cell: 'compact' },
+  { key: 'avgCogs', label: 'AVG COGS', format: 'money', title: 'COGS per unit', note: 'Rp · average', cell: 'integer' },
+  { key: 'gp', label: 'GP', format: 'money', title: 'Gross profit', note: 'Rp · revenue − COGS − packing', cell: 'compact' },
+  { key: 'avgGp', label: 'AVG GP', format: 'money', title: 'Gross profit per unit', note: 'Rp · average', cell: 'integer' },
+  { key: 'gpPct', label: 'GP%', format: 'percent', title: 'Gross margin', note: 'GP%', cell: 'percent' }
 ];
 const VIEW_CACHE_TTL_MS = {
   overview: 2 * 60 * 1000,
@@ -907,26 +912,51 @@ const formatCompactNumber = (value) => {
   return formatRegionalNumber(Math.round(number));
 };
 
+// 4.0 number rules: full Rupiah and counts in id-ID (Rp 24.600.000, 10.512), compact values in
+// English style with a space after the currency (Rp 4.9M), percentages with a decimal point (8.2%).
 const formatCurrency = (value, options = {}) => {
-  const prefix = regionalDefaults.currencyDisplay === 'code' ? 'IDR ' : 'Rp';
+  const prefix = regionalDefaults.currencyDisplay === 'code' ? 'IDR ' : 'Rp ';
   if (options.compact) return `${prefix}${formatCompactNumber(value)}`;
   return `${prefix}${formatRegionalNumber(Math.round(Number(value) || 0))}`;
 };
 
 const formatCellCurrency = (value) => formatCurrency(value, { compact: true });
 
+const formatPercentValue = (value, digits = 1) => `${Number(Number(value || 0).toFixed(digits))}%`;
+
+// Headline figures keep three or four significant digits: Rp 19.0B, Rp 9.9B, Rp 1.52B, Rp 272.2M.
+const formatKpiCurrency = (value) => {
+  const number = Number(value) || 0;
+  const absolute = Math.abs(number);
+  const prefix = regionalDefaults.currencyDisplay === 'code' ? 'IDR ' : 'Rp ';
+  const trim = (text) => text.replace(/(\.\d)0$/, '$1');
+  if (absolute >= 1e12) return `${prefix}${trim((number / 1e12).toFixed(absolute >= 1e13 ? 1 : 2))}T`;
+  if (absolute >= 1e9) return `${prefix}${absolute >= 1e10 ? (number / 1e9).toFixed(1) : trim((number / 1e9).toFixed(2))}B`;
+  if (absolute >= 1e6) return `${prefix}${(number / 1e6).toFixed(1)}M`;
+  if (absolute >= 1e3) return `${prefix}${(number / 1e3).toFixed(absolute >= 1e5 ? 0 : 1)}K`;
+  return `${prefix}${Math.round(number)}`;
+};
+
 const formatFullMetricValue = (metric, value, unitsMap) => {
   const unit = unitsMap[metric] || 'units';
   if (unit === 'idr') return formatCurrency(value);
-  if (unit === 'percent') return `${Number(value || 0).toLocaleString('id-ID', { maximumFractionDigits: 1 })}%`;
+  if (unit === 'percent') return formatPercentValue(value);
   return `${formatRegionalNumber(Math.round(Number(value) || 0))} ${unit}`;
 };
 
 const formatMetricValue = (metric, value, unitsMap) => {
   const unit = unitsMap[metric] || 'units';
   if (unit === 'idr') return formatCurrency(value, { compact: true });
-  if (unit === 'percent') return `${Number(value || 0).toLocaleString('id-ID', { maximumFractionDigits: 1 })}%`;
+  if (unit === 'percent') return formatPercentValue(value);
   return `${formatCompactNumber(value)} ${unit}`;
+};
+
+// Axis ticks, as on the Chart board: compact Rupiah, plain compact counts (no unit word), percent.
+const formatChartTick = (metric, value, unitsMap) => {
+  const unit = (unitsMap || {})[metric] || 'units';
+  if (unit === 'idr') return Number(value) === 0 ? `${regionalDefaults.currencyDisplay === 'code' ? 'IDR' : 'Rp'} 0` : formatCurrency(value, { compact: true });
+  if (unit === 'percent') return formatPercentValue(value, 0);
+  return formatCompactNumber(value);
 };
 
 const formatPageLabel = (pagePath = '') => {
@@ -1175,6 +1205,7 @@ const getThemePalette = () => {
     ink2: read('--ed-ink2', light ? '#525252' : '#a8a8a8'),
     muted: read('--ed-ink3', light ? '#6b6b6b' : '#8c8c8c'),
     border: read('--ed-line', light ? 'rgba(0,0,0,.08)' : 'rgba(255,255,255,.08)'),
+    line2: read('--ed-line2', light ? 'rgba(0,0,0,.15)' : 'rgba(255,255,255,.14)'),
     grid: read('--ed-grid', light ? 'rgba(0,0,0,.07)' : 'rgba(255,255,255,.06)'),
     surface: read('--ed-card', light ? '#ffffff' : '#1a1a1a'),
     surfaceSoft: read('--ed-card2', light ? '#f6f6f6' : '#222222'),
@@ -1206,14 +1237,15 @@ const chartFontScale = () => {
 };
 const chartFont = (size, weight = 500, mono = false) => `${weight} ${+(size * chartFontScale()).toFixed(2)}px ${mono ? getThemePalette().mono : getThemePalette().font}`;
 
-// Round the axis maximum up to a value whose ticks read cleanly (1, 2, 2.5, 5 × 10^n per step).
+// Round the axis maximum up to a value whose ticks read cleanly. The steps follow the Chart board
+// (1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8 × 10^n), so the plot fills its height: Rp 0 · 600M · 1.2B · 1.8B · 2.4B.
 const niceChartMax = (value, steps = 4) => {
-  // Whole-number data never gets half steps (0, 0.5, 1 would print as 0, 1, 1); only data that
+  // Whole-number data never gets fractional steps (0, 0.5, 1 would print as 0, 1, 1); only data that
   // stays below 1 throughout, such as a rate, keeps fractional ticks.
   const top = Number(value) || 0;
   const raw = Math.max(top, 1) / steps;
   const power = Math.pow(10, Math.floor(Math.log10(raw)));
-  const candidates = [1, 2, 2.5, 5, 10].map((factor) => factor * power).filter((candidate) => (top > 0 && top < 1) || candidate >= 1);
+  const candidates = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map((factor) => Number((factor * power).toPrecision(6))).filter((candidate) => (top > 0 && top < 1) || (candidate >= 1 && (candidate >= 10 || Number.isInteger(candidate))));
   const step = candidates.find((candidate) => candidate >= raw) || Math.max(1, raw);
   return step * steps;
 };
@@ -1252,7 +1284,7 @@ const drawHoverGuide = (ctx, activeHover, padding, chartHeight, color) => {
 const drawGrid = (ctx, width, height, padding, maxValue, metric, unitsMap, palette, options = {}) => {
   const formatTick = typeof options.valueLabel === 'function'
     ? (value) => options.valueLabel(null, value)
-    : (value) => formatMetricValue(metric, value, unitsMap);
+    : (value) => formatChartTick(metric, value, unitsMap);
   const steps = options.tickSteps || 4;
   const plotHeight = height - padding.top - padding.bottom;
   ctx.lineWidth = 1;
@@ -1279,13 +1311,13 @@ const fitAxisPadding = (ctx, padding, maxValue, metric, unitsMap, options = {}, 
   if (options.padding && options.padding.left !== undefined) return padding;
   if (options.showYAxisLabels === false || options.showGrid === false) return padding;
   const steps = options.tickSteps || 4;
-  const format = typeof options.valueLabel === 'function' ? (value) => options.valueLabel(null, value) : (value) => formatMetricValue(metric, value, unitsMap);
+  const format = typeof options.valueLabel === 'function' ? (value) => options.valueLabel(null, value) : (value) => formatChartTick(metric, value, unitsMap);
   ctx.save();
   ctx.font = chartFont(10.5, 400, true);
   let widest = 0;
   for (let i = 0; i <= steps; i += 1) widest = Math.max(widest, ctx.measureText(String(format(Math.max(0, maxValue - (maxValue / steps) * i)))).width);
   ctx.restore();
-  return { ...padding, left: Math.max(fallback, Math.ceil(widest) + 18) };
+  return { ...padding, left: Math.max(options.minAxis ?? fallback, Math.ceil(widest) + 18) };
 };
 
 const roundedRect = (ctx, x, y, width, height, radius) => {
@@ -1510,8 +1542,9 @@ const drawChartOverlay = (canvas, point) => {
   ctx.lineJoin = 'round';
 
   if (point.arc) {
+    // Board donut hover: the slice thickens (14 → 18), the others fade to .35 and the centre names it.
     const { cx, cy, radius, thickness, start, end, color } = point.arc;
-    ctx.globalAlpha = 0.62;
+    ctx.globalAlpha = 0.65;
     ctx.fillStyle = palette.surface;
     ctx.beginPath();
     ctx.arc(cx, cy, radius + thickness / 2 + 2, 0, Math.PI * 2);
@@ -1519,7 +1552,7 @@ const drawChartOverlay = (canvas, point) => {
     ctx.fill();
     ctx.globalAlpha = 1;
     ctx.strokeStyle = color;
-    ctx.lineWidth = thickness + 4;
+    ctx.lineWidth = thickness * 18 / 14;
     ctx.lineCap = 'butt';
     ctx.beginPath();
     ctx.arc(cx, cy, radius, start, end);
@@ -1547,24 +1580,25 @@ const drawChartOverlay = (canvas, point) => {
 
   const marks = point.metricPoints || point.columnPoints || (Number.isFinite(point.y) && point.lineColor ? [{ y: point.y, color: point.lineColor }] : null);
   if (marks && Number.isFinite(point.x)) {
+    // Board line hover: a thin guide through the month and a filled dot on every series, ringed in
+    // the card colour.
     const x = Math.round(point.x) + 0.5;
-    ctx.strokeStyle = palette.muted;
-    ctx.globalAlpha = 0.45;
+    ctx.strokeStyle = palette.line2;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(x, top);
     ctx.lineTo(x, bottom);
     ctx.stroke();
-    ctx.globalAlpha = 1;
     marks.forEach((mark) => {
       if (!Number.isFinite(mark.y)) return;
       ctx.fillStyle = palette.surface;
-      ctx.strokeStyle = mark.color || palette.ink;
-      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(point.x, mark.y, 7.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = mark.color || palette.ink;
       ctx.beginPath();
       ctx.arc(point.x, mark.y, 4.5, 0, Math.PI * 2);
       ctx.fill();
-      ctx.stroke();
     });
     return;
   }
@@ -1613,13 +1647,48 @@ const renderSurfaceTooltip = (surface, key, point, clientX, clientY) => {
   const xOffset = clientX - surfaceRect.left > surfaceRect.width * 0.62 ? -tooltipWidth - 14 : 14;
   const relativeX = Math.max(12, Math.min(clientX - surfaceRect.left + xOffset, surfaceRect.width - tooltipWidth - 12));
   const relativeY = Math.max(12, Math.min(clientY - surfaceRect.top - (tooltipHeight / 2), surfaceRect.height - tooltipHeight - 12));
+  tooltip.style.transform = '';
   tooltip.style.left = `${relativeX}px`;
   tooltip.style.top = `${relativeY}px`;
   tooltip.classList.add('is-visible');
 };
 
+// Chart tooltips sit beside the hovered month or bar, as on the Chart board: right of it, or left
+// of it past 62% of the width; level with a line point, or at the top of a bar column. A donut has
+// no tooltip box: its centre and its legend row carry the value.
 const renderChartTooltip = (canvas, point, clientX, clientY) => {
-  renderSurfaceTooltip(canvas?.parentElement, canvas, point, clientX, clientY);
+  const surface = canvas?.parentElement;
+  if (!(surface instanceof HTMLElement) || !point) return;
+  if (point.arc?.centerValue) { hideChartTooltip(canvas); return; }
+  if (!Number.isFinite(point.x) || point.followPointer) { renderSurfaceTooltip(surface, canvas, point, clientX, clientY); return; }
+  const tooltip = ensureSurfaceTooltip(surface, canvas);
+  if (!tooltip) return;
+  const key = chartPointKey(point);
+  if (tooltip.__edKey !== key) {
+    fillChartTooltip(tooltip, point);
+    tooltip.__edKey = key;
+  }
+  const width = tooltip.offsetWidth || 184;
+  const height = tooltip.offsetHeight || 80;
+  const geometry = chartGeometryState.get(canvas) || {};
+  const plotTop = geometry.top ?? 0;
+  const plotBottom = geometry.bottom ?? canvas.clientHeight;
+  const plotRight = geometry.right ?? canvas.clientWidth;
+  const anchorX = canvas.offsetLeft + point.x;
+  let left = point.x > plotRight * 0.62 ? anchorX - width - 14 : anchorX + 14;
+  left = Math.max(4, Math.min(left, surface.clientWidth - width - 4));
+  let top;
+  if (point.column || !Number.isFinite(point.y) || point.lineColor === undefined && !point.metricPoints && !point.columnPoints) {
+    top = canvas.offsetTop + plotTop + 4;
+  } else {
+    const y = point.y;
+    top = canvas.offsetTop + (y - plotTop > (plotBottom - plotTop) * 0.5 ? Math.max(plotTop, y - height - 14) : Math.min(plotBottom - height, y + 16));
+  }
+  top = Math.max(0, Math.min(top, surface.clientHeight - height));
+  tooltip.style.left = '0px';
+  tooltip.style.top = '0px';
+  tooltip.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`;
+  tooltip.classList.add('is-visible');
 };
 
 const resolveHoveredChartPoint = (canvas, clientX, clientY) => {
@@ -1667,39 +1736,41 @@ const bindChartHover = (canvas) => {
   canvas.addEventListener('mousemove', (event) => {
     const hoveredPoint = resolveHoveredChartPoint(canvas, event.clientX, event.clientY);
     if (!hoveredPoint) {
-      if (chartActivePointState.has(canvas)) {
-        chartActivePointState.delete(canvas);
-        const renderChart = chartRendererState.get(canvas);
-        if (renderChart) renderChart();
-      }
+      setChartActivePoint(canvas, null);
       hideChartTooltip(canvas);
       return;
     }
-
-    const activePoint = chartActivePointState.get(canvas);
-    const activeKey = activePoint?.hoverKey || '';
-    const hoveredKey = hoveredPoint.hoverKey || `${hoveredPoint.x}:${hoveredPoint.y}:${hoveredPoint.label}`;
-    if (activeKey !== hoveredKey) {
-      chartActivePointState.set(canvas, hoveredPoint);
-      const renderChart = chartRendererState.get(canvas);
-      if (renderChart) renderChart();
-    }
+    setChartActivePoint(canvas, hoveredPoint);
     renderChartTooltip(canvas, hoveredPoint, event.clientX, event.clientY);
   });
 
   canvas.addEventListener('mouseleave', () => {
-    if (chartActivePointState.has(canvas)) {
-      chartActivePointState.delete(canvas);
-      const renderChart = chartRendererState.get(canvas);
-      if (renderChart) renderChart();
-    }
+    setChartActivePoint(canvas, null);
     hideChartTooltip(canvas);
   });
 };
 
+// The hovered point's marks go on the overlay canvas, so the chart itself is not redrawn. Pages
+// that pair a chart with an HTML legend listen for `ed-chart-hover` to highlight the same row.
+const setChartActivePoint = (canvas, point) => {
+  const active = chartActivePointState.get(canvas) || null;
+  const key = (item) => (item ? item.hoverKey || `${item.x}:${item.y}:${item.label}` : '');
+  if (key(active) === key(point)) return;
+  if (point) chartActivePointState.set(canvas, point); else chartActivePointState.delete(canvas);
+  drawChartOverlay(canvas, point);
+  canvas.dispatchEvent(new CustomEvent('ed-chart-hover', { detail: { point } }));
+};
+
+// Highlight a chart point from outside the chart (a legend row), by its hover key.
+const highlightChartPoint = (canvas, hoverKey) => {
+  if (!(canvas instanceof HTMLCanvasElement)) return;
+  const point = hoverKey ? (chartHoverState.get(canvas) || []).find((item) => item.hoverKey === hoverKey) || null : null;
+  setChartActivePoint(canvas, point);
+};
+
 const drawXAxisLabel = (ctx, text, x, height, palette, font) => {
   ctx.fillStyle = palette.muted;
-  ctx.font = font || chartFont(11, 400);
+  ctx.font = font || chartFont(10.5, 400, true);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
   ctx.fillText(text, x, height - 8);
@@ -1709,7 +1780,7 @@ const drawXAxisLabel = (ctx, text, x, height, palette, font) => {
 // is wider than the space between two labels (narrow cards, wide windows with larger text).
 const xLabelStride = (ctx, labels, spacing, font, minimum = 1) => {
   ctx.save();
-  ctx.font = font || chartFont(11, 400);
+  ctx.font = font || chartFont(10.5, 400, true);
   const widest = labels.reduce((max, label) => Math.max(max, ctx.measureText(String(label ?? '')).width), 0);
   ctx.restore();
   const fit = Math.max(1, spacing > 0 ? Math.ceil((widest + 10) / spacing) : 1);
@@ -1727,16 +1798,18 @@ const drawBarChart = (canvas, items, config) => {
   const chartItems = items.slice(0, config.limit || items.length);
   const palette = getThemePalette();
   const showGrid = config.showGrid !== false;
-  const rawMax = Math.max(...chartItems.map((item) => Number(config.value(item) || 0)), 1);
-  const maxValue = showGrid ? niceChartMax(rawMax * 1.04, 4) : rawMax * 1.08;
+  const ghostValue = typeof config.ghostValue === 'function' ? config.ghostValue : null;
+  const rawMax = Math.max(...chartItems.map((item) => Math.max(Number(config.value(item) || 0), ghostValue ? Number(ghostValue(item) || 0) : 0)), 1);
+  const steps = config.tickSteps || 4;
+  const maxValue = showGrid ? niceChartMax(rawMax * 1.04, steps) : rawMax * 1.08;
   const padding = fitAxisPadding(ctx, { top: 14, right: 12, bottom: config.showXAxisLabels === false ? 8 : 28, left: showGrid ? 64 : 8, ...(config.padding || {}) }, maxValue, config.metric, config.unitsMap, config);
   const chartWidth = width - padding.left - padding.right;
   const chartHeight = height - padding.top - padding.bottom;
   const itemCount = Math.max(chartItems.length, 1);
   const slot = chartWidth / itemCount;
-  const gapRatio = itemCount > 20 ? 0.18 : 0.36;
+  const gapRatio = config.gapRatio ?? (itemCount > 20 ? 0.18 : 0.36);
   const barWidth = slot * (1 - gapRatio);
-  const barLabels = xLabelStride(ctx, config.showXAxisLabels === false ? [] : chartItems.map((item) => config.label(item)), slot, config.labelFont, itemCount > 16 ? Math.ceil(itemCount / 8) : 1);
+  const barLabels = xLabelStride(ctx, config.showXAxisLabels === false ? [] : chartItems.map((item) => config.label(item)), slot, config.labelFont, config.labelEvery || (itemCount > 16 ? Math.ceil(itemCount / 8) : 1));
   const hoverPoints = [];
   bindChartHover(canvas);
   if (showGrid) drawGrid(ctx, width, height, padding, maxValue, config.metric, config.unitsMap, palette, config);
@@ -1747,11 +1820,31 @@ const drawBarChart = (canvas, items, config) => {
     const barHeight = Math.max(value > 0 ? 2 : 0, (value / maxValue) * chartHeight);
     const x = padding.left + index * slot + (slot - barWidth) / 2;
     const y = padding.top + chartHeight - barHeight;
-    if (barHeight > 0) {
-      ctx.fillStyle = config.color ? config.color(item) : palette.ink;
+    const radius = [Math.min(3, barWidth / 2), Math.min(3, barWidth / 2), 2, 2];
+    const ghost = ghostValue ? Number(ghostValue(item) || 0) : 0;
+    if (ghost > 0) {
+      const ghostHeight = Math.max(2, (ghost / maxValue) * chartHeight);
+      ctx.fillStyle = palette.raise;
       ctx.beginPath();
-      roundedRect(ctx, x, y, barWidth, barHeight, [Math.min(3, barWidth / 2), Math.min(3, barWidth / 2), 2, 2]);
+      roundedRect(ctx, x, padding.top + chartHeight - ghostHeight, barWidth, ghostHeight, radius);
       ctx.fill();
+    }
+    if (barHeight > 0) {
+      const color = config.color ? config.color(item) : palette.ink;
+      ctx.beginPath();
+      if (config.partialIndex === index) {
+        // a period still counting is drawn hollow: card fill inside a thin outline
+        roundedRect(ctx, x + 0.75, y + 0.75, Math.max(1, barWidth - 1.5), Math.max(1, barHeight - 1.5), radius);
+        ctx.fillStyle = palette.surface;
+        ctx.fill();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      } else {
+        roundedRect(ctx, x, y, barWidth, barHeight, radius);
+        ctx.fillStyle = color;
+        ctx.fill();
+      }
     }
     if (config.showValueBadges === true) {
       const valueLabel = typeof config.valueLabel === 'function' ? config.valueLabel(item, value) : formatMetricValue(config.metric, value, config.unitsMap);
@@ -1771,6 +1864,7 @@ const drawBarChart = (canvas, items, config) => {
       hoverKey: `${config.metric || 'bar'}:${index}`,
       tooltipTitle: config.tooltipTitle ? config.tooltipTitle(item) : config.label(item),
       tooltipValue: config.tooltipValue ? config.tooltipValue(item, value) : formatMetricValue(config.metric, value, config.unitsMap),
+      tooltipLinesHtml: config.tooltipLines ? config.tooltipLines(item, value, index) : null,
       column: { left: padding.left + index * slot, right: padding.left + (index + 1) * slot },
       hitbox: { left: padding.left + index * slot, top: padding.top, right: padding.left + (index + 1) * slot, bottom: padding.top + chartHeight }
     });
@@ -1824,11 +1918,15 @@ const drawLineChart = (canvas, items, metric, unitsMap, options = {}) => {
   if (!prepared) return;
   const { ctx, width, height } = prepared;
   const palette = getThemePalette();
-  const values = items.flatMap((item) => [item?.future ? null : item?.[metric], item?.projection?.[metric]]).map(Number).filter((value) => Number.isFinite(value));
+  // options.ghost: a comparison series (last year), drawn dashed in grey behind the main line.
+  const ghost = Array.isArray(options.ghost) ? options.ghost : null;
+  const values = items.flatMap((item, index) => [item?.future ? null : item?.[metric], item?.projection?.[metric], ghost ? ghost[index] : null])
+    .filter((value) => value !== null && value !== undefined).map(Number).filter((value) => Number.isFinite(value));
   // A caller's maxValue (100 for a share) is the scale's top while the data stays under it.
   const dataTop = Math.max(...values, 1);
   const ceiling = Number(options.maxValue) || 0;
-  const maxValue = ceiling && dataTop <= ceiling ? niceChartMax(ceiling, 4) : niceChartMax(Math.max(ceiling, dataTop) * 1.04, 4);
+  const steps = options.tickSteps || 4;
+  const maxValue = ceiling && dataTop <= ceiling ? niceChartMax(ceiling, steps) : niceChartMax(Math.max(ceiling, dataTop) * 1.04, steps);
   const padding = fitAxisPadding(ctx, { top: 14, right: 16, bottom: options.showXAxisLabels === false ? 10 : 28, left: 64, ...(options.padding || {}) }, maxValue, metric, unitsMap, options);
   bindChartHover(canvas);
   drawGrid(ctx, width, height, padding, maxValue, metric, unitsMap, palette, options);
@@ -1837,11 +1935,32 @@ const drawLineChart = (canvas, items, metric, unitsMap, options = {}) => {
   const geometry = lineChartGeometry(items, metric, { width, height, padding, maxValue });
   chartGeometryState.set(canvas, { top: padding.top, bottom: padding.top + geometry.chartHeight, left: padding.left, right: width - padding.right });
 
+  const ghostPoints = ghost ? items.map((_item, index) => {
+    const value = ghost[index];
+    return value === null || value === undefined || !Number.isFinite(Number(value)) ? null : { index, x: geometry.xAt(index), y: geometry.yAt(value), value: Number(value) };
+  }) : null;
+  if (ghostPoints) {
+    ctx.save();
+    ctx.strokeStyle = palette.ghost;
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([4, 5]);
+    strokeSegments(ctx, ghostPoints);
+    ctx.restore();
+  }
+
   ctx.strokeStyle = lineColor;
   ctx.lineWidth = 2;
   strokeSegments(ctx, geometry.actual);
 
   const { projection } = geometry;
+  // The month in progress: the solid line runs on to what it has brought in so far (Chart board),
+  // and the dotted line from the last full month to what it is on pace for.
+  if (projection?.from && Number.isFinite(projection.actual)) {
+    ctx.beginPath();
+    ctx.moveTo(projection.from.x, projection.from.y);
+    ctx.lineTo(projection.x, geometry.yAt(projection.actual));
+    ctx.stroke();
+  }
   if (projection) {
     if (projection.from) {
       ctx.save();
@@ -1858,6 +1977,13 @@ const drawLineChart = (canvas, items, metric, unitsMap, options = {}) => {
     ctx.arc(projection.x, projection.y, 4, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+    // What the month has actually brought in so far: a filled dot, apart from the hollow on-pace one.
+    if (Number.isFinite(projection.actual)) {
+      ctx.fillStyle = lineColor;
+      ctx.beginPath();
+      ctx.arc(projection.x, geometry.yAt(projection.actual), 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
   // a lone actual point (one month of data) still needs a mark
   if (geometry.actual.filter(Boolean).length === 1 && !projection) {
@@ -1879,16 +2005,19 @@ const drawLineChart = (canvas, items, metric, unitsMap, options = {}) => {
     if (!real && !isProjected) return;
     const y = isProjected ? projection.y : real.y;
     const value = isProjected ? projection.value : real.value;
-    const paceRow = isProjected
+    const paceRow = isProjected && options.paceRow !== false
       ? `<div class="admin-chart-tooltip-row is-pace"><span>On pace for</span><strong>${escapeHtml(formatFullMetricValue(metric, projection.value, unitsMap))}</strong></div>`
       : '';
+    const markY = isProjected && Number.isFinite(projection.actual) ? geometry.yAt(projection.actual) : y;
+    const ghostPoint = ghostPoints ? ghostPoints[index] : null;
     points.push({
       x,
-      y,
+      y: markY,
       value,
       metric,
       unitsMap,
       lineColor,
+      metricPoints: ghostPoint ? [{ y: markY, color: lineColor }, { y: ghostPoint.y, color: palette.ghost }] : null,
       label: item.label || '',
       hoverKey: `${metric}:${index}`,
       tooltipTitle: item.tooltipTitle || item.label || '',
@@ -1909,22 +2038,24 @@ const drawMultiLineChart = (canvas, items, metric, unitsMap, seriesConfig) => {
   const palette = getThemePalette();
   const visibleSeries = seriesConfig.filter((series) => series.visible);
   const maxValue = niceChartMax(Math.max(1, ...visibleSeries.flatMap((series) => items.map((item) => Number(item[series.key]?.[metric] || 0)))) * 1.04, 4);
-  const padding = fitAxisPadding(ctx, { top: 14, right: 16, bottom: 28, left: 64 }, maxValue, metric, unitsMap);
+  // Chart board (Campaigns, Views over time): a 34px tick gutter for counts (58px for rupiah) and the
+  // days 2.5% in from each end of the plot.
+  const padding = fitAxisPadding(ctx, { top: 14, right: 16, bottom: 28, left: 64 }, maxValue, metric, unitsMap, { minAxis: (unitsMap || {})[metric] === 'idr' ? 58 : 34 });
   const chartWidth = width - padding.left - padding.right;
   const chartHeight = height - padding.top - padding.bottom;
   bindChartHover(canvas);
   drawGrid(ctx, width, height, padding, maxValue, metric, unitsMap, palette);
   chartGeometryState.set(canvas, { top: padding.top, bottom: padding.top + chartHeight, left: padding.left, right: width - padding.right });
   if (!items.length || !visibleSeries.length) { chartHoverState.set(canvas, []); return; }
-  const xAt = (index) => padding.left + (items.length > 1 ? chartWidth * index / (items.length - 1) : chartWidth / 2);
+  const xAt = (index) => padding.left + (items.length > 1 ? chartWidth * (0.025 + 0.95 * index / (items.length - 1)) : chartWidth / 2);
   const yAt = (value) => padding.top + chartHeight - (Number(value || 0) / maxValue) * chartHeight;
   visibleSeries.forEach((series) => {
     ctx.strokeStyle = series.color;
     ctx.lineWidth = series.key === 'total' ? 2.5 : 2;
     strokeSegments(ctx, items.map((item, index) => ({ x: xAt(index), y: yAt(item[series.key]?.[metric]) })));
   });
-  const xLabels = xLabelStride(ctx, items.map((item) => item.label || ''), chartWidth / Math.max(items.length - 1, 1), null, items.length <= 12 ? 1 : Math.ceil(items.length / 7));
-  const slotHalf = chartWidth / Math.max(items.length - 1, 1) / 2;
+  const xLabels = xLabelStride(ctx, items.map((item) => item.label || ''), chartWidth * 0.95 / Math.max(items.length - 1, 1), null, items.length <= 12 ? 1 : Math.ceil(items.length / 7));
+  const slotHalf = chartWidth * 0.95 / Math.max(items.length - 1, 1) / 2;
   const hoverColumns = items.map((item, index) => {
     const x = xAt(index);
     if (xLabels.show(index, items.length)) drawXAxisLabel(ctx, item.label || '', x, height, palette);
@@ -2007,7 +2138,7 @@ const drawStackedBarChart = (canvas, items, config) => {
     chartHoverState.set(canvas, []);
     return;
   }
-  const maxValue = showGrid ? niceChartMax(Math.max(...totals, 1) * 1.04, 4) : Math.max(...totals, 1) * 1.06;
+  const maxValue = showGrid ? niceChartMax(Math.max(...totals, 1) * 1.04, config.tickSteps || 4) : Math.max(...totals, 1) * 1.06;
   if (showGrid) padding.left = fitAxisPadding(ctx, padding, maxValue, metric, unitsMap, config).left;
   if (showGrid) drawGrid(ctx, width, height, padding, maxValue, metric, unitsMap, palette, config);
   if (legendSide) drawChartLegend(ctx, series, width - padding.right + 18, padding.top + 6, padding.right - 24, palette, true);
@@ -2038,8 +2169,12 @@ const drawStackedBarChart = (canvas, items, config) => {
       drawXAxisLabel(ctx, stackLabelText(item), x + barWidth / 2, height, palette, config.labelFont);
     }
     const total = totals[index];
-    const rows = parts.slice().reverse().map((part) => `
-      <div class="admin-chart-tooltip-row"><span class="admin-chart-tooltip-dot" style="background:${part.seriesItem.color}"></span><span>${escapeHtml(part.seriesItem.label)}</span><strong>${escapeHtml(formatFullMetricValue(metric, part.value, unitsMap))}</strong></div>`).join('');
+    // config.valueText formats tooltip values (the overview shows plain counts, as on the board);
+    // config.tooltipTotal: false leaves out the Total row; config.tooltipOrder 'series' lists rows
+    // in legend order instead of top of the stack first.
+    const valueText = typeof config.valueText === 'function' ? config.valueText : (value) => formatFullMetricValue(metric, value, unitsMap);
+    const rows = (config.tooltipOrder === 'series' ? parts.slice() : parts.slice().reverse()).map((part) => `
+      <div class="admin-chart-tooltip-row"><span class="admin-chart-tooltip-dot" style="background:${part.seriesItem.color}"></span><span>${escapeHtml(part.seriesItem.label)}</span><strong>${escapeHtml(valueText(part.value))}</strong></div>`).join('');
     hoverPoints.push({
       x: x + barWidth / 2,
       y: yCursor,
@@ -2050,7 +2185,7 @@ const drawStackedBarChart = (canvas, items, config) => {
       unitsMap,
       hoverKey: `${metric}:${index}`,
       tooltipTitle: config.tooltipTitle ? config.tooltipTitle(item) : (item.label || '-'),
-      tooltipLinesHtml: `${rows}<div class="admin-chart-tooltip-row is-total"><span>Total</span><strong>${escapeHtml(formatFullMetricValue(metric, total, unitsMap))}</strong></div>`,
+      tooltipLinesHtml: config.tooltipTotal === false ? rows : `${rows}<div class="admin-chart-tooltip-row is-total"><span>Total</span><strong>${escapeHtml(valueText(total))}</strong></div>`,
       column: { left: padding.left + slot * index, right: padding.left + slot * (index + 1) },
       hitbox: { left: padding.left + slot * index, right: padding.left + slot * (index + 1), top: padding.top, bottom: padding.top + chartHeight }
     });
@@ -2058,22 +2193,40 @@ const drawStackedBarChart = (canvas, items, config) => {
   chartHoverState.set(canvas, hoverPoints);
 };
 
+// The centre of a donut, as on the Chart board: the value (20px, 650) over its name (11px, muted).
+// A long name wraps onto a second line inside the ring instead of being cut short.
 const drawDonutCenter = (ctx, cx, cy, innerRadius, value, label, palette) => {
-  const maxWidth = innerRadius * 1.6;
-  let size = Math.max(13, Math.min(22, innerRadius * 0.42));
+  const maxWidth = Math.min(88, innerRadius * 1.6);
+  let size = Math.max(13, Math.min(20, innerRadius * 0.46));
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = chartFont(size, 650);
-  while (size > 11 && ctx.measureText(value).width > maxWidth) { size -= 1; ctx.font = chartFont(size, 650); }
-  ctx.fillStyle = palette.ink;
-  ctx.fillText(value, cx, cy - (label ? size * 0.38 : 0));
+  while (size > 11 && ctx.measureText(value).width > innerRadius * 1.7) { size -= 1; ctx.font = chartFont(size, 650); }
+  const lines = [];
   if (label) {
-    ctx.font = chartFont(Math.max(10.5, Math.min(12, innerRadius * 0.22)), 400);
-    ctx.fillStyle = palette.muted;
-    let text = String(label);
-    while (text.length > 3 && ctx.measureText(text).width > maxWidth) text = `${text.slice(0, -2)}…`;
-    ctx.fillText(text, cx, cy + size * 0.62);
+    ctx.font = chartFont(11, 400);
+    const words = String(label).split(/\s+/);
+    let line = '';
+    words.forEach((word) => {
+      const next = line ? `${line} ${word}` : word;
+      if (ctx.measureText(next).width <= maxWidth || !line) line = next; else { lines.push(line); line = word; }
+    });
+    if (line) lines.push(line);
+    if (lines.length > 2) {
+      let second = lines.slice(1).join(' ');
+      while (second.length > 3 && ctx.measureText(`${second}…`).width > maxWidth) second = second.slice(0, -1);
+      lines.splice(1, lines.length - 1, `${second}…`);
+    }
   }
+  const lineHeight = 13.2;
+  const blockHeight = size * 1.1 + lines.length * lineHeight;
+  const valueY = cy - blockHeight / 2 + size * 0.55;
+  ctx.font = chartFont(size, 650);
+  ctx.fillStyle = palette.ink;
+  ctx.fillText(value, cx, valueY);
+  ctx.font = chartFont(11, 400);
+  ctx.fillStyle = palette.muted;
+  lines.forEach((text, index) => ctx.fillText(text, cx, valueY + size * 0.55 + lineHeight * (index + 0.5)));
   ctx.textBaseline = 'alphabetic';
 };
 
@@ -2096,9 +2249,11 @@ const drawPieChart = (canvas, items, config) => {
   const ringBox = showLegend ? Math.min(height, width * 0.46) : Math.min(width, height);
   const cx = showLegend ? ringBox / 2 + 4 : width / 2;
   const cy = height / 2;
-  const radius = Math.max(16, ringBox / 2 - 10);
-  const thickness = Math.max(10, Math.min(22, radius * 0.3));
+  // Without a canvas legend the ring follows the Chart board: radius 46 and stroke 14 of 120.
+  const radius = showLegend ? Math.max(16, ringBox / 2 - 10) : Math.max(16, ringBox * 53 / 120);
+  const thickness = showLegend ? Math.max(10, Math.min(22, radius * 0.3)) : Math.max(8, ringBox * 14 / 120);
   const ringRadius = radius - thickness / 2;
+  const displayFor = typeof config.display === 'function' ? config.display : (item, share) => formatPercentValue(share);
 
   if (!rows.length || total <= 0) {
     ctx.strokeStyle = palette.surfaceSoft;
@@ -2120,6 +2275,11 @@ const drawPieChart = (canvas, items, config) => {
   let start = -Math.PI / 2;
   const hoverPoints = [];
   ctx.lineCap = 'butt';
+  ctx.strokeStyle = palette.surfaceSoft;
+  ctx.lineWidth = thickness;
+  ctx.beginPath();
+  ctx.arc(cx, cy, ringRadius, 0, Math.PI * 2);
+  ctx.stroke();
   rows.forEach((item, index) => {
     const value = Number(item[metric] || 0);
     const angle = (value / total) * Math.PI * 2;
@@ -2142,8 +2302,8 @@ const drawPieChart = (canvas, items, config) => {
       metric,
       unitsMap,
       hoverKey: `${metric}:${index}`,
-      tooltipValue: `${formatMetricValue(metric, value, unitsMap)} · ${share}%`,
-      arc: { cx, cy, radius: ringRadius, thickness, start: start + gap / 2, end: Math.max(start + gap / 2 + 0.001, end - gap / 2), color, centerValue: `${share}%`, centerLabel: item.label || '' },
+      tooltipValue: `${formatMetricValue(metric, value, unitsMap)} · ${formatPercentValue(share)}`,
+      arc: { cx, cy, radius: ringRadius, thickness, start: start + gap / 2, end: Math.max(start + gap / 2 + 0.001, end - gap / 2), color, centerValue: displayFor(item, share), centerLabel: item.label || '' },
       hitTest: (x, y) => {
         const distance = Math.hypot(x - cx, y - cy);
         if (distance < ringRadius - thickness / 2 - 4 || distance > ringRadius + thickness / 2 + 4) return false;
@@ -2155,7 +2315,7 @@ const drawPieChart = (canvas, items, config) => {
     start = end;
   });
   const lead = rows[0];
-  drawDonutCenter(ctx, cx, cy, ringRadius - thickness / 2, `${Math.round((Number(lead[metric] || 0) / total) * 1000) / 10}%`, lead.label || '', palette);
+  drawDonutCenter(ctx, cx, cy, ringRadius - thickness / 2, displayFor(lead, Math.round((Number(lead[metric] || 0) / total) * 1000) / 10), lead.label || '', palette);
 
   if (showLegend) {
     const legendX = cx + radius + 22;
@@ -2434,6 +2594,39 @@ const shouldIncludeSkuProductSeries = (series) => {
   return !text.includes('sticker');
 };
 
+// Sales by product: the five largest products keep the chart colours; every other product
+// (including marketplace listings with no SKU product yet) is one grey "N other products" band.
+const PRODUCT_SERIES_SHOWN = 5;
+const groupMinorProductSeries = (series, rows, metric) => {
+  if (series.length <= PRODUCT_SERIES_SHOWN + 1) return { series, rows: filterMonthlyProductRowsForChart(rows, series) };
+  const shown = series.slice(0, PRODUCT_SERIES_SHOWN);
+  const minor = new Set(series.slice(PRODUCT_SERIES_SHOWN).map((item) => item.key));
+  const otherKey = '__other_products';
+  const other = {
+    key: otherKey,
+    label: `${series.length - PRODUCT_SERIES_SHOWN} other products`,
+    color: getThemePalette().others,
+    total: series.slice(PRODUCT_SERIES_SHOWN).reduce((sum, item) => sum + Number(item.total || 0), 0)
+  };
+  const grouped = rows.map((month) => {
+    const products = {};
+    const merged = { key: otherKey, label: other.label };
+    Object.entries(month?.products || {}).forEach(([key, product]) => {
+      const productKey = product?.key || key;
+      if (minor.has(productKey)) {
+        Object.entries(product || {}).forEach(([field, value]) => {
+          if (typeof value === 'number') merged[field] = Number(merged[field] || 0) + value;
+        });
+      } else if (shown.some((item) => item.key === productKey)) {
+        products[productKey] = product;
+      }
+    });
+    if (Object.keys(merged).length > 2) products[otherKey] = merged;
+    return { ...month, products };
+  });
+  return { series: [...shown, other], rows: grouped };
+};
+
 const filterMonthlyProductRowsForChart = (rows, series) => {
   const allowedKeys = new Set(series.map((item) => item.key));
   return rows.map((month) => {
@@ -2708,7 +2901,8 @@ document.addEventListener('DOMContentLoaded', () => {
       timeframe: 'today',
       startDate: getDateKeyForTimezone(),
       endDate: getDateKeyForTimezone(),
-      selectedMetrics: ['broad_orders', 'expense', 'net_revenue', 'net_roas'],
+      // ShopeeAds board: Net ROAS, Ad cost and Orders are on the chart until the owner picks others.
+      selectedMetrics: ['net_roas', 'expense', 'broad_orders'],
       compareA: '',
       compareB: '',
       selectedCampaignKey: ''
@@ -2748,6 +2942,8 @@ document.addEventListener('DOMContentLoaded', () => {
       hourlyMetric: 'orders',
       productMetric: 'quantity',
       flavorMetric: 'quantity',
+      // Main board: each flavour card has its own Units | Rp switch.
+      flavorMetrics: { syrup: 'quantity', drops: 'quantity', bubur: 'quantity' },
       expandedLegends: {
         syrup: false,
         drops: false,
@@ -2792,6 +2988,7 @@ document.addEventListener('DOMContentLoaded', () => {
 	    orders: {
 	      data: null,
 	      loadedAt: 0,
+      query: '',
       rows: [],
       rowKeys: new Set(),
       catalog: [],
@@ -2825,7 +3022,8 @@ document.addEventListener('DOMContentLoaded', () => {
         flavors: [],
         platforms: [],
         accounts: [],
-        cancellations: [],
+        // Orders board: the "Not canceled" tab is selected on open; the phone board opens on "Any status".
+        cancellations: window.matchMedia?.('(max-width: 767px)').matches ? [] : ['active'],
         payments: [],
         startDate: '',
         endDate: ''
@@ -2843,6 +3041,8 @@ document.addEventListener('DOMContentLoaded', () => {
 	      apiLoading: false,
 	      apiQuery: 'Jenang Gemi Shopee Wallet Info',
 	      apiResult: null,
+	      apiMeta: null,
+	      apiCopiedAt: 0,
 	      balanceEditorKey: '',
 	      backtrackRunning: false,
 	      cancelBacktrackRequested: false,
@@ -2865,8 +3065,10 @@ document.addEventListener('DOMContentLoaded', () => {
 	      productSearch: '',
 	      productBrand: '',
 	      productType: '',
-	      productFlavor: '',
-	      productVolume: '',
+	      sort: { column: -1, ascending: false },
+	      page: 0,
+	      listKey: '',
+	      expandedSku: '',
 	      planQuantities: {},
 	      planEdited: {},
 	      planNotes: {},
@@ -2884,6 +3086,10 @@ purchaseMode: new URLSearchParams(window.location.search).get('purchase') === 'o
 	      resumedDraftItems: [],
 	      selectedOrderId: Number(new URLSearchParams(window.location.search).get('po') || 0),
 	      historySearch: '',
+	      historyTab: 'all',
+	      historySort: { column: -1, ascending: false },
+	      historyPage: 0,
+	      historyListKey: '',
 	      paymentMode: 'full',
 	      paymentItemIds: {},
 	      paymentBusy: false,
@@ -2926,7 +3132,8 @@ purchaseMode: new URLSearchParams(window.location.search).get('purchase') === 'o
       requestToken: 0
     },
     home: {
-      timeframe: '24h',
+      // Campaigns board: the last 7 days until the owner picks another period.
+      timeframe: '7d',
       metric: 'views',
       series: {
         bubur: true,
@@ -2960,6 +3167,8 @@ purchaseMode: new URLSearchParams(window.location.search).get('purchase') === 'o
       timeframe: '7d',
       metric: 'visitors',
       site: '',
+      tab: 'analytics',
+      recent: {},
       screen: 'select',
       data: null,
       loadedAt: 0,
@@ -3107,6 +3316,10 @@ purchaseMode: new URLSearchParams(window.location.search).get('purchase') === 'o
     repeatOrderStatus: document.querySelector('[data-repeat-order-status]'),
     trendTitle: document.querySelector('[data-overview-trend-title]'),
     trendMeta: document.querySelector('[data-overview-trend-meta]'),
+    trendLegend: document.querySelector('[data-overview-trend-legend]'),
+    accountLegend: document.querySelector('[data-overview-account-legend]'),
+    volumeMeta: document.querySelector('[data-overview-volume-meta]'),
+    clock: document.querySelector('[data-overview-clock]'),
     hourlyTitle: document.querySelector('[data-overview-hourly-title]'),
     hourlyMeta: document.querySelector('[data-overview-hourly-meta]'),
     rangeShell: document.querySelector('[data-overview-range-shell]'),
@@ -3142,11 +3355,14 @@ purchaseMode: new URLSearchParams(window.location.search).get('purchase') === 'o
     flavorMetricButtons: document.querySelectorAll('[data-overview-flavor-metric]'),
     legendContainers: new Map(Array.from(document.querySelectorAll('[data-overview-chart-legend]')).map((element) => [element.dataset.overviewChartLegend, element]))
   };
+  // Which flavour card (syrup, drops, bubur) an element sits in, read from the card's legend.
+  const overviewFlavorKeyOf = (element) => element?.closest('.admin-flavor-chart-card')?.querySelector('[data-overview-chart-legend]')?.dataset.overviewChartLegend || 'syrup';
+  const overviewFlavorMetric = (key) => state.overview.flavorMetrics?.[key] || 'quantity';
 	  // Volume mix shows one product at a time; the hidden donut redraws when it is shown.
   document.querySelectorAll('[data-ed-volume-seg] [data-ed-volume]').forEach((button) => {
     button.addEventListener('click', () => {
       const pick = button.dataset.edVolume;
-      document.querySelectorAll('[data-ed-volume-seg] [data-ed-volume]').forEach((other) => other.setAttribute('aria-pressed', String(other === button)));
+      document.querySelectorAll('[data-ed-volume-seg] [data-ed-volume]').forEach((other) => { other.setAttribute('aria-pressed', String(other === button)); other.classList.toggle('is-active', other === button); });
       document.querySelectorAll('[data-ed-volume-pane]').forEach((pane) => { pane.hidden = pane.dataset.edVolumePane !== pick; });
     });
   });
@@ -3169,6 +3385,11 @@ purchaseMode: new URLSearchParams(window.location.search).get('purchase') === 'o
     exportButton: document.querySelector('[data-orders-export]'),
     filterOpen: document.querySelector('[data-orders-filter-open]'),
     filterOpenLabel: document.querySelector('[data-orders-filter-open-label]'),
+    search: document.querySelector('[data-orders-search]'),
+    paidSelect: document.querySelector('[data-orders-paid-select]'),
+    dateRangeButton: document.querySelector('[data-orders-date-range]'),
+    dateRangeLabel: document.querySelector('[data-orders-date-range-label]'),
+    cancellationCounts: document.querySelectorAll('[data-orders-cancellation-count]'),
     filterReset: document.querySelector('[data-orders-filter-reset]'),
     activeFilters: document.querySelector('[data-orders-active-filters]'),
     filterModal: document.querySelector('[data-orders-filter-modal]'),
@@ -3198,7 +3419,22 @@ purchaseMode: new URLSearchParams(window.location.search).get('purchase') === 'o
     paymentOrderId: document.querySelector('[data-order-payment-id]'),
     paymentError: document.querySelector('[data-order-payment-error]'),
     paymentCancel: document.querySelector('[data-order-payment-cancel]'),
-    paymentConfirm: document.querySelector('[data-order-payment-confirm]')
+    paymentConfirm: document.querySelector('[data-order-payment-confirm]'),
+    // Orders board: live pill, Product filter, sortable headers, pager; PhoneOrders board: chips, summary, "Load 20 more".
+    live: document.querySelector('[data-orders-live]'),
+    loadLabel: document.querySelector('[data-orders-load-label]'),
+    exportLabel: document.querySelector('[data-orders-export-label]'),
+    productFilter: document.querySelector('[data-orders-product-filter]'),
+    productLabel: document.querySelector('[data-orders-product-label]'),
+    productPop: document.querySelector('[data-orders-product-pop]'),
+    sortButtons: document.querySelectorAll('[data-orders-sort]'),
+    pager: document.querySelector('[data-orders-pager]'),
+    pageText: document.querySelector('[data-orders-page-text]'),
+    pageButtons: document.querySelectorAll('[data-orders-page]'),
+    phone: document.querySelector('[data-orders-phone]'),
+    phoneMenu: document.querySelector('[data-orders-phone-menu]'),
+    phoneSummary: document.querySelector('[data-orders-phone-summary]'),
+    phoneMore: document.querySelector('[data-orders-phone-more]')
 	  };
 	  const walletRefs = {
 	    status: document.querySelector('[data-wallet-status]'),
@@ -3222,18 +3458,29 @@ purchaseMode: new URLSearchParams(window.location.search).get('purchase') === 'o
 	    apiRun: document.querySelector('[data-wallet-api-run]'),
 	    apiCopy: document.querySelector('[data-wallet-api-copy]'),
 	    apiOutput: document.querySelector('[data-wallet-api-output]'),
+	    apiFoot: document.querySelector('[data-wallet-api-foot]'),
+	    backtrackRow: document.querySelector('[data-wallet-backtrack-row]'),
+	    backtrackText: document.querySelector('[data-wallet-backtrack-text]'),
+	    backtrackStop: document.querySelector('[data-wallet-backtrack-stop]'),
 	    tableBody: document.querySelector('[data-wallet-table-body]')
 	  };
 	  const inventoryRecapRefs = {
-	    status: document.querySelector('[data-inventory-recap-status]'),
 	    cash: document.querySelector('[data-inventory-recap-cash]'),
 	    cost: document.querySelector('[data-inventory-recap-cost]'),
 	    funding: document.querySelector('[data-inventory-recap-funding]'),
 	    triggered: document.querySelector('[data-inventory-recap-triggered]'),
-	    suggested: document.querySelector('[data-inventory-recap-suggested]'),
-	    manual: document.querySelector('[data-inventory-recap-manual]'),
-	    stockValue: document.querySelector('[data-inventory-recap-stock-value]'),
-	    window: document.querySelector('[data-inventory-recap-window]'),
+	    triggeredMeta: document.querySelector('[data-inventory-recap-triggered-meta]'),
+	    needKpi: document.querySelector('[data-inventory-kpi-need]'),
+	    cover: document.querySelector('[data-inventory-recap-cover]'),
+	    coverMeta: document.querySelector('[data-inventory-recap-cover-meta]'),
+	    incoming: document.querySelector('[data-inventory-recap-incoming]'),
+	    incomingMeta: document.querySelector('[data-inventory-recap-incoming-meta]'),
+	    initial: document.querySelector('[data-inventory-recap-initial]'),
+	    filterCounts: document.querySelectorAll('[data-inventory-filter-count]'),
+	    foot: document.querySelector('[data-inventory-recap-foot]'),
+	    pager: document.querySelector('[data-inventory-pager]'),
+	    pageText: document.querySelector('[data-inventory-page-text]'),
+	    pageButtons: document.querySelectorAll('[data-inventory-page]'),
 	    list: document.querySelector('[data-inventory-recap-list]'),
 	    filters: document.querySelectorAll('[data-inventory-filter]'),
 	    triggeredFilter: document.querySelector('[data-inventory-filter="triggered"]'),
@@ -3241,8 +3488,6 @@ purchaseMode: new URLSearchParams(window.location.search).get('purchase') === 'o
 	    productSearch: document.querySelector('[data-inventory-product-search]'),
 	    productBrand: document.querySelector('[data-inventory-product-brand]'),
 	    productType: document.querySelector('[data-inventory-product-type]'),
-	    productFlavor: document.querySelector('[data-inventory-product-flavor]'),
-	    productVolume: document.querySelector('[data-inventory-product-volume]'),
 	    globalDaysForm: document.querySelector('[data-inventory-global-days-form]'),
 	    globalDays: document.querySelector('[data-inventory-global-days]'),
 	    globalDaysSave: document.querySelector('[data-inventory-global-days-save]'),
@@ -3270,6 +3515,8 @@ purchaseMode: new URLSearchParams(window.location.search).get('purchase') === 'o
 	    advanced: document.querySelector('[data-purchase-plan-advanced]'),
 	    noCogs: document.querySelector('[data-purchase-plan-no-cogs]'),
 lines: document.querySelector('[data-purchase-plan-lines]'),
+	    units: document.querySelector('[data-purchase-plan-units]'),
+	    poTitle: document.querySelector('[data-purchase-plan-po-title]'),
 	    total: document.querySelector('[data-purchase-plan-total]'),
 	    modal: document.querySelector('[data-purchase-order-modal]'),
 	    modalNumber: document.querySelector('[data-purchase-order-modal-number]'),
@@ -3279,10 +3526,18 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	  const poRefs = {
 	    historySearch: document.querySelector('[data-po-history-search]'),
 	    historyList: document.querySelector('[data-po-history-list]'),
+	    historyTabs: document.querySelectorAll('[data-po-history-tab]'),
+	    historyCounts: document.querySelectorAll('[data-po-history-count]'),
+	    historyFoot: document.querySelector('[data-po-history-foot]'),
+	    historyPager: document.querySelector('[data-po-history-pager]'),
+	    historyPageText: document.querySelector('[data-po-history-page-text]'),
+	    historyPageButtons: document.querySelectorAll('[data-po-history-page]'),
+	    historyExport: document.querySelector('[data-po-history-export]'),
 	    detailNumber: document.querySelector('[data-po-detail-number]'),
 	    detailStatus: document.querySelector('[data-po-detail-status]'),
-	    detailActions: document.querySelector('[data-po-detail-actions]'),
 	    detailContent: document.querySelector('[data-po-detail-content]'),
+	    detailCopy: document.querySelector('[data-po-detail-copy]'),
+	    detailPrint: document.querySelector('[data-po-detail-print]'),
 	    paymentModal: document.querySelector('[data-po-payment-modal]'),
 	    paymentForm: document.querySelector('[data-po-payment-form]'),
 	    paymentSummary: document.querySelector('[data-po-payment-summary]'),
@@ -3318,6 +3573,8 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     removeForm: document.querySelector('[data-daily-column-remove-form]'),
     removeName: document.querySelector('[data-daily-column-remove-name]'),
     removePin: document.querySelector('[data-daily-column-remove-pin]'),
+    removePinBoxes: document.querySelector('[data-daily-pin-boxes]'),
+    removePinDigits: Array.from(document.querySelectorAll('[data-daily-pin-digit]')),
     removeError: document.querySelector('[data-daily-column-remove-error]'),
     removeCancel: document.querySelector('[data-daily-column-remove-cancel]'),
     removeSubmit: document.querySelector('[data-daily-column-remove-submit]'),
@@ -3385,10 +3642,14 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     trendMeta: document.querySelector('[data-ad-view-trend-meta]'),
     summaryMetricButtons: document.querySelectorAll('[data-ad-view-summary-metric]'),
     credits: document.querySelector('[data-ad-view-credits]'),
+    paused: document.querySelector('[data-ad-view-paused]'),
+    pausedList: document.querySelector('[data-ad-view-paused-list]'),
+    pausedMeta: document.querySelector('[data-ad-view-paused-meta]'),
     creditAlertDialog: document.querySelector('[data-ad-view-credit-alert-dialog]'),
     creditAlertForm: document.querySelector('[data-ad-view-credit-alert-form]'),
     creditAlertError: document.querySelector('[data-ad-view-credit-alert-error]'),
     events: document.querySelector('[data-ad-view-events]'),
+    eventsMeta: document.querySelector('[data-ad-view-events-meta]'),
     library: document.querySelector('[data-ad-view-library]'),
     libraryMeta: document.querySelector('[data-ad-view-library-meta]'),
     liveList: document.querySelector('[data-ad-view-live-list]'),
@@ -3834,7 +4095,17 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
       const isActive = button.dataset.themeOption === preference;
       button.classList.toggle('is-active', isActive);
       button.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+      if (button.getAttribute('role') === 'radio') button.setAttribute('aria-checked', isActive ? 'true' : 'false');
     });
+    // Preferences board: one line under the tiles says what the choice does.
+    const note = document.querySelector('[data-theme-note]');
+    if (note) {
+      note.textContent = preference === 'light'
+        ? 'Light panels. The frame and sidebar stay dark.'
+        : preference === 'system'
+          ? `Follows this device. It is ${resolveThemePreference('system')} right now.`
+          : 'Charcoal panels on a near-black frame.';
+    }
   };
 
   const applyTheme = (theme) => {
@@ -3946,9 +4217,14 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 
   const renderWebsitePaidMetrics = () => {
     const metrics = websiteMetricForSelectedSite();
-    if (websiteRefs.paidOrders) websiteRefs.paidOrders.textContent = formatRegionalInteger(metrics.paid_orders);
-    if (websiteRefs.paidQuantity) websiteRefs.paidQuantity.textContent = formatRegionalInteger(metrics.paid_quantity);
-    if (websiteRefs.paidRevenue) websiteRefs.paidRevenue.textContent = formatCurrency(metrics.net_revenue || 0);
+    // until the figures arrive (or when they fail) the tiles read "—", never a false zero
+    const known = Object.prototype.hasOwnProperty.call(metrics, 'paid_orders');
+    if (websiteRefs.paidOrders) websiteRefs.paidOrders.textContent = known ? formatRegionalInteger(metrics.paid_orders) : '—';
+    if (websiteRefs.paidQuantity) websiteRefs.paidQuantity.textContent = known ? formatRegionalInteger(metrics.paid_quantity) : '—';
+    if (websiteRefs.paidRevenue) {
+      websiteRefs.paidRevenue.textContent = known ? formatKpiCurrency(metrics.net_revenue || 0) : '—';
+      websiteRefs.paidRevenue.title = known ? formatCurrency(metrics.net_revenue || 0) : (state.website.metricsError || '');
+    }
   };
 
   const notificationItemLabel = (item) => [item.product_name, item.option_name, item.size_label]
@@ -4228,62 +4504,171 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
         hour12: false
       })} ${getTimezoneLabel(state.timezone)}`;
     };
-    if (hardSetRefs.state) hardSetRefs.state.textContent = automationPaused ? 'ON · AUTOMATION PAUSED' : (enabled ? 'ON · ACTIVE' : 'OFF');
+    // WebsiteActivation board: "02 Dec 2026 10.02.18 WIB", English month, dotted time.
+    const formatActivationStamp = (primaryValue, fallbackValue = '') => {
+      const raw = String(primaryValue || '').trim();
+      if (!raw) return fallbackValue;
+      const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T');
+      const date = new Date(normalized.includes('+') || normalized.endsWith('Z') ? normalized : `${normalized}Z`);
+      if (Number.isNaN(date.getTime())) return fallbackValue || formatHardSetTimestamp(primaryValue, fallbackValue);
+      let parts;
+      try {
+        parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: state.timezone, day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(date).map((part) => [part.type, part.value]));
+      } catch (_error) {
+        return formatHardSetTimestamp(primaryValue, fallbackValue);
+      }
+      return { date: `${parts.day} ${parts.month} ${parts.year}`, time: `${parts.hour}.${parts.minute}.${parts.second} ${getTimezoneLabel(state.timezone)}` };
+    };
+    const stampText = (value, fallback, joiner = ' ') => {
+      const stamp = formatActivationStamp(value, fallback);
+      return typeof stamp === 'string' ? stamp : `${stamp.date}${joiner}${stamp.time}`;
+    };
+    const actorName = (actor) => String(actor || '').replace(/^branch tier:\s*/i, '').trim();
+    const loaded = Boolean(state.hardSet.loadedAt);
+    const delivering = enabled && delivery.required && !delivery.delivered;
+    const ICONS = {
+      lock: 'M7 10.5h10a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5.5a2 2 0 0 1 2-2zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5',
+      open: 'M7 10.5h10a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5.5a2 2 0 0 1 2-2zM8.5 10.5V8a3.5 3.5 0 0 1 6.8-1.2',
+      power: 'M12 4v7M7.8 7.2a6.5 6.5 0 1 0 8.4 0',
+      tick: 'M5 12.5 10 17l9-10',
+      pause: 'M9 7v10M15 7v10',
+      cross: 'M7 7l10 10M17 7 7 17'
+    };
+    const tone = !loaded ? '' : (automationPaused ? 'amber' : (enabled ? 'mint' : ''));
+    const failed = !loaded && Boolean(state.hardSet.error);
+    const stateWord = !loaded ? (failed ? 'Unknown' : '…') : (automationPaused ? 'On · paused' : (enabled ? 'On' : 'Off'));
+    const tag = document.querySelector('[data-hard-set-tag]');
+    if (tag) {
+      tag.dataset.tone = tone;
+      tag.hidden = !loaded;
+      const tagText = tag.querySelector('span');
+      if (tagText) tagText.textContent = stateWord;
+    }
+    if (hardSetRefs.state) {
+      hardSetRefs.state.textContent = stateWord;
+      hardSetRefs.state.dataset.tone = tone;
+    }
     if (hardSetRefs.activation) {
-      hardSetRefs.activation.textContent = enabled
-        ? `${formatHardSetTimestamp(hardSet.activated_at_iso || hardSet.activated_at, hardSet.activated_at_wib || '')} · ${hardSet.activated_by || 'Unknown actor'}`
-        : 'No cutover timestamp has been recorded.';
+      hardSetRefs.activation.textContent = !loaded
+        ? (failed ? 'The cutover could not be checked' : 'Checking the cutover…')
+        : (enabled
+          ? `Cutover ${stampText(hardSet.activated_at_iso || hardSet.activated_at, hardSet.activated_at_wib || '', ', ')}${actorName(hardSet.activated_by) ? ` by ${actorName(hardSet.activated_by)}` : ''}`
+          : 'No cutover recorded');
     }
-    hardSetRefs.switchButton?.classList.toggle('is-on', enabled && !automationPaused);
-    hardSetRefs.switchButton?.classList.toggle('is-paused', automationPaused);
-    hardSetRefs.switchButton?.setAttribute('aria-pressed', enabled && !automationPaused ? 'true' : 'false');
-    hardSetRefs.switchButton?.setAttribute('aria-label', !enabled ? 'Activate Big Set' : (automationPaused ? 'Resume automatic shipment arrangement' : 'Pause automatic shipment arrangement'));
+    const switchOn = enabled && !automationPaused;
+    const switchDisabled = !loaded || !hasBranchAccess || state.hardSet.loading || (!enabled && !readiness.ready);
     if (hardSetRefs.switchButton) {
-      hardSetRefs.switchButton.disabled = !hasBranchAccess || state.hardSet.loading || (!enabled && !readiness.ready);
+      const button = hardSetRefs.switchButton;
+      button.classList.toggle('is-on', enabled);
+      button.classList.toggle('is-paused', automationPaused);
+      button.setAttribute('aria-checked', switchOn ? 'true' : 'false');
+      button.setAttribute('aria-label', !enabled ? 'Turn on Big Set' : (automationPaused ? 'Resume automatic shipment arrangement' : 'Pause automatic shipment arrangement'));
+      button.disabled = switchDisabled;
+      const knobIcon = button.querySelector('[data-hard-set-knob-icon]');
+      if (knobIcon) knobIcon.setAttribute('d', enabled ? (automationPaused ? ICONS.pause : ICONS.tick) : (hasBranchAccess ? ICONS.power : ICONS.lock));
     }
-    if (hardSetRefs.switchLabel) hardSetRefs.switchLabel.textContent = automationPaused ? 'PAUSED' : (enabled ? 'ON' : 'OFF');
     if (hardSetRefs.switchNote) {
-      hardSetRefs.switchNote.textContent = enabled
-        ? (delivery.required && !delivery.delivered
-          ? `THE LATEST AUTOMATION STATE IS SAVED, BUT SYNC IS PENDING${delivery.last_error ? `: ${delivery.last_error}` : '.'}`
-          : (automationPaused
-            ? 'Automatic shipment arrangement is paused. Existing arrangements are unchanged; label recovery and manual Instant actions continue.'
-            : 'Automatic shipment arrangement is active for the frozen marketplace account scope.'))
+      hardSetRefs.switchNote.classList.toggle('is-error', Boolean(state.hardSet.error) || (delivering && Boolean(delivery.last_error)));
+      hardSetRefs.switchNote.textContent = state.hardSet.error && !loaded
+        ? state.hardSet.error
         : !hasBranchAccess
-          ? 'Branch-tier credentials are required before the physical switch can be used.'
-          : readiness.ready ? 'Ready. Activation permanently establishes the server cutover timestamp and frozen account scope.' : 'All readiness checks must pass before activation.';
+          ? 'Unlock with Branch credentials to use the switch'
+          : delivering
+            ? `Saved. Store Ops has not confirmed it yet${delivery.last_error ? `: ${delivery.last_error}` : ''}`
+            : enabled
+              ? (automationPaused ? 'Tap to resume automation' : 'Tap to pause automation')
+              : (readiness.ready ? 'Ready. Switching on is permanent.' : 'Every readiness check must pass first');
     }
     if (hardSetRefs.access) {
       hardSetRefs.access.hidden = false;
       hardSetRefs.access.classList.toggle('is-unlocked', hasBranchAccess);
     }
     if (hardSetRefs.accessForm) hardSetRefs.accessForm.hidden = hasBranchAccess;
-    if (hardSetRefs.accessTitle) hardSetRefs.accessTitle.textContent = hasBranchAccess ? 'Branch tier unlocked' : (enabled ? 'Unlock automation controls' : 'Unlock activation controls');
+    const signed = document.querySelector('[data-hard-set-signed]');
+    const relock = document.querySelector('[data-hard-set-relock]');
+    if (signed) {
+      signed.hidden = !hasBranchAccess;
+      const user = signed.querySelector('[data-hard-set-user]');
+      if (user) user.textContent = state.hardSet.access?.username || 'Branch';
+    }
+    if (relock) relock.hidden = !hasBranchAccess;
+    const lockIcon = document.querySelector('[data-hard-set-lock-icon]');
+    if (lockIcon) lockIcon.setAttribute('d', hasBranchAccess ? ICONS.open : ICONS.lock);
+    if (hardSetRefs.accessTitle) hardSetRefs.accessTitle.textContent = hasBranchAccess ? 'Branch controls unlocked' : 'Unlock the switch';
     if (hardSetRefs.accessNote) {
       hardSetRefs.accessNote.textContent = hasBranchAccess
-        ? `${state.hardSet.access.username || 'Branch'} is authorized to operate Big Set controls.`
-        : 'Use the same Branch username and password as the SKU Database.';
+        ? `${state.hardSet.access.username || 'Branch'} can operate Big Set`
+        : 'Same Branch username and password as the SKU database';
     }
     if (hardSetRefs.explanation) {
       hardSetRefs.explanation.textContent = enabled
         ? (automationPaused
-          ? 'The permanent cutover remains active, but automatic marketplace shipment arrangement is paused. Partner orders and existing arranged orders are unaffected.'
-          : 'Store Ops website ingestion and the frozen automatic marketplace shipment accounts use this permanent cutover. Earlier orders remain manual-era.')
-        : 'Website metrics are live, but website ingestion and automatic marketplace shipment arrangement remain OFF until this switch is permanently activated.';
+          ? 'The cutover stands, but automatic shipment arrangement is paused. Existing arrangements, label recovery and manual Instant actions carry on.'
+          : 'Website orders flow into Store Ops and shipments are arranged automatically for the frozen accounts. Earlier orders stay manual.')
+        : 'Website metrics are live. Website order intake and automatic marketplace shipment arrangement stay off until Big Set is switched on.';
     }
+    // Readiness: each website's own checks, then the services both share, once each (the API
+    // repeats the shared ones under both websites).
+    const readyLine = document.querySelector('[data-hard-set-ready-line]');
     if (hardSetRefs.readiness) {
       const sources = readiness.sources || {};
-      hardSetRefs.readiness.innerHTML = ['zero_website', 'jenang_gemi_website'].map((source) => {
-        const group = sources[source] || { label: source, ready: false, checks: [] };
-        return `<article class="admin-panel">
-          <div class="admin-panel-head"><div><span class="admin-panel-kicker">Readiness</span><h3>${escapeHtml(group.label || source)}</h3></div><span class="admin-panel-meta">${group.ready ? 'READY' : 'BLOCKED'}</span></div>
-          <div class="admin-readiness-list">${(group.checks || []).map((check) => `<div class="admin-readiness-row${check.ready ? ' is-ready' : ''}"><i></i><span><strong>${escapeHtml(check.label)}</strong><small>${escapeHtml(check.detail)}</small></span></div>`).join('')}</div>
-        </article>`;
-      }).join('');
+      const flat = Array.isArray(readiness.checks) && readiness.checks.length
+        ? readiness.checks
+        : Object.values(sources).flatMap((group) => group.checks || []).filter((check, index, all) => all.findIndex((other) => (other.key || other.label) === (check.key || check.label)) === index);
+      const CHECK_NAMES = { stock_access: 'Stock access', metrics_sync: 'Metrics sync', store_ops: 'Store Ops connectivity', marketplace_fulfillment: 'Marketplace fulfillment', marketplace_source_alignment: 'Automatic source coverage', projection_state_alignment: 'Irreversible state', label_storage: 'Label storage' };
+      const DETAILS = { 'Checkout webhook route is installed': 'Route installed', 'SKU DB stock is readable': 'SKU database stock is readable', 'SKU DB stock is unavailable': 'SKU database stock is unavailable', 'Separate website metrics outboxes are ready': 'Website metrics outboxes ready' };
+      const checkRow = (check) => {
+        const key = String(check.key || '');
+        const ok = Boolean(check.ready);
+        const label = /_catalog$/.test(key) ? 'Catalog linkage' : (/_webhook$/.test(key) ? 'Checkout webhook' : (CHECK_NAMES[key] || String(check.label || key)));
+        let detail = String(check.detail || '');
+        if (/_catalog$/.test(key)) detail = detail.replace(/;\s*/g, ', ');
+        else if (key === 'label_storage') detail = ok ? 'Private path is writable' : 'Private path is not writable';
+        else detail = DETAILS[detail] || detail;
+        return `<div class="ed-act-check${ok ? '' : ' is-bad'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ok ? ICONS.tick : ICONS.cross}"/></svg><span>${escapeHtml(label)}<small>${escapeHtml(detail)}</small></span><span class="ed-sr">${ok ? 'passing' : 'blocking'}</span></div>`;
+      };
+      const siteKeys = Object.keys(sources).length ? Object.keys(sources) : ['zero_website', 'jenang_gemi_website'];
+      const SITE_NAMES = { zero_website: 'ZERO website', jenang_gemi_website: 'Jenang Gemi website' };
+      const siteSets = siteKeys.map((site) => ({ name: SITE_NAMES[site] || String(sources[site]?.label || site), checks: flat.filter((check) => String(check.key || '').startsWith(`${site}_`)) }));
+      const shared = { name: 'Shared services', checks: flat.filter((check) => !siteKeys.some((site) => String(check.key || '').startsWith(`${site}_`))) };
+      const setMarkup = (set) => {
+        const bad = set.checks.filter((check) => !check.ready).length;
+        return `<div class="ed-act-set"><div class="ed-act-set-head"><span>${escapeHtml(set.name)}</span><span class="${bad ? 'is-bad' : 'is-good'}">${bad ? `${bad} blocking` : 'Ready'}</span></div>${set.checks.map(checkRow).join('')}</div>`;
+      };
+      const failing = flat.filter((check) => !check.ready).length;
+      if (!loaded) {
+        hardSetRefs.readiness.innerHTML = state.hardSet.error
+          ? `<div class="ed-error"><strong><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 4.6 2.9 17.5A2 2 0 0 0 4.6 20.5h14.8a2 2 0 0 0 1.7-3L13.7 4.6a2 2 0 0 0-3.4 0zM12 10v4M12 17h.01"/></svg>Readiness could not be checked</strong>${escapeHtml(state.hardSet.error)}</div>`
+          : '<p class="admin-empty">Checking readiness…</p>';
+      } else if (!flat.length) {
+        hardSetRefs.readiness.innerHTML = '<p class="admin-empty">No readiness checks were returned.</p>';
+      } else {
+        hardSetRefs.readiness.innerHTML = `<div class="ed-act-col">${siteSets.filter((set) => set.checks.length).map(setMarkup).join('')}</div><div class="ed-act-col">${shared.checks.length ? setMarkup(shared) : ''}</div>`;
+      }
+      if (readyLine) {
+        readyLine.classList.toggle('is-bad', loaded && failing > 0);
+        readyLine.classList.toggle('is-good', loaded && flat.length > 0 && failing === 0);
+        const text = readyLine.querySelector('span');
+        if (text) text.textContent = !loaded ? (state.hardSet.error ? 'Not checked' : 'Checking…') : (failing ? `${failing} of ${flat.length} checks blocking` : `All ${flat.length} checks pass`);
+      }
+    }
+    const recheck = document.querySelector('[data-hard-set-recheck]');
+    if (recheck) {
+      recheck.disabled = Boolean(state.hardSet.rechecking);
+      recheck.classList.toggle('is-busy', Boolean(state.hardSet.rechecking));
     }
     if (hardSetRefs.audit) {
       const audit = state.hardSet.audit || [];
-      hardSetRefs.audit.innerHTML = audit.length ? audit.map((event) => `<div class="admin-note-card"><strong>${escapeHtml(event.event_type)}</strong><span>${escapeHtml(formatHardSetTimestamp(event.created_at_iso || event.created_at, event.created_at_wib || ''))}</span><small>${escapeHtml(event.actor || '')}</small></div>`).join('') : '<p class="admin-empty">No activation event. Hard Set is OFF.</p>';
+      const EVENT_NAMES = { ACTIVATED: ['Big Set activated', 'ink'], AUTOMATION_PAUSED: ['Automation paused', 'amber'], AUTOMATION_RESUMED: ['Automation resumed', 'mint'], SOURCES_EXPANDED: ['Automatic accounts expanded', 'cyan'] };
+      const eventTitle = (type) => EVENT_NAMES[type]?.[0] || toTitleCase(String(type || 'Event').toLowerCase().replace(/_/g, ' '));
+      hardSetRefs.audit.innerHTML = !loaded
+        ? `<p class="ed-act-none">${failed ? 'The record could not be loaded. Check again in a moment.' : 'Loading…'}</p>`
+        : (audit.length
+          ? audit.map((event) => {
+            const who = actorName(event.actor);
+            return `<div class="ed-act-event" data-tone="${escapeHtml(EVENT_NAMES[event.event_type]?.[1] || 'muted')}"><i aria-hidden="true"></i><span>${escapeHtml(eventTitle(event.event_type))}<small>${escapeHtml(stampText(event.created_at_iso || event.created_at, event.created_at_wib || ''))}${who ? ` · ${escapeHtml(who)}` : ''}</small></span></div>`;
+          }).join('')
+          : '<p class="ed-act-none">Nothing recorded. Big Set has never been on.</p>');
 	    }
 	  };
 
@@ -4307,6 +4692,8 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	  };
 
 	  const applyHardSetData = (data) => {
+	    state.hardSet.loadedAt = Date.now();
+	    state.hardSet.error = '';
 	    state.hardSet.state = data.state || { enabled: false };
 	    state.hardSet.readiness = data.readiness || { ready: false, sources: {} };
 	    state.hardSet.access = data.access || { branch: false, username: '' };
@@ -4349,12 +4736,479 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
   };
 
   const loadJenangGemiStore = async () => {
-    const data = await requestJson(`${jenangGemiStoreEndpoint}?action=list&_ts=${Date.now()}`);
-    state.jenangGemiStore.items = Array.isArray(data.items) ? data.items : [];
-    state.jenangGemiStore.discounts = Array.isArray(data.discounts) ? data.discounts : [];
+    try {
+      const data = await requestJson(`${jenangGemiStoreEndpoint}?action=list&_ts=${Date.now()}`);
+      state.jenangGemiStore.items = Array.isArray(data.items) ? data.items : [];
+      state.jenangGemiStore.discounts = Array.isArray(data.discounts) ? data.discounts : [];
+      state.jenangGemiStore.loadedAt = Date.now();
+      state.jenangGemiStore.error = '';
+    } catch (error) {
+      state.jenangGemiStore.error = error.message || 'The Jenang Gemi catalog could not be loaded.';
+      renderWebsiteStorePanes();
+      throw error;
+    }
     renderJenangGemiStore();
     setJenangGemiStoreError('');
+    renderWebsiteStorePanes();
   };
+
+  // ---------- Websites board: Items for sale (Jenang Gemi) and Discounts (both sites) ----------
+  const WS_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const wsStore = {
+    itemsPage: 0,
+    itemsQuery: '',
+    selectedItem: '',
+    itemDraft: null,
+    saving: false,
+    disc: { jenang_gemi: { selected: undefined, draft: null, query: '' }, zero: { selected: undefined, draft: null, query: '' } }
+  };
+  const wsDay = (key, withYear = false) => (/^\d{4}-\d{2}-\d{2}/.test(String(key || ''))
+    ? `${Number(key.slice(8, 10))} ${WS_MONTHS[Number(key.slice(5, 7)) - 1]}${withYear ? ` ${key.slice(0, 4)}` : ''}`
+    : '');
+  const wsTitleCase = (value) => String(value || '').toLowerCase().replace(/(^|[\s-])([a-z])/g, (_match, gap, letter) => gap + letter.toUpperCase());
+  // "Bubur Gula Aren 15 sachets"; an unflavoured product is just its name and size
+  const storeItemName = (item) => {
+    const option = String(item.option_name || item.variant_name || item.flavor_name || '').trim();
+    return [item.product_name || '', /^(unflavou?red|default|-)$/i.test(option) ? '' : wsTitleCase(option), item.size_label || ''].map((part) => String(part).trim()).filter(Boolean).join(' ');
+  };
+  const storeItemVisible = (item) => Number(item.is_active || 0) === 1 && Boolean(item.sku_linked) && Number(item.stock) > 0;
+  const wsDigits = (value) => String(value ?? '').replace(/[^\d]/g, '');
+  const wsMoneyInput = (value) => {
+    const digits = wsDigits(value);
+    return digits ? formatRegionalInteger(Number(digits)) : '';
+  };
+
+  const renderWebsiteItems = () => {
+    const body = document.querySelector('[data-ws-items-body]');
+    if (!body) return;
+    const items = state.jenangGemiStore.items || [];
+    const loaded = Boolean(state.jenangGemiStore.loadedAt);
+    const query = wsStore.itemsQuery.trim().toLowerCase();
+    const filtered = query ? items.filter((item) => `${item.sku || ''} ${storeItemName(item)}`.toLowerCase().includes(query)) : items;
+    const pageSize = 12;
+    const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
+    wsStore.itemsPage = Math.min(Math.max(0, wsStore.itemsPage), pages - 1);
+    const rows = filtered.slice(wsStore.itemsPage * pageSize, wsStore.itemsPage * pageSize + pageSize);
+    if (!wsStore.selectedItem && items.length) wsStore.selectedItem = String((filtered[0] || items[0]).item_key || '');
+    if (!loaded) {
+      body.innerHTML = state.jenangGemiStore.error
+        ? `<tr><td colspan="7" class="admin-empty"><strong>The catalog could not be loaded</strong>${escapeHtml(state.jenangGemiStore.error)}</td></tr>`
+        : '<tr><td colspan="7" class="admin-empty">Loading the Jenang Gemi catalog…</td></tr>';
+    } else if (!rows.length) {
+      body.innerHTML = `<tr><td colspan="7" class="admin-empty">${query ? `<strong>No item matches “${escapeHtml(wsStore.itemsQuery.trim())}”</strong>Try a SKU code or a product name.` : 'No Jenang Gemi items in the SKU database yet.'}</td></tr>`;
+    } else {
+      body.innerHTML = rows.map((item) => {
+        const key = String(item.item_key || '');
+        const visible = storeItemVisible(item);
+        const why = visible ? 'On sale on jenanggemi.com' : (!item.sku_linked ? 'Hidden: not linked to a SKU' : (Number(item.is_active || 0) !== 1 ? 'Hidden: switched off' : 'Hidden: out of stock'));
+        const stock = item.stock === null || item.stock === undefined ? '<span class="is-muted">Unlinked</span>' : `<span class="${Number(item.stock) <= 0 ? 'is-bad' : ''}">${formatRegionalInteger(item.stock)}</span>`;
+        return `<tr${key === wsStore.selectedItem ? ' aria-current="true" class="is-selected"' : ''}>
+          <td class="ed-ws-mono">${item.sku ? escapeHtml(item.sku) : '<span class="is-muted">—</span>'}</td>
+          <td class="ed-ws-wrap">${escapeHtml(storeItemName(item))}</td>
+          <td class="is-num ed-ws-mono">${stock}</td>
+          <td class="is-num ed-ws-mono is-muted">${item.cogs === null || item.cogs === undefined ? '—' : escapeHtml(formatCurrency(item.cogs))}</td>
+          <td class="is-num ed-ws-mono">${escapeHtml(formatCurrency(item.price || 0))}</td>
+          <td><span class="ed-pill${visible ? ' is-good' : ''}" title="${escapeHtml(why)}">${visible ? 'Visible' : 'Hidden'}</span></td>
+          <td class="is-end"><button type="button" class="ed-ws-tbtn is-small" data-ws-item-edit="${escapeHtml(key)}" aria-label="Edit ${escapeHtml(storeItemName(item))}">Edit</button></td>
+        </tr>`;
+      }).join('');
+    }
+    const foot = document.querySelector('[data-ws-items-foot]');
+    if (foot) foot.textContent = loaded && filtered.length ? `${formatRegionalInteger(rows.length)} of ${formatRegionalInteger(filtered.length)} ${query ? 'matching SKUs' : 'SKUs'}` : '';
+    const pager = document.querySelector('[data-ws-items-pager]');
+    if (pager) {
+      pager.hidden = pages <= 1;
+      const text = pager.querySelector('[data-ws-items-page-text]');
+      if (text) text.textContent = `${wsStore.itemsPage + 1} / ${pages}`;
+      const [prev, next] = pager.querySelectorAll('button');
+      if (prev) prev.disabled = wsStore.itemsPage <= 0;
+      if (next) next.disabled = wsStore.itemsPage >= pages - 1;
+    }
+    renderWebsiteItemEditor();
+  };
+
+  const renderWebsiteItemEditor = () => {
+    const form = document.querySelector('[data-ws-item-form]');
+    if (!form) return;
+    const item = (state.jenangGemiStore.items || []).find((candidate) => String(candidate.item_key || '') === wsStore.selectedItem) || null;
+    if (item && (!wsStore.itemDraft || wsStore.itemDraft.key !== wsStore.selectedItem)) {
+      wsStore.itemDraft = { key: wsStore.selectedItem, price: Math.round(Number(item.price || 0)), visible: Number(item.is_active || 0) === 1, sku: String(item.sku || ''), skuOpen: !item.sku_linked };
+    }
+    const draft = item ? wsStore.itemDraft : null;
+    const set = (selector, text) => { const node = form.querySelector(selector); if (node) node.textContent = text; };
+    set('[data-ws-item-title]', item ? storeItemName(item) : 'Choose an item');
+    set('[data-ws-item-meta]', item
+      ? [item.sku || 'No SKU linked', item.stock === null || item.stock === undefined ? 'no stock record' : `stock ${formatRegionalInteger(item.stock)}`, item.cogs === null || item.cogs === undefined ? '' : `COGS ${formatCurrency(item.cogs)}`].filter(Boolean).join(' · ')
+      : 'Pick Edit on a row to change its price or visibility');
+    const skuField = form.querySelector('[data-ws-item-sku-field]');
+    if (skuField) skuField.hidden = !draft?.skuOpen;
+    if (form.elements.sku && document.activeElement !== form.elements.sku) form.elements.sku.value = draft?.sku || '';
+    if (form.elements.price && document.activeElement !== form.elements.price) form.elements.price.value = draft ? wsMoneyInput(draft.price) : '';
+    const price = Number(draft?.price || 0);
+    set('[data-ws-item-margin]', !item ? '' : (price <= 0
+      ? 'Set a price above zero before showing it for sale'
+      : (item.cogs === null || item.cogs === undefined ? 'No COGS recorded for this SKU' : `Margin after COGS ${((price - Number(item.cogs)) / price * 100).toFixed(1)}%`)));
+    const toggle = form.querySelector('[data-ws-item-visible]');
+    if (toggle) {
+      toggle.setAttribute('aria-checked', draft?.visible ? 'true' : 'false');
+      toggle.disabled = !item;
+    }
+    set('[data-ws-item-visible-label]', draft?.visible ? 'Visible for sale' : 'Hidden from the website');
+    form.querySelectorAll('input, [data-ws-item-cancel], [data-ws-item-save]').forEach((control) => { control.disabled = !item || wsStore.saving; });
+  };
+
+  // Discount groups, as on the WebsiteDiscounts board: the list on the left, the chosen group on the right.
+  const storeDiscountState = (discount, today = todayDate()) => {
+    if (Number(discount.is_active ?? 1) !== 1) return ['Off', 'is-off'];
+    if (discount.ends_on && discount.ends_on < today) return ['Ended', 'is-off'];
+    if (discount.starts_on && discount.starts_on > today) return ['Scheduled', 'is-info'];
+    return ['Live', 'is-good'];
+  };
+  const storeDiscountAmount = (type, amount) => (type === 'percent'
+    ? `${Number(Number(amount || 0).toFixed(2))}% off`
+    : `${formatCurrency(amount || 0)} off`);
+  const storeDiscountWhen = (discount, today = todayDate()) => {
+    const start = String(discount.starts_on || '');
+    const end = String(discount.ends_on || '');
+    if (!start || !end) return 'No dates';
+    const thisYear = today.slice(0, 4);
+    if (end < today) return `ended ${wsDay(end, end.slice(0, 4) !== thisYear)}`;
+    if (start <= today) return `live until ${wsDay(end, end.slice(0, 4) !== thisYear)}`;
+    const showYear = end.slice(0, 4) !== thisYear;
+    if (start.slice(0, 7) === end.slice(0, 7)) return `${Number(start.slice(8, 10))} to ${wsDay(end, showYear)}`;
+    return `${wsDay(start, start.slice(0, 4) !== end.slice(0, 4))} to ${wsDay(end, showYear)}`;
+  };
+  const storeSiteData = (site) => (site === 'zero'
+    ? { items: state.zeroStore.items || [], discounts: state.zeroStore.discounts || [], loaded: Boolean(state.zeroStore.loadedAt || state.zeroStore.items.length || state.zeroStore.discounts.length), domain: 'zerofoods.id' }
+    : { items: state.jenangGemiStore.items || [], discounts: state.jenangGemiStore.discounts || [], loaded: Boolean(state.jenangGemiStore.loadedAt), domain: 'jenanggemi.com' });
+  const sortStoreDiscounts = (discounts) => {
+    const today = todayDate();
+    const rank = { 'is-good': 0, 'is-info': 1, 'is-off': 2 };
+    return [...discounts].sort((left, right) => {
+      const [ls, lt] = storeDiscountState(left, today);
+      const [rs, rt] = storeDiscountState(right, today);
+      if (rank[lt] !== rank[rt]) return rank[lt] - rank[rt];
+      if (ls === 'Scheduled' && rs === 'Scheduled') return String(left.starts_on).localeCompare(String(right.starts_on));
+      if (ls === 'Ended' && rs === 'Ended') return String(right.ends_on).localeCompare(String(left.ends_on));
+      if (ls !== rs) return ls === 'Off' ? 1 : -1;
+      return Number(right.id || 0) - Number(left.id || 0);
+    });
+  };
+  const discountDraftFrom = (discount) => ({
+    id: discount ? Number(discount.id || 0) : 0,
+    name: discount ? String(discount.name || '') : '',
+    type: discount?.discount_type === 'percent' ? 'percent' : (discount ? 'fixed' : 'percent'),
+    amount: discount ? Number(discount.amount || 0) : '',
+    starts_on: discount ? String(discount.starts_on || '') : '',
+    ends_on: discount ? String(discount.ends_on || '') : '',
+    active: discount ? Number(discount.is_active ?? 1) === 1 : true,
+    keys: new Set((discount?.item_keys || discount?.skus || []).map(String))
+  });
+
+  const ensureDiscountPane = (pane, site) => {
+    if (pane.dataset.wsReady === 'true') return;
+    pane.dataset.wsReady = 'true';
+    const calendar = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5.5h12a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7.5a2 2 0 0 1 2-2zM4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg>';
+    pane.innerHTML = `
+      <section class="ed-ws-card ed-ws-groups" aria-labelledby="ws-disc-${site}-title">
+        <div class="ed-ws-groups-head"><h2 id="ws-disc-${site}-title">Discount groups</h2><button type="button" class="ed-ws-tbtn is-small" data-ws-disc-new>New discount</button></div>
+        <div class="ed-ws-group-list" data-ws-disc-list></div>
+        <p class="ed-ws-note">${site === 'zero' ? 'A SKU can be in several discounts, but their dates can’t overlap.' : 'Two active discounts can’t cover the same item at the same time.'}</p>
+      </section>
+      <section class="ed-ws-card ed-ws-disc-edit">
+        <form class="ed-ws-disc-form" data-ws-disc-form novalidate>
+          <div class="ed-ws-form-head"><h2 data-ws-disc-title>New discount</h2><button type="button" class="ed-ws-del" data-ws-disc-delete hidden>Delete</button></div>
+          <div class="ed-ws-disc-grid">
+            <label class="ed-ws-field is-wide"><span class="ed-ws-lab">Name</span><span class="ed-ws-fld"><input name="name" maxlength="160" autocomplete="off" placeholder="12.12 Payday" aria-label="Discount name"></span></label>
+            <div class="ed-ws-field"><span class="ed-ws-lab">Type</span><div class="ed-ws-seg2" role="radiogroup" aria-label="Type"><span class="ed-ws-seg2-thumb" aria-hidden="true"></span><button type="button" role="radio" data-ws-disc-type="fixed">Fixed</button><button type="button" role="radio" data-ws-disc-type="percent">Percent</button></div></div>
+            <label class="ed-ws-field"><span class="ed-ws-lab">Amount</span><span class="ed-ws-fld"><span data-ws-disc-prefix>Rp</span><input name="amount" inputmode="decimal" autocomplete="off" aria-label="Amount" class="is-money"><span data-ws-disc-suffix>%</span></span></label>
+            <div class="ed-ws-field is-wide"><span class="ed-ws-lab">Runs</span><button type="button" class="ed-ws-fld ed-ws-runs" data-ws-disc-runs aria-haspopup="dialog" aria-expanded="false"><span data-ws-disc-runs-label>Pick the dates</span>${calendar}</button></div>
+            <div class="ed-ws-field is-wide ed-ws-field-end"><button type="button" role="switch" aria-checked="true" class="ed-ws-switch" data-ws-disc-active><span class="ed-ws-switch-track" aria-hidden="true"></span><span data-ws-disc-active-label>Active</span></button></div>
+          </div>
+          <div class="ed-ws-skus">
+            <div class="ed-ws-skus-head"><span class="ed-ws-lab" data-ws-disc-count></span><span class="ed-ws-skus-tools"><label class="ed-ws-search is-small" data-ws-disc-find hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input type="search" placeholder="Find a SKU" aria-label="Find a SKU" data-ws-disc-query></label><button type="button" class="ed-ws-textbtn" data-ws-disc-all>Tick all</button></span></div>
+            <div class="ed-ws-sku-grid" data-ws-disc-skus role="group" aria-label="SKUs in this discount"></div>
+          </div>
+          <p class="admin-form-error" data-ws-disc-error hidden></p>
+          <div class="ed-ws-actions"><button type="button" class="ed-ws-btn" data-ws-disc-cancel>Cancel</button><button type="submit" class="ed-ws-pbtn" data-ws-disc-save>Save discount</button></div>
+        </form>
+      </section>`;
+    bindDiscountPane(pane, site);
+  };
+
+  const renderStoreDiscountPane = (site) => {
+    const pane = document.querySelector(`[data-ws-discounts="${site}"]`);
+    if (!pane) return;
+    ensureDiscountPane(pane, site);
+    const { items, discounts, loaded } = storeSiteData(site);
+    const local = wsStore.disc[site];
+    const sorted = sortStoreDiscounts(discounts);
+    if (local.selected === undefined && loaded) local.selected = sorted.length ? Number(sorted[0].id) : 0;
+    const selected = discounts.find((discount) => Number(discount.id) === Number(local.selected)) || null;
+    if (!local.draft || (local.draft.id !== (selected ? Number(selected.id) : 0))) local.draft = discountDraftFrom(selected);
+    const draft = local.draft;
+    const today = todayDate();
+    const list = pane.querySelector('[data-ws-disc-list]');
+    if (list) {
+      list.innerHTML = !loaded
+        ? '<p class="admin-empty">Loading discounts…</p>'
+        : (sorted.length ? sorted.map((discount) => {
+          const [label, tone] = storeDiscountState(discount, today);
+          const on = Number(discount.id) === Number(local.selected);
+          return `<button type="button" class="ed-ws-group${on ? ' is-selected' : ''}" data-ws-disc-pick="${Number(discount.id)}" aria-pressed="${on ? 'true' : 'false'}"><span class="ed-ws-group-top"><strong>${escapeHtml(discount.name || 'Untitled discount')}</strong><span class="ed-ws-group-state ${tone}">${label}</span></span><span class="ed-ws-group-sub">${escapeHtml(storeDiscountAmount(discount.discount_type, discount.amount))} · ${escapeHtml(storeDiscountWhen(discount, today))}</span></button>`;
+        }).join('') : '<p class="ed-ws-none">No discounts yet. New discount starts one.</p>');
+    }
+    const form = pane.querySelector('[data-ws-disc-form]');
+    if (!form) return;
+    const set = (selector, text) => { const node = form.querySelector(selector); if (node) node.textContent = text; };
+    set('[data-ws-disc-title]', draft.id ? (selected?.name || draft.name || 'Discount') : 'New discount');
+    const del = form.querySelector('[data-ws-disc-delete]');
+    if (del) del.hidden = !draft.id;
+    if (document.activeElement !== form.elements.name) form.elements.name.value = draft.name;
+    if (document.activeElement !== form.elements.amount) form.elements.amount.value = draft.amount === '' ? '' : (draft.type === 'fixed' ? wsMoneyInput(draft.amount) : String(draft.amount));
+    form.querySelectorAll('[data-ws-disc-type]').forEach((button) => button.setAttribute('aria-checked', button.dataset.wsDiscType === draft.type ? 'true' : 'false'));
+    form.querySelector('.ed-ws-seg2')?.setAttribute('data-value', draft.type);
+    const prefix = form.querySelector('[data-ws-disc-prefix]');
+    const suffix = form.querySelector('[data-ws-disc-suffix]');
+    if (prefix) prefix.hidden = draft.type !== 'fixed';
+    if (suffix) suffix.hidden = draft.type !== 'percent';
+    set('[data-ws-disc-runs-label]', draft.starts_on && draft.ends_on ? `${wsDay(draft.starts_on, true)} → ${wsDay(draft.ends_on, true)}` : 'Pick the dates');
+    form.querySelector('[data-ws-disc-runs]')?.classList.toggle('is-empty', !(draft.starts_on && draft.ends_on));
+    form.querySelector('[data-ws-disc-active]')?.setAttribute('aria-checked', draft.active ? 'true' : 'false');
+    set('[data-ws-disc-active-label]', draft.active ? 'Active' : 'Off');
+    // SKUs: ticked first is not the board's order; the catalog order is kept so a name is always in the same place
+    const query = String(local.query || '').trim().toLowerCase();
+    const shown = query ? items.filter((item) => `${item.sku || ''} ${storeItemName(item)}`.toLowerCase().includes(query)) : items;
+    const find = form.querySelector('[data-ws-disc-find]');
+    if (find) find.hidden = items.length <= 12;
+    set('[data-ws-disc-count]', `SKUs in this discount · ${formatRegionalInteger(draft.keys.size)} of ${formatRegionalInteger(items.length)}`);
+    const allOn = shown.length > 0 && shown.every((item) => draft.keys.has(String(item.item_key)));
+    set('[data-ws-disc-all]', allOn ? 'Untick all' : 'Tick all');
+    const overlaps = new Map();
+    if (draft.active && draft.starts_on && draft.ends_on) {
+      discounts.forEach((other) => {
+        if (Number(other.id) === draft.id || Number(other.is_active ?? 1) !== 1) return;
+        if (!(other.starts_on <= draft.ends_on && other.ends_on >= draft.starts_on)) return;
+        (other.item_keys || other.skus || []).forEach((key) => { if (!overlaps.has(String(key))) overlaps.set(String(key), other.name || 'another discount'); });
+      });
+    }
+    const grid = form.querySelector('[data-ws-disc-skus]');
+    if (grid) {
+      grid.innerHTML = !loaded ? '<p class="admin-empty">Loading SKUs…</p>' : (shown.length ? shown.map((item) => {
+        const key = String(item.item_key || '');
+        const on = draft.keys.has(key);
+        const clash = on && overlaps.get(key);
+        return `<button type="button" role="checkbox" aria-checked="${on ? 'true' : 'false'}" class="ed-ws-sku" data-ws-disc-sku="${escapeHtml(key)}"><span class="ed-ws-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5 10 17l9-10"/></svg></span><span class="ed-ws-sku-name">${escapeHtml(storeItemName(item))}${item.sku ? `<small>${escapeHtml(item.sku)}</small>` : ''}</span>${clash ? `<span class="ed-ws-sku-warn">overlaps ${escapeHtml(clash)}</span>` : ''}</button>`;
+      }).join('') : `<p class="ed-ws-none">${query ? 'No SKU matches this search.' : 'No items for sale yet.'}</p>`);
+    }
+    form.querySelectorAll('input, button').forEach((control) => {
+      if (control.matches('[data-ws-disc-query]')) return;
+      control.disabled = !loaded || Boolean(local.saving);
+    });
+  };
+
+  const renderWebsiteStorePanes = () => {
+    if (state.website.site === 'jenang_gemi') {
+      renderWebsiteItems();
+      renderStoreDiscountPane('jenang_gemi');
+    } else if (state.website.site === 'zero') {
+      renderStoreDiscountPane('zero');
+    }
+  };
+
+  const setDiscountError = (site, message = '') => {
+    const node = document.querySelector(`[data-ws-discounts="${site}"] [data-ws-disc-error]`);
+    if (!node) return;
+    node.hidden = !message;
+    node.textContent = message;
+  };
+
+  const saveStoreDiscount = async (site, remove = false) => {
+    const local = wsStore.disc[site];
+    const draft = local.draft;
+    if (!draft || local.saving) return;
+    setDiscountError(site, '');
+    const amount = Number(String(draft.amount).replace(/[^\d.]/g, ''));
+    if (!remove) {
+      const problem = !draft.name.trim() ? 'Give the discount a name.'
+        : (!(amount > 0) ? 'Enter an amount above zero.'
+          : (draft.type === 'percent' && amount > 100 ? 'A percent discount can’t be more than 100%.'
+            : (!draft.starts_on || !draft.ends_on ? 'Pick the dates it runs.'
+              : (!draft.keys.size ? 'Tick at least one SKU.' : ''))));
+      if (problem) { setDiscountError(site, problem); return; }
+    } else if (!window.confirm(`Delete “${draft.name || 'this discount'}”? Its price cut stops on the website straight away.`)) {
+      return;
+    }
+    local.saving = true;
+    renderStoreDiscountPane(site);
+    const payload = remove ? { id: draft.id } : {
+      id: draft.id, name: draft.name.trim(), discount_type: draft.type, amount,
+      starts_on: draft.starts_on, ends_on: draft.ends_on, is_active: draft.active, item_keys: Array.from(draft.keys)
+    };
+    try {
+      const action = remove ? 'delete_discount' : 'save_discount';
+      const before = new Set(storeSiteData(site).discounts.map((discount) => Number(discount.id)));
+      if (site === 'zero') {
+        const data = await postZeroStore(action, payload);
+        state.zeroStore.items = Array.isArray(data.items) ? data.items : state.zeroStore.items;
+        state.zeroStore.discounts = Array.isArray(data.discounts) ? data.discounts : state.zeroStore.discounts;
+      } else {
+        await requestJson(`${jenangGemiStoreEndpoint}?action=${action}&_ts=${Date.now()}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        await loadJenangGemiStore();
+      }
+      const after = storeSiteData(site).discounts;
+      const added = after.find((discount) => !before.has(Number(discount.id)));
+      local.selected = remove ? undefined : (draft.id || (added ? Number(added.id) : undefined));
+      local.draft = null;
+    } catch (error) {
+      setDiscountError(site, error.message || 'The discount could not be saved.');
+    } finally {
+      local.saving = false;
+      if (site === 'zero') renderZeroStore(); else renderStoreDiscountPane(site);
+    }
+  };
+
+  function bindDiscountPane(pane, site) {
+    const local = () => wsStore.disc[site];
+    const rerender = () => renderStoreDiscountPane(site);
+    pane.addEventListener('click', (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target) return;
+      const pick = target.closest('[data-ws-disc-pick]');
+      if (pick) { local().selected = Number(pick.dataset.wsDiscPick); local().draft = null; setDiscountError(site, ''); rerender(); return; }
+      if (target.closest('[data-ws-disc-new]')) { local().selected = 0; local().draft = null; setDiscountError(site, ''); rerender(); pane.querySelector('[name="name"]')?.focus(); return; }
+      const type = target.closest('[data-ws-disc-type]');
+      if (type && local().draft) { local().draft.type = type.dataset.wsDiscType; rerender(); return; }
+      const sku = target.closest('[data-ws-disc-sku]');
+      if (sku && local().draft) {
+        const keys = local().draft.keys;
+        const key = sku.dataset.wsDiscSku;
+        if (keys.has(key)) keys.delete(key); else keys.add(key);
+        rerender();
+        pane.querySelector(`[data-ws-disc-sku="${CSS.escape(key)}"]`)?.focus();
+        return;
+      }
+      if (target.closest('[data-ws-disc-all]') && local().draft) {
+        const { items } = storeSiteData(site);
+        const query = String(local().query || '').trim().toLowerCase();
+        const shown = query ? items.filter((item) => `${item.sku || ''} ${storeItemName(item)}`.toLowerCase().includes(query)) : items;
+        const keys = local().draft.keys;
+        const allOn = shown.every((item) => keys.has(String(item.item_key)));
+        shown.forEach((item) => { if (allOn) keys.delete(String(item.item_key)); else keys.add(String(item.item_key)); });
+        rerender();
+        return;
+      }
+      if (target.closest('[data-ws-disc-active]') && local().draft) { local().draft.active = !local().draft.active; rerender(); return; }
+      const runs = target.closest('[data-ws-disc-runs]');
+      if (runs && local().draft) {
+        edDateRange.open({
+          anchor: runs,
+          start: local().draft.starts_on,
+          end: local().draft.ends_on,
+          max: null,
+          presets: false,
+          title: 'Discount dates',
+          onApply: ({ start, end }) => {
+            if (!local().draft) return;
+            local().draft.starts_on = start || '';
+            local().draft.ends_on = end || start || '';
+            rerender();
+          }
+        });
+        return;
+      }
+      if (target.closest('[data-ws-disc-cancel]')) { local().draft = null; setDiscountError(site, ''); rerender(); return; }
+      if (target.closest('[data-ws-disc-delete]')) { saveStoreDiscount(site, true); }
+    });
+    pane.addEventListener('input', (event) => {
+      const input = event.target;
+      if (!(input instanceof HTMLInputElement)) return;
+      if (input.matches('[data-ws-disc-query]')) { local().query = input.value; rerender(); return; }
+      if (!local().draft) return;
+      if (input.name === 'name') local().draft.name = input.value;
+      if (input.name === 'amount') {
+        if (local().draft.type === 'fixed') {
+          const digits = wsDigits(input.value);
+          local().draft.amount = digits ? Number(digits) : '';
+          input.value = wsMoneyInput(digits);
+        } else {
+          local().draft.amount = input.value.replace(/[^\d.]/g, '');
+        }
+      }
+    });
+    pane.addEventListener('submit', (event) => {
+      event.preventDefault();
+      saveStoreDiscount(site);
+    });
+  }
+
+  // Items for sale: Edit picks a row into the card on the right; Save writes price, visibility and (when it is not linked yet) the SKU.
+  document.querySelector('[data-ws-items-search]')?.addEventListener('input', (event) => {
+    wsStore.itemsQuery = event.target.value || '';
+    wsStore.itemsPage = 0;
+    renderWebsiteItems();
+  });
+  document.querySelector('[data-ws-items-pager]')?.addEventListener('click', (event) => {
+    const button = event.target instanceof Element ? event.target.closest('[data-ws-items-page]') : null;
+    if (!button) return;
+    wsStore.itemsPage += Number(button.dataset.wsItemsPage || 0);
+    renderWebsiteItems();
+  });
+  document.querySelector('[data-ws-items-body]')?.addEventListener('click', (event) => {
+    const button = event.target instanceof Element ? event.target.closest('[data-ws-item-edit]') : null;
+    if (!button) return;
+    wsStore.selectedItem = button.dataset.wsItemEdit || '';
+    wsStore.itemDraft = null;
+    setJenangGemiStoreError('');
+    renderWebsiteItems();
+    const editor = document.querySelector('[data-ws-item-form]');
+    if (editor && window.matchMedia('(max-width: 1300px)').matches) editor.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    editor?.elements.price?.focus({ preventScroll: true });
+  });
+  (() => {
+    const form = document.querySelector('[data-ws-item-form]');
+    if (!form) return;
+    form.addEventListener('input', (event) => {
+      const input = event.target;
+      if (!(input instanceof HTMLInputElement) || !wsStore.itemDraft) return;
+      if (input.name === 'price') {
+        const digits = wsDigits(input.value);
+        wsStore.itemDraft.price = digits ? Number(digits) : 0;
+        input.value = wsMoneyInput(digits);
+        renderWebsiteItemEditor();
+      }
+      if (input.name === 'sku') wsStore.itemDraft.sku = input.value.trim().toUpperCase();
+    });
+    form.addEventListener('click', (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target || !wsStore.itemDraft) return;
+      if (target.closest('[data-ws-item-visible]')) { wsStore.itemDraft.visible = !wsStore.itemDraft.visible; renderWebsiteItemEditor(); }
+      if (target.closest('[data-ws-item-cancel]')) { wsStore.itemDraft = null; setJenangGemiStoreError(''); renderWebsiteItemEditor(); }
+    });
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const draft = wsStore.itemDraft;
+      if (!draft || wsStore.saving) return;
+      if (!/^[A-Z0-9]{12}$/.test(draft.sku)) { draft.skuOpen = true; renderWebsiteItemEditor(); setJenangGemiStoreError('Link a 12-character SKU database code first.'); return; }
+      if (draft.visible && !(draft.price > 0)) { setJenangGemiStoreError('Set a price above zero before showing it for sale.'); return; }
+      wsStore.saving = true;
+      setJenangGemiStoreError('');
+      renderWebsiteItemEditor();
+      try {
+        await requestJson(`${jenangGemiStoreEndpoint}?action=save_item&_ts=${Date.now()}`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ item_key: draft.key, sku: draft.sku, price: draft.price, is_active: draft.visible })
+        });
+        wsStore.itemDraft = null;
+        await loadJenangGemiStore();
+      } catch (error) {
+        setJenangGemiStoreError(error.message || 'The item could not be saved.');
+      } finally {
+        wsStore.saving = false;
+        renderWebsiteItemEditor();
+      }
+    });
+  })();
 
   const renderRows = (items, emptyColspan, formatter, emptyMessage = 'Belum ada data.') => {
     if (!items.length) {
@@ -4381,7 +5235,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     '2026-may': Array.from({ length: 19 }, (_, index) => ({
       key: `2026-05-${String(index + 1).padStart(2, '0')}`,
       short: String(index + 1),
-      title: `May ${index + 1}, 2026`
+      title: `${index + 1} May 2026`
     }))
   };
   const contextMetricKeys = ['revenue', 'gross_profit', 'orders_qty', 'items_qty'];
@@ -4406,14 +5260,18 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     contextRefs.error.textContent = message;
   };
 
+  // Board status: "Ready", "Unsaved changes", "Saving…", "Saved 10.42" (mint) or "Save failed".
+  // How many periods are filled shows in the period list itself ("4/4"), so it is not repeated here.
+  const setContextStatus = (text, tone = '') => {
+    if (!contextRefs.status) return;
+    contextRefs.status.textContent = text;
+    contextRefs.status.dataset.tone = tone;
+  };
   const renderContextProgress = () => {
     const allPeriods = Object.values(contextPeriods).flat();
     const complete = allPeriods.filter((period) => contextRecordComplete(period.key)).length;
-    const percentage = allPeriods.length ? (complete / allPeriods.length) * 100 : 0;
-    if (contextRefs.progress) contextRefs.progress.style.width = `${percentage}%`;
-    if (contextRefs.status && !state.context.dirty) {
-      contextRefs.status.textContent = `${complete} of ${allPeriods.length} complete`;
-    }
+    if (contextRefs.status) contextRefs.status.title = `${complete} of ${allPeriods.length} periods have all four figures`;
+    if (contextRefs.status && !state.context.dirty && !['saved', 'bad'].includes(contextRefs.status.dataset.tone)) setContextStatus('Ready');
   };
 
   const renderContextEditor = () => {
@@ -4436,6 +5294,13 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
       `).join('');
     }
     if (contextRefs.periodTitle && activePeriod) contextRefs.periodTitle.textContent = activePeriod.title;
+    const isDaily = state.context.group === '2026-may';
+    const note = document.querySelector('[data-context-period-note]');
+    if (note) note.textContent = isDaily ? 'Daily entries are added up into May' : 'Replaces this month in the charts';
+    const preview = document.querySelector('[data-context-preview]');
+    if (preview && activePeriod) preview.textContent = isDaily
+      ? `May 2026 in the charts adds these ${periods.length} days to the mirrored orders.`
+      : `${activePeriod.title} uses these figures in Revenue by month and the year totals.`;
     contextRefs.fields.forEach((input) => {
       const key = input.dataset.contextField || '';
       input.value = contextFormatInput(record[key]);
@@ -4457,7 +5322,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     current[field] = contextParseInput(rawValue);
     state.context.draft[periodKey] = current;
     state.context.dirty = true;
-    if (contextRefs.status) contextRefs.status.textContent = 'Unsaved changes';
+    setContextStatus('Unsaved changes', 'warn');
     if (contextRefs.save) contextRefs.save.disabled = false;
     renderContextProgress();
   };
@@ -4493,7 +5358,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     if (!state.context.dirty) return;
     setContextError('');
     if (contextRefs.save) contextRefs.save.disabled = true;
-    if (contextRefs.status) contextRefs.status.textContent = 'Saving...';
+    setContextStatus('Saving…');
     try {
       const records = Object.entries(state.context.draft).map(([periodKey, values]) => ({
         period_key: periodKey,
@@ -4508,10 +5373,10 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
         body: JSON.stringify({ records })
       });
       renderContextData(data);
-      if (contextRefs.status) contextRefs.status.textContent = 'Saved to C1';
+      setContextStatus(`Saved ${formatDashboardTime(new Date(), state.timezone, { hour: '2-digit', minute: '2-digit', hour12: false }).replace(':', '.')}`, 'saved');
       await loadOverviewSafely({ forceRefresh: true });
     } catch (error) {
-      if (contextRefs.status) contextRefs.status.textContent = 'Save failed';
+      setContextStatus('Save failed', 'bad');
       if (contextRefs.save) contextRefs.save.disabled = false;
       setContextError(error.message || 'Unable to save context.');
     }
@@ -4541,14 +5406,16 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	    if (view === 'wallet') {
 	      const message = error?.message || 'Unable to load wallets.';
 	      if (walletRefs.status) walletRefs.status.textContent = message;
-	      if (walletRefs.tableBody) walletRefs.tableBody.innerHTML = `<tr><td colspan="6" class="admin-empty">${escapeHtml(message)}</td></tr>`;
+	      if (walletRefs.tableBody) walletRefs.tableBody.innerHTML = `<tr><td colspan="7" class="admin-empty">${escapeHtml(message)}</td></tr>`;
 	      if (walletRefs.apiOutput) walletRefs.apiOutput.textContent = JSON.stringify({ ok: false, error: message }, null, 2);
 	      return;
 	    }
 	    if (isInventoryView(view)) {
 	      const message = error?.message || 'Unable to load Inventory Recap.';
-	      if (inventoryRecapRefs.status) inventoryRecapRefs.status.textContent = message;
-	      if (inventoryRecapRefs.list) inventoryRecapRefs.list.innerHTML = `<p class="admin-empty">${escapeHtml(message)}</p>`;
+	      if (inventoryRecapRefs.list) inventoryRecapRefs.list.innerHTML = inventoryTableMessage('Stock coverage could not load', message);
+	      if (inventoryRecapRefs.foot) inventoryRecapRefs.foot.textContent = 'Refresh the page to try again';
+	      if (!state.inventoryRecap.data) [inventoryRecapRefs.triggeredMeta, inventoryRecapRefs.incomingMeta].forEach((element) => { if (element) element.textContent = 'Not loaded'; });
+	      if (inventoryRecapRefs.poList && !state.inventoryRecap.data) inventoryRecapRefs.poList.innerHTML = '<p class="ed-stock-po-empty">Purchase orders could not load.</p>';
 	      if (purchasePlanRefs.status) purchasePlanRefs.status.textContent = message;
 	      if (purchasePlanRefs.list) purchasePlanRefs.list.innerHTML = `<p class="admin-empty">${escapeHtml(message)}</p>`;
 	      return;
@@ -4602,32 +5469,40 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     }));
   };
 
-  const renderProductCartRundown = (container, metaTarget, productCart, emptyMessage = 'Belum ada data.') => {
+  // Campaigns board "Added to cart": one row per product with its landing pages, cart adds, checkouts
+  // and the rate between them. The analytics feed splits carts by product line (Bubur, Jamu), so
+  // those are the rows; checkouts per line come from the per-product time series.
+  const renderProductCartRundown = (container, metaTarget, productCart, emptyMessage = 'Belum ada data.', checkouts = {}, rangeText = '') => {
     if (!container) return;
     const items = normalizeProductCartItems(productCart);
     const total = Number(productCart?.total_cart_events) || items.reduce((sum, item) => sum + item.count, 0);
     const sourceMetric = String(productCart?.source_metric || 'add_to_cart_events');
-    if (metaTarget) {
-      metaTarget.textContent = total > 0
-        ? `${formatRegionalInteger(total)} ${sourceMetric === 'order_now_clicks' ? 'cart intents' : 'cart adds'}`
-        : 'No cart adds';
-    }
-
+    if (metaTarget) metaTarget.textContent = `From the landing pages${rangeText ? `, ${rangeText}` : ''}`;
+    const foot = document.querySelector('[data-home-product-cart-foot]');
     if (!productCart && total <= 0) {
-      container.innerHTML = `<p class="admin-empty">${escapeHtml(emptyMessage)}</p>`;
+      container.innerHTML = `<tr><td colspan="5" class="admin-empty">${escapeHtml(emptyMessage)}</td></tr>`;
+      if (foot) foot.textContent = '';
       return;
     }
-
-    container.innerHTML = items.map((item) => `
-      <div class="admin-product-cart-row admin-product-cart-row-${escapeHtml(item.key)}" style="--cart-share:${item.share}%; --cart-color:${item.color};">
-        <div class="admin-product-cart-row-head">
-          <strong>${escapeHtml(item.label)}</strong>
-          <span>${formatRegionalNumber(item.share, { maximumFractionDigits: 1 })}%</span>
-        </div>
-        <div class="admin-product-cart-track" aria-hidden="true"><i></i></div>
-        <small>${formatRegionalInteger(item.count)} of ${formatRegionalInteger(total)}</small>
-      </div>
-    `).join('');
+    const rows = items.filter((item) => item.count > 0 || Number(checkouts[item.key] || 0) > 0);
+    if (!rows.length) {
+      container.innerHTML = `<tr><td colspan="5" class="admin-empty">${escapeHtml(emptyMessage)}</td></tr>`;
+      if (foot) foot.textContent = '';
+      return;
+    }
+    container.innerHTML = rows.sort((left, right) => right.count - left.count).map((item) => {
+      const checkedOut = Math.max(0, Number(checkouts[item.key] || 0));
+      const rate = item.count > 0 ? checkedOut / item.count * 100 : null;
+      const tone = rate === null ? '' : (rate >= 33 ? ' is-good' : (rate < 15 ? ' is-low' : ''));
+      return `<tr>
+        <td><strong>${escapeHtml(item.label)}</strong></td>
+        <td>jenanggemi.com/${escapeHtml(item.key)}-*.html</td>
+        <td class="is-num">${formatRegionalInteger(item.count)}</td>
+        <td class="is-num">${formatRegionalInteger(checkedOut)}</td>
+        <td class="is-num admin-campaign-cart-rate${tone}">${rate === null ? '—' : `${Math.round(rate)}%`}</td>
+      </tr>`;
+    }).join('');
+    if (foot) foot.textContent = `${formatRegionalInteger(rows.length)} ${rows.length === 1 ? 'product' : 'products'}${sourceMetric === 'order_now_clicks' ? ' · counted from Order Now clicks' : ''}`;
   };
 
   const overviewSnapshotTime = (data) => {
@@ -4651,8 +5526,9 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     const data = state.overview.data;
     const status = overviewFreshnessStatus(data, refresh, state.overview.verifiedAt || 0, isBrowserOnline());
     if (overviewRefs.freshness) overviewRefs.freshness.dataset.overviewFreshness = status;
+    // States board wording: Live · Updating · Paused (saved numbers) · Offline.
     if (overviewRefs.freshnessLabel) overviewRefs.freshnessLabel.textContent = ({
-      live: 'Live', cached: 'Cached', checking: 'Checking', refreshing: 'Refreshing', offline: 'Offline'
+      live: 'Live', cached: 'Paused', checking: 'Updating', refreshing: 'Updating', offline: 'Offline'
     })[status];
     if (overviewRefs.refreshButton) {
       overviewRefs.refreshButton.disabled = refresh.loading;
@@ -4672,6 +5548,31 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
       }
       overviewRefs.lastUpdated.title = refresh.error || '';
     }
+    // The pill reads "Live 23.00" as on the board: the time of the snapshot on screen, with the full
+    // "Updated …" line kept for screen readers and the pill's tooltip.
+    if (overviewRefs.clock) {
+      const stamp = overviewSnapshotTime(data);
+      overviewRefs.clock.textContent = stamp && status !== 'refreshing' && status !== 'checking' ? formatDashboardTime(new Date(stamp), state.timezone, { hour: '2-digit', minute: '2-digit', hour12: false }).replace(':', '.') : '';
+    }
+    if (overviewRefs.freshness && overviewRefs.lastUpdated) overviewRefs.freshness.title = overviewRefs.lastUpdated.textContent;
+  };
+
+  // One live pill for every view that shows one (Topbar and States boards): "Live 12.08",
+  // "Updating" (a turning arc, no time), "Paused 09.40" on saved numbers, "Offline 09.40".
+  // Markup: <span class="ed-live"><i></i><span data-live-label></span><span class="ed-live-clock"></span></span>.
+  // status: live | refreshing | checking | cached | stale | offline (shell.css colours the dot by it).
+  const LIVE_PILL_WORDS = { live: 'Live', refreshing: 'Updating', checking: 'Updating', cached: 'Paused', stale: 'Paused', offline: 'Offline' };
+  const setEdLivePill = (pill, status, at, detail = '') => {
+    if (!(pill instanceof HTMLElement)) return;
+    const resolved = !isBrowserOnline() ? 'offline' : (LIVE_PILL_WORDS[status] ? status : 'live');
+    pill.dataset.overviewFreshness = resolved;
+    const label = pill.querySelector('[data-live-label], [data-overview-freshness-label]');
+    if (label) label.textContent = LIVE_PILL_WORDS[resolved];
+    const clock = pill.querySelector('.ed-live-clock');
+    const stamp = at ? new Date(at) : null;
+    if (clock) clock.textContent = resolved === 'refreshing' || resolved === 'checking' || !stamp || Number.isNaN(stamp.getTime())
+      ? '' : formatDashboardTime(stamp, state.timezone, { hour: '2-digit', minute: '2-digit', hour12: false }).replace(':', '.');
+    if (detail) pill.title = detail;
   };
 
   const setLastUpdated = (target, isoString) => {
@@ -4771,8 +5672,11 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
       try {
         const navigationMap = JSON.parse(document.getElementById('ed-navigation-map')?.textContent || '{}');
         pageTitle = (navigationMap.pages || []).find((page) => page.href === `/dashboard/?view=${viewKey}`)?.title || pageTitle;
+        // A purchase order's page is titled with its PO number (PurchaseDetail board).
+        if (viewKey === 'po-detail') pageTitle = selectedPurchaseOrder()?.po_number || pageTitle;
       } catch (_error) {}
-      dashboardTitle.textContent = pageTitle;
+      // Phone boards name the overview just "Overview" in the header (PhoneOverview, PhoneMenu).
+      dashboardTitle.textContent = viewKey === 'overview' && window.matchMedia('(max-width: 767px)').matches ? 'Overview' : pageTitle;
       document.title = `${pageTitle} · Executive Dashboard`;
     }
     syncQuickMenuItems();
@@ -4809,6 +5713,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	    if (view === 'overview') {
 	      state.overview.data = null;
 	      state.overview.hourlyRows = [];
+	      phoneOverview.todayOrders = [];
 	      state.overview.locationAggregate = null;
 	      state.overview.locationRowKeys = new Set();
 	      state.overview.locationSignature = '';
@@ -5892,28 +6797,52 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     };
   };
 
+  // Map hover, as on the IndonesiaMap board: the province (or its row in the top eight) is
+  // highlighted, every other province fades to .55, and a card at the map's lower left names it.
   let activeLocationProvince = null;
+  const locationShareText = (share) => `${(share * 100).toFixed(share >= 0.1 ? 0 : 1)}%`;
   const setActiveLocationProvince = (provincePath) => {
     if (activeLocationProvince === provincePath) return;
     if (activeLocationProvince?.classList) activeLocationProvince.classList.remove('is-active');
     activeLocationProvince = provincePath;
     if (activeLocationProvince?.classList) activeLocationProvince.classList.add('is-active');
+    overviewRefs.locationMap?.classList.toggle('has-active', Boolean(provincePath));
+    const name = provincePath?.getAttribute?.('data-location-province') || '';
+    overviewRefs.locationList?.querySelectorAll('[data-location-row]').forEach((row) => row.classList.toggle('is-active', Boolean(name) && row.dataset.locationRow === name));
+  };
+
+  const ensureLocationTip = () => {
+    const map = overviewRefs.locationMap;
+    if (!map) return null;
+    let tip = map.querySelector(':scope > .admin-location-tip');
+    if (!tip) {
+      tip = document.createElement('div');
+      tip.className = 'admin-location-tip';
+      tip.setAttribute('role', 'status');
+      tip.hidden = true;
+      map.appendChild(tip);
+    }
+    return tip;
   };
 
   const hideLocationTooltip = () => {
-    if (overviewRefs.locationMap) hideSurfaceTooltip(overviewRefs.locationMap);
+    const tip = overviewRefs.locationMap?.querySelector(':scope > .admin-location-tip');
+    if (tip) tip.hidden = true;
     setActiveLocationProvince(null);
   };
 
-  const showLocationTooltip = (provincePath, clientX, clientY) => {
-    if (!overviewRefs.locationMap) return;
-    const point = locationTooltipPoint(provincePath);
-    if (!point) {
-      hideLocationTooltip();
-      return;
-    }
+  const showLocationTooltip = (provincePath) => {
+    if (!overviewRefs.locationMap || !(provincePath instanceof Element)) { hideLocationTooltip(); return; }
+    const province = provincePath.getAttribute('data-location-province') || 'Unknown province';
+    const orders = Number(provincePath.getAttribute('data-location-orders') || 0);
+    const share = Number(provincePath.getAttribute('data-location-share') || 0);
+    const rank = Number(provincePath.getAttribute('data-location-rank') || 0);
+    const total = overviewRefs.locationMap.querySelectorAll('.admin-location-province').length;
     setActiveLocationProvince(provincePath);
-    renderSurfaceTooltip(overviewRefs.locationMap, overviewRefs.locationMap, point, clientX, clientY);
+    const tip = ensureLocationTip();
+    if (!tip) return;
+    tip.innerHTML = `<strong><i style="background:${escapeHtml(provincePath.getAttribute('fill') || '')}"></i>${escapeHtml(province)}</strong><span>Orders<b>${escapeHtml(formatRegionalInteger(orders))}</b></span><span>Share<b>${escapeHtml(locationShareText(Number.isFinite(share) ? share : 0))}</b></span><small>${rank ? `Number ${rank} of ${total} provinces` : 'No mapped orders yet'}</small>`;
+    tip.hidden = false;
   };
 
   const renderOverviewLocationList = (aggregate) => {
@@ -5923,15 +6852,17 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
       overviewRefs.locationList.innerHTML = '<p class="admin-empty">No province orders mapped yet.</p>';
       return;
     }
-    const top = Math.max(1, Number(topRows[0]?.orders || 0));
-    overviewRefs.locationList.innerHTML = topRows.map((row, index) => `
-      <div class="admin-location-row">
+    const matched = Math.max(1, aggregate.matchedOrders || aggregate.rows.reduce((sum, row) => sum + Number(row.orders || 0), 0));
+    const shortName = (name) => (name === 'Daerah Istimewa Yogyakarta' ? 'DI Yogyakarta' : name);
+    const topSum = topRows.reduce((sum, row) => sum + Number(row.orders || 0), 0);
+    const rest = aggregate.rows.length - topRows.length;
+    overviewRefs.locationList.innerHTML = `<ol class="admin-location-list">${topRows.map((row, index) => `
+      <li class="admin-location-row" data-location-row="${escapeHtml(row.province)}" title="${escapeHtml(`${row.province}: ${formatRegionalInteger(row.orders)} orders`)}">
         <span class="admin-location-rank">${index + 1}</span>
-        <strong>${escapeHtml(row.province)}</strong>
-        <span class="admin-location-count">${formatCompactNumber(row.orders)}</span>
-        <i class="admin-location-bar" aria-hidden="true"><b style="width:${Math.max(4, Math.round(Number(row.orders || 0) / top * 100))}%;background:${provinceFillColor(row.orders, top)}"></b></i>
-      </div>
-    `).join('');
+        <span class="admin-location-name"><i style="background:${provinceFillColor(row.orders, aggregate.maxOrders)}" aria-hidden="true"></i><span>${escapeHtml(shortName(row.province))}</span></span>
+        <span class="admin-location-share">${escapeHtml(locationShareText(Number(row.orders || 0) / matched))}</span>
+      </li>
+    `).join('')}${rest > 0 ? `<li class="admin-location-rest">${rest} more province${rest === 1 ? '' : 's'} · ${escapeHtml(locationShareText(Math.max(0, matched - topSum) / matched))}</li>` : ''}</ol>`;
   };
 
   const overviewLocationThemeKey = () => document.documentElement.dataset.adminTheme || 'dark';
@@ -5977,10 +6908,14 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
       } else if (loading && !aggregate.totalOrders) {
         overviewRefs.locationStatus.textContent = `Loading ${state.overview.year} order locations`;
       } else if (aggregate.matchedOrders > 0) {
+        // Board caption: "Year to date · 114.820 orders with an address"; the unmatched count stays
+        // in the caption's tooltip.
         const mappedRate = aggregate.totalOrders > 0 ? Math.round((aggregate.matchedOrders / aggregate.totalOrders) * 1000) / 10 : 0;
-        overviewRefs.locationStatus.textContent = `${formatCompactNumber(aggregate.matchedOrders)} mapped orders • ${mappedRate}% mapped${aggregate.unmatchedOrders ? ` • ${formatCompactNumber(aggregate.unmatchedOrders)} unmatched` : ''}${truncated ? ' • sample capped' : ''}${loading ? ' • checking new orders' : ''}`;
+        const isThisYear = Number(state.overview.year) === Number(todayDate().slice(0, 4));
+        overviewRefs.locationStatus.textContent = `${isThisYear ? 'Year to date' : String(state.overview.year)} · ${formatRegionalInteger(aggregate.matchedOrders)} orders with an address${truncated ? ' · sample' : ''}`;
+        overviewRefs.locationStatus.title = `${formatPercentValue(mappedRate)} of orders mapped to a province${aggregate.unmatchedOrders ? ` · ${formatRegionalInteger(aggregate.unmatchedOrders)} without a recognisable province` : ''}${loading ? ' · checking new orders' : ''}`;
       } else if (aggregate.totalOrders > 0) {
-        overviewRefs.locationStatus.textContent = `${formatCompactNumber(aggregate.totalOrders)} loaded orders • no province matches`;
+        overviewRefs.locationStatus.textContent = `${formatRegionalInteger(aggregate.totalOrders)} orders · no province matches yet`;
       } else {
         overviewRefs.locationStatus.textContent = loading ? `Loading ${state.overview.year} order locations` : `No ${state.overview.year} order locations yet`;
       }
@@ -6275,7 +7210,67 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 
   const resetOrderRenderWindow = () => {
     state.orders.renderLimit = ORDER_RENDER_BATCH_SIZE;
+    // Orders board: a pager of 12 lines; PhoneOrders board: 20 cards, then "Load 20 more".
+    state.orders.page = 0;
+    state.orders.phoneLimit = ORDER_PHONE_BATCH;
     if (ordersRefs.scroll) ordersRefs.scroll.scrollTop = 0;
+  };
+  const ORDER_PAGE_SIZE = 12;
+  const ORDER_PHONE_BATCH = 20;
+  const ordersOnPhone = () => window.matchMedia('(max-width: 767px)').matches;
+  // Sortable headers, as on the Table board: a new column sorts descending first, a second click flips it.
+  const ORDER_SORT_VALUES = {
+    time: (row) => Date.parse(row.order_create_time || row.timestamp || '') || 0,
+    id: (row) => String(row.order_id || ''),
+    channel: (row) => orderChannelLabel(row).label,
+    product: (row) => String(row.product_name || ''),
+    qty: (row) => Number(row.quantity || 0),
+    po: (row) => (Array.isArray(row.allocations) ? row.allocations.map((item) => item.po_number).filter(Boolean).join(',') : ''),
+    net: (row) => orderNetRevenue(row),
+    cogs: (row) => Number(row.cogs || 0),
+    funds: (row) => orderPaymentStatus(row),
+    buyer: (row) => String(row.username || '').toLowerCase()
+  };
+  const sortOrderRows = (rows) => {
+    const sort = state.orders.sort || { key: 'time', dir: 1 };
+    const value = ORDER_SORT_VALUES[sort.key] || ORDER_SORT_VALUES.time;
+    return rows.map((row, index) => ({ row, index, key: value(row) })).sort((left, right) => {
+      const a = left.key, b = right.key;
+      const compared = typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b), 'id', { numeric: true, sensitivity: 'base' });
+      return (compared === 0 ? left.index - right.index : (sort.dir > 0 ? -compared : compared));
+    }).map((item) => item.row);
+  };
+  // Orders board: one row per order. The lines of one order share its first line's row
+  // ("Syrup Durian 500 ml +1 more") with quantity, net revenue, COGS and PO allocations summed.
+  const groupOrderLines = (rows) => {
+    const groups = new Map();
+    const grouped = [];
+    rows.forEach((row) => {
+      const orderId = String(row?.order_id || '').trim();
+      if (!orderId) { grouped.push([row]); return; }
+      const key = `${normalizeOrderFilterValue(row.platform || '')}\u001f${orderId}`;
+      const lines = groups.get(key);
+      if (lines) { lines.push(row); return; }
+      const next = [row];
+      groups.set(key, next);
+      grouped.push(next);
+    });
+    return grouped.map((lines) => {
+      if (lines.length === 1) return lines[0];
+      const [first] = lines;
+      const sum = (pick) => lines.reduce((total, line) => total + (Number(pick(line)) || 0), 0);
+      const net = sum(orderNetRevenue);
+      return {
+        ...first,
+        product_name: `${first.product_name || 'Unlinked SKU'} +${formatRegionalInteger(lines.length - 1)} more`,
+        quantity: sum((line) => line.quantity),
+        revenue: net,
+        net_revenue: net,
+        cogs: sum((line) => line.cogs),
+        allocations: lines.flatMap((line) => (Array.isArray(line.allocations) ? line.allocations : [])),
+        _orderLines: lines
+      };
+    });
   };
 
   const addOrderFilter = (kind, value) => {
@@ -6309,7 +7304,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
       flavors: [],
       platforms: [],
       accounts: [],
-      cancellations: [],
+      cancellations: ordersOnPhone() ? [] : ['active'],
       payments: [],
       startDate: '',
       endDate: ''
@@ -6623,31 +7618,101 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     tooltipLinesHtml: buildOverviewTooltipLines(row, state.overview.hourlyMetric)
   }));
 
+  // The 7-day average behind today's bars: the previous seven days' orders, bucketed by hour once a
+  // day when the browser is idle. Only the 24 hourly averages are kept (in this browser).
+  const HOURLY_AVERAGE_DAYS = 7;
+  const hourlyAverageCacheKey = (today) => `jg-overview-hourly-avg-v1:${state.timezone}:${today}`;
+  let hourlyAveragePromise = null;
+  const loadOverviewHourlyAverage = () => {
+    const today = todayDate();
+    if (state.overview.hourlyAverage?.date === today || hourlyAveragePromise) return hourlyAveragePromise;
+    try {
+      const cached = JSON.parse(window.localStorage.getItem(hourlyAverageCacheKey(today)) || 'null');
+      if (cached && Array.isArray(cached.rows) && cached.rows.length === 24) {
+        state.overview.hourlyAverage = { date: today, rows: cached.rows };
+        return null;
+      }
+    } catch (_error) { /* Browser storage is optional. */ }
+    const run = async () => {
+      const start = offsetDate(today, -HOURLY_AVERAGE_DAYS);
+      const end = offsetDate(today, -1);
+      const rows = Array.from({ length: 24 }, (_, hour) => ({ hour, revenue: 0, gross_profit: 0, orders: 0, item_count: 0 }));
+      const zone = state.timezone;
+      for (let offset = 0, page = 0; page < 20; page += 1) {
+        const payload = await requestOrderFacts(start, end, { lightweight: true, storedOnly: true, limit: 2000, offset });
+        const orders = Array.isArray(payload?.orders) ? payload.orders : [];
+        orders.forEach((order) => {
+          const date = parseOrderTimestamp(order?.order_create_time || order?.timestamp);
+          if (!date) return;
+          const clock = zonedDateTimeParts(date, zone);
+          if (!clock || clock.date < start || clock.date > end) return;
+          addOrderMetrics(rows[clock.hour], order);
+        });
+        if (!payload?.has_more || !orders.length) break;
+        offset = Number(payload.next_offset || offset + orders.length);
+      }
+      const averages = rows.map((row) => ({
+        hour: row.hour,
+        revenue: row.revenue / HOURLY_AVERAGE_DAYS,
+        gross_profit: row.gross_profit / HOURLY_AVERAGE_DAYS,
+        orders: row.orders / HOURLY_AVERAGE_DAYS,
+        item_count: row.item_count / HOURLY_AVERAGE_DAYS
+      }));
+      state.overview.hourlyAverage = { date: today, rows: averages };
+      try { window.localStorage.setItem(hourlyAverageCacheKey(today), JSON.stringify({ rows: averages })); } catch (_error) { /* optional */ }
+      if (state.activeView === 'overview') renderOverviewHourlyPanel();
+    };
+    hourlyAveragePromise = new Promise((resolve) => {
+      const go = () => run().catch(() => {}).finally(() => { hourlyAveragePromise = null; resolve(); });
+      if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(go, { timeout: 6000 });
+      else window.setTimeout(go, 1500);
+    });
+    return hourlyAveragePromise;
+  };
+
   const renderOverviewHourlyPanel = () => {
-    if (overviewRefs.hourlyTitle) {
-      overviewRefs.hourlyTitle.textContent = `Today ${OVERVIEW_METRIC_SHORT_LABELS[state.overview.hourlyMetric] || 'Orders'} by hour`;
-    }
+    const hourlyMetric = state.overview.hourlyMetric;
+    const isRp = OVERVIEW_METRIC_UNITS[hourlyMetric] === 'idr';
+    const currentHour = localHour(new Date());
+    const hh = (hour) => `${String(hour).padStart(2, '0')}.00`;
+    if (overviewRefs.hourlyTitle) overviewRefs.hourlyTitle.textContent = 'Today by hour';
     if (overviewRefs.hourlyMeta) {
-      const hourlyTotal = state.overview.hourlyRows.reduce((sum, row) => sum + Number(row[state.overview.hourlyMetric] || 0), 0);
-      overviewRefs.hourlyMeta.textContent = formatFullMetricValue(
-        state.overview.hourlyMetric,
-        hourlyTotal,
-        OVERVIEW_METRIC_UNITS
-      );
+      const hourlyTotal = state.overview.hourlyRows.reduce((sum, row) => sum + Number(row[hourlyMetric] || 0), 0);
+      const amount = isRp ? formatCurrency(hourlyTotal, { compact: true }) : formatRegionalInteger(hourlyTotal);
+      const noun = hourlyMetric === 'orders' ? (hourlyTotal === 1 ? ' order' : ' orders') : hourlyMetric === 'item_count' ? (hourlyTotal === 1 ? ' unit' : ' units') : hourlyMetric === 'gross_profit' ? ' gross profit' : '';
+      overviewRefs.hourlyMeta.textContent = state.overview.hourlyRows.length
+        ? `${amount}${noun} so far · ${hh(currentHour)} still counting`
+        : 'Waiting for today’s orders';
     }
     overviewRefs.hourlyMetricButtons.forEach((button) => {
-      button.classList.toggle('is-active', button.dataset.overviewHourlyMetric === state.overview.hourlyMetric);
+      button.classList.toggle('is-active', button.dataset.overviewHourlyMetric === hourlyMetric);
     });
-    // One bar per hour of today; hours still to come stay empty.
-    const hourlyMetric = state.overview.hourlyMetric;
+    const average = state.overview.hourlyAverage?.date === todayDate() ? state.overview.hourlyAverage.rows : null;
+    if (!average) loadOverviewHourlyAverage();
+    const legend = overviewRefs.hourlyCanvas?.closest('.admin-panel')?.querySelector('.ed-chart-legend');
+    if (legend) legend.classList.toggle('is-partial', !average);
+    // One bar per hour of today; the hour still counting is hollow, hours to come stay empty, and the
+    // 7-day average stands behind each bar in grey.
+    const palette = getThemePalette();
+    const valueText = (value) => (isRp ? formatCurrency(value, { compact: true }) : formatRegionalNumber(Math.round(Number(value) * 10) / 10, { maximumFractionDigits: 1 }));
     drawChartSafely(overviewRefs.hourlyCanvas, () => drawBarChart(overviewRefs.hourlyCanvas, currentHourlyRows(), {
       value: (row) => (row?.future ? 0 : Number(row?.[hourlyMetric] || 0)),
-      label: (row) => String(row?.label || ''),
+      ghostValue: average ? (row) => Number(average[row.hour]?.[hourlyMetric] || 0) : null,
+      label: (row) => String(row?.hour ?? '').padStart(2, '0'),
+      color: () => palette.ink,
       metric: hourlyMetric,
       unitsMap: OVERVIEW_METRIC_UNITS,
-      tooltipTitle: (row) => `${row?.label || ''} · today`,
-      tooltipValue: (row, value) => formatFullMetricValue(hourlyMetric, value, OVERVIEW_METRIC_UNITS),
-      labelFont: '400 10.5px "Geist Mono", ui-monospace, monospace',
+      partialIndex: currentHour,
+      gapRatio: 0.16,
+      tickSteps: 2,
+      labelEvery: 6,
+      padding: { top: 8, right: 4 },
+      minAxis: isRp ? 58 : 34,
+      tooltipTitle: (row) => `${hh(row.hour)}–${hh((row.hour + 1) % 24)}${row.hour === currentHour ? ' · still counting' : ''}`,
+      tooltipLines: (row, value) => [
+        `<div class="admin-chart-tooltip-row"><span class="admin-chart-tooltip-dot" style="background:${palette.ink}"></span><span>Today</span><strong>${escapeHtml(row.future ? '—' : valueText(value))}</strong></div>`,
+        average ? `<div class="admin-chart-tooltip-row"><span class="admin-chart-tooltip-dot" style="background:${palette.ghost}"></span><span>7-day average</span><strong>${escapeHtml(valueText(average[row.hour]?.[hourlyMetric] || 0))}</strong></div>` : ''
+      ].join(''),
       limit: 24
     }));
   };
@@ -6893,17 +7958,37 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     return formatRegionalInteger(number);
   };
 
-  const renderSalesRecapCell = (metric, value, isTotal = false) => {
+  // Sales recap board cells: Rupiah totals compact (1.41B, 572M), per-unit Rupiah and counts whole
+  // (id-ID grouping), margins with a decimal point. The export keeps full values.
+  const formatSalesRecapCell = (metric, value) => {
+    const number = Number(value);
+    if (value === null || value === undefined || !Number.isFinite(number)) return '—';
+    if (metric.cell === 'percent') return `${(number * 100).toFixed(1)}%`;
+    if (metric.cell === 'compact') {
+      const absolute = Math.abs(number);
+      const sign = number < 0 ? '−' : '';
+      if (absolute >= 1e12) return `${sign}${(absolute / 1e12).toFixed(2)}T`;
+      if (absolute >= 1e9) return `${sign}${(absolute / 1e9).toFixed(2)}B`;
+      if (absolute >= 1e6) return `${sign}${Math.round(absolute / 1e6)}M`;
+      if (absolute >= 1e3) return `${sign}${Math.round(absolute / 1e3)}K`;
+      return `${sign}${Math.round(absolute)}`;
+    }
+    return formatRegionalInteger(Math.round(number));
+  };
+
+  const renderSalesRecapCell = (metric, value, isTotal = false, isPartial = false) => {
     const number = Number(value);
     const unavailable = value === null || value === undefined || !Number.isFinite(number);
     const classes = [
       'admin-sales-recap-cell',
       `admin-sales-recap-cell-${metric.key}`,
       isTotal ? 'is-total' : '',
+      isPartial ? 'is-partial' : '',
       !unavailable && number < 0 ? 'is-negative' : '',
       unavailable ? 'is-empty' : ''
     ].filter(Boolean).join(' ');
-    return `<td class="${classes}">${escapeHtml(formatSalesRecapValue(metric.format, value))}</td>`;
+    const full = metric.cell === 'compact' && !unavailable ? ` title="${escapeHtml(formatSalesRecapValue(metric.format, value))}"` : '';
+    return `<td class="${classes}"${full}>${escapeHtml(formatSalesRecapCell(metric, value))}</td>`;
   };
 
   const salesRecapExportData = () => {
@@ -6933,8 +8018,9 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 
   const writeClipboardText = async (text) => {
     if (navigator.clipboard?.writeText && window.isSecureContext) {
-      await navigator.clipboard.writeText(text);
-      return;
+      // a browser that refuses the async clipboard (permission, focus) still gets the copy below
+      const copiedAsync = await navigator.clipboard.writeText(text).then(() => true, () => false);
+      if (copiedAsync) return;
     }
 
     const textarea = document.createElement('textarea');
@@ -6943,24 +8029,32 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     textarea.style.position = 'fixed';
     textarea.style.top = '-1000px';
     textarea.style.left = '-1000px';
-    document.body.appendChild(textarea);
+    // inside an open modal dialog the rest of the page is inert, so the helper goes into the dialog
+    (document.querySelector('dialog[open]') || document.body).appendChild(textarea);
     textarea.select();
     const copied = document.execCommand('copy');
     textarea.remove();
     if (!copied) throw new Error('Unable to copy Sales Recap');
   };
 
-  const flashSalesRecapActionLabel = (button, label) => {
+  // Copy and Download CSV say what happened (Copied / Downloaded with a tick, mint) for a moment,
+  // then read as before, as on the Sales recap board.
+  const SALES_RECAP_TICK_ICON = '<path d="M5 12.5 10 17l9-10"/>';
+  const flashSalesRecapActionLabel = (button, label, tone = 'done') => {
     if (!button) return;
-    const originalLabel = button.dataset.defaultLabel || button.getAttribute('aria-label') || '';
-    button.dataset.defaultLabel = originalLabel;
-    button.setAttribute('aria-label', label);
-    button.title = label;
+    const text = button.querySelector('[data-sales-recap-label]');
+    const icon = button.querySelector('svg');
+    if (!button.dataset.defaultLabel) button.dataset.defaultLabel = text ? text.textContent : '';
+    if (icon && !button.dataset.defaultIcon) button.dataset.defaultIcon = icon.innerHTML;
+    if (text) text.textContent = label;
+    if (icon && tone === 'done') icon.innerHTML = SALES_RECAP_TICK_ICON;
+    button.dataset.feedback = tone;
     window.clearTimeout(Number(button.dataset.feedbackTimer || 0));
     button.dataset.feedbackTimer = String(window.setTimeout(() => {
-      button.setAttribute('aria-label', originalLabel);
-      button.title = originalLabel;
-    }, 1400));
+      if (text) text.textContent = button.dataset.defaultLabel || '';
+      if (icon && button.dataset.defaultIcon) icon.innerHTML = button.dataset.defaultIcon;
+      delete button.dataset.feedback;
+    }, 1600));
   };
 
   const copySalesRecap = async () => {
@@ -6968,9 +8062,9 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     if (!exportData) return;
     try {
       await writeClipboardText(salesRecapRowsToTsv(exportData.rows));
-      flashSalesRecapActionLabel(overviewRefs.salesRecapCopy, 'Sales Recap copied');
+      flashSalesRecapActionLabel(overviewRefs.salesRecapCopy, 'Copied');
     } catch (error) {
-      flashSalesRecapActionLabel(overviewRefs.salesRecapCopy, 'Copy failed');
+      flashSalesRecapActionLabel(overviewRefs.salesRecapCopy, 'Copy failed', 'failed');
     }
   };
 
@@ -6987,22 +8081,36 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
       URL.revokeObjectURL(link.href);
       link.remove();
     }, 0);
-    flashSalesRecapActionLabel(overviewRefs.salesRecapDownload, 'Sales Recap downloaded');
+    flashSalesRecapActionLabel(overviewRefs.salesRecapDownload, 'Downloaded');
   };
 
+  // The recap is a modal <dialog>: it sits in the top layer above the sidebar whatever the view's
+  // stacking, Esc closes it, and so does a click on the dimmed page around it.
   const setSalesRecapOpen = (isOpen) => {
-    state.overview.salesRecapOpen = Boolean(isOpen);
-    root.classList.toggle('is-sales-recap-open', state.overview.salesRecapOpen);
-    if (overviewRefs.salesRecap) {
-      overviewRefs.salesRecap.classList.toggle('is-open', state.overview.salesRecapOpen);
-      overviewRefs.salesRecap.setAttribute('aria-hidden', state.overview.salesRecapOpen ? 'false' : 'true');
+    const dialog = overviewRefs.salesRecap;
+    const open = Boolean(isOpen) && state.activeView === 'overview';
+    state.overview.salesRecapOpen = open;
+    root.classList.toggle('is-sales-recap-open', open);
+    if (dialog) {
+      dialog.classList.toggle('is-open', open);
+      if (typeof dialog.showModal === 'function') {
+        if (open && !dialog.open) dialog.showModal();
+        if (!open && dialog.open) dialog.close();
+      } else {
+        dialog.toggleAttribute('open', open);
+      }
     }
     if (overviewRefs.salesRecapToggle) {
-      overviewRefs.salesRecapToggle.hidden = state.overview.salesRecapOpen;
-      overviewRefs.salesRecapToggle.classList.toggle('is-active', state.overview.salesRecapOpen);
-      overviewRefs.salesRecapToggle.setAttribute('aria-expanded', state.overview.salesRecapOpen ? 'true' : 'false');
+      overviewRefs.salesRecapToggle.classList.toggle('is-active', open);
+      overviewRefs.salesRecapToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
     }
   };
+  overviewRefs.salesRecap?.addEventListener('close', () => {
+    if (state.overview.salesRecapOpen) setSalesRecapOpen(false);
+  });
+  overviewRefs.salesRecap?.addEventListener('click', (event) => {
+    if (event.target === overviewRefs.salesRecap) setSalesRecapOpen(false);
+  });
 
   const renderSalesRecap = (data) => {
     if (!overviewRefs.salesRecapHead || !overviewRefs.salesRecapBody) return;
@@ -7038,29 +8146,41 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     const recapMeta = selectedYear < currentYear
       ? `${selectedYear} full year`
       : `${selectedYear} YTD through ${lastMonthLabel}`;
+    // the month still running reads "so far" and its figures are grey, as on the board
+    const partialMonth = selectedYear === currentYear ? currentMonth : 0;
+    const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const syncedAt = Date.parse(data?.meta?.snapshot_at || data?.generated_at || data?.meta?.generated_at || '');
+    const syncText = Number.isFinite(syncedAt)
+      ? ` · updated after the ${formatDashboardTime(new Date(syncedAt), state.timezone, { hour: '2-digit', minute: '2-digit', hour12: false }).replace(':', '.')} marketplace sync`
+      : '';
+    const boardMeta = !columns.length
+      ? 'No sales recorded for this year yet'
+      : (selectedYear < currentYear ? `Full year${syncText}` : `Year to date through ${monthNames[columns[columns.length - 1].month - 1]}${syncText}`);
 
     if (overviewRefs.salesRecapTitle) {
-      overviewRefs.salesRecapTitle.textContent = recapTitle;
+      overviewRefs.salesRecapTitle.textContent = `Sales recap ${selectedYear}`;
     }
     if (overviewRefs.salesRecapMeta) {
-      overviewRefs.salesRecapMeta.textContent = recapMeta;
+      overviewRefs.salesRecapMeta.textContent = boardMeta;
     }
+    const recapFoot = overviewRefs.salesRecap?.querySelector('[data-sales-recap-foot]');
+    if (recapFoot) recapFoot.textContent = `Copy pastes straight into a spreadsheet. The CSV is named jenang-gemi-sales-recap-${selectedYear}.csv.`;
 
     overviewRefs.salesRecapHead.innerHTML = `
       <tr>
         <th scope="col" class="admin-sales-recap-corner">Metric</th>
-        ${columns.map((column) => `<th scope="col">${escapeHtml(column.label)}</th>`).join('')}
+        ${columns.map((column) => `<th scope="col"${column.month === partialMonth ? ' class="is-partial"' : ''}>${escapeHtml(column.label)}${column.month === partialMonth ? '<small>so far</small>' : ''}</th>`).join('')}
         <th scope="col" class="is-total">Total</th>
       </tr>
     `;
 
-    overviewRefs.salesRecapBody.innerHTML = SALES_RECAP_METRICS.map((metric) => `
+    overviewRefs.salesRecapBody.innerHTML = columns.length ? SALES_RECAP_METRICS.map((metric) => `
       <tr>
-        <th scope="row">${escapeHtml(metric.label)}</th>
-        ${values.map((item) => renderSalesRecapCell(metric, item[metric.key])).join('')}
+        <th scope="row">${escapeHtml(metric.title)}<small>${escapeHtml(metric.note)}</small></th>
+        ${values.map((item, index) => renderSalesRecapCell(metric, item[metric.key], false, columns[index].month === partialMonth)).join('')}
         ${renderSalesRecapCell(metric, totals[metric.key], true)}
       </tr>
-    `).join('');
+    `).join('') : '<tr><td colspan="2" class="admin-empty">No sales recorded for this year yet.</td></tr>';
 
     state.overview.salesRecapExport = {
       title: recapTitle,
@@ -7085,33 +8205,43 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     const container = overviewRefs.legendContainers.get(key);
     if (!container) return;
     const rows = Array.isArray(items) ? items : [];
+    const colorForIndex = typeof options.colorForIndex === 'function'
+      ? options.colorForIndex
+      : (index, item) => item?.color || getOverviewProductColor(index);
+    container.hidden = rows.length === 0;
+    // A chart legend above a plot: swatches and names only, as on the board.
+    if (options.mode === 'chips') {
+      container.innerHTML = rows.map((item, index) => `<span title="${escapeHtml(String(item?.label || item?.key || '-'))}"><i class="is-box" style="background:${escapeHtml(colorForIndex(index, item))}" aria-hidden="true"></i>${escapeHtml(String(item?.label || item?.key || '-'))}</span>`).join('');
+      return;
+    }
+    // Grouped legends (top five plus "Others") never collapse; long raw lists still can.
+    const collapsible = options.collapse !== false;
     const expanded = Boolean(state.overview.expandedLegends[key]);
-    const visibleRows = expanded ? rows : rows.slice(0, OVERVIEW_LEGEND_PREVIEW_LIMIT);
+    const visibleRows = !collapsible || expanded ? rows : rows.slice(0, OVERVIEW_LEGEND_PREVIEW_LIMIT);
     const metric = options.metric || 'quantity';
     const valueForItem = typeof options.value === 'function'
       ? options.value
       : (item) => Number(item?.[metric] || 0);
-    const colorForIndex = typeof options.colorForIndex === 'function'
-      ? options.colorForIndex
-      : (index, item) => item?.color || getOverviewProductColor(index);
+    const display = typeof options.display === 'function'
+      ? options.display
+      : (item) => formatMetricValue(metric, Number(valueForItem(item) || 0), OVERVIEW_METRIC_UNITS);
 
-    container.hidden = rows.length === 0;
     container.innerHTML = rows.length ? `
       <div class="admin-expandable-chart-legend-list">
         ${visibleRows.map((item, index) => {
           const color = colorForIndex(index, item);
           const label = String(item?.label || item?.key || '-');
-          const value = Number(valueForItem(item) || 0);
+          const title = item?.members?.length ? `${label}: ${item.members.join(', ')}` : label;
           return `
-            <div class="admin-expandable-chart-legend-item" title="${escapeHtml(label)}">
+            <div class="admin-expandable-chart-legend-item" data-legend-index="${index}" title="${escapeHtml(title)}">
               <i style="background:${escapeHtml(color)}" aria-hidden="true"></i>
               <span>${escapeHtml(label)}</span>
-              <strong>${escapeHtml(formatMetricValue(metric, value, OVERVIEW_METRIC_UNITS))}</strong>
+              <strong>${escapeHtml(display(item, index))}</strong>
             </div>
           `;
         }).join('')}
       </div>
-      ${rows.length > OVERVIEW_LEGEND_PREVIEW_LIMIT ? `
+      ${collapsible && rows.length > OVERVIEW_LEGEND_PREVIEW_LIMIT ? `
         <button type="button" class="admin-expandable-chart-legend-toggle" data-overview-legend-toggle="${escapeHtml(key)}" aria-expanded="${expanded ? 'true' : 'false'}">
           ${expanded ? `Show top ${OVERVIEW_LEGEND_PREVIEW_LIMIT}` : `Show all ${rows.length}`}
         </button>
@@ -7119,10 +8249,104 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     ` : '';
   };
 
+  // Shares on the board list the five largest slices and fold the rest into a grey "Others".
+  const OVERVIEW_SHARE_ROWS = 6;
+  const groupOverviewShareRows = (rows) => {
+    const list = Array.isArray(rows) ? rows : [];
+    if (list.length <= OVERVIEW_SHARE_ROWS) return list;
+    const rest = list.slice(OVERVIEW_SHARE_ROWS - 1);
+    const others = { key: '__others', label: 'Others', isOthers: true, members: rest.map((row) => String(row?.label || row?.key || '')) };
+    ['quantity', 'net_revenue', 'revenue', 'orders', 'item_count'].forEach((field) => {
+      others[field] = rest.reduce((sum, row) => sum + Number(row?.[field] || 0), 0);
+    });
+    return [...list.slice(0, OVERVIEW_SHARE_ROWS - 1), others];
+  };
+  const overviewShareColor = (index, item) => (item?.isOthers ? getThemePalette().others : getOverviewFlavorColor(index));
+  // Units show each slice's share; Rp shows its revenue (Rp 2.9B), as on the board.
+  const overviewShareText = (share) => (share > 0 && share < 1 ? '<1%' : `${Math.round(share)}%`);
+  const overviewShareDisplay = (rows, metric) => {
+    const total = rows.reduce((sum, row) => sum + Math.max(0, Number(row?.[metric] || 0)), 0);
+    return (item) => (OVERVIEW_METRIC_UNITS[metric] === 'idr'
+      ? formatCurrency(Number(item?.[metric] || 0), { compact: true })
+      : overviewShareText(total > 0 ? Number(item?.[metric] || 0) / total * 100 : 0));
+  };
+
+  // Each donut and its legend highlight each other: a legend row lights its slice and names it in
+  // the middle; a slice highlights its row.
+  const bindOverviewDonutLegend = (key, canvas, metricFor) => {
+    const container = overviewRefs.legendContainers.get(key);
+    if (!container || !(canvas instanceof HTMLCanvasElement) || container.dataset.donutBound === 'true') return;
+    container.dataset.donutBound = 'true';
+    container.addEventListener('mouseover', (event) => {
+      const row = event.target instanceof Element ? event.target.closest('[data-legend-index]') : null;
+      highlightChartPoint(canvas, row ? `${metricFor()}:${row.dataset.legendIndex}` : '');
+    });
+    container.addEventListener('mouseleave', () => highlightChartPoint(canvas, ''));
+    canvas.addEventListener('ed-chart-hover', (event) => {
+      const point = event.detail?.point || null;
+      const index = point ? String(point.hoverKey || '').split(':').pop() : null;
+      container.querySelectorAll('[data-legend-index]').forEach((row) => row.classList.toggle('is-active', row.dataset.legendIndex === index));
+    });
+  };
+
+  const renderOverviewChartLegend = (container, entries) => {
+    if (!container) return;
+    container.innerHTML = entries.map((entry) => `<span><i class="${entry.line ? `is-line${entry.dashed ? ' is-dashed' : ''}` : 'is-box'}" style="${entry.line ? 'border-color' : 'background'}:${escapeHtml(entry.color)}"></i>${escapeHtml(entry.label)}</span>`).join('');
+  };
+
+  // Units by account: the four largest accounts keep their colours (JG Shopee aqua, ZERO Shopee
+  // lime, ...); every other account is one grey "Others" band.
+  const overviewAccountLabel = (account) => {
+    const brand = String(account?.label || '').trim();
+    const platform = String(account?.platform || '').trim();
+    const shortBrand = /^jenang\s*gemi$/i.test(brand) ? 'JG' : brand;
+    const platformName = platform && platform !== 'unknown' ? toTitleCase(platform.replace(/[-_]/g, ' ')).replace(/^Tiktok$/, 'TikTok').replace(/^Whatsapp$/, 'WhatsApp') : '';
+    if (!platformName || shortBrand.toLowerCase() === platformName.toLowerCase()) return shortBrand || platformName || 'Account';
+    if (!shortBrand) return platformName;
+    return `${shortBrand} ${platformName}`;
+  };
+  const groupOverviewAccountRows = (monthRows, fallbackAccounts) => {
+    const totals = new Map();
+    const meta = new Map();
+    const remember = (account) => {
+      const normalized = normalizeSalesAccountRow(account);
+      if (!normalized.key) return null;
+      if (!meta.has(normalized.key)) meta.set(normalized.key, normalized);
+      return normalized.key;
+    };
+    monthRows.forEach((month) => Object.values(month?.accounts || {}).forEach((account) => {
+      const key = remember(account);
+      if (key) totals.set(key, (totals.get(key) || 0) + Number(account?.item_count || 0));
+    }));
+    (Array.isArray(fallbackAccounts) ? fallbackAccounts : []).forEach((account) => { const key = remember(account); if (key && !totals.has(key)) totals.set(key, 0); });
+    const ranked = [...totals.entries()].sort((left, right) => right[1] - left[1]).map(([key]) => key);
+    const groupRest = ranked.length > 5;
+    const shown = groupRest ? ranked.slice(0, 4) : ranked;
+    const series = shown.map((key, index) => ({ key, label: overviewAccountLabel(meta.get(key)), color: getOverviewAccountColor(index) }));
+    if (groupRest) series.push({ key: '__others', label: 'Others', color: getThemePalette().others, members: ranked.slice(4).map((key) => overviewAccountLabel(meta.get(key))) });
+    const rows = !groupRest ? monthRows : monthRows.map((month) => {
+      const accounts = {};
+      const others = { key: '__others', label: 'Others', item_count: 0 };
+      Object.values(month?.accounts || {}).forEach((account) => {
+        const key = normalizeSalesAccountRow(account).key;
+        if (shown.includes(key)) accounts[key] = account;
+        else others.item_count += Number(account?.item_count || 0);
+      });
+      if (others.item_count > 0) accounts.__others = others;
+      return { ...month, accounts };
+    });
+    return { series, rows };
+  };
+
   // The four KPI cards above the charts: value, one supporting fact, and a sparkline of the
   // completed months. Revenue is compared with the same completed months of last year only
-  // when last year exists; that payload is fetched once, when the browser is idle.
+  // when last year exists; that payload is fetched once, when the browser is idle, and then the
+  // revenue chart draws last year as its dashed grey line.
   const overviewPriorYear = { year: 0, data: null, loading: false };
+  const overviewPriorYearData = () => {
+    const priorYear = Number(state.overview.year) - 1;
+    return overviewPriorYear.year === priorYear && overviewPriorYear.data ? overviewPriorYear.data : (readOverviewCache(priorYear) || null);
+  };
   const kpiSparkPoints = (values) => {
     const series = values.map((value) => Number(value) || 0);
     if (series.length < 2) return '';
@@ -7152,10 +8376,10 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     });
     const setMeta = (key, text) => { const node = container.querySelector(`[data-ed-kpi-meta="${key}"]`); if (node) node.textContent = text; };
     setMeta('gross_profit', revenue > 0 ? `${(grossProfit / revenue * 100).toFixed(1)}% margin` : 'After product cost');
-    setMeta('fees', revenue + fees > 0 ? `${(fees / (revenue + fees) * 100).toFixed(1)}% of gross sales` : 'Platform deductions');
+    setMeta('fees', revenue > 0 ? `${(fees / revenue * 100).toFixed(1)}% of revenue` : 'Platform deductions');
     const tone = container.querySelector('[data-ed-kpi-tone="revenue"]');
     const priorYear = Number(state.overview.year) - 1;
-    const prior = overviewPriorYear.year === priorYear ? overviewPriorYear.data : (readOverviewCache(priorYear) || null);
+    const prior = overviewPriorYearData();
     const priorMonths = Array.isArray(prior?.months) ? prior.months : [];
     if (tone && priorMonths.length && completed.length) {
       const now = completed.reduce((sum, row) => sum + Number(row.revenue || 0), 0);
@@ -7164,7 +8388,9 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
         const change = (now / before - 1) * 100;
         tone.textContent = `${change >= 0 ? '+' : '−'}${Math.abs(change).toFixed(1)}%`;
         tone.dataset.tone = change >= 0 ? 'up' : 'down';
-        setMeta('revenue', `vs ${priorYear}, same months`);
+        setMeta('revenue', `vs ${priorYear}`);
+        const card = tone.closest('.ed-kpi');
+        if (card) card.title = `Completed months of ${state.overview.year} against the same months of ${priorYear}`;
       }
     } else if (tone) {
       tone.textContent = '';
@@ -7174,13 +8400,314 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     if (!prior && (years || []).map(Number).includes(priorYear) && !overviewPriorYear.loading && overviewPriorYear.year !== priorYear) {
       overviewPriorYear.loading = true;
       const fetchPrior = () => requestJson(buildSalesUrl(priorYear, {}))
-        .then((payload) => { overviewPriorYear.year = priorYear; overviewPriorYear.data = payload; try { writeOverviewCache(priorYear, payload); } catch (_error) {} if (state.overview.data) renderOverviewKpis(monthlyRows, totals, years); })
+        .then((payload) => { overviewPriorYear.year = priorYear; overviewPriorYear.data = payload; try { writeOverviewCache(priorYear, payload); } catch (_error) {} if (state.overview.data && state.activeView === 'overview') renderOverview(state.overview.data); })
         .catch(() => { overviewPriorYear.year = priorYear; })
         .finally(() => { overviewPriorYear.loading = false; });
       if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(fetchPrior, { timeout: 8000 });
       else window.setTimeout(fetchPrior, 2500);
     }
   };
+
+  // ---------- PhoneOverview board ----------
+  // Below 768px the overview is its own layout: period tabs (Today, This month, This year) drive four
+  // tiles, "Where … sales came from" and the top products. The revenue and syrup flavour cards are the
+  // desktop ones, drawn for the phone. Today reads the same order rows as "Today by hour"; the month
+  // and the year read the sales summary; top products read product_performance for the period.
+  const overviewPhoneQuery = window.matchMedia('(max-width: 767px)');
+  const isOverviewPhone = () => overviewPhoneQuery.matches;
+  const phoneOverview = { period: 'today', todayOrders: [], lastWeek: null, lastWeekLoading: '', unpaid: null, unpaidLoadedAt: 0, catalog: null, top: new Map(), topLoading: new Set() };
+  const phoneRefs = {
+    periods: document.querySelector('[data-ph-periods]'),
+    kpis: document.querySelector('[data-ph-kpis]'),
+    sourcesTitle: document.querySelector('[data-ph-sources-title]'),
+    sourcesTotal: document.querySelector('[data-ph-sources-total]'),
+    sourcesBar: document.querySelector('[data-ph-sources-bar]'),
+    sourcesList: document.querySelector('[data-ph-sources-list]'),
+    topTitle: document.querySelector('[data-ph-top-title]'),
+    topList: document.querySelector('[data-ph-top-list]')
+  };
+  const PHONE_PERIOD_WORDS = { today: ['today’s', 'today'], month: ['this month’s', 'this month'], year: ['this year’s', 'this year'] };
+  const PHONE_DIRECT_PLATFORMS = new Set(['whatsapp', 'walk-in', 'walk_in', 'walkin', 'website', 'direct']);
+  // The board's groups: each marketplace account ("JG Shopee"), then Direct, then Partners.
+  const phoneChannelGroup = (row) => {
+    const platform = normalizeOrderFilterValue(row?.platform || '');
+    if (platform === 'partner' || platform === 'partners') return { key: 'partners', label: 'Partners', rank: 2 };
+    if (PHONE_DIRECT_PLATFORMS.has(platform)) return { key: 'direct', label: 'Direct', rank: 1 };
+    const { label } = orderChannelLabel(row);
+    return { key: label.toLowerCase(), label, rank: 0 };
+  };
+  const phoneOrderClock = (order) => {
+    const wall = partnerOrderWallClockParts(order);
+    if (wall) return wall;
+    const date = parseOrderTimestamp(order?.order_create_time || order?.timestamp);
+    return date ? zonedDateTimeParts(date, state.timezone) : null;
+  };
+  const phoneEmptyTotals = () => ({ revenue: 0, cogs: 0, packing_cost: 0, gross_profit: 0, orders: 0, item_count: 0 });
+  // Today's order rows up to now, as the hourly chart counts them, optionally only up to a minute of the day.
+  const phoneOrderTotals = (orders, date, untilMinute = null) => {
+    const totals = phoneEmptyTotals();
+    const groups = new Map();
+    (orders || []).forEach((order) => {
+      const clock = phoneOrderClock(order);
+      if (!clock || clock.date !== date) return;
+      if (untilMinute !== null && clock.hour * 60 + clock.minute > untilMinute) return;
+      addOrderMetrics(totals, order);
+      const group = phoneChannelGroup(order);
+      if (!groups.has(group.key)) groups.set(group.key, { ...group, ...phoneEmptyTotals() });
+      addOrderMetrics(groups.get(group.key), order);
+    });
+    return { totals, groups: [...groups.values()] };
+  };
+  // A summary month's accounts, added into the board's groups.
+  const phoneSummaryGroups = (months) => {
+    const groups = new Map();
+    months.forEach((month) => Object.values(month?.accounts || {}).forEach((account) => {
+      const group = phoneChannelGroup(account);
+      if (!groups.has(group.key)) groups.set(group.key, { ...group, revenue: 0, orders: 0, item_count: 0 });
+      const target = groups.get(group.key);
+      target.revenue += Number(account?.revenue || account?.net_revenue || account?.sales || 0);
+      target.orders += Number(account?.orders || 0);
+      target.item_count += Number(account?.item_count || 0);
+    }));
+    return [...groups.values()];
+  };
+  const phoneSummaryTotals = (months) => months.reduce((sum, month) => {
+    sum.revenue += Number(month?.revenue || month?.net_revenue || month?.sales || 0);
+    sum.gross_profit += grossProfitFromSummaryRow(month || {});
+    sum.orders += Number(month?.orders || 0);
+    sum.item_count += Number(month?.item_count || 0);
+    return sum;
+  }, phoneEmptyTotals());
+  const phoneSignedChange = (now, before) => {
+    const change = (now / before - 1) * 100;
+    return { text: `${change >= 0 ? '+' : '−'}${Math.abs(change).toFixed(change !== 0 && Math.abs(change) < 10 ? 1 : 0)}%`, tone: change >= 0 ? 'up' : 'down' };
+  };
+
+  const loadPhoneLastWeek = async () => {
+    const date = offsetDate(todayDate(), -7);
+    if (phoneOverview.lastWeek?.date === date || phoneOverview.lastWeekLoading === date) return;
+    phoneOverview.lastWeekLoading = date;
+    try {
+      const orders = [];
+      for (let offset = 0, page = 0; page < 10; page += 1) {
+        const payload = await requestOrderFacts(date, date, { lightweight: true, storedOnly: true, limit: 2000, offset });
+        const rows = Array.isArray(payload?.orders) ? payload.orders : [];
+        orders.push(...rows);
+        if (!payload?.has_more || !rows.length) break;
+        offset = Number(payload.next_offset || offset + rows.length);
+      }
+      phoneOverview.lastWeek = { date, orders };
+    } catch (_error) {
+      phoneOverview.lastWeek = { date, orders: null };
+    } finally {
+      phoneOverview.lastWeekLoading = '';
+      if (state.activeView === 'overview' && isOverviewPhone()) renderOverviewPhone();
+    }
+  };
+  const loadPhoneUnpaid = async () => {
+    if (Date.now() - phoneOverview.unpaidLoadedAt < 60000) return;
+    phoneOverview.unpaidLoadedAt = Date.now();
+    try {
+      const payload = await requestJson(`${directOrdersPaymentEndpoint}?action=unpaid_summary`);
+      phoneOverview.unpaid = Number.isFinite(Number(payload?.unpaid?.count)) ? Number(payload.unpaid.count) : null;
+    } catch (_error) {
+      phoneOverview.unpaid = null;
+    }
+    if (state.activeView === 'overview' && isOverviewPhone()) renderOverviewPhone();
+  };
+
+  // Top products: product, flavour and size ("Syrup Original 500"), by units, from product_performance.
+  const phonePeriodRange = (period) => {
+    const today = todayDate();
+    if (period === 'today') return { start: today, end: today, grain: 'day', ttl: 5 * 60000 };
+    if (period === 'month') return { start: `${today.slice(0, 7)}-01`, end: today, grain: 'day', ttl: 10 * 60000 };
+    return { start: `${today.slice(0, 4)}-01-01`, end: today, grain: 'month', ttl: 30 * 60000 };
+  };
+  const phoneSizeLabel = (label) => String(label || '').trim().replace(/\s*ml$/i, '');
+  const phoneTopRows = (payload, catalog) => {
+    const products = new Map((Array.isArray(catalog?.products) ? catalog.products : []).map((product) => [product.key, product]));
+    const best = new Map();
+    const add = (label, units) => {
+      const name = label.replace(/\s+/g, ' ').trim();
+      if (!name || !(units > 0)) return;
+      best.set(name, Math.max(best.get(name) || 0, units));
+    };
+    (Array.isArray(payload?.products) ? payload.products : []).forEach((entry) => {
+      const product = products.get(entry.key) || {};
+      const productLabel = product.label || toTitleCase(String(entry.key || '').replace(/[-_]/g, ' '));
+      const flavours = Array.isArray(entry.flavors) ? entry.flavors : [];
+      const volumesOf = (data) => (Array.isArray(data?.breakdowns?.volumes) ? data.breakdowns.volumes : []);
+      if (!flavours.length) {
+        volumesOf(entry.current).forEach((volume) => add(`${productLabel} ${phoneSizeLabel(volume.label || volume.key)}`, Number(volume.quantity || 0)));
+        return;
+      }
+      flavours.forEach((flavour) => {
+        const known = (product.flavors || []).find((item) => item.key === flavour.key);
+        const flavourLabel = flavour.key === 'unspecified' ? '' : (known?.label || toTitleCase(String(flavour.key || '').replace(/[-_]/g, ' ')));
+        const volumes = volumesOf(flavour.current);
+        if (!volumes.length) add(`${productLabel} ${flavourLabel}`, Number(flavour.current?.totals?.quantity || 0));
+        volumes.forEach((volume) => add(`${productLabel} ${flavourLabel} ${phoneSizeLabel(volume.label || volume.key)}`, Number(volume.quantity || 0)));
+      });
+    });
+    return [...best.entries()].map(([label, units]) => ({ label, units })).sort((a, b) => b.units - a.units);
+  };
+  const loadPhoneTopProducts = async (period) => {
+    const range = phonePeriodRange(period);
+    const key = `${period}:${range.start}:${range.end}`;
+    const cached = phoneOverview.top.get(key);
+    if (phoneOverview.topLoading.has(key) || (cached && Date.now() - cached.at < range.ttl)) return;
+    phoneOverview.topLoading.add(key);
+    try {
+      if (!phoneOverview.catalog) phoneOverview.catalog = await requestJson(`${ordersEndpoint}?action=product_breakdown_catalog`);
+      const payload = await requestJson(`${ordersEndpoint}?${new URLSearchParams({ action: 'product_performance', grain: range.grain, start_date: range.start, end_date: range.end })}`);
+      if (payload?.ok === false) throw new Error(payload.message || payload.error || 'Products are unavailable');
+      phoneOverview.top.set(key, { rows: phoneTopRows(payload, phoneOverview.catalog), at: Date.now() });
+    } catch (error) {
+      phoneOverview.top.set(key, { error: true, at: Date.now(), rows: cached?.rows || null });
+    } finally {
+      phoneOverview.topLoading.delete(key);
+      if (state.activeView === 'overview' && isOverviewPhone()) renderOverviewPhone();
+    }
+  };
+
+  const renderOverviewPhone = () => {
+    if (!phoneRefs.kpis || !isOverviewPhone() || state.activeView !== 'overview') return;
+    const period = phoneOverview.period;
+    const [possessive, plain] = PHONE_PERIOD_WORDS[period];
+    phoneRefs.periods?.querySelectorAll('[data-ph-period]').forEach((button) => button.classList.toggle('is-active', button.dataset.phPeriod === period));
+    const data = state.overview.data;
+    const today = todayDate();
+    const year = Number(today.slice(0, 4));
+    const monthIndex = Number(today.slice(5, 7)) - 1;
+    const months = Array.isArray(data?.months) && Number(data?.year || state.overview.year) === year ? data.months : [];
+    let totals = null;
+    let groups = [];
+    let revenueMeta = { text: '', tone: '' };
+    let ready = false;
+    if (period === 'today') {
+      ready = state.overview.hourlyDate === today;
+      const now = zonedDateTimeParts(new Date(), state.timezone);
+      ({ totals, groups } = phoneOrderTotals(phoneOverview.todayOrders, today));
+      const lastWeek = phoneOverview.lastWeek;
+      if (lastWeek?.date === offsetDate(today, -7) && Array.isArray(lastWeek.orders)) {
+        const before = phoneOrderTotals(lastWeek.orders, lastWeek.date, now.hour * 60 + now.minute).totals.revenue;
+        const weekday = cachedDateFormat('en-GB', { timeZone: 'UTC', weekday: 'short' }).format(new Date(`${lastWeek.date}T12:00:00Z`));
+        revenueMeta = before > 0 ? { ...phoneSignedChange(totals.revenue, before), suffix: `vs last ${weekday}` } : { text: 'So far today', tone: '' };
+      } else {
+        revenueMeta = { text: 'So far today', tone: '' };
+        if (ready) loadPhoneLastWeek();
+      }
+    } else if (months.length) {
+      ready = true;
+      const rows = period === 'month' ? months.slice(monthIndex, monthIndex + 1) : months.slice(0, monthIndex + 1);
+      totals = phoneSummaryTotals(rows);
+      groups = phoneSummaryGroups(rows);
+      if (period === 'month') {
+        const { projectionFactor } = getCurrentMonthVelocity();
+        revenueMeta = { text: `On pace for ${formatKpiCurrency(totals.revenue * projectionFactor)}`, tone: '' };
+      } else {
+        const prior = overviewPriorYearData();
+        const priorMonths = Array.isArray(prior?.months) ? prior.months : [];
+        const completed = months.slice(0, monthIndex);
+        const now = completed.reduce((sum, month) => sum + Number(month?.revenue || month?.net_revenue || month?.sales || 0), 0);
+        const before = priorMonths.slice(0, completed.length).reduce((sum, month) => sum + Number(month?.revenue || month?.net_revenue || month?.sales || 0), 0);
+        revenueMeta = before > 0 && completed.length ? { ...phoneSignedChange(now, before), suffix: `vs ${year - 1}` } : { text: 'Year to date', tone: '' };
+      }
+    }
+    // The four tiles.
+    const setTile = (key, value, meta, tone = '') => {
+      const valueNode = phoneRefs.kpis.querySelector(`[data-ph-kpi="${key}"]`);
+      const metaNode = phoneRefs.kpis.querySelector(`[data-ph-kpi-meta="${key}"]`);
+      if (valueNode) valueNode.textContent = value;
+      if (metaNode) { metaNode.textContent = meta; metaNode.dataset.tone = tone; }
+    };
+    const direct = groups.find((group) => group.key === 'direct');
+    if (totals && ready) {
+      setTile('revenue', formatKpiCurrency(totals.revenue), revenueMeta.suffix ? `${revenueMeta.text} ${revenueMeta.suffix}` : revenueMeta.text, revenueMeta.tone);
+      setTile('orders', formatRegionalInteger(totals.orders), `${formatRegionalInteger(totals.item_count)} units`);
+      setTile('gross_profit', formatKpiCurrency(totals.gross_profit), totals.revenue > 0 ? `${(totals.gross_profit / totals.revenue * 100).toFixed(1)}% margin` : 'No sales yet');
+      setTile('direct', formatRegionalInteger(direct?.orders || 0), phoneOverview.unpaid === null ? 'WhatsApp, walk-in and website' : (phoneOverview.unpaid > 0 ? `${formatRegionalInteger(phoneOverview.unpaid)} to pay later` : 'All paid'));
+    } else {
+      ['revenue', 'orders', 'gross_profit', 'direct'].forEach((key) => setTile(key, '—', ''));
+    }
+    // Where the period's sales came from: marketplace accounts by revenue, then Direct, then Partners.
+    if (phoneRefs.sourcesTitle) phoneRefs.sourcesTitle.textContent = `Where ${possessive} sales came from`;
+    const palette = getThemePalette();
+    const ranked = groups.filter((group) => group.revenue > 0).sort((a, b) => (a.rank - b.rank) || (b.revenue - a.revenue));
+    const totalRevenue = ranked.reduce((sum, group) => sum + group.revenue, 0);
+    // Marketplace accounts take p1–p4 (then p6), Direct p5 and Partners grey, as on the board.
+    const marketplaceSlots = [0, 1, 2, 3, 5];
+    let marketplaceIndex = 0;
+    ranked.forEach((group) => {
+      if (group.key === 'partners') group.color = palette.others;
+      else if (group.key === 'direct') group.color = palette.categorical[4];
+      else group.color = palette.categorical[marketplaceSlots[Math.min(marketplaceIndex++, 4)]];
+    });
+    if (phoneRefs.sourcesTotal) phoneRefs.sourcesTotal.textContent = ready ? formatKpiCurrency(totalRevenue) : '';
+    if (phoneRefs.sourcesBar) {
+      phoneRefs.sourcesBar.innerHTML = ranked.map((group) => `<span style="flex:${(group.revenue / Math.max(totalRevenue, 1)).toFixed(4)} 1 0;background:${escapeHtml(group.color)}" title="${escapeHtml(`${group.label} · ${formatKpiCurrency(group.revenue)}`)}"></span>`).join('');
+      phoneRefs.sourcesBar.setAttribute('aria-label', ranked.length ? `Share by account: ${ranked.map((group) => `${group.label} ${overviewShareText(group.revenue / totalRevenue * 100)}`).join(', ')}` : 'No sales yet');
+    }
+    if (phoneRefs.sourcesList) {
+      phoneRefs.sourcesList.innerHTML = !ready
+        ? `<p class="ed-ph-empty">Loading ${escapeHtml(possessive)} sales…</p>`
+        : ranked.length
+          ? ranked.map((group) => `<div class="ed-ph-source"><i aria-hidden="true" style="background:${escapeHtml(group.color)}"></i><span>${escapeHtml(group.label)}</span><b>${escapeHtml(formatKpiCurrency(group.revenue))}</b><em>${escapeHtml(overviewShareText(group.revenue / totalRevenue * 100))}</em></div>`).join('')
+          : `<p class="ed-ph-empty">No sales ${escapeHtml(plain)} yet.</p>`;
+    }
+    // Top products for the period.
+    if (phoneRefs.topTitle) phoneRefs.topTitle.textContent = `Top products ${plain}`;
+    const range = phonePeriodRange(period);
+    const top = phoneOverview.top.get(`${period}:${range.start}:${range.end}`);
+    if (!top || Date.now() - top.at >= range.ttl) loadPhoneTopProducts(period);
+    if (phoneRefs.topList) {
+      const rows = (top?.rows || []).slice(0, 5);
+      const max = rows.reduce((value, row) => Math.max(value, row.units), 0);
+      const more = Math.max(0, (top?.rows || []).length - rows.length);
+      phoneRefs.topList.innerHTML = rows.length
+        ? rows.map((row, index) => `<div class="ed-ph-rank-row" title="${escapeHtml(`${row.label} · ${formatRegionalInteger(row.units)} units`)}"><span>${escapeHtml(row.label)}</span><span class="ed-ph-rank-bar" aria-hidden="true"><i style="width:${max ? (row.units / max * 100).toFixed(1) : 0}%"${index === 0 ? ' class="is-lead"' : ''}></i></span><em>${escapeHtml(formatRegionalInteger(row.units))}</em></div>`).join('')
+          + (more ? `<p class="ed-ph-more">${escapeHtml(formatRegionalInteger(more))} other ${more === 1 ? 'product' : 'products'}</p>` : '')
+        : top?.error
+          ? `<p class="ed-ph-empty">Products couldn’t load. <button type="button" class="ed-ph-retry" data-ph-top-retry>Try again</button></p>`
+          : top
+            ? `<p class="ed-ph-empty">No products sold ${escapeHtml(plain)} yet.</p>`
+            : '<p class="ed-ph-empty">Loading products…</p>';
+    }
+    loadPhoneUnpaid();
+  };
+  phoneRefs.periods?.addEventListener('click', (event) => {
+    const button = event.target instanceof Element ? event.target.closest('[data-ph-period]') : null;
+    if (!button || button.dataset.phPeriod === phoneOverview.period) return;
+    phoneOverview.period = button.dataset.phPeriod;
+    renderOverviewPhone();
+  });
+  phoneRefs.topList?.addEventListener('click', (event) => {
+    if (!(event.target instanceof Element) || !event.target.closest('[data-ph-top-retry]')) return;
+    const range = phonePeriodRange(phoneOverview.period);
+    phoneOverview.top.delete(`${phoneOverview.period}:${range.start}:${range.end}`);
+    renderOverviewPhone();
+  });
+  // Crossing the phone width swaps the overview layout, its title and how the revenue chart draws.
+  overviewPhoneQuery.addEventListener('change', () => {
+    syncViewState();
+    if (state.activeView === 'overview' && state.overview.data) renderOverview(state.overview.data);
+  });
+
+  const overviewMonthMetric = (month, metric) => {
+    if (!month) return null;
+    const revenue = Number(month.revenue || month.net_revenue || month.sales || 0);
+    if (metric === 'revenue') return revenue;
+    if (metric === 'gross_profit') return grossProfitFromSummaryRow(month);
+    if (metric === 'average_order_value') return Number(month.orders || 0) > 0 ? revenue / Number(month.orders) : 0;
+    return Number(month[metric] || 0);
+  };
+  const overviewChangeRow = (label, now, before) => {
+    if (!(before > 0) || !Number.isFinite(now)) return '';
+    const change = (now / before - 1) * 100;
+    return `<div class="admin-chart-tooltip-row ${change >= 0 ? 'is-up' : 'is-down'}"><span>${escapeHtml(label)}</span><strong>${change >= 0 ? '+' : '−'}${Math.abs(change).toFixed(1)}%</strong></div>`;
+  };
+  const overviewTipRow = (label, value) => `<div class="admin-chart-tooltip-row"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`;
+  const overviewTipValue = (metric, value) => (OVERVIEW_METRIC_UNITS[metric] === 'idr' ? formatCurrency(value, { compact: true }) : formatRegionalInteger(value));
 
   const renderOverview = (data) => {
     state.overview.data = data;
@@ -7198,34 +8725,62 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     const dropsFlavorRows = Array.isArray(products.drops_flavors) ? products.drops_flavors : [];
     const buburFlavorRows = Array.isArray(products.bubur_flavors) ? products.bubur_flavors : [];
     const years = Array.isArray(data.years) ? data.years : [state.overview.year];
-    const bestMonth = totals.best_month || {};
     const totalRevenue = Number(totals.revenue || totals.net_revenue || totals.sales || 0);
     const totalGrossProfit = grossProfitFromSummaryRow(totals);
-    const monthlyRows = months.map((month, index) => ({
-      key: `${state.overview.year}-${String(index + 1).padStart(2, '0')}`,
-      label: month.label || '-',
-      sales: Number(month.sales || 0),
-      net_revenue: Number(month.net_revenue || month.sales || 0),
-      revenue: Number(month.revenue || month.net_revenue || month.sales || 0),
-      marketplace_fees: Number(month.marketplace_fees || 0),
-      cogs: Number(month.cogs || 0),
-      gross_profit: grossProfitFromSummaryRow(month),
-      orders: Number(month.orders || 0),
-      item_count: Number(month.item_count || 0),
-      average_order_value: Number(month.orders || 0) > 0 ? Number(month.revenue || month.net_revenue || month.sales || 0) / Number(month.orders || 0) : 0,
-      accounts: month.accounts || {},
-      platforms: month.platforms || {},
-      tooltipLinesHtml: buildOverviewTooltipLines({
-        ...month,
-        revenue: Number(month.revenue || month.net_revenue || month.sales || 0),
+    const year = Number(state.overview.year);
+    const priorMonths = Array.isArray(overviewPriorYearData()?.months) ? overviewPriorYearData().months : [];
+    // Phones (PhoneOverview board) always chart revenue by month, in the first palette colour, with
+    // single-letter months and three ticks; the metric toggles and the custom range are desktop-only.
+    const phone = isOverviewPhone();
+    const metric = phone ? 'revenue' : state.overview.metric;
+    const { monthKey: currentMonthKey, projectionFactor } = getCurrentMonthVelocity();
+    const today = todayDate();
+    const daysInMonth = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0)).getUTCDate();
+    const daysCounted = Number(today.slice(8, 10));
+    const monthlyRows = months.map((month, index) => {
+      const key = `${state.overview.year}-${String(index + 1).padStart(2, '0')}`;
+      const revenue = Number(month.revenue || month.net_revenue || month.sales || 0);
+      return {
+        key,
+        monthIndex: index,
+        label: month.label || '-',
+        sales: Number(month.sales || 0),
+        net_revenue: Number(month.net_revenue || month.sales || 0),
+        revenue,
+        marketplace_fees: Number(month.marketplace_fees || 0),
         cogs: Number(month.cogs || 0),
         gross_profit: grossProfitFromSummaryRow(month),
-        average_order_value: Number(month.orders || 0) > 0 ? Number(month.revenue || month.net_revenue || month.sales || 0) / Number(month.orders || 0) : 0
-      }, state.overview.metric)
-    }));
-    const { monthKey: currentMonthKey, projectionFactor } = getCurrentMonthVelocity();
+        orders: Number(month.orders || 0),
+        item_count: Number(month.item_count || 0),
+        average_order_value: Number(month.orders || 0) > 0 ? revenue / Number(month.orders || 0) : 0,
+        accounts: month.accounts || {},
+        platforms: month.platforms || {}
+      };
+    });
+    // The board's tooltip: this year, last year, then the change and one supporting fact; the
+    // month in progress shows what it has so far, what it is on pace for, and the days counted.
+    const monthName = (index) => String(months[index]?.label || OVERVIEW_MONTH_NAMES[index] || '').slice(0, 3);
+    const trendTooltip = (row, projection) => {
+      const now = overviewMonthMetric(row, metric);
+      const before = overviewMonthMetric(priorMonths[row.monthIndex], metric);
+      const lines = [overviewTipRow(String(year), overviewTipValue(metric, now))];
+      if (before !== null) lines.push(overviewTipRow(String(year - 1), overviewTipValue(metric, before)));
+      if (projection) {
+        const paced = overviewMonthMetric(projection, metric);
+        lines.push(overviewTipRow('On pace for', overviewTipValue(metric, paced)));
+        if (before !== null) lines.push(overviewChangeRow(`Pace vs ${monthName(row.monthIndex)} ${year - 1}`, paced, before));
+        lines.push(overviewTipRow('Days counted', `${daysCounted} of ${daysInMonth}`));
+      } else {
+        if (before !== null) lines.push(overviewChangeRow('Change', now, before));
+        if (metric === 'revenue' || metric === 'item_count') lines.push(overviewTipRow('Orders', formatRegionalInteger(row.orders)));
+        else if (metric === 'orders') lines.push(overviewTipRow('Items', formatRegionalInteger(row.item_count)));
+        else if (metric === 'gross_profit' && row.revenue > 0) lines.push(overviewTipRow('Margin', formatPercentValue(row.gross_profit / row.revenue * 100)));
+      }
+      return lines.join('');
+    };
     const projectedMonthlyRows = monthlyRows.map((row) => {
-      if (row.key !== currentMonthKey) return row;
+      const tooltipTitle = `${monthName(row.monthIndex)} ${year}`;
+      if (row.key !== currentMonthKey) return { ...row, tooltipTitle, tooltipLinesHtml: trendTooltip(row, null) };
       const projection = {
         ...row,
         revenue: Number(row.revenue || 0) * projectionFactor,
@@ -7238,37 +8793,48 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
         item_count: Number(row.item_count || 0) * projectionFactor
       };
       projection.average_order_value = projection.orders > 0 ? projection.revenue / projection.orders : 0;
-      return { ...row, projection };
+      return { ...row, projection, tooltipTitle, tooltipLinesHtml: trendTooltip(row, projection) };
     });
     const customRange = state.overview.customRange || {};
-    const customTrend = customRange.active && Array.isArray(customRange.rows)
+    const customTrend = !phone && customRange.active && Array.isArray(customRange.rows)
       ? aggregateOrdersForTrend(customRange.rows, customRange.startDate, customRange.endDate)
       : null;
     const trendRows = customTrend ? customTrend.rows : filterElapsedMonthlyRows(projectedMonthlyRows);
     const trendLabel = customTrend
       ? `${customRange.startDate} to ${customRange.endDate}`
       : `${state.overview.year}`;
+    const ghost = !customTrend && priorMonths.length ? trendRows.map((row) => overviewMonthMetric(priorMonths[row.monthIndex], metric)) : null;
+    const inProgress = !customTrend && trendRows.some((row) => row.projection);
 
-    if (overviewRefs.summarySales) overviewRefs.summarySales.textContent = formatCellCurrency(totalRevenue);
-    if (overviewRefs.summaryOrders) overviewRefs.summaryOrders.textContent = formatCellCurrency(totals.marketplace_fees || 0);
-    if (overviewRefs.summaryAov) overviewRefs.summaryAov.textContent = formatCellCurrency(totalGrossProfit);
-    if (overviewRefs.summaryBestMonth) overviewRefs.summaryBestMonth.textContent = formatCompactNumber(totals.orders || 0);
+    if (overviewRefs.summarySales) overviewRefs.summarySales.textContent = formatKpiCurrency(totalRevenue);
+    if (overviewRefs.summaryOrders) overviewRefs.summaryOrders.textContent = formatKpiCurrency(totals.marketplace_fees || 0);
+    if (overviewRefs.summaryAov) overviewRefs.summaryAov.textContent = formatKpiCurrency(totalGrossProfit);
+    if (overviewRefs.summaryBestMonth) overviewRefs.summaryBestMonth.textContent = formatRegionalInteger(totals.orders || 0);
     if (overviewRefs.summaryBestMonthMeta) {
-      overviewRefs.summaryBestMonthMeta.textContent = `${formatCompactNumber(totals.item_count || 0)} items`;
+      overviewRefs.summaryBestMonthMeta.textContent = `${formatRegionalInteger(totals.item_count || 0)} items`;
     }
     if (overviewRefs.yearSummary) {
       overviewRefs.yearSummary.textContent = `${years[0]} to ${years[years.length - 1]}`;
     }
     renderOverviewKpis(monthlyRows, totals, years);
+    renderOverviewPhone();
     if (overviewRefs.endpointLabel) overviewRefs.endpointLabel.textContent = salesEndpoint;
     if (overviewRefs.trendTitle) overviewRefs.trendTitle.textContent = customTrend
-      ? `${OVERVIEW_METRIC_SHORT_LABELS[state.overview.metric] || 'Metric'} by ${customTrend.mode}`
-      : OVERVIEW_METRIC_LABELS[state.overview.metric];
+      ? `${OVERVIEW_METRIC_SHORT_LABELS[metric] || 'Metric'} by ${customTrend.mode}`
+      : OVERVIEW_METRIC_LABELS[metric];
     if (overviewRefs.trendMeta) {
+      const currentMonthName = OVERVIEW_MONTH_NAMES[Number(currentMonthKey.slice(5, 7)) - 1] || 'this month';
       overviewRefs.trendMeta.textContent = customTrend
-        ? `${trendLabel} • ${formatCompactNumber(trendRows.reduce((sum, row) => sum + Number(row.orders || 0), 0))} orders`
-        : `${state.overview.year} • Revenue ${formatCellCurrency(totalRevenue)} • Gross profit ${formatCellCurrency(totalGrossProfit)}`;
+        ? `${trendLabel} · ${formatRegionalInteger(trendRows.reduce((sum, row) => sum + Number(row.orders || 0), 0))} orders`
+        : phone
+          ? (inProgress ? `Solid is actual · dotted is ${currentMonthName}’s pace` : 'Solid is actual')
+          : inProgress ? `Solid is what came in · dotted is what ${currentMonthName} is on pace for` : 'Solid is what came in';
     }
+    const trendLineColor = phone ? getThemePalette().categorical[0] : getOverviewMetricColor(metric);
+    renderOverviewChartLegend(overviewRefs.trendLegend, [
+      { label: customTrend ? trendLabel : String(year), color: phone ? trendLineColor : getThemePalette().ink, line: true },
+      ...(ghost ? [{ label: String(year - 1), color: getThemePalette().ghost, line: true, dashed: true }] : [])
+    ]);
     if (overviewRefs.rangeToggle) {
       overviewRefs.rangeToggle.classList.toggle('is-active', Boolean(customTrend));
       overviewRefs.rangeToggle.title = customTrend ? trendLabel : 'Select custom chart date range';
@@ -7292,8 +8858,6 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     if (overviewRefs.notes) {
       overviewRefs.notes.innerHTML = `
         <div class="admin-note-card"><strong>Platforms</strong><span>${platforms.length ? platforms.map((platform) => `${platform.label}: ${formatCellCurrency(platform.revenue || platform.net_revenue || platform.sales || 0)}`).join(' • ') : 'No connected platform revenue yet.'}</span></div>
-        <div class="admin-note-card"><strong>Year Scope</strong><span>The year toggle is generated automatically from 2026 through the current calendar year so new years appear without manual edits.</span></div>
-        <div class="admin-note-card"><strong>Data Path</strong><span>Dashboard requests protected marketplace sales, enriches it with SKU DB COGS, then renders seller-received revenue and gross profit locally.</span></div>
       `;
     }
 
@@ -7302,7 +8866,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     renderOverviewYearControls(years);
     setSalesRecapOpen(state.overview.salesRecapOpen);
     overviewRefs.metricButtons.forEach((button) => {
-      button.classList.toggle('is-active', button.dataset.overviewMetric === state.overview.metric);
+      button.classList.toggle('is-active', button.dataset.overviewMetric === metric);
     });
     overviewRefs.volumeMetricButtons.forEach((button) => {
       button.classList.toggle('is-active', button.dataset.overviewVolumeMetric === state.overview.volumeMetric);
@@ -7311,28 +8875,49 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
       button.classList.toggle('is-active', button.dataset.overviewProductMetric === state.overview.productMetric);
     });
     overviewRefs.flavorMetricButtons.forEach((button) => {
-      button.classList.toggle('is-active', button.dataset.overviewFlavorMetric === state.overview.flavorMetric);
+      button.classList.toggle('is-active', button.dataset.overviewFlavorMetric === overviewFlavorMetric(overviewFlavorKeyOf(button)));
     });
+    const productIsRp = OVERVIEW_METRIC_UNITS[state.overview.productMetric] === 'idr';
+    document.querySelectorAll('[data-overview-product-unit-label]').forEach((node) => { node.textContent = productIsRp ? 'Revenue' : 'Units'; });
+    document.querySelectorAll('[data-overview-volume-unit-label]').forEach((node) => { node.textContent = productIsRp ? 'Revenue' : 'Units'; });
+    document.querySelectorAll('[data-overview-flavor-share-label]').forEach((node) => { node.textContent = OVERVIEW_METRIC_UNITS[overviewFlavorMetric(overviewFlavorKeyOf(node))] === 'idr' ? 'Share of revenue' : 'Share of units'; });
 
-    drawChartSafely(overviewRefs.trendCanvas, () => drawLineChart(overviewRefs.trendCanvas, trendRows, state.overview.metric, OVERVIEW_METRIC_UNITS, {
-      lineColor: getOverviewMetricColor(state.overview.metric)
+    drawChartSafely(overviewRefs.trendCanvas, () => drawLineChart(overviewRefs.trendCanvas, phone ? trendRows.map((row) => ({ ...row, label: String(row.label || '').charAt(0) })) : trendRows, metric, OVERVIEW_METRIC_UNITS, {
+      lineColor: trendLineColor,
+      ghost,
+      paceRow: false,
+      ...(phone ? { tickSteps: 2 } : {}),
+      padding: { top: 8, right: 10, bottom: 28 },
+      minAxis: OVERVIEW_METRIC_UNITS[metric] === 'idr' ? 58 : 34
     }));
-    drawChartSafely(overviewRefs.ordersCanvas, () => drawBarChart(overviewRefs.ordersCanvas, monthlyRows, {
-      value: (item) => item[state.overview.volumeMetric] || 0,
-      label: (item) => String(item.label || '-'),
-      color: () => getOverviewMetricColor(state.overview.volumeMetric),
-      metric: state.overview.volumeMetric,
+    const volumeMetric = state.overview.volumeMetric;
+    if (overviewRefs.volumeMeta) {
+      overviewRefs.volumeMeta.innerHTML = `${escapeHtml(volumeMetric === 'average_order_value' ? 'Average order value' : volumeMetric === 'item_count' ? 'Items' : 'Orders')} per month, ${escapeHtml(String(year))}`;
+    }
+    drawChartSafely(overviewRefs.ordersCanvas, () => drawBarChart(overviewRefs.ordersCanvas, filterElapsedMonthlyRows(monthlyRows), {
+      value: (item) => item[volumeMetric] || 0,
+      label: (item) => String(item.label || '-').slice(0, 3),
+      color: () => getOverviewMetricColor(volumeMetric),
+      metric: volumeMetric,
       unitsMap: OVERVIEW_METRIC_UNITS,
-      tooltipTitle: (item) => `${item.label || '-'} Order Volume`,
-      tooltipValue: (item, value) => formatFullMetricValue(state.overview.volumeMetric, value, OVERVIEW_METRIC_UNITS),
+      tickSteps: 2,
+      padding: { top: 8, right: 4 },
+      minAxis: OVERVIEW_METRIC_UNITS[volumeMetric] === 'idr' ? 58 : 34,
+      tooltipTitle: (item) => `${String(item.label || '-').slice(0, 3)} ${year}`,
+      tooltipLines: (item, value) => [
+        overviewTipRow(OVERVIEW_METRIC_SHORT_LABELS[volumeMetric] || 'Value', OVERVIEW_METRIC_UNITS[volumeMetric] === 'idr' ? formatCurrency(value) : formatRegionalInteger(value)),
+        overviewChangeRow(`vs ${String(item.label || '').slice(0, 3)} ${year - 1}`, value, overviewMonthMetric(priorMonths[item.monthIndex], volumeMetric))
+      ].join(''),
       showValueBadges: false,
       limit: 12
     }));
-    const productSeries = productSeriesFromMonthlyRows(elapsedMonthlyProductRows, state.overview.productMetric).filter(shouldIncludeSkuProductSeries);
-    const filteredMonthlyProductRows = filterMonthlyProductRowsForChart(elapsedMonthlyProductRows, productSeries);
+    const { series: productSeries, rows: filteredMonthlyProductRows } = groupMinorProductSeries(
+      productSeriesFromMonthlyRows(elapsedMonthlyProductRows, state.overview.productMetric).filter(shouldIncludeSkuProductSeries),
+      elapsedMonthlyProductRows,
+      state.overview.productMetric
+    );
     renderOverviewExpandableLegend('sku-product', productSeries, {
-      metric: state.overview.productMetric,
-      value: (item) => item.total,
+      mode: 'chips',
       colorForIndex: (_index, item) => item.color
     });
     drawChartSafely(overviewRefs.productStackCanvas, () => drawStackedBarChart(overviewRefs.productStackCanvas, filteredMonthlyProductRows, {
@@ -7340,76 +8925,77 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
       metric: state.overview.productMetric,
       unitsMap: OVERVIEW_METRIC_UNITS,
       groupKey: 'products',
-      label: (item) => item.label || '-',
-      tooltipTitle: (item) => item.label || 'Month',
+      label: (item) => String(item.label || '-').slice(0, 3),
+      tooltipTitle: (item) => `${String(item.label || 'Month').slice(0, 3)} ${year}`,
       includeEmptyItems: true,
       sortItems: false,
       showLegend: false,
-      padding: { top: 22, right: 20, bottom: 44, left: 64 },
+      tickSteps: 2,
+      padding: { top: 8, right: 4, bottom: 28 },
+      minAxis: productIsRp ? 58 : 34,
+      valueText: (value) => overviewTipValue(state.overview.productMetric, value),
+      tooltipTotal: false,
+      tooltipOrder: 'series',
       limit: 12
     }), 'No monthly product sales yet');
-    drawChartSafely(overviewRefs.syrupVolumeCanvas, () => drawPieChart(overviewRefs.syrupVolumeCanvas, syrupVolumeRows, {
-      metric: state.overview.productMetric,
-      unitsMap: OVERVIEW_METRIC_UNITS,
-      limit: 4,
-      emptyMessage: 'No syrup volume sales yet',
-      colorForIndex: getOverviewFlavorColor
-    }), 'No syrup volume sales yet');
-    drawChartSafely(overviewRefs.dropsVolumeCanvas, () => drawPieChart(overviewRefs.dropsVolumeCanvas, dropsVolumeRows, {
-      metric: state.overview.productMetric,
-      unitsMap: OVERVIEW_METRIC_UNITS,
-      limit: 3,
-      emptyMessage: 'No drops volume sales yet',
-      colorForIndex: getOverviewFlavorColor
-    }), 'No drops volume sales yet');
-    const accountSeries = accountSeriesFromMonthlyRows(monthlyAccountRows, accounts);
-    drawChartSafely(overviewRefs.accountStackCanvas, () => drawStackedBarChart(overviewRefs.accountStackCanvas, monthlyAccountRows, {
+    // Volume mix: one donut per product, its legend beside it (share of units, or revenue in Rp).
+    [
+      { key: 'volume-syrup', canvas: overviewRefs.syrupVolumeCanvas, rows: syrupVolumeRows, limit: 4, emptyMessage: 'No syrup size sales yet' },
+      { key: 'volume-drops', canvas: overviewRefs.dropsVolumeCanvas, rows: dropsVolumeRows, limit: 3, emptyMessage: 'No drops size sales yet' }
+    ].forEach(({ key, canvas, rows, limit, emptyMessage }) => {
+      const ranked = groupOverviewShareRows(rankOverviewLegendItems(rows, (item) => Number(item?.[state.overview.productMetric] || 0)));
+      const display = overviewShareDisplay(ranked, state.overview.productMetric);
+      renderOverviewExpandableLegend(key, ranked, { metric: state.overview.productMetric, collapse: false, display, colorForIndex: overviewShareColor });
+      drawChartSafely(canvas, () => drawPieChart(canvas, ranked, {
+        metric: state.overview.productMetric,
+        unitsMap: OVERVIEW_METRIC_UNITS,
+        limit: Math.max(limit, ranked.length),
+        emptyMessage,
+        colorForIndex: overviewShareColor,
+        display: (item) => display(item),
+        showLegend: false
+      }), emptyMessage);
+    });
+    const { series: accountSeries, rows: groupedAccountRows } = groupOverviewAccountRows(monthlyAccountRows, accounts);
+    renderOverviewChartLegend(overviewRefs.accountLegend, accountSeries.map((item) => ({ label: item.label, color: item.color })));
+    drawChartSafely(overviewRefs.accountStackCanvas, () => drawStackedBarChart(overviewRefs.accountStackCanvas, filterElapsedMonthlyRows(groupedAccountRows.map((row, index) => ({ ...row, key: `${state.overview.year}-${String(index + 1).padStart(2, '0')}` }))), {
       series: accountSeries,
       metric: 'item_count',
       unitsMap: OVERVIEW_METRIC_UNITS,
       groupKey: 'accounts',
-      label: (item) => item.label || '-',
-      tooltipTitle: (item) => item.label || 'Month',
+      label: (item) => String(item.label || '-').slice(0, 3),
+      tooltipTitle: (item) => `${String(item.label || 'Month').slice(0, 3)} ${year}`,
       includeEmptyItems: true,
       sortItems: false,
+      showLegend: false,
+      tickSteps: 2,
+      padding: { top: 8, right: 4, bottom: 28 },
+      minAxis: 34,
+      valueText: (value) => formatRegionalInteger(value),
+      tooltipTotal: false,
+      tooltipOrder: 'series',
       limit: 12
     }), 'No monthly account unit data yet');
-    const flavorValue = (item) => Number(item?.[state.overview.flavorMetric] || 0);
-    const rankedSyrupFlavorRows = rankOverviewLegendItems(syrupFlavorRows, flavorValue);
-    const rankedDropsFlavorRows = rankOverviewLegendItems(dropsFlavorRows, flavorValue);
-    const rankedBuburFlavorRows = rankOverviewLegendItems(buburFlavorRows, flavorValue);
     [
-      ['syrup', rankedSyrupFlavorRows],
-      ['drops', rankedDropsFlavorRows],
-      ['bubur', rankedBuburFlavorRows]
-    ].forEach(([key, rows]) => renderOverviewExpandableLegend(key, rows, {
-      metric: state.overview.flavorMetric,
-      colorForIndex: getOverviewFlavorColor
-    }));
-    drawChartSafely(overviewRefs.syrupFlavorCanvas, () => drawPieChart(overviewRefs.syrupFlavorCanvas, rankedSyrupFlavorRows, {
-      metric: state.overview.flavorMetric,
-      unitsMap: OVERVIEW_METRIC_UNITS,
-      limit: Math.max(1, rankedSyrupFlavorRows.length),
-      emptyMessage: 'No syrup flavor sales yet',
-      colorForIndex: getOverviewFlavorColor,
-      showLegend: false
-    }));
-    drawChartSafely(overviewRefs.dropsFlavorCanvas, () => drawPieChart(overviewRefs.dropsFlavorCanvas, rankedDropsFlavorRows, {
-      metric: state.overview.flavorMetric,
-      unitsMap: OVERVIEW_METRIC_UNITS,
-      limit: Math.max(1, rankedDropsFlavorRows.length),
-      emptyMessage: 'No drops flavor sales yet',
-      colorForIndex: getOverviewFlavorColor,
-      showLegend: false
-    }));
-    drawChartSafely(overviewRefs.buburFlavorCanvas, () => drawPieChart(overviewRefs.buburFlavorCanvas, rankedBuburFlavorRows, {
-      metric: state.overview.flavorMetric,
-      unitsMap: OVERVIEW_METRIC_UNITS,
-      limit: Math.max(1, rankedBuburFlavorRows.length),
-      emptyMessage: 'No Bubur flavor sales yet',
-      colorForIndex: getOverviewFlavorColor,
-      showLegend: false
-    }));
+      ['syrup', syrupFlavorRows, overviewRefs.syrupFlavorCanvas, 'No syrup flavour sales yet'],
+      ['drops', dropsFlavorRows, overviewRefs.dropsFlavorCanvas, 'No drops flavour sales yet'],
+      ['bubur', buburFlavorRows, overviewRefs.buburFlavorCanvas, 'No Bubur flavour sales yet']
+    ].forEach(([key, rows, canvas, emptyMessage]) => {
+      const flavorMetric = overviewFlavorMetric(key);
+      const flavorValue = (item) => Number(item?.[flavorMetric] || 0);
+      const ranked = groupOverviewShareRows(rankOverviewLegendItems(rows, flavorValue).filter((row) => flavorValue(row) > 0));
+      const display = overviewShareDisplay(ranked, flavorMetric);
+      renderOverviewExpandableLegend(key, ranked, { metric: flavorMetric, collapse: false, display, colorForIndex: overviewShareColor });
+      drawChartSafely(canvas, () => drawPieChart(canvas, ranked, {
+        metric: flavorMetric,
+        unitsMap: OVERVIEW_METRIC_UNITS,
+        limit: Math.max(1, ranked.length),
+        emptyMessage,
+        colorForIndex: overviewShareColor,
+        display: (item) => display(item),
+        showLegend: false
+      }), emptyMessage);
+    });
     if (state.activeView === 'overview') {
       ensureOverviewLocationHeatmap();
     }
@@ -7437,6 +9023,9 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     }));
   };
 
+  // Customers, as on the board: the identified total in the caption, then one row per order band
+  // with its share and a thin bar (the first band in ink, the rest in grey). Each row opens
+  // Customer Profiles. The counts behind each share are kept in the row's tooltip.
   const renderCustomerLifecycle = (data) => {
     if (!overviewRefs.customerLifecycleChart) return;
     const rows = customerLifecycleRows(data);
@@ -7444,25 +9033,27 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     const totalCustomers = Math.max(0, Number(summary.customers || rows.reduce((sum, row) => sum + Number(row.customers || 0), 0)));
     const totalOrders = Math.max(0, Number(summary.profiled_orders || rows.reduce((sum, row) => sum + Number(row.orders || 0), 0)));
     if (overviewRefs.customerLifecycleTotal) {
-      overviewRefs.customerLifecycleTotal.textContent = formatRegionalNumber(totalCustomers);
+      overviewRefs.customerLifecycleTotal.textContent = formatRegionalInteger(totalCustomers);
     }
+    const href = overviewRefs.customerLifecycle?.dataset.customerProfilesHref || '../customer-profiles/';
     overviewRefs.customerLifecycleChart.innerHTML = rows.length
-      ? rows.map((row) => {
+      ? rows.map((row, index) => {
         const customers = Math.max(0, Number(row.customers || 0));
         const orders = Math.max(0, Number(row.orders || 0));
         const share = Number.isFinite(Number(row.customer_share))
           ? Math.max(0, Math.min(100, Number(row.customer_share)))
           : (totalCustomers > 0 ? customers / totalCustomers * 100 : 0);
-        const shareLabel = `${share.toLocaleString('id-ID', { maximumFractionDigits: 1 })}%`;
-        return `<div class="admin-customer-lifecycle-row is-${escapeHtml(row.key || '')}">
-          <div class="admin-customer-lifecycle-label"><strong>${escapeHtml(row.label || toTitleCase(row.key))}</strong><span>${escapeHtml(row.order_band || '')}</span></div>
-          <div class="admin-customer-lifecycle-track" aria-hidden="true"><i style="--lifecycle-share:${share.toFixed(1)}%"></i></div>
-          <div class="admin-customer-lifecycle-value"><strong>${escapeHtml(formatRegionalNumber(customers))}</strong><span>${escapeHtml(shareLabel)} · ${escapeHtml(formatRegionalNumber(orders))} orders</span></div>
-        </div>`;
+        const shareLabel = formatPercentValue(share);
+        const title = `${row.label || toTitleCase(row.key)}: ${formatRegionalInteger(customers)} customers${orders ? ` · ${formatRegionalInteger(orders)} orders` : ''}`;
+        return `<a class="admin-customer-lifecycle-row is-${escapeHtml(row.key || '')}${index === 0 ? ' is-lead' : ''}" href="${escapeHtml(href)}" title="${escapeHtml(title)}">
+          <span class="admin-customer-lifecycle-label"><strong>${escapeHtml(row.label || toTitleCase(row.key))}</strong>${row.order_band ? `<span>· ${escapeHtml(row.order_band)}</span>` : ''}</span>
+          <em class="admin-customer-lifecycle-value">${escapeHtml(shareLabel)}</em>
+          <span class="admin-customer-lifecycle-track" aria-hidden="true"><i style="--lifecycle-share:${share.toFixed(1)}%"></i></span>
+        </a>`;
       }).join('')
       : '<p class="admin-empty">No profiled customer orders yet.</p>';
     if (overviewRefs.customerLifecycleStatus) {
-      overviewRefs.customerLifecycleStatus.textContent = `${formatRegionalNumber(totalOrders)} distinct orders across ${formatRegionalNumber(totalCustomers)} customers · item rows are collapsed first`;
+      overviewRefs.customerLifecycleStatus.textContent = `${formatRegionalInteger(totalOrders)} distinct orders across ${formatRegionalInteger(totalCustomers)} customers · item rows are collapsed first`;
     }
     renderRepeatOrderTrend(data);
   };
@@ -7479,7 +9070,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     if (!match) return monthKey || '-';
     return cachedDateFormat('en-US', {
       month: 'short',
-      ...(includeYear ? { year: '2-digit' } : {}),
+      ...(includeYear ? { year: 'numeric' } : {}),
       timeZone: 'UTC'
     }).format(new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, 1)));
   };
@@ -7501,71 +9092,59 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
       const repeatOrders = Math.max(0, Number(item?.repeat_customer_orders || 0));
       rows.push({
         month,
-        label: repeatOrderMonthLabel(month, month.endsWith('-01') || month === startMonth),
+        label: repeatOrderMonthLabel(month, true),
         repeat_order_share: orders > 0 ? Number(item?.repeat_order_share || 0) : null,
         orders,
-        repeat_customer_orders: repeatOrders,
-        tooltipTitle: `${repeatOrderMonthLabel(month, true)} repeat customer orders`,
-        tooltipLinesHtml: orders > 0
-          ? `<div class="admin-chart-tooltip-row is-primary"><span>Repeat share</span><strong>${escapeHtml(formatFullMetricValue('repeat_order_share', item?.repeat_order_share || 0, REPEAT_ORDER_METRIC_UNITS))}</strong></div><div class="admin-chart-tooltip-row"><span>Repeat orders</span><strong>${escapeHtml(formatRegionalNumber(repeatOrders))} of ${escapeHtml(formatRegionalNumber(orders))}</strong></div>`
-          : '<div class="admin-chart-tooltip-row"><span>No identified marketplace orders</span></div>'
+        repeat_customer_orders: repeatOrders
       });
       if (month === currentMonth) break;
     }
     return rows;
   };
 
+  // Repeat orders, as on the board: the latest month with identified marketplace orders as the
+  // headline, its change against the month before, and a bar per month (the headline month in
+  // ink). A month with no identified orders yet (early in the month) is left out instead of
+  // showing a dash.
   const renderRepeatOrderTrend = (data) => {
     if (!overviewRefs.repeatOrderCanvas) return;
-    const rows = repeatOrderChartRows(data);
+    const rows = repeatOrderChartRows(data).filter((row) => row.orders > 0);
+    const current = rows[rows.length - 1] || null;
+    const previous = rows.length > 1 && rows[rows.length - 2].month === repeatOrderMonthOffset(current.month, -1) ? rows[rows.length - 2] : null;
     const currentMonth = getMonthKeyForTimezone(new Date(), state.timezone);
-    const previousMonth = repeatOrderMonthOffset(currentMonth, -1);
-    const current = rows.find((row) => row.month === currentMonth);
-    const previous = rows.find((row) => row.month === previousMonth);
-    const hasCurrent = Number(current?.orders || 0) > 0;
-    const hasPrevious = Number(previous?.orders || 0) > 0;
 
     if (overviewRefs.repeatOrderCurrent) {
-      overviewRefs.repeatOrderCurrent.textContent = hasCurrent
-        ? formatFullMetricValue('repeat_order_share', current.repeat_order_share, REPEAT_ORDER_METRIC_UNITS)
-        : '—';
+      overviewRefs.repeatOrderCurrent.textContent = current ? formatPercentValue(current.repeat_order_share) : '—';
+      overviewRefs.repeatOrderCurrent.title = current ? `${repeatOrderMonthLabel(current.month, true)}${current.month === currentMonth ? ', month to date' : ''}: ${formatRegionalInteger(current.repeat_customer_orders)} of ${formatRegionalInteger(current.orders)} identified marketplace orders this month are repeat` : '';
     }
     if (overviewRefs.repeatOrderDelta) {
       overviewRefs.repeatOrderDelta.classList.remove('is-up', 'is-down', 'is-flat');
-      if (hasCurrent && hasPrevious) {
+      if (current && previous) {
         const delta = Number(current.repeat_order_share || 0) - Number(previous.repeat_order_share || 0);
-        const direction = delta > 0.05 ? 'is-up' : delta < -0.05 ? 'is-down' : 'is-flat';
-        const arrow = delta > 0.05 ? '↑' : delta < -0.05 ? '↓' : '→';
-        overviewRefs.repeatOrderDelta.classList.add(direction);
-        overviewRefs.repeatOrderDelta.textContent = `${arrow} ${Math.abs(delta).toLocaleString('id-ID', { maximumFractionDigits: 1 })} pts vs ${repeatOrderMonthLabel(previousMonth)}`;
+        overviewRefs.repeatOrderDelta.classList.add(delta > 0.05 ? 'is-up' : delta < -0.05 ? 'is-down' : 'is-flat');
+        overviewRefs.repeatOrderDelta.textContent = `${delta >= 0 ? '+' : '−'}${Math.abs(delta).toFixed(1)} pts`;
+        overviewRefs.repeatOrderDelta.title = `${repeatOrderMonthLabel(current.month, true)} against ${repeatOrderMonthLabel(previous.month, true)}`;
       } else {
-        overviewRefs.repeatOrderDelta.textContent = hasCurrent ? `No ${repeatOrderMonthLabel(previousMonth)} comparison` : `${repeatOrderMonthLabel(currentMonth, true)} has no identified marketplace orders`;
+        overviewRefs.repeatOrderDelta.textContent = '';
+        overviewRefs.repeatOrderDelta.title = '';
       }
     }
-    if (overviewRefs.repeatOrderStatus) {
-      overviewRefs.repeatOrderStatus.textContent = hasCurrent
-        ? `${formatRegionalNumber(current.repeat_customer_orders)} of ${formatRegionalNumber(current.orders)} identified marketplace orders this month are repeat · MTD`
-        : 'Percentage uses identified Shopee, TikTok, and Tokopedia orders; other channels and unattributed orders are excluded';
-    }
 
+    const chart = overviewRefs.repeatOrderCanvas;
     if (!rows.length) {
-      drawChartMessage(overviewRefs.repeatOrderCanvas, 'No identified customer orders yet.');
+      chart.innerHTML = '<p class="admin-empty">No identified customer orders yet.</p>';
+      chart.setAttribute('aria-label', 'Repeat share by month: no identified customer orders yet');
       return;
     }
-
-    drawChartSafely(overviewRefs.repeatOrderCanvas, () => drawLineChart(
-      overviewRefs.repeatOrderCanvas,
-      rows,
-      'repeat_order_share',
-      REPEAT_ORDER_METRIC_UNITS,
-      {
-        maxValue: 100,
-        padding: { top: 14, right: 16, bottom: 38, left: 62 },
-        maxLabels: 6,
-        labelFont: '400 10.5px "Geist", Inter, system-ui, sans-serif',
-        lineColor: '#8b5cf6'
-      }
-    ), 'No repeat-order history yet');
+    const shares = rows.map((row) => Number(row.repeat_order_share || 0));
+    const low = Math.max(0, Math.floor(Math.min(...shares) / 5) * 5 - 5);
+    const high = Math.max(low + 10, Math.ceil(Math.max(...shares) / 5) * 5);
+    chart.setAttribute('aria-label', `Repeat share by month, ${repeatOrderMonthLabel(rows[0].month)} to ${repeatOrderMonthLabel(current.month)}`);
+    chart.innerHTML = rows.map((row, index) => {
+      const share = Number(row.repeat_order_share || 0);
+      const height = Math.max(6, (share - low) / (high - low) * 100);
+      return `<span class="admin-repeat-orders-bar${index === rows.length - 1 ? ' is-current' : ''}" style="--bar:${height.toFixed(0)}%" title="${escapeHtml(`${row.label}: ${formatPercentValue(share)} · ${formatRegionalInteger(row.repeat_customer_orders)} of ${formatRegionalInteger(row.orders)} orders`)}"></span>`;
+    }).join('');
   };
 
   const renderCustomerLifecycleError = (error) => {
@@ -7575,10 +9154,9 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     if (overviewRefs.customerLifecycleStatus) {
       overviewRefs.customerLifecycleStatus.textContent = 'Open Customer Profiles for the full customer directory';
     }
-    if (overviewRefs.repeatOrderCanvas) drawChartMessage(overviewRefs.repeatOrderCanvas, 'Repeat-order history is unavailable.');
+    if (overviewRefs.repeatOrderCanvas) overviewRefs.repeatOrderCanvas.innerHTML = '<p class="admin-empty">Repeat-order history is unavailable.</p>';
     if (overviewRefs.repeatOrderCurrent) overviewRefs.repeatOrderCurrent.textContent = '—';
-    if (overviewRefs.repeatOrderDelta) overviewRefs.repeatOrderDelta.textContent = 'Unable to compare months';
-    if (overviewRefs.repeatOrderStatus) overviewRefs.repeatOrderStatus.textContent = error?.message || 'Customer order history is unavailable';
+    if (overviewRefs.repeatOrderDelta) overviewRefs.repeatOrderDelta.textContent = '';
   };
 
   const platformLabel = (value) => toTitleCase(String(value || 'unknown').replace(/[-_]/g, ' '));
@@ -7694,12 +9272,13 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
       const dateKey = date.toISOString().slice(0, 10);
       return {
         date: dateKey,
-        label: date.toLocaleDateString('en-US', {
+        // "Thu 17 Dec", as on the Daily board
+        label: date.toLocaleDateString('en-GB', {
           weekday: 'short',
+          day: 'numeric',
           month: 'short',
-          day: '2-digit',
           timeZone: 'UTC'
-        }),
+        }).replace(',', ''),
         qty: 0,
         revenue: 0,
         orders: 0,
@@ -7969,7 +9548,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     const platforms = new Map();
     (Array.isArray(dailyData?.accounts) ? dailyData.accounts : []).forEach((account) => {
       const key = String(account?.key || '').split(':')[0].trim();
-      const label = String(account?.platform || '').trim();
+      const label = String(account?.platform || '').trim().replace(/^whatsapp$/i, 'WhatsApp').replace(/^tiktok$/i, 'TikTok');
       if (!key || !label || key === 'unknown' || platforms.has(key)) return;
       platforms.set(key, { key, label });
     });
@@ -7983,6 +9562,8 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
       dailyRefs.platformOptions.querySelectorAll('input[name="platforms[]"]:checked')
     ).map((input) => input.value));
     const platforms = dailyPlatformOptionsFromData(dailyData);
+    // Daily board: the first channel starts picked; later renders keep whatever was ticked.
+    if (!dailyRefs.platformOptions.querySelector('input[name="platforms[]"]') && platforms.length) selected.add(platforms[0].key);
     if (!platforms.length) {
       dailyRefs.platformOptions.innerHTML = '<p class="admin-empty">No existing platforms are available for this month.</p>';
       if (dailyRefs.platformAdd instanceof HTMLButtonElement) dailyRefs.platformAdd.disabled = true;
@@ -8000,8 +9581,10 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
   const renderDailyPlatformList = () => {
     if (!dailyRefs.platformList) return;
     const custom = state.daily.customPlatforms;
+    // The board shows no empty list; added columns appear here with Edit and Remove.
+    dailyRefs.platformList.hidden = !custom.length;
     if (!custom.length) {
-      dailyRefs.platformList.innerHTML = '<p class="admin-empty">No manual account columns.</p>';
+      dailyRefs.platformList.innerHTML = '';
       return;
     }
     dailyRefs.platformList.innerHTML = custom.map((name) => {
@@ -8065,10 +9648,40 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
         qty: future ? 0 : Number(day.qty || 0),
         orders: future ? 0 : Number(day.orders || 0),
         future,
-        tooltipTitle: `${day.label} ${day.date}`,
+        tooltipTitle: `${day.label}${day.date === today ? ' · still counting' : ''}`,
         tooltipLinesHtml: dailyTrendTooltipLines(day)
       };
     });
+  };
+
+  // The month before the one shown: its daily average stands behind every bar in grey, and the
+  // average-per-day card compares against it. One small summary request, kept per month.
+  const dailyPreviousMonthKey = (monthKey) => {
+    const range = parseDailyMonth(monthKey);
+    const date = new Date(Date.UTC(range.year, range.month - 2, 1));
+    return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
+  };
+  const dailyMonthName = (monthKey) => {
+    const range = parseDailyMonth(monthKey);
+    return OVERVIEW_MONTH_NAMES[range.month - 1] || monthKey;
+  };
+  const dailyPreviousAverages = (monthKey) => {
+    const previousKey = dailyPreviousMonthKey(monthKey);
+    const cache = state.daily.previousMonths || (state.daily.previousMonths = {});
+    const entry = cache[previousKey];
+    if (entry?.data) return entry.data;
+    if (!entry) {
+      cache[previousKey] = { loading: true };
+      requestDailySummary(previousKey)
+        .then((summary) => {
+          const data = aggregateDailySummaryData(summary, previousKey);
+          const dayCount = Math.max(1, (data.days || []).length);
+          cache[previousKey] = { data: { month: previousKey, revenue: Number(data.totals.revenue || 0) / dayCount, qty: Number(data.totals.qty || 0) / dayCount, orders: Number(data.totals.orders || data.distinctOrders || 0) / dayCount } };
+          if (state.activeView === 'daily' && state.daily.data && dailyPreviousMonthKey(state.daily.data.month) === previousKey) renderDailyTrend(state.daily.data);
+        })
+        .catch(() => { cache[previousKey] = { failed: true }; });
+    }
+    return null;
   };
 
   const renderDailyKpis = (dailyData) => {
@@ -8076,15 +9689,29 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     const todayRow = (dailyData.days || []).find((day) => day.date === today);
     const todayNode = document.querySelector('[data-ed-daily-today]');
     const todayMeta = document.querySelector('[data-ed-daily-today-meta]');
-    if (todayNode) todayNode.textContent = todayRow ? formatCellCurrency(todayRow.revenue || 0) : '—';
+    if (todayNode) todayNode.textContent = todayRow ? formatKpiCurrency(todayRow.revenue || 0) : '—';
     if (todayMeta) todayMeta.textContent = todayRow ? `${formatRegionalInteger(todayRow.qty || 0)} items so far` : 'Not in this month';
     const elapsed = (dailyData.days || []).filter((day) => day.date <= today).length;
     const monthMeta = document.querySelector('[data-ed-daily-month-meta]');
     if (monthMeta) monthMeta.textContent = `${formatRegionalInteger(elapsed)} of ${formatRegionalInteger((dailyData.days || []).length)} days`;
+    const previous = dailyPreviousAverages(dailyData.month);
     const averageMeta = document.querySelector('[data-ed-daily-average-meta]');
-    if (averageMeta) averageMeta.textContent = `Over ${formatRegionalInteger(dailyData.averageDayCount || elapsed)} calendar days`;
-    if (dailyRefs.summaryRevenue) dailyRefs.summaryRevenue.textContent = formatCellCurrency(dailyData.totals.revenue || 0);
-    if (dailyRefs.summaryAverage) dailyRefs.summaryAverage.textContent = formatCellCurrency(dailyData.totals.avgRevenue || 0);
+    const averageTone = document.querySelector('[data-ed-daily-average-tone]');
+    const average = Number(dailyData.totals.avgRevenue || 0);
+    if (previous && previous.revenue > 0 && average > 0) {
+      const change = (average / previous.revenue - 1) * 100;
+      if (averageTone) { averageTone.textContent = `${change >= 0 ? '+' : '−'}${Math.abs(change).toFixed(1)}%`; averageTone.dataset.tone = change >= 0 ? 'up' : 'down'; }
+      if (averageMeta) averageMeta.textContent = `vs ${dailyMonthName(previous.month)}`;
+    } else {
+      if (averageTone) averageTone.textContent = '';
+      if (averageMeta) averageMeta.textContent = `Over ${formatRegionalInteger(dailyData.averageDayCount || elapsed)} calendar days`;
+    }
+    const itemsMeta = document.querySelector('[data-ed-daily-items-meta]');
+    const accountCount = (dailyData.accounts || []).length;
+    if (itemsMeta) itemsMeta.textContent = `Across ${formatRegionalInteger(accountCount)} account${accountCount === 1 ? '' : 's'}`;
+    if (dailyRefs.summaryRevenue) dailyRefs.summaryRevenue.textContent = formatKpiCurrency(dailyData.totals.revenue || 0);
+    if (dailyRefs.summaryAverage) dailyRefs.summaryAverage.textContent = formatKpiCurrency(average);
+    setEdLivePill(document.querySelector('[data-daily-live]'), state.daily.loading ? 'refreshing' : 'live', state.daily.loadedAt || Date.now());
   };
 
   const renderDailyTrend = (dailyData) => {
@@ -8093,28 +9720,46 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     dailyRefs.metricButtons.forEach((button) => {
       button.classList.toggle('is-active', button.dataset.dailyMetric === metric);
     });
+    const isCurrentMonth = dailyData.month === getMonthKeyForTimezone(new Date(), state.timezone);
+    const previous = dailyPreviousAverages(dailyData.month);
+    const previousName = dailyMonthName(dailyPreviousMonthKey(dailyData.month));
     if (dailyRefs.trendTitle) dailyRefs.trendTitle.textContent = DAILY_METRIC_LABELS[metric];
     if (dailyRefs.trendMeta) {
-      const topDay = dailyData.totals.topDay;
-      const topText = topDay && Number(topDay.revenue || topDay.qty || topDay.orders || 0) > 0
-        ? `best day ${formatDashboardTime(new Date(`${topDay.date}T12:00:00Z`), 'UTC', { day: 'numeric', month: 'short' })}, ${formatCellCurrency(topDay.revenue || 0)}`
-        : 'no selling day yet';
-      dailyRefs.trendMeta.textContent = `${dailyData.label} · ${formatRegionalInteger(dailyData.totals.activeDayCount)} active days · ${topText}`;
+      dailyRefs.trendMeta.textContent = [dailyData.label, isCurrentMonth ? 'today still counting' : '', `grey is ${previousName}’s daily average`].filter(Boolean).join(' · ');
     }
-    if (dailyRefs.summaryRevenue) dailyRefs.summaryRevenue.textContent = formatCurrency(dailyData.totals.revenue || 0);
+    // Board legend: this month in ink, last month's daily average in grey.
+    const legend = document.querySelector('[data-daily-trend-legend]');
+    if (legend) legend.innerHTML = `<span><i class="is-box" style="background:var(--ed-ink)"></i>${escapeHtml(dailyMonthName(dailyData.month))}</span>${previous ? `<span><i class="is-box" style="background:var(--ed-ghost)"></i>${escapeHtml(previousName)} average</span>` : ''}`;
+    if (dailyRefs.summaryRevenue) dailyRefs.summaryRevenue.textContent = formatKpiCurrency(dailyData.totals.revenue || 0);
     if (dailyRefs.summaryQty) dailyRefs.summaryQty.textContent = formatRegionalInteger(dailyData.totals.qty || 0);
     if (dailyRefs.summaryOrders) dailyRefs.summaryOrders.textContent = formatRegionalInteger(dailyData.totals.orders || dailyData.distinctOrders || 0);
-    if (dailyRefs.summaryAverage) dailyRefs.summaryAverage.textContent = formatCurrency(dailyData.totals.avgRevenue || 0);
-    // One bar per day of the month; days still to come stay empty.
+    if (dailyRefs.summaryAverage) dailyRefs.summaryAverage.textContent = formatKpiCurrency(dailyData.totals.avgRevenue || 0);
+    // One bar per day of the month: days still to come stay empty, today is hollow while it counts,
+    // and last month's daily average stands behind every day.
     const trendRows = dailyTrendRows(dailyData);
+    const today = todayDate();
+    const todayIndex = dailyData.days.findIndex((day) => day.date === today);
+    const palette = getThemePalette();
+    const isRp = DAILY_METRIC_UNITS[metric] === 'idr';
+    const valueText = (value) => (isRp ? formatCurrency(value, { compact: true }) : formatRegionalNumber(Math.round(Number(value) * 10) / 10, { maximumFractionDigits: 1 }));
     drawChartSafely(dailyRefs.trendCanvas, () => drawBarChart(dailyRefs.trendCanvas, trendRows, {
       value: (row) => (row?.future ? 0 : Number(row?.[metric] || 0)),
+      ghostValue: previous ? () => Number(previous[metric] || 0) : null,
       label: (row) => String(Number(String(row?.date || row?.label || '').slice(-2)) || row?.label || ''),
+      color: () => palette.ink,
       metric,
       unitsMap: DAILY_METRIC_UNITS,
+      partialIndex: todayIndex >= 0 ? todayIndex : undefined,
+      gapRatio: 0.3,
+      labelEvery: 5,
+      padding: { top: 8, right: 4 },
+      minAxis: isRp ? 58 : 34,
       tooltipTitle: (row) => row?.tooltipTitle || row?.label || '',
-      tooltipValue: (row, value) => formatFullMetricValue(metric, value, DAILY_METRIC_UNITS),
-      labelFont: '400 10.5px "Geist Mono", ui-monospace, monospace',
+      tooltipLines: (row, value) => [
+        `<div class="admin-chart-tooltip-row"><span class="admin-chart-tooltip-dot" style="background:${palette.ink}"></span><span>${escapeHtml(dailyMonthName(dailyData.month))}</span><strong>${escapeHtml(row.future ? '—' : valueText(value))}</strong></div>`,
+        previous ? `<div class="admin-chart-tooltip-row"><span class="admin-chart-tooltip-dot" style="background:${palette.ghost}"></span><span>${escapeHtml(previousName)} average</span><strong>${escapeHtml(valueText(previous[metric] || 0))}</strong></div>` : '',
+        row.future ? '' : `<div class="admin-chart-tooltip-row"><span>${escapeHtml(metric === 'revenue' ? 'Items' : 'Revenue')}</span><strong>${escapeHtml(metric === 'revenue' ? formatRegionalInteger(row.qty) : formatCurrency(row.revenue, { compact: true }))}</strong></div>`
+      ].join(''),
       limit: 31
     }), 'No Daily trend yet');
     renderDailyKpis(dailyData);
@@ -8150,13 +9795,15 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     const platform = String(account.platform || '').replace(/_/g, ' ').trim();
     const brand = key.includes('zero') ? 'ZERO' : (key.includes('jenang') ? 'JG' : '');
     if (account.manual || account.custom) return { main: account.label || account.account || platform, sub: platform };
-    const main = brand ? `${brand} ${toTitleCase(platform)}` : (toTitleCase(platform) || account.label || '');
+    const platformName = toTitleCase(platform).replace(/\bWhatsapp\b/, 'WhatsApp').replace(/\bTiktok\b/, 'TikTok');
+    const main = brand ? `${brand} ${platformName}` : (platformName || account.label || '');
     const sub = !brand && account.account && String(account.account).toLowerCase() !== platform.toLowerCase() ? account.account : '';
     return { main, sub };
   };
+  // Sheet cells, as on the Daily board: the quantity, and under it the revenue to one decimal (Rp 255.4M).
   const dailyCellMarkup = (qty, revenue, future) => (future
     ? '<span class="daily-zero">–</span>'
-    : `<span class="daily-cell-qty${Number(qty || 0) > 0 ? '' : ' daily-zero'}">${formatDailyQty(Number(qty || 0))}</span><span class="daily-cell-rp">${Number(revenue || 0) > 0 ? escapeHtml(formatCellCurrency(revenue)) : ''}</span>`);
+    : `<span class="daily-cell-qty${Number(qty || 0) > 0 ? '' : ' daily-zero'}">${formatDailyQty(Number(qty || 0))}</span><span class="daily-cell-rp">${Number(revenue || 0) > 0 ? escapeHtml(formatKpiCurrency(revenue)) : ''}</span>`);
 
   const renderDailySheet = (dailyData) => {
     if (!dailyRefs.sheetHead || !dailyRefs.sheetBody || !dailyRefs.sheetFoot) return;
@@ -8188,25 +9835,30 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
       }).join('');
       return `
         <tr class="${isToday ? 'is-today' : ''}${future ? ' is-future' : ''}">
-          <th scope="row" class="daily-day-cell" data-date="${escapeHtml(day.date)}"${isToday ? ' aria-current="date"' : ''}><strong>${escapeHtml(day.label)}</strong>${isToday ? `<small>Today · ${untilLabel}</small>` : ''}</th>
+          <th scope="row" class="daily-day-cell" data-date="${escapeHtml(day.date)}"${isToday ? ' aria-current="date"' : ''}${future ? '' : ` tabindex="0" title="See the orders of ${escapeHtml(day.label)}"`}><strong>${escapeHtml(day.label)}</strong>${isToday ? `<small>Today · ${untilLabel}</small>` : ''}</th>
           ${cells}
           <td class="daily-number-cell daily-total-cell">${future ? '<span class="daily-zero">–</span>' : `<span class="daily-cell-qty">${formatDailyQty(Number(day.qty || 0))}</span>`}</td>
-          <td class="daily-number-cell daily-total-cell">${future ? '<span class="daily-zero">–</span>' : `<span class="daily-cell-total">${escapeHtml(formatCellCurrency(day.revenue || 0))}</span>`}</td>
+          <td class="daily-number-cell daily-total-cell">${future ? '<span class="daily-zero">–</span>' : `<span class="daily-cell-total">${escapeHtml(formatKpiCurrency(day.revenue || 0))}</span>`}</td>
         </tr>`;
     }).join('');
+    const footLine = document.querySelector('[data-daily-foot-line]');
+    if (footLine) {
+      const isCurrentMonth = dailyData.month === getMonthKeyForTimezone(new Date(), state.timezone);
+      footLine.textContent = `${isCurrentMonth ? 'Month to date' : dailyData.label} ${formatRegionalInteger(dailyData.totals.qty || 0)} items · ${formatKpiCurrency(dailyData.totals.revenue || 0)} · ${formatKpiCurrency(dailyData.totals.avgRevenue || 0)} per day`;
+    }
     // The month's total and the average per calendar day stay pinned under the days.
     dailyRefs.sheetFoot.innerHTML = `
       <tr class="daily-foot-total">
         <th scope="row" class="daily-day-cell"><strong>Total</strong><small>${escapeHtml(dailyData.label)}</small></th>
         ${accounts.map((account) => `<td class="daily-number-cell">${dailyCellMarkup(account.qty, account.revenue, false)}</td>`).join('')}
         <td class="daily-number-cell daily-total-cell"><span class="daily-cell-qty">${formatDailyQty(Number(dailyData.totals.qty || 0))}</span></td>
-        <td class="daily-number-cell daily-total-cell"><span class="daily-cell-total">${escapeHtml(formatCellCurrency(dailyData.totals.revenue || 0))}</span></td>
+        <td class="daily-number-cell daily-total-cell"><span class="daily-cell-total">${escapeHtml(formatKpiCurrency(dailyData.totals.revenue || 0))}</span></td>
       </tr>
       <tr class="daily-foot-average">
         <th scope="row" class="daily-day-cell"><strong>Average per day</strong><small>${formatRegionalInteger(dailyData.averageDayCount)} days</small></th>
-        ${accounts.map((account) => `<td class="daily-number-cell"><span class="daily-cell-qty">${formatDailyQty(Number(account.avgQty || 0), { average: true })}</span><span class="daily-cell-rp">${Number(account.avgRevenue || 0) > 0 ? escapeHtml(formatCellCurrency(account.avgRevenue)) : ''}</span></td>`).join('')}
+        ${accounts.map((account) => `<td class="daily-number-cell"><span class="daily-cell-qty">${formatDailyQty(Number(account.avgQty || 0), { average: true })}</span><span class="daily-cell-rp">${Number(account.avgRevenue || 0) > 0 ? escapeHtml(formatKpiCurrency(account.avgRevenue)) : ''}</span></td>`).join('')}
         <td class="daily-number-cell daily-total-cell"><span class="daily-cell-qty">${formatDailyQty(Number(dailyData.totals.avgQty || 0), { average: true })}</span></td>
-        <td class="daily-number-cell daily-total-cell"><span class="daily-cell-total">${escapeHtml(formatCellCurrency(dailyData.totals.avgRevenue || 0))}</span></td>
+        <td class="daily-number-cell daily-total-cell"><span class="daily-cell-total">${escapeHtml(formatKpiCurrency(dailyData.totals.avgRevenue || 0))}</span></td>
       </tr>`;
     if (dailyRefs.sheetScroll) {
       dailyRefs.sheetScroll.scrollTop = scrollTop;
@@ -8218,6 +9870,8 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
   const renderDaily = (dailyData) => {
     state.daily.data = dailyData;
     if (dailyRefs.monthInput) dailyRefs.monthInput.value = dailyData.month;
+    const monthLabel = document.querySelector('[data-daily-month-label]');
+    if (monthLabel) monthLabel.textContent = dailyData.label;
     if (dailyRefs.status) {
       const orderCount = Number(dailyData.totals.orders || dailyData.distinctOrders || 0);
       const sourceRows = Number(dailyData.rowCount || dailyData.rows?.length || 0);
@@ -8506,7 +10160,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
       const companySelected = state.orders.filters.companies.some((item) => normalizeOrderFilterValue(item) === normalizeOrderFilterValue(company.name));
       const products = Array.isArray(company.products) ? company.products : [];
       return `
-        <details class="admin-orders-nested"${search ? ' open' : ''}>
+        <details class="admin-orders-nested" open>
           <summary>
             <button type="button" class="admin-orders-filter-row${companySelected ? ' is-selected' : ''}" data-add-order-filter="companies" data-filter-value="${escapeHtml(company.name || '')}">
               <span>${escapeHtml(company.name || 'Unnamed company')}</span>
@@ -8572,7 +10226,47 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     const filterCount = activeOrderFilterCount();
     const matchingCount = filteredOrderRows().length;
     if (ordersRefs.filterOpen) ordersRefs.filterOpen.classList.toggle('is-active', filterCount > 0);
-    if (ordersRefs.filterOpenLabel) ordersRefs.filterOpenLabel.textContent = filterCount ? `Filters (${formatRegionalInteger(filterCount)})` : 'Filters';
+    // The Orders board shows "Date ▾" and "Paid ▾" filter buttons; Product ▾ sits beside them in the same style.
+    {
+      const { startDate, endDate } = state.orders.filters;
+      const short = (value) => {
+        const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+        return match ? `${Number(match[3])} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(match[2]) - 1]}${match[1] !== String(new Date().getFullYear()) ? ` ${match[1]}` : ''}` : String(value || '');
+      };
+      const dateText = !startDate && !endDate ? 'All time'
+        : (startDate && startDate === endDate ? (startDate === todayDate() ? 'Today' : short(startDate))
+          : (startDate && endDate ? `${short(startDate)} – ${short(endDate)}` : (startDate ? `From ${short(startDate)}` : `Until ${short(endDate)}`)));
+      if (ordersRefs.dateRangeLabel) ordersRefs.dateRangeLabel.textContent = dateText;
+      ordersRefs.dateRangeButton?.classList.toggle('is-set', Boolean(startDate || endDate));
+      // Product ▾ names the one company, product or flavour chosen, or counts several.
+      const catalogPicks = [...state.orders.filters.companies, ...state.orders.filters.products, ...state.orders.filters.flavors];
+      if (ordersRefs.productLabel) ordersRefs.productLabel.textContent = !catalogPicks.length ? 'Any' : (catalogPicks.length === 1 ? catalogPicks[0] : `${formatRegionalInteger(catalogPicks.length)} chosen`);
+      ordersRefs.productFilter?.classList.toggle('is-set', catalogPicks.length > 0);
+      // PhoneOrders board chips: Today ▾ · All accounts ▾ · Any status ▾ · Paid · Unpaid.
+      if (ordersRefs.phone) {
+        const label = (key) => ordersRefs.phone.querySelector(`[data-orders-phone-label="${key}"]`);
+        const chip = (key) => ordersRefs.phone.querySelector(`[data-orders-phone-chip="${key}"]`);
+        if (label('date')) label('date').textContent = dateText;
+        chip('date')?.classList.toggle('is-on', Boolean(startDate || endDate));
+        const accounts = state.orders.filters.accounts || [];
+        const accountGroup = accounts.length ? orderChannelGroups().find((group) => group.keys.length === accounts.length && group.keys.every((key) => accounts.some((item) => normalizeOrderFilterValue(item) === normalizeOrderFilterValue(key)))) : null;
+        if (label('account')) label('account').textContent = accounts.length ? (accountGroup ? accountGroup.label : `${formatRegionalInteger(accounts.length)} accounts`) : 'All accounts';
+        chip('account')?.classList.toggle('is-on', accounts.length > 0);
+        const cancellation = normalizeOrderFilterValue(state.orders.filters.cancellations[0] || '');
+        if (label('status')) label('status').textContent = cancellation === 'canceled' ? 'Canceled' : (cancellation === 'active' ? 'Not canceled' : 'Any status');
+        chip('status')?.classList.toggle('is-on', Boolean(cancellation));
+        const payments = state.orders.filters.payments.map(normalizeOrderFilterValue);
+        ['paid', 'unpaid'].forEach((key) => {
+          const on = payments.length === 1 && payments[0] === key;
+          chip(key)?.setAttribute('aria-pressed', String(on));
+          chip(key)?.classList.toggle('is-on', on);
+        });
+      }
+    }
+    if (ordersRefs.paidSelect instanceof HTMLSelectElement) {
+      const payments = state.orders.filters.payments.map(normalizeOrderFilterValue);
+      ordersRefs.paidSelect.value = payments.length === 1 && ['paid', 'unpaid'].includes(payments[0]) ? payments[0] : '';
+    }
     if (ordersRefs.filterCount) {
       ordersRefs.filterCount.textContent = filterCount ? `${formatRegionalInteger(filterCount)} active filter${filterCount === 1 ? '' : 's'}` : 'No filters selected';
       ordersRefs.filterCount.classList.toggle('is-active', filterCount > 0);
@@ -8604,15 +10298,17 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
       const value = normalizeOrderFilterValue(button.getAttribute('data-toggle-order-cancellation'));
       const selected = state.orders.filters.cancellations.some((item) => normalizeOrderFilterValue(item) === value);
       button.classList.toggle('is-selected', selected);
+      // .is-active moves the board's sliding highlight to this tab.
+      button.classList.toggle('is-active', selected);
       button.setAttribute('aria-pressed', selected ? 'true' : 'false');
     });
     if (ordersRefs.exportButton) {
       const hasCustomRange = Boolean(state.orders.filters.startDate && state.orders.filters.endDate);
       ordersRefs.exportButton.disabled = state.orders.exporting || !hasCustomRange;
-      ordersRefs.exportButton.textContent = state.orders.exporting ? 'Exporting...' : 'Export CSV';
+      (ordersRefs.exportLabel || ordersRefs.exportButton).textContent = state.orders.exporting ? 'Exporting…' : 'Export CSV';
       ordersRefs.exportButton.title = hasCustomRange
         ? `Export ${state.orders.filters.startDate} to ${state.orders.filters.endDate}`
-        : 'Choose both a start and end date in Filters';
+        : 'Choose a date range first';
     }
     renderActiveOrderFilters();
     renderOrderPlatforms();
@@ -8650,7 +10346,10 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
   const orderBuyerPlace = (address) => {
     const parts = String(address || '').split(',').map((part) => part.trim()).filter(Boolean);
     const place = parts.filter((part) => /^(kota|kab|kabupaten)\b/i.test(part) || /\b(jawa|sumatera|sumatra|kalimantan|sulawesi|bali|papua|maluku|nusa|banten|jakarta|yogyakarta|aceh|riau|jambi|bengkulu|lampung|gorontalo)\b/i.test(part));
-    return place.slice(-2).join(', ');
+    // Marketplaces send "KOTA BEKASI, JAWA BARAT"; the board reads "Kota Bekasi, Jawa Barat".
+    return place.slice(-2).map((part) => (part === part.toUpperCase()
+      ? part.toLowerCase().replace(/(^|[\s.(/-])([a-z])/g, (_match, gap, letter) => gap + letter.toUpperCase()).replace(/\b(Dki|Di)\b/g, (word) => word.toUpperCase())
+      : part)).join(', ');
   };
   const formatOrderShortTime = (timestamp) => {
     const date = timestamp ? new Date(timestamp) : null;
@@ -8661,57 +10360,277 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
   };
 
   // Channel chips above the table: every channel in the loaded orders with its count; one tap filters to it.
-  const renderOrderChannelChips = () => {
-    const host = document.querySelector('[data-ed-order-channels]');
-    if (!host) return;
-    const counts = new Map();
-    const orderIds = new Map();
+  // The board's order: JG Shopee, ZERO Shopee, JG TikTok, ZERO TikTok, then Direct (WhatsApp, website,
+  // walk-in) as one chip, then Partners.
+  const ORDER_CHIP_RANK = ['JG Shopee', 'ZERO Shopee', 'JG TikTok', 'ZERO TikTok', 'JG Tokopedia', 'ZERO Tokopedia', 'Direct', 'Partner'];
+  const ORDER_DIRECT_CHANNELS = new Set(['WhatsApp', 'Website', 'Walk-in']);
+  const orderChannelGroups = () => {
+    const groups = new Map();
     state.orders.rows.forEach((row) => {
       const key = orderAccountFilterKey(row);
       if (!key) return;
-      if (!orderIds.has(key)) orderIds.set(key, new Set());
-      orderIds.get(key).add(String(row.order_id || ''));
-      if (!counts.has(key)) counts.set(key, orderChannelLabel(row));
+      const channel = orderChannelLabel(row);
+      const name = ORDER_DIRECT_CHANNELS.has(channel.label) ? 'Direct' : channel.label;
+      const group = groups.get(name) || { label: name === 'Partner' ? 'Partners' : name, rank: name, color: channel.color, keys: [], ids: new Set() };
+      if (!group.keys.includes(key)) group.keys.push(key);
+      group.ids.add(String(row.order_id || ''));
+      groups.set(name, group);
     });
-    const selected = new Set((state.orders.filters.accounts || []).map((value) => normalizeOrderFilterValue(value)));
-    const total = new Set(state.orders.rows.map((row) => String(row.order_id || ''))).size;
-    const chips = Array.from(counts.entries()).sort((left, right) => orderIds.get(right[0]).size - orderIds.get(left[0]).size);
-    host.innerHTML = `<button type="button" class="ed-channel-chip" data-ed-order-channel="" aria-pressed="${selected.size ? 'false' : 'true'}">All channels <b>${formatRegionalInteger(total)}</b></button>${chips.map(([key, channel]) => `<button type="button" class="ed-channel-chip" data-ed-order-channel="${escapeHtml(key)}" aria-pressed="${selected.has(normalizeOrderFilterValue(key)) ? 'true' : 'false'}"><i style="background:${channel.color}" aria-hidden="true"></i>${escapeHtml(channel.label)} <b>${formatRegionalInteger(orderIds.get(key).size)}</b></button>`).join('')}`;
+    const rank = (group) => { const index = ORDER_CHIP_RANK.indexOf(group.rank); return index < 0 ? ORDER_CHIP_RANK.length : index; };
+    return Array.from(groups.values()).sort((left, right) => rank(left) - rank(right) || right.ids.size - left.ids.size);
+  };
+  const renderOrderChannelChips = () => {
+    const host = document.querySelector('[data-ed-order-channels]');
+    if (!host) return;
+    const chipGroups = orderChannelGroups();
+    const selectedKeys = new Set((state.orders.filters.accounts || []).map((value) => normalizeOrderFilterValue(value)));
+    const allIds = new Set(state.orders.rows.map((row) => String(row.order_id || ''))).size;
+    const markup = `<button type="button" class="ed-channel-chip" data-ed-order-channel="" aria-pressed="${selectedKeys.size ? 'false' : 'true'}">All channels <b>${formatRegionalInteger(allIds)}</b></button>${chipGroups.map(({ label, color, keys, ids }) => {
+      const pressed = selectedKeys.size === keys.length && keys.every((key) => selectedKeys.has(normalizeOrderFilterValue(key)));
+      return `<button type="button" class="ed-channel-chip" data-ed-order-channel="${escapeHtml(keys.join('\u001f'))}" aria-pressed="${pressed ? 'true' : 'false'}"><i style="background:${color}" aria-hidden="true"></i>${escapeHtml(label)} <b>${formatRegionalInteger(ids.size)}</b></button>`;
+    }).join('')}`;
+    if (host.innerHTML !== markup) host.innerHTML = markup;
   };
   document.addEventListener('click', (event) => {
     const chip = event.target instanceof Element ? event.target.closest('[data-ed-order-channel]') : null;
     if (!chip) return;
     const key = chip.getAttribute('data-ed-order-channel') || '';
-    state.orders.filters.accounts = key ? [key] : [];
+    state.orders.filters.accounts = key ? key.split('\u001f').filter(Boolean) : [];
     resetOrderRenderWindow();
     syncOrderLoadedAll();
     syncOrderFilterControls();
     renderOrders();
     ensureEnoughOrderRows().catch(showOrderLoadError);
   });
+  ordersRefs.search?.addEventListener('input', () => {
+    state.orders.query = ordersRefs.search.value;
+    resetOrderRenderWindow();
+    renderOrders();
+  });
+  ordersRefs.paidSelect?.addEventListener('change', () => {
+    const value = ordersRefs.paidSelect.value;
+    state.orders.filters.payments = value ? [value] : [];
+    resetOrderRenderWindow();
+    syncOrderLoadedAll();
+    syncOrderFilterControls();
+    renderOrders();
+    ensureEnoughOrderRows().catch(showOrderLoadError);
+  });
+  const applyOrderFilterChange = () => {
+    resetOrderRenderWindow();
+    syncOrderLoadedAll();
+    syncOrderFilterControls();
+    renderOrders();
+    ensureEnoughOrderRows().catch(showOrderLoadError);
+  };
+  // Sortable headers (Table board).
+  ordersRefs.sortButtons.forEach((button) => button.addEventListener('click', () => {
+    const key = button.dataset.ordersSort || 'time';
+    const current = state.orders.sort || { key: 'time', dir: 1 };
+    state.orders.sort = { key, dir: current.key === key ? -current.dir : 1 };
+    state.orders.page = 0;
+    renderOrders();
+  }));
+  // Pager (Table board): the next page past the loaded lines loads the next order window first.
+  ordersRefs.pageButtons.forEach((button) => button.addEventListener('click', async () => {
+    const step = Number(button.dataset.ordersPage) || 0;
+    const before = state.orders.page || 0;
+    if (step > 0) {
+      const total = groupOrderLines(filteredOrderRows()).length;
+      if ((before + 1) * ORDER_PAGE_SIZE >= total && !state.orders.loadedAll) {
+        try { await loadNextOrderWindow(); } catch (error) { showOrderLoadError(error); return; }
+      }
+    }
+    state.orders.page = Math.max(0, before + step);
+    renderOrders();
+    const top = ordersRefs.scroll?.closest('.admin-panel')?.getBoundingClientRect().top;
+    if (Number.isFinite(top) && top < 0) ordersRefs.scroll.closest('.admin-panel').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }));
+  // Phone: "Load 20 more" shows the next cards, loading the next order window when they run out.
+  ordersRefs.phoneMore?.addEventListener('click', async () => {
+    const total = filteredOrderRows().length;
+    const limit = Math.max(ORDER_PHONE_BATCH, Number(state.orders.phoneLimit) || ORDER_PHONE_BATCH);
+    if (limit + ORDER_PHONE_BATCH > total && !state.orders.loadedAll) {
+      try { await loadNextOrderWindow(); } catch (error) { showOrderLoadError(error); return; }
+    }
+    state.orders.phoneLimit = limit + ORDER_PHONE_BATCH;
+    renderOrders();
+  });
+  // Product ▾: the SKU catalog (company, product, flavour) in a popover, styled like the Date picker.
+  const closeOrderProductPop = (focus = false) => {
+    if (!ordersRefs.productPop || ordersRefs.productPop.hidden) return;
+    ordersRefs.productPop.hidden = true;
+    ordersRefs.productFilter?.setAttribute('aria-expanded', 'false');
+    if (focus) ordersRefs.productFilter?.focus();
+  };
+  ordersRefs.productFilter?.addEventListener('click', () => {
+    if (!ordersRefs.productPop) return;
+    if (!ordersRefs.productPop.hidden) { closeOrderProductPop(); return; }
+    state.orders.skuTreeSignature = '';
+    renderSkuOrderTree();
+    if (!state.orders.catalog?.length) loadOrderCatalog().then(() => { state.orders.skuTreeSignature = ''; renderSkuOrderTree(); }).catch(() => {});
+    ordersRefs.productPop.hidden = false;
+    ordersRefs.productFilter.setAttribute('aria-expanded', 'true');
+    window.setTimeout(() => ordersRefs.catalogSearch?.focus({ preventScroll: true }), 0);
+  });
+  document.querySelector('[data-orders-product-done]')?.addEventListener('click', () => closeOrderProductPop(true));
+  document.querySelector('[data-orders-product-clear]')?.addEventListener('click', () => {
+    state.orders.filters.companies = [];
+    state.orders.filters.products = [];
+    state.orders.filters.flavors = [];
+    state.orders.skuTreeSignature = '';
+    renderSkuOrderTree();
+    applyOrderFilterChange();
+  });
+  document.addEventListener('pointerdown', (event) => {
+    if (!ordersRefs.productPop || ordersRefs.productPop.hidden) return;
+    if (event.target instanceof Element && event.target.closest('[data-orders-product-pop], [data-orders-product-filter]')) return;
+    closeOrderProductPop();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && ordersRefs.productPop && !ordersRefs.productPop.hidden) closeOrderProductPop(true);
+    if (event.key === 'Escape' && ordersRefs.phoneMenu && !ordersRefs.phoneMenu.hidden) closeOrderPhoneMenu(true);
+  });
+  // PhoneOrders board chips. Today ▾ opens the shared date picker; All accounts ▾ and Any status ▾ open a short list.
+  let orderPhoneMenuFor = '';
+  const closeOrderPhoneMenu = (focus = false) => {
+    if (!ordersRefs.phoneMenu || ordersRefs.phoneMenu.hidden) return;
+    ordersRefs.phoneMenu.hidden = true;
+    const chip = ordersRefs.phone?.querySelector(`[data-orders-phone-chip="${orderPhoneMenuFor}"]`);
+    chip?.setAttribute('aria-expanded', 'false');
+    if (focus) chip?.focus();
+    orderPhoneMenuFor = '';
+  };
+  const openOrderPhoneMenu = (kind) => {
+    if (!ordersRefs.phoneMenu) return;
+    const accounts = (state.orders.filters.accounts || []).map(normalizeOrderFilterValue);
+    const cancellation = normalizeOrderFilterValue(state.orders.filters.cancellations[0] || '');
+    const options = kind === 'account'
+      ? [{ value: '', label: 'All accounts', selected: !accounts.length }, ...orderChannelGroups().map((group) => ({
+        value: group.keys.join('\u001f'), label: group.label, color: group.color, count: group.ids.size,
+        selected: accounts.length === group.keys.length && group.keys.every((key) => accounts.includes(normalizeOrderFilterValue(key)))
+      }))]
+      : [{ value: '', label: 'Any status', selected: !cancellation }, { value: 'active', label: 'Not canceled', selected: cancellation === 'active' }, { value: 'canceled', label: 'Canceled', selected: cancellation === 'canceled' }];
+    orderPhoneMenuFor = kind;
+    ordersRefs.phoneMenu.setAttribute('aria-label', kind === 'account' ? 'Account' : 'Order status');
+    ordersRefs.phoneMenu.innerHTML = options.map((option) => `<button type="button" role="option" class="ed-ochip-option" aria-selected="${option.selected}" data-orders-phone-option="${escapeHtml(option.value)}">${option.color ? `<i style="background:${option.color}" aria-hidden="true"></i>` : ''}<span>${escapeHtml(option.label)}</span>${option.count !== undefined ? `<b>${formatRegionalInteger(option.count)}</b>` : ''}</button>`).join('');
+    ordersRefs.phoneMenu.hidden = false;
+    ordersRefs.phone?.querySelector(`[data-orders-phone-chip="${kind}"]`)?.setAttribute('aria-expanded', 'true');
+    ordersRefs.phoneMenu.querySelector('[aria-selected="true"]')?.focus();
+  };
+  ordersRefs.phone?.addEventListener('click', (event) => {
+    const option = event.target instanceof Element ? event.target.closest('[data-orders-phone-option]') : null;
+    if (option) {
+      const value = option.getAttribute('data-orders-phone-option') || '';
+      if (orderPhoneMenuFor === 'account') state.orders.filters.accounts = value ? value.split('\u001f').filter(Boolean) : [];
+      else state.orders.filters.cancellations = value ? [value] : [];
+      const repair = value === 'canceled';
+      closeOrderPhoneMenu(true);
+      resetOrderRenderWindow();
+      syncOrderLoadedAll();
+      syncOrderFilterControls();
+      renderOrders();
+      ensureEnoughOrderRows({ repair }).catch(showOrderLoadError);
+      return;
+    }
+    const chip = event.target instanceof Element ? event.target.closest('[data-orders-phone-chip]') : null;
+    if (!chip) return;
+    const kind = chip.getAttribute('data-orders-phone-chip');
+    if (kind === 'date') {
+      closeOrderPhoneMenu();
+      edDateRange.open({ anchor: chip, start: state.orders.filters.startDate, end: state.orders.filters.endDate, allowAll: true, onApply: applyOrdersDateRange });
+    } else if (kind === 'account' || kind === 'status') {
+      if (orderPhoneMenuFor === kind) closeOrderPhoneMenu(); else { closeOrderPhoneMenu(); openOrderPhoneMenu(kind); }
+    } else if (kind === 'paid' || kind === 'unpaid') {
+      closeOrderPhoneMenu();
+      const on = state.orders.filters.payments.length === 1 && normalizeOrderFilterValue(state.orders.filters.payments[0]) === kind;
+      state.orders.filters.payments = on ? [] : [kind];
+      applyOrderFilterChange();
+    }
+  });
+  document.addEventListener('pointerdown', (event) => {
+    if (!ordersRefs.phoneMenu || ordersRefs.phoneMenu.hidden) return;
+    if (event.target instanceof Element && event.target.closest('[data-orders-phone-menu], [data-orders-phone-chip]')) return;
+    closeOrderPhoneMenu();
+  });
 
 	  const renderOrders = (data = state.orders.data) => {
     if (data) state.orders.data = data;
     renderOrdersPaymentAudit();
-    const rows = filteredOrderRows();
-    const visibleRows = rows.slice(0, state.orders.renderLimit);
+    // The board's search box narrows the loaded order lines by order ID, product, buyer or address.
+    const query = String(state.orders.query || '').trim().toLowerCase();
+    const rows = query
+      ? filteredOrderRows().filter((row) => [row.order_id, row.product_name, row.sku, row.username, row.address, row.company]
+        .some((value) => String(value || '').toLowerCase().includes(query)))
+      : filteredOrderRows();
+    // Orders board: 12 lines a page with a pager; PhoneOrders board: cards in batches of 20.
+    const sortedRows = sortOrderRows(groupOrderLines(rows));
+    const phone = ordersOnPhone();
+    const pageCount = Math.max(1, Math.ceil(sortedRows.length / ORDER_PAGE_SIZE));
+    state.orders.page = Math.min(Math.max(0, Number(state.orders.page) || 0), pageCount - 1);
+    const phoneLimit = Math.max(ORDER_PHONE_BATCH, Number(state.orders.phoneLimit) || ORDER_PHONE_BATCH);
+    const visibleRows = phone
+      ? sortedRows.slice(0, phoneLimit)
+      : sortedRows.slice(state.orders.page * ORDER_PAGE_SIZE, (state.orders.page + 1) * ORDER_PAGE_SIZE);
+    const sort = state.orders.sort || { key: 'time', dir: 1 };
+    ordersRefs.sortButtons.forEach((button) => {
+      const active = button.dataset.ordersSort === sort.key;
+      button.classList.toggle('is-sorted', active);
+      button.classList.toggle('is-asc', active && sort.dir < 0);
+      button.closest('th')?.setAttribute('aria-sort', active ? (sort.dir > 0 ? 'descending' : 'ascending') : 'none');
+    });
+    if (ordersRefs.pageText) ordersRefs.pageText.textContent = `${formatRegionalInteger(state.orders.page + 1)} / ${formatRegionalInteger(pageCount)}${state.orders.loadedAll ? '' : '+'}`;
+    ordersRefs.pageButtons.forEach((button) => {
+      const step = Number(button.dataset.ordersPage);
+      button.disabled = state.orders.loading || (step < 0 ? state.orders.page === 0 : (state.orders.page >= pageCount - 1 && state.orders.loadedAll));
+    });
+    if (ordersRefs.pager) ordersRefs.pager.hidden = !sortedRows.length && state.orders.loadedAll;
+    if (ordersRefs.phoneMore) {
+      ordersRefs.phoneMore.hidden = !phone || (visibleRows.length >= sortedRows.length && state.orders.loadedAll);
+      ordersRefs.phoneMore.disabled = state.orders.loading;
+      ordersRefs.phoneMore.textContent = state.orders.loading ? 'Loading…' : `Load ${ORDER_PHONE_BATCH} more`;
+    }
+    if (ordersRefs.phoneSummary) {
+      const ids = new Set(sortedRows.map((row) => String(row.order_id || row._orderRowKey || '')));
+      const total = sortedRows.reduce((sum, row) => sum + orderNetRevenue(row), 0);
+      const { startDate, endDate } = state.orders.filters;
+      const scope = startDate && startDate === endDate && startDate === todayDate() ? ' today' : '';
+      ordersRefs.phoneSummary.textContent = state.orders.loading && !sortedRows.length
+        ? 'Loading orders'
+        : `${formatRegionalInteger(ids.size)}${state.orders.loadedAll ? '' : '+'} order${ids.size === 1 ? '' : 's'}${scope} · ${formatCurrency(total, { compact: true })}`;
+    }
+    if (ordersRefs.live) setEdLivePill(ordersRefs.live, state.orders.loading ? 'refreshing' : (state.orders.data?.cached ? 'cached' : 'live'), state.orders.loadedAt || null);
+    if (ordersRefs.search) ordersRefs.search.placeholder = phone ? 'Order, customer or SKU' : 'Order ID, product, buyer, address';
+    if (ordersRefs.cancellationCounts.length) {
+      const ids = { active: new Set(), canceled: new Set() };
+      state.orders.rows.forEach((row) => ids[orderCancellationStatus(row) === 'canceled' ? 'canceled' : 'active'].add(String(row.order_id || '')));
+      ordersRefs.cancellationCounts.forEach((element) => {
+        const key = element.getAttribute('data-orders-cancellation-count') === 'canceled' ? 'canceled' : 'active';
+        element.textContent = state.orders.rows.length ? formatRegionalInteger(ids[key].size) : '';
+      });
+    }
     syncOrderFilterControls();
     if (ordersRefs.status) {
-      const loadedCount = state.orders.rows.length;
-      const shown = Math.min(visibleRows.length, rows.length);
-      if (state.orders.loading) {
-        ordersRefs.status.textContent = hasOrderFilters() ? 'Filtering older order windows...' : 'Loading older orders...';
-      } else if (hasOrderFilters()) {
-        ordersRefs.status.textContent = `${formatCompactNumber(shown)} shown from ${formatCompactNumber(rows.length)} matching order lines across ${formatCompactNumber(loadedCount)} loaded${state.orders.loadedAll ? '' : ' as you scroll'}`;
+      // "12 of 1.284 orders today · mirror up to date, newest 10.41"; a + marks older windows not loaded yet.
+      const shown = visibleRows.length;
+      const { startDate, endDate } = state.orders.filters;
+      const scope = startDate && startDate === endDate && startDate === todayDate() ? ' today' : '';
+      const newest = sortedRows.reduce((latest, row) => Math.max(latest, Date.parse(row.order_create_time || row.timestamp || '') || 0), 0);
+      const warning = String(state.orders.data?.warning || '');
+      const mirror = warning.includes('mirror') ? 'mirror unavailable' : (state.orders.data?.cached ? '' : 'mirror up to date');
+      const tail = [mirror, newest ? `newest ${formatOrderShortTime(new Date(newest).toISOString())}` : ''].filter(Boolean).join(', ');
+      if (state.orders.loading && !sortedRows.length) {
+        ordersRefs.status.textContent = hasOrderFilters() ? 'Looking through older orders…' : 'Loading orders…';
       } else {
-        ordersRefs.status.textContent = `${formatCompactNumber(shown)} shown from ${formatCompactNumber(loadedCount)} loaded order lines${state.orders.loadedAll ? '' : ' as you scroll'}`;
+        ordersRefs.status.textContent = `${formatRegionalInteger(shown)} of ${formatRegionalInteger(sortedRows.length)}${state.orders.loadedAll ? '' : '+'} order${sortedRows.length === 1 ? '' : 's'}${scope}${tail ? ` · ${tail}` : ''}${state.orders.loading ? ' · loading older orders' : ''}`;
       }
     }
     if (ordersRefs.loadMore) {
       ordersRefs.loadMore.hidden = state.orders.loadedAll && !state.orders.loading;
       ordersRefs.loadMore.disabled = state.orders.loading;
-      ordersRefs.loadMore.textContent = state.orders.loading ? 'Loading...' : 'Load older';
+      if (ordersRefs.loadLabel) ordersRefs.loadLabel.textContent = state.orders.loading ? 'Loading…' : 'Load older';
     }
+    renderOrderChannelChips();
     if (!ordersRefs.tableBody) return;
     const contactButton = (value, label) => {
       const text = String(value || '').trim();
@@ -8719,19 +10638,25 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
       return `<button type="button" class="admin-order-view-btn" data-order-popover="${escapeHtml(text)}" aria-label="View ${escapeHtml(label)}">${escapeHtml(label === 'phone' ? 'Phone' : 'Address')}</button>`;
     };
     if (!visibleRows.length) {
-      const message = state.orders.loading
-        ? 'Loading orders.'
-        : (hasOrderFilters()
-          ? (state.orders.loadedAll ? 'No orders match the current filters.' : 'No loaded orders match the current filters yet.')
-          : (state.orders.loadedAll ? 'No stored orders found.' : 'No stored orders found in the loaded window yet.'));
-	      ordersRefs.tableBody.innerHTML = `<tr><td colspan="10" class="admin-empty">${escapeHtml(message)}</td></tr>`;
+      // Table board empty state: a title and one line of help.
+      const [title, help] = state.orders.loading
+        ? ['Loading orders', '']
+        : query ? [`Nothing matches “${String(state.orders.query || '').trim()}”`, state.orders.loadedAll ? 'Try an order ID, customer name or SKU.' : 'Try an order ID, customer name or SKU, or load older orders to search further back.']
+        : (hasOrderFilters() && !(activeOrderFilterCount() === 1 && normalizeOrderFilterValue(state.orders.filters.cancellations[0] || '') === 'active')
+          ? ['No orders match these filters', state.orders.loadedAll ? 'Try another channel, date or product.' : 'Load older orders to look further back.']
+          : ['No orders yet', state.orders.loadedAll ? 'Orders appear here as the marketplaces report them.' : 'Load older orders to look further back.']);
+	      ordersRefs.tableBody.innerHTML = `<tr><td colspan="10" class="admin-empty ed-orders-empty"><strong>${escapeHtml(title)}</strong>${help ? `<span>${escapeHtml(help)}</span>` : ''}</td></tr>`;
 	      return;
 	    }
-	    renderOrderChannelChips();
 	    ordersRefs.tableBody.innerHTML = renderRows(visibleRows, 10, (row) => {
 	      const orderId = String(row.order_id || '').trim();
 	      const orderAccent = orderIdAccent(orderId);
-	      const productLabel = row.product_name || 'Unlinked SKU';
+	      // A merged order reads "Syrup Durian 500 ml +1 more" in the table; the PhoneOrders card lists
+	      // every line ("Bubur 30 sachet × 1, Drops × 2") and the tooltip always names them all.
+	      const orderLines = Array.isArray(row._orderLines) ? row._orderLines : null;
+	      const lineList = orderLines ? orderLines.map((line) => `${line.product_name || 'Unlinked SKU'} × ${formatRegionalInteger(line.quantity || 0)}`).join(', ') : '';
+	      const productLabel = orderLines && phone ? lineList : (row.product_name || 'Unlinked SKU');
+	      const productTitle = lineList || productLabel;
       const allocation = Array.isArray(row.allocations) && row.allocations.length
         ? row.allocations.map((item) => `${item.po_number}: ${formatCompactNumber(item.qty_astra_consumed || 0)}`).join(', ')
         : (row.allocation_error ? `Allocation needs review: ${row.allocation_error}` : 'No PO allocation');
@@ -8754,10 +10679,14 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
             : (marketplaceOrder
               ? 'Funds not released'
               : 'Payment outstanding')));
-      // Funds as a status mark: text, a thin border and a dot.
-      const fundsLabel = paymentStatus === 'paid' ? (marketplaceOrder ? 'Released' : 'Paid')
-        : (paymentStatus === 'canceled' ? 'Canceled' : (marketplaceOrder ? 'In escrow' : 'Unpaid'));
-      const fundsTone = paymentStatus === 'paid' ? 'is-good' : (paymentStatus === 'canceled' ? 'is-bad' : (marketplaceOrder ? '' : 'is-warn'));
+      // Funds as a status mark: text, a thin border and a dot. The Orders board reads Released /
+      // In escrow / Unpaid / Refund; the PhoneOrders card says Paid.
+      const refunded = paymentStatus !== 'canceled' && [row.status, row.order_status, row.return_status, row.refund_status]
+        .some((value) => /return|refund/.test(normalizeOrderFilterValue(value || '')));
+      const fundsLabel = refunded ? 'Refund'
+        : (paymentStatus === 'paid' ? (phone ? 'Paid' : 'Released')
+          : (paymentStatus === 'canceled' ? 'Canceled' : (marketplaceOrder ? 'In escrow' : 'Unpaid')));
+      const fundsTone = refunded ? 'is-bad' : (paymentStatus === 'paid' ? 'is-good' : (paymentStatus === 'canceled' ? 'is-bad' : (marketplaceOrder ? '' : 'is-warn')));
       const funds = directOrder && paymentStatus === 'unpaid'
         ? `<button type="button" class="ed-pill is-warn admin-order-payment-dot is-unpaid" data-confirm-order-payment="${escapeHtml(orderId)}" title="${escapeHtml(paymentTitle)}">${fundsLabel}</button>`
         : `<span class="ed-pill ${fundsTone}" title="${escapeHtml(paymentTitle)}">${fundsLabel}</span>`;
@@ -8769,11 +10698,11 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	          <td class="admin-order-time" title="${escapeHtml(formatOrderTimestamp(timestamp))}">${escapeHtml(formatOrderShortTime(timestamp))}</td>
 	          <td><span class="admin-order-id"${orderAccent ? ` style="--admin-order-id-color: ${orderAccent}; --admin-order-id-rgb: ${hexToRgbParts(orderAccent)}"` : ''}>${escapeHtml(orderId)}</span></td>
 	          <td class="admin-order-channel"><i style="background:${channel.color}" aria-hidden="true"></i>${escapeHtml(channel.label)}</td>
-          <td class="admin-order-product">${escapeHtml(productLabel)}</td>
+          <td class="admin-order-product" title="${escapeHtml(productTitle)}" data-qty="${!orderLines && Number(row.quantity || 0) > 1 ? `× ${formatRegionalInteger(row.quantity)}` : ''}"><span>${escapeHtml(productLabel)}</span></td>
           <td class="is-num">${formatCompactNumber(row.quantity || 0)}</td>
           <td class="admin-order-po" title="${escapeHtml(allocation)}">${escapeHtml(poNumbers)}</td>
-	          <td class="is-num" title="Recalculated net revenue allocated to this order line">${formatCellCurrency(orderNetRevenue(row))}</td>
-	          <td class="is-num" title="Static average COGS from SKU DB">${formatCellCurrency(row.cogs || 0)}</td>
+	          <td class="is-num" title="Recalculated net revenue allocated to this order line">${formatCurrency(orderNetRevenue(row))}</td>
+	          <td class="is-num" title="Static average COGS from SKU DB">${formatCurrency(row.cogs || 0)}</td>
 	          <td class="admin-order-wallet-cell">${funds}</td>
 	          <td class="admin-order-buyer"><strong>${escapeHtml(String(row.username || '').trim() || '–')}</strong>${place ? `<small>${escapeHtml(place)}</small>` : ''}<span class="admin-order-buyer-more">${row.address ? contactButton(row.address, 'address') : ''}${row.phone ? contactButton(row.phone, 'phone') : ''}</span></td>
 	        </tr>
@@ -8799,6 +10728,8 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     const bank = ordersRefs.paymentForm?.querySelector('input[name="payment_method"][value="bank"]');
     if (bank instanceof HTMLInputElement) bank.checked = true;
     ordersRefs.paymentDialog.showModal?.();
+    // Focus the chosen card, not the first one, so the ring marks the default (as on the order page).
+    if (bank instanceof HTMLInputElement) bank.focus({ preventScroll: true });
   };
 
   const confirmDirectOrderPayment = async () => {
@@ -8963,8 +10894,21 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	    return `${orderCount} orders outstanding / ${formatCurrency(totals.outstanding_total || 0)}`;
 	  };
 
+	  // The line under the wallet table (Wallets board): when the balances were read, how many are
+	  // live when some are not, and what Set does.
 	  const walletStatusSummary = (wallets = [], totals = {}) => {
-	    return `${formatRegionalInteger(totals.known_balance_count || 0)} of ${formatRegionalInteger(wallets.length)} live balances / ${walletMarketplaceMeta(totals)}`;
+	    const known = Number(totals.known_balance_count || 0);
+	    const at = formatDashboardTime(new Date(state.wallet.loadedAt || Date.now()), state.timezone, { hour: '2-digit', minute: '2-digit', hour12: false }).replace(':', '.');
+	    const names = { shopee: 'Shopee', tiktok: 'TikTok' };
+	    const platforms = Array.from(new Set(wallets.map((wallet) => names[String(wallet.platform || '').toLowerCase()] || walletPlatformLabel(wallet.platform)))).filter(Boolean);
+	    const source = platforms.length ? platforms.join(' and ') : 'the marketplaces';
+	    void walletMarketplaceMeta;
+	    // MonitorTools board: "2 of 3 balances live · ZERO TikTok unavailable".
+	    const unavailable = wallets.filter((wallet) => !wallet.wallet_balance_known).map((wallet) => orderChannelLabel({ platform: wallet.platform, account_key: wallet.account_key }).label || wallet.label || wallet.account_key);
+	    const liveText = known < wallets.length
+	      ? ` · ${formatRegionalInteger(known)} of ${formatRegionalInteger(wallets.length)} balances live${unavailable.length ? ` · ${unavailable.join(', ')} unavailable` : ''}`
+	      : '';
+	    return `Balances read from ${source} at ${at}${liveText} · Set lets you correct a balance by hand`;
 	  };
 
 	  const walletBacktrackStatus = (backtrack = state.wallet.data?.backtrack, options = {}) => {
@@ -9034,11 +10978,59 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	    return time ? `${events[0].label}: ${time}` : 'Last Update: -';
 	  };
 
+	  // Updated column (Wallets board): just the time, "10.38" today, "Yesterday 21.40" or "28 Nov 21.40"
+	  // otherwise, in amber once it is not today; whether it was set by hand or synced is in its tooltip.
+	  const walletUpdatedMarkup = (wallet) => {
+	    const events = [
+	      { label: 'Set by hand', value: wallet.manual_anchor_created_at || wallet.manual_anchor_observed_at || '' },
+	      { label: 'Synced', value: wallet.last_wallet_transaction_at || wallet.last_released_at || wallet.last_mirrored_at || '' }
+	    ].map((event) => ({ ...event, date: parseOrderTimestamp(event.value) }))
+	      .filter((event) => event.date && !Number.isNaN(event.date.getTime()))
+	      .sort((a, b) => b.date.getTime() - a.date.getTime());
+	    if (!events.length) return `<span class="admin-wallet-updated is-stale" title="${escapeHtml(walletMutationLabel(wallet))}">Not yet</span>`;
+	    const { date, label } = events[0];
+	    const zone = state.timezone;
+	    const dayKey = (value) => cachedDateFormat('en-CA', { timeZone: zone }).format(value);
+	    const today = dayKey(new Date());
+	    const yesterday = dayKey(new Date(Date.now() - 864e5));
+	    const time = formatDashboardTime(date, zone, { hour: '2-digit', minute: '2-digit', hour12: false }).replace(':', '.');
+	    const key = dayKey(date);
+	    const text = key === today ? time : key === yesterday ? `Yesterday ${time}` : `${formatDashboardTime(date, zone, { day: 'numeric', month: 'short' })} ${time}`;
+	    return `<span class="admin-wallet-updated${key === today ? '' : ' is-stale'}" title="${escapeHtml(`${label} · ${walletUpdateTime(events[0].value)}`)}">${escapeHtml(text)}</span>`;
+	  };
+
 	  const walletDatetimeLocalValue = (value) => {
 	    const date = value ? new Date(value) : new Date();
 	    if (Number.isNaN(date.getTime())) return '';
 	    const offsetMs = date.getTimezoneOffset() * 60 * 1000;
 	    return new Date(date.getTime() - offsetMs).toISOString().slice(0, 16);
+	  };
+	  void walletDatetimeLocalValue;
+
+	  // MonitorTools board: "Seen at" reads "2 Dec 2026, 11.30" in the dashboard's timezone, and is read
+	  // back the same way (Indonesian month names are accepted too).
+	  const WALLET_SEEN_MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+	  const walletZonedParts = (date) => cachedDateFormat('en-GB', { timeZone: state.timezone, year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+	    .formatToParts(date).reduce((parts, part) => ({ ...parts, [part.type]: part.value }), {});
+	  const walletSeenAtText = (value) => {
+	    const parsed = value ? parseOrderTimestamp(value) : null;
+	    const date = parsed && !Number.isNaN(parsed.getTime()) ? parsed : new Date();
+	    const parts = walletZonedParts(date);
+	    return `${parts.day} ${String(parts.month || '').slice(0, 3)} ${parts.year}, ${parts.hour}.${parts.minute}`;
+	  };
+	  const walletSeenAtIso = (text) => {
+	    const match = String(text || '').trim().match(/^(\d{1,2})\s+([A-Za-z]{3})[A-Za-z]*\.?\s+(\d{4}),?\s+(\d{1,2})[.:](\d{2})$/);
+	    if (!match) return null;
+	    const key = match[2].toLowerCase();
+	    const month = WALLET_SEEN_MONTHS.includes(key) ? WALLET_SEEN_MONTHS.indexOf(key) : { mei: 4, agu: 7, agt: 7, okt: 9, des: 11 }[key];
+	    const [day, year, hour, minute] = [match[1], match[3], match[4], match[5]].map(Number);
+	    if (month === undefined || day < 1 || day > 31 || hour > 23 || minute > 59) return null;
+	    const wall = Date.UTC(year, month, day, hour, minute);
+	    const zoned = walletZonedParts(new Date(wall));
+	    const zonedMonth = WALLET_SEEN_MONTHS.indexOf(String(zoned.month || '').slice(0, 3).toLowerCase());
+	    const offset = Date.UTC(Number(zoned.year), zonedMonth, Number(zoned.day), Number(zoned.hour), Number(zoned.minute)) - wall;
+	    const date = new Date(wall - offset);
+	    return Number.isNaN(date.getTime()) ? null : date.toISOString();
 	  };
 
 	  const walletOrderCounts = (wallet) => {
@@ -9149,6 +11141,20 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	    }
 	    if (walletRefs.apiCopy) {
 	      walletRefs.apiCopy.disabled = state.wallet.apiLoading;
+	      // MonitorTools board: Copy turns into a green "Copied" for a moment.
+	      const copied = Date.now() - Number(state.wallet.apiCopiedAt || 0) < 1600;
+	      walletRefs.apiCopy.textContent = copied ? 'Copied' : 'Copy';
+	      walletRefs.apiCopy.classList.toggle('is-copied', copied);
+	    }
+	    if (walletRefs.apiFoot) {
+	      // "200 · 312 ms · read only": the status, how long the read took, and that it changes nothing.
+	      const meta = state.wallet.apiMeta;
+	      walletRefs.apiFoot.textContent = state.wallet.apiLoading
+	        ? 'Reading wallets…'
+	        : (meta
+	          ? `${meta.status || 'No response'} · ${formatRegionalInteger(meta.ms)} ms · ${meta.error ? meta.error : 'read only'}`
+	          : 'Example response · Run reads live wallets · read only');
+	      walletRefs.apiFoot.classList.toggle('is-error', Boolean(meta?.error) && !state.wallet.apiLoading);
 	    }
 	    if (!walletRefs.apiOutput) return;
 	    const payload = state.wallet.apiResult || walletApiSamplePayload();
@@ -9178,25 +11184,42 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	      walletRefs.oldestMeta.textContent = oldest.days === null || oldest.days === undefined
 	        ? 'Every order has been paid out'
 	        : Number(overdue.orders || 0) > 0
-	          ? `${platforms.join(', ')} ${Number(overdue.orders) === 1 ? 'order' : 'orders'} over ${oldest.overdue_days} days, follow up`
+	          ? `${platforms.join(', ')} ${Number(overdue.orders) === 1 ? 'order' : 'orders'}, follow up`
 	          : `All within ${oldest.overdue_days} days`;
 	    }
-	    if (walletRefs.oldestCard) walletRefs.oldestCard.classList.toggle('is-warn', Number(oldest.overdue?.orders || 0) > 0);
+	    if (walletRefs.oldestCard) {
+	      walletRefs.oldestCard.classList.toggle('is-warn', Number(oldest.overdue?.orders || 0) > 0);
+	      walletRefs.oldestCard.title = oldest.overdue_days ? `Orders waiting more than ${oldest.overdue_days} days for their money` : '';
+	    }
 	    const weeks = Array.isArray(history.weeks) ? history.weeks : [];
 	    const accounts = Array.isArray(history.accounts) ? history.accounts : [];
 	    const series = accounts.map((account) => {
 	      const channel = orderChannelLabel({ platform: account.platform, account_key: account.account_key });
 	      return { key: `${account.platform}|${account.account_key}`, label: channel.label || account.label || account.account_key, color: channel.color };
 	    });
-	    const items = weeks.map((week, index) => ({
-	      label: week.label,
-	      tooltipTitle: `Week of ${week.label}`,
-	      accounts: Object.fromEntries(accounts.map((account) => [`${account.platform}|${account.account_key}`, { released: Number(account.values?.[index] || 0) }]))
-	    }));
+	    // Board x labels are ISO weeks (W38 … W49); the tooltip names the week's dates.
+	    const isoWeek = (dateValue) => {
+	      const date = new Date(`${dateValue}T00:00:00Z`);
+	      if (Number.isNaN(date.getTime())) return '';
+	      const thursday = new Date(date.getTime() + (3 - ((date.getUTCDay() + 6) % 7)) * 864e5);
+	      const firstThursday = new Date(Date.UTC(thursday.getUTCFullYear(), 0, 4));
+	      return 1 + Math.round(((thursday - firstThursday) / 864e5 - 3 + ((firstThursday.getUTCDay() + 6) % 7)) / 7);
+	    };
+	    const items = weeks.map((week, index) => {
+	      const number = isoWeek(week.start_date);
+	      return {
+	        label: number ? `W${number}` : week.label,
+	        tooltipTitle: number ? `W${number} · week of ${week.label}` : `Week of ${week.label}`,
+	        accounts: Object.fromEntries(accounts.map((account) => [`${account.platform}|${account.account_key}`, { released: Number(account.values?.[index] || 0) }]))
+	      };
+	    });
 	    if (walletRefs.releaseMeta) {
 	      const total = items.reduce((sum, item) => sum + Object.values(item.accounts).reduce((inner, row) => inner + row.released, 0), 0);
-	      walletRefs.releaseMeta.textContent = `Money released per week, last ${weeks.length} weeks · ${formatCurrency(total)}`;
+	      walletRefs.releaseMeta.textContent = `Money released per week, last ${weeks.length} weeks`;
+	      walletRefs.releaseMeta.title = `${formatCurrency(total)} released in these ${weeks.length} weeks`;
 	    }
+	    const releaseLegend = document.querySelector('[data-wallet-release-legend]');
+	    if (releaseLegend) releaseLegend.innerHTML = series.map((item) => `<span><i class="is-box" style="background:${escapeHtml(item.color)}"></i>${escapeHtml(item.label)}</span>`).join('');
 	    drawChartSafely(walletRefs.releaseChart, () => drawStackedBarChart(walletRefs.releaseChart, items, {
 	      series,
 	      metric: 'released',
@@ -9206,7 +11229,12 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	      tooltipTitle: (item) => item.tooltipTitle,
 	      includeEmptyItems: true,
 	      sortItems: false,
-	      showLegend: true,
+	      showLegend: false,
+	      tickSteps: 2,
+	      padding: { top: 8, right: 4, bottom: 28 },
+	      minAxis: 58,
+	      valueText: (value) => formatCurrency(value, { compact: true }),
+	      tooltipOrder: 'series',
 	      limit: weeks.length || 12
 	    }), 'No money released in the last 12 weeks');
 	  };
@@ -9245,13 +11273,51 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	    setWalletMode(state.wallet.mode);
 	    renderWalletApiOutput();
 	    loadWalletReleaseHistory().catch(() => {});
-	    if (walletRefs.balance) {
-	      walletRefs.balance.textContent = walletTotalBalanceKnown(totals) ? formatCurrency(totals.wallet_balance || 0) : 'Unavailable';
+	    // Wallets board: headline figures are compact (Rp 4.0M); the full amounts stay in each card's
+	    // tooltip and in the table below.
+	    const setKpi = (node, value, text) => { if (!node) return; node.textContent = text; node.title = value === null ? '' : formatCurrency(value); };
+	    setKpi(walletRefs.balance, walletTotalBalanceKnown(totals) ? Number(totals.wallet_balance || 0) : null, walletTotalBalanceKnown(totals) ? formatKpiCurrency(totals.wallet_balance || 0) : 'Unavailable');
+	    setKpi(walletRefs.outstanding, Number(totals.outstanding_total || 0), formatKpiCurrency(totals.outstanding_total || 0));
+	    setKpi(walletRefs.released, Number(totals.released_month_total || 0), formatKpiCurrency(totals.released_month_total || 0));
+	    const balanceMeta = document.querySelector('[data-ed-wallet-balance-meta]');
+	    if (balanceMeta) balanceMeta.textContent = wallets.length ? `Across ${formatRegionalInteger(wallets.length)} wallet${wallets.length === 1 ? '' : 's'}` : 'Across all connected wallets';
+	    const escrowMeta = document.querySelector('[data-ed-wallet-escrow-meta]');
+	    if (escrowMeta) escrowMeta.textContent = Number(totals.outstanding_orders || 0) > 0 ? `${formatRegionalInteger(totals.outstanding_orders)} orders waiting for delivery` : 'Waiting for delivery';
+	    setEdLivePill(document.querySelector('[data-wallet-live]'),
+	      state.wallet.loading || state.wallet.backgroundLoading || state.wallet.releaseSyncPromise ? 'refreshing' : (state.wallet.usingCache ? 'cached' : 'live'),
+	      state.wallet.loadedAt || Date.now());
+	    // MonitorTools board: a running backtrack is its own row under the wallets (what it is rebuilding,
+	    // how many days are done, Stop); a failed run says why and offers Retry. The line under it keeps
+	    // the balances summary.
+	    const backtrackCancelling = activeAction === 'backtrack_cancel';
+	    const backtrackStarting = activeAction === 'backtrack' && !backtrack.active;
+	    const backtrackRunning = Boolean(backtrack.active) || backtrackStarting || backtrackCancelling;
+	    const backtrackFailed = !backtrackRunning && backtrack.status === 'failed';
+	    if (walletRefs.backtrackRow) {
+	      walletRefs.backtrackRow.hidden = !(backtrackRunning || backtrackFailed);
+	      walletRefs.backtrackRow.classList.toggle('is-failed', backtrackFailed);
+	      if (backtrackRunning || backtrackFailed) {
+	        const current = backtrack.current_account || null;
+	        const account = current ? (orderChannelLabel({ platform: current.platform, account_key: current.account_key }).label || current.label || '') : '';
+	        const days = Number(backtrack.days_total) > 0 ? ` · ${formatRegionalInteger(backtrack.days_completed || 0)} of ${formatRegionalInteger(backtrack.days_total)} days` : '';
+	        const text = backtrackCancelling
+	          ? 'Stopping the history rebuild'
+	          : backtrackFailed
+	            ? `History rebuild stopped${days}. ${backtrack.last_error || 'Retry to continue.'}`
+	            : (backtrackStarting && !days ? 'Starting the wallet history rebuild' : `Rebuilding ${account || 'wallet'} history${days}`);
+	        if (walletRefs.backtrackText && walletRefs.backtrackText.textContent !== text) walletRefs.backtrackText.textContent = text;
+	        const icon = walletRefs.backtrackRow.querySelector('[data-wallet-backtrack-icon]');
+	        const iconPath = backtrackFailed ? '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16.5h.01"/>' : '<path d="M12 3a9 9 0 1 1-9 9"/>';
+	        if (icon && icon.innerHTML !== iconPath) icon.innerHTML = iconPath;
+	        if (walletRefs.backtrackStop) {
+	          walletRefs.backtrackStop.textContent = backtrackCancelling ? 'Stopping' : (backtrackFailed ? 'Retry' : 'Stop');
+	          walletRefs.backtrackStop.dataset.walletBacktrackAction = backtrackFailed ? 'retry' : 'stop';
+	          walletRefs.backtrackStop.disabled = state.wallet.loading || backtrackCancelling || (!backtrackFailed && !backtrack.run_key);
+	        }
+	      }
 	    }
-	    if (walletRefs.outstanding) walletRefs.outstanding.textContent = formatCurrency(totals.outstanding_total || 0);
-	    if (walletRefs.released) walletRefs.released.textContent = formatCurrency(totals.released_month_total || 0);
 	    if (walletRefs.status) {
-	      walletRefs.status.textContent = walletActionStatus(activeAction) || walletBacktrackStatus(backtrack) || (state.wallet.loading
+	      walletRefs.status.textContent = (['backtrack', 'backtrack_cancel'].includes(activeAction) ? '' : walletActionStatus(activeAction)) || (state.wallet.loading
 	        ? 'Loading wallets'
 	        : state.wallet.releaseSyncPromise
 	          ? 'Checking released funds in background'
@@ -9263,22 +11329,22 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	      const hardRefreshing = activeAction.startsWith('sync_releases');
 	      walletRefs.refresh.disabled = state.wallet.loading || Boolean(activeAction) || Boolean(state.wallet.releaseSyncPromise);
 	      walletRefs.refresh.classList.toggle('is-loading', hardRefreshing);
-	      walletRefs.refresh.textContent = hardRefreshing ? 'Hard Refreshing' : 'Hard Refresh';
+	      const refreshLabel = walletRefs.refresh.querySelector('[data-wallet-refresh-label]');
+	      if (refreshLabel) refreshLabel.textContent = hardRefreshing ? 'Refreshing' : 'Hard refresh';
+	      else walletRefs.refresh.textContent = hardRefreshing ? 'Refreshing' : 'Hard refresh';
 	    }
 	    if (walletRefs.backtrack) {
-	      const backtracking = activeAction === 'backtrack' || Boolean(backtrack.active);
-	      const cancellable = Boolean(backtrack.active && backtrack.run_key);
-	      const cancelling = activeAction === 'backtrack_cancel';
-	      walletRefs.backtrack.disabled = state.wallet.loading || cancelling || (backtracking && !cancellable) || (Boolean(activeAction) && !backtracking);
-	      walletRefs.backtrack.textContent = cancelling ? 'Cancelling' : (cancellable ? 'Cancel' : (backtracking ? 'Backtracking' : 'Backtrack'));
-	      walletRefs.backtrack.classList.toggle('is-loading', backtracking);
+	      // Stop lives on the progress row; the top-bar button only starts a run.
+	      walletRefs.backtrack.disabled = state.wallet.loading || backtrackRunning || Boolean(activeAction);
+	      walletRefs.backtrack.textContent = backtrackRunning ? 'Backtracking' : 'Backtrack';
+	      walletRefs.backtrack.classList.toggle('is-loading', backtrackRunning);
 	    }
 
 	    if (walletRefs.tableBody) {
 	      if (!wallets.length) {
-	        walletRefs.tableBody.innerHTML = `<tr><td colspan="6" class="admin-empty">${state.wallet.loading || state.wallet.backgroundLoading ? 'Loading wallets.' : 'No wallets found.'}</td></tr>`;
+	        walletRefs.tableBody.innerHTML = `<tr><td colspan="7" class="admin-empty">${state.wallet.loading || state.wallet.backgroundLoading ? 'Loading wallets.' : 'No wallets found.'}</td></tr>`;
 	      } else {
-	        const accountRows = renderRows(wallets, 6, (wallet) => {
+	        const accountRows = renderRows(wallets, 7, (wallet) => {
 	          const balance = walletAmount(wallet.wallet_balance);
 	          const balanceKnown = Boolean(wallet.wallet_balance_known);
 	          const platform = escapeHtml(wallet.platform || '');
@@ -9288,35 +11354,37 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	          const editorOpen = state.wallet.balanceEditorKey === walletKey;
 	          const disabled = state.wallet.loading || Boolean(activeAction);
 	          return `
-	            <tr class="${balanceKnown ? '' : 'admin-wallet-row-unset'}">
+	            <tr class="${balanceKnown ? '' : 'admin-wallet-row-unset'}${editorOpen ? ' is-editing' : ''}">
 	              <td class="admin-wallet-account">
 	                <span class="admin-wallet-account-title">
 	                  <i style="background:${orderChannelLabel({ platform: wallet.platform, account_key: wallet.account_key }).color}" aria-hidden="true"></i>
 	                  <strong>${escapeHtml(orderChannelLabel({ platform: wallet.platform, account_key: wallet.account_key }).label)}</strong>
 	                </span>
-	                <small>${escapeHtml(wallet.label || walletPlatformLabel(wallet.platform))}</small>
-	                ${editorOpen ? `
-	                  <div class="admin-wallet-balance-control">
-	                    <input class="admin-wallet-balance-amount" type="number" min="0" step="1" inputmode="numeric" value="${balanceKnown ? balance : ''}" data-wallet-balance-amount aria-label="Wallet balance for ${escapeHtml(wallet.label || wallet.account_key || 'wallet')}" ${disabled ? 'disabled' : ''}>
-	                    <input class="admin-wallet-balance-at" type="datetime-local" value="${escapeHtml(walletDatetimeLocalValue(wallet.manual_anchor_observed_at || ''))}" data-wallet-balance-at aria-label="Observed time for ${escapeHtml(wallet.label || wallet.account_key || 'wallet')}" ${disabled ? 'disabled' : ''}>
-	                    <button type="button" class="admin-wallet-action" data-wallet-balance-set data-wallet-platform="${platform}" data-wallet-account="${accountKey}" ${disabled ? 'disabled' : ''}>${activeAction === actionKey ? 'Setting' : 'Save'}</button>
-	                  </div>
-	                ` : ''}
 	              </td>
 	              <td class="is-num">${formatCurrency(wallet.released_month_total || 0)}</td>
 	              <td class="is-num"><strong>${balanceKnown ? formatCurrency(balance) : 'Unavailable'}</strong></td>
 	              <td class="is-num">${formatCurrency(wallet.outstanding_total || 0)}</td>
 	              <td class="is-num admin-wallet-orders-cell" title="Outstanding orders">${walletOrderCounts(wallet)}</td>
+	              <td class="admin-wallet-updated-cell">${walletUpdatedMarkup(wallet)}</td>
 	              <td class="admin-wallet-action-cell">
-	                <div class="admin-wallet-balance-summary">
-	                  <span class="admin-wallet-updated">${escapeHtml(walletMutationLabel(wallet))}</span>
-	                  <button type="button" class="admin-wallet-set-link" data-wallet-balance-toggle data-wallet-key="${escapeHtml(walletKey)}" ${disabled ? 'disabled' : ''}>${editorOpen ? 'Close' : 'Set'}</button>
-	                </div>
+	                <button type="button" class="admin-wallet-set-link" data-wallet-balance-toggle data-wallet-key="${escapeHtml(walletKey)}" aria-expanded="${editorOpen ? 'true' : 'false'}" ${disabled ? 'disabled' : ''}>${editorOpen ? 'Close' : 'Set'}</button>
 	              </td>
 	            </tr>
+	                ${editorOpen ? `
+	                <tr class="admin-wallet-editor-row"><td colspan="7">
+	                  <div class="admin-wallet-balance-control">
+	                    <label class="admin-wallet-balance-field"><span>Balance</span><span class="admin-wallet-balance-input"><b aria-hidden="true">Rp</b><input class="admin-wallet-balance-amount" type="text" inputmode="numeric" autocomplete="off" value="${balanceKnown ? escapeHtml(formatRegionalInteger(balance)) : ''}" placeholder="0" data-wallet-balance-amount aria-label="Wallet balance for ${escapeHtml(wallet.label || wallet.account_key || 'wallet')}" ${disabled ? 'disabled' : ''}></span></label>
+	                    <label class="admin-wallet-balance-field"><span>Seen at</span><input class="admin-wallet-balance-at" type="text" autocomplete="off" spellcheck="false" value="${escapeHtml(walletSeenAtText(wallet.manual_anchor_observed_at || ''))}" placeholder="2 Dec 2026, 11.30" data-wallet-balance-at aria-label="Observed time for ${escapeHtml(wallet.label || wallet.account_key || 'wallet')}" ${disabled ? 'disabled' : ''}></label>
+	                    <button type="button" class="admin-wallet-action" data-wallet-balance-set data-wallet-platform="${platform}" data-wallet-account="${accountKey}" ${disabled ? 'disabled' : ''}>${activeAction === actionKey ? 'Setting' : 'Save'}</button>
+	                  </div>
+	                </td></tr>
+	                ` : ''}
 	          `;
 	        }, 'No wallets found.');
-	        walletRefs.tableBody.innerHTML = `${renderWalletTotalRow(totals, wallets)}${accountRows}`;
+	        // The board lists the accounts only: the totals are the cards above, and "N of M live
+	        // balances" moves to the line under the table.
+	        walletRefs.tableBody.innerHTML = accountRows;
+	        void renderWalletTotalRow;
 	      }
 	    }
 	  };
@@ -9365,28 +11433,214 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	    ...(Array.isArray(order.payments) ? order.payments.flatMap((payment) => [payment.account_name, ...(payment.proofs || []).map((proof) => proof.name)]) : [])
 	  ].join(' ').toLowerCase();
 
+	  // Purchase history (PurchaseHistory board): KPI cards, then one table card with All / Open /
+	  // Drafts tabs, search, CSV export, sortable columns and pages of nine, as the board pages them.
+	  const PO_HISTORY_PAGE_SIZE = 9;
+	  const poIsOpen = (order) => ['pending', 'partially_received'].includes(String(order?.status || ''));
+	  const poInHistoryTab = (order, tab) => tab === 'open' ? poIsOpen(order) : (tab === 'draft' ? String(order.status || '') === 'draft' : true);
+	  const poStatusPill = (order) => ({
+	    draft: { text: 'Draft', tone: '' },
+	    pending: { text: 'Confirmed', tone: 'is-info' },
+	    partially_received: { text: 'Partly received', tone: 'is-warn' },
+	    received: { text: 'Received', tone: 'is-good' },
+	    cancelled: { text: 'Cancelled', tone: 'is-bad' }
+	  }[String(order?.status || '')] || { text: purchaseOrderStatusLabel(order?.status), tone: '' });
+	  const poPaymentState = (order) => {
+	    const status = String(order?.status || '');
+	    if (order?.no_cogs) return { text: 'No COGS', tone: 'is-muted' };
+	    if (status === 'draft' || status === 'cancelled') return { text: '—', tone: 'is-muted' };
+	    if (purchaseOrderIsPaid(order)) return { text: 'Paid', tone: 'is-good' };
+	    if (Number(order?.paid_total || 0) > 0) return { text: `${formatCurrency(order.amount_due || 0, { compact: true })} left`, tone: 'is-warn' };
+	    return { text: 'Unpaid', tone: 'is-muted' };
+	  };
+	  const poItemsText = (order) => {
+	    const names = Array.from(new Set((Array.isArray(order?.items) ? order.items : []).map((item) => String(item.product_name || item.sku || '').trim()).filter(Boolean)));
+	    if (!names.length) return 'No item lines';
+	    if (names.length > 2) return `${formatRegionalInteger(names.length)} products`;
+	    return names.join(', ');
+	  };
+	  const poDateValue = (value) => String(value || '').slice(0, 10);
+	  const poHistoryColumns = [
+	    { label: 'PO' }, { label: 'Confirmed' }, { label: 'Tag' }, { label: 'Items' }, { label: 'Units', num: true },
+	    { label: 'Value', num: true }, { label: 'Received', cls: 'ed-po-col-received' }, { label: 'Payment' }, { label: 'Status' }
+	  ];
+	  const poHistorySortValue = (order, column) => {
+	    if (column === 0) return String(order.po_number || '');
+	    if (column === 1) return poDateValue(order.confirmed_at || order.placed_at);
+	    if (column === 2) return String(order.tag || '').toLowerCase();
+	    if (column === 3) return poItemsText(order).toLowerCase();
+	    if (column === 4) return Number(order.ordered_qty || 0);
+	    if (column === 5) return Number(order.estimated_total || 0);
+	    if (column === 6) return Number(order.progress_percent || 0);
+	    if (column === 7) return Number(order.amount_due || 0);
+	    return ['draft', 'pending', 'partially_received', 'received', 'cancelled'].indexOf(String(order.status || ''));
+	  };
+
+	  const renderPoHistoryKpis = (orders) => {
+	    const set = (key, text) => { const node = document.querySelector(`[data-po-kpi="${key}"]`); if (node) node.textContent = text; };
+	    const meta = (key, text) => { const node = document.querySelector(`[data-po-kpi-meta="${key}"]`); if (node) node.textContent = text; };
+	    const spark = (key, values) => {
+	      const svg = document.querySelector(`[data-po-kpi-spark="${key}"]`);
+	      if (!svg) return;
+	      const points = values.length > 1 ? kpiSparkPoints(values) : '';
+	      svg.innerHTML = points ? `<polyline points="${points}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>` : '';
+	    };
+	    if (!state.inventoryRecap.data) return;
+	    const year = String(new Date().getFullYear());
+	    const confirmed = orders.filter((order) => !['draft', 'cancelled'].includes(String(order.status || '')));
+	    const thisYear = confirmed.filter((order) => poDateValue(order.confirmed_at || order.placed_at).startsWith(year));
+	    const currentMonth = new Date().getMonth() + 1;
+	    const monthly = Array.from({ length: currentMonth }, (_, index) => thisYear
+	      .filter((order) => Number(poDateValue(order.confirmed_at || order.placed_at).slice(5, 7)) === index + 1)
+	      .reduce((sum, order) => sum + Number(order.estimated_total || 0), 0));
+	    set('bought', formatCurrency(thisYear.reduce((sum, order) => sum + Number(order.estimated_total || 0), 0), { compact: true }));
+	    meta('bought', `${formatRegionalInteger(thisYear.length)} purchase ${thisYear.length === 1 ? 'order' : 'orders'}`);
+	    spark('bought', monthly);
+	    const open = orders.filter(poIsOpen);
+	    const openUnits = open.reduce((sum, order) => sum + Math.max(0, Number(order.remaining_qty ?? (Number(order.ordered_qty || 0) - Number(order.received_qty || 0)))), 0);
+	    const openValue = open.reduce((sum, order) => sum + (order.items || []).reduce((total, item) => total + Math.max(0, Number(item.remaining_qty || 0)) * Math.max(0, Number(item.unit_cost || 0)), 0), 0);
+	    set('waiting', `${formatRegionalInteger(open.length)} ${open.length === 1 ? 'PO' : 'POs'}`);
+	    meta('waiting', open.length ? `${formatRegionalInteger(openUnits)} units · ${formatCurrency(openValue, { compact: true })}` : 'Nothing in transit');
+	    const owing = confirmed.filter((order) => !order.no_cogs && Number(order.amount_due || 0) > 0);
+	    const due = owing.reduce((sum, order) => sum + Number(order.amount_due || 0), 0);
+	    set('due', formatCurrency(due, { compact: true }));
+	    meta('due', owing.length ? `${formatRegionalInteger(owing.length)} purchase ${owing.length === 1 ? 'order' : 'orders'}` : 'Every confirmed PO is paid');
+	    document.querySelector('[data-po-kpi-card="due"]')?.classList.toggle('is-warn', due > 0);
+	    const leadDays = (order) => {
+	      const start = Date.parse(String(order.confirmed_at || order.placed_at || '').replace(' ', 'T'));
+	      const end = Date.parse(String(order.completed_at || '').replace(' ', 'T'));
+	      return Number.isFinite(start) && Number.isFinite(end) && end >= start ? (end - start) / 86400000 : null;
+	    };
+	    const now = Date.now();
+	    const finished = orders.filter((order) => String(order.status || '') === 'received' && leadDays(order) !== null);
+	    const windowAverage = (fromDays, toDays) => {
+	      const values = finished.filter((order) => {
+	        const age = (now - Date.parse(String(order.completed_at).replace(' ', 'T'))) / 86400000;
+	        return age >= fromDays && age < toDays;
+	      }).map(leadDays);
+	      return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+	    };
+	    const recent = windowAverage(0, 90);
+	    const previous = windowAverage(90, 180);
+	    const toneNode = document.querySelector('[data-po-kpi-tone="lead"]');
+	    set('lead', recent === null ? '—' : `${recent.toFixed(1)} ${recent.toFixed(1) === '1.0' ? 'day' : 'days'}`);
+	    if (toneNode) {
+	      const change = recent !== null && previous !== null ? recent - previous : null;
+	      toneNode.textContent = change === null || Math.abs(change) < 0.05 ? '' : `${change > 0 ? '+' : '−'}${Math.abs(change).toFixed(1)}`;
+	      toneNode.dataset.tone = change !== null && change < 0 ? 'up' : 'down';
+	    }
+	    meta('lead', recent === null ? 'No deliveries finished in 90 days' : (previous === null ? 'Confirmed to fully received' : 'vs the quarter before'));
+	    spark('lead', Array.from({ length: 7 }, (_, index) => {
+	      const values = finished.filter((order) => {
+	        const age = (now - Date.parse(String(order.completed_at).replace(' ', 'T'))) / 86400000;
+	        return age >= (6 - index) * 30 && age < (7 - index) * 30;
+	      }).map(leadDays);
+	      return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+	    }).filter((value) => value !== null));
+	  };
+
+	  const poHistoryVisibleOrders = () => {
+	    const query = String(state.inventoryRecap.historySearch || '').trim().toLowerCase();
+	    const tab = state.inventoryRecap.historyTab || 'all';
+	    const { column, ascending } = state.inventoryRecap.historySort;
+	    const rows = purchaseOrders().filter((order) => poInHistoryTab(order, tab) && (!query || orderSearchText(order).includes(query)));
+	    if (column < 0) return rows;
+	    return [...rows].sort((left, right) => {
+	      const a = poHistorySortValue(left, column);
+	      const b = poHistorySortValue(right, column);
+	      const difference = typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
+	      return ascending ? difference : -difference;
+	    });
+	  };
+
 	  const renderPoHistory = () => {
 	    if (!poRefs.historyList) return;
-	    const query = String(state.inventoryRecap.historySearch || '').trim().toLowerCase();
-	    const orders = purchaseOrders().filter((order) => !query || orderSearchText(order).includes(query));
-	    if (!orders.length) {
-	      poRefs.historyList.innerHTML = `<p class="admin-empty">${query ? 'No purchase orders match this search.' : 'No purchase orders yet.'}</p>`;
+	    const all = purchaseOrders();
+	    renderPoHistoryKpis(all);
+	    const tab = state.inventoryRecap.historyTab || 'all';
+	    poRefs.historyTabs.forEach((button) => button.classList.toggle('is-active', button.getAttribute('data-po-history-tab') === tab));
+	    poRefs.historyCounts.forEach((element) => {
+	      const key = element.getAttribute('data-po-history-count') || 'all';
+	      element.textContent = state.inventoryRecap.data ? formatRegionalInteger(all.filter((order) => poInHistoryTab(order, key)).length) : '';
+	    });
+	    if (poRefs.historySearch instanceof HTMLInputElement && document.activeElement !== poRefs.historySearch) poRefs.historySearch.value = state.inventoryRecap.historySearch || '';
+	    if (!state.inventoryRecap.data) {
+	      poRefs.historyList.innerHTML = inventoryTableMessage('Loading purchase orders', '', true);
 	      return;
 	    }
-	    poRefs.historyList.innerHTML = orders.map((order) => {
-	      const draft = String(order.status || '') === 'draft';
-	      const historicalPaidBusy = state.inventoryRecap.historicalPaidOrderId === Number(order.id || 0);
-	      const proofCount = (order.payments || []).reduce((total, payment) => total + (payment.proofs || (payment.proof?.url ? [payment.proof] : [])).length, 0);
-	      return `<article class="admin-po-history-card is-${escapeHtml(order.status || 'pending')}" data-po-open="${Number(order.id || 0)}" ${draft ? `data-po-draft-context="${Number(order.id || 0)}"` : ''} tabindex="0" role="button">
-	        <div><span class="admin-po-status">${escapeHtml(purchaseOrderStatusLabel(order.status))}</span><strong>${escapeHtml(order.po_number || 'Purchase order')}</strong><small>${escapeHtml(purchaseOrderTypeLabel(order))} · ${escapeHtml(String(order.placed_at || '').slice(0, 10))} · ${formatRegionalInteger(order.line_count || 0)} products · ${formatRegionalInteger(order.ordered_qty || 0)} units</small></div>
-	        <div class="admin-po-history-card-money"><strong>${formatCurrency(order.estimated_total || 0)}</strong><span>${Number(order.amount_due || 0) > 0 ? `${formatCurrency(order.amount_due)} due` : 'Paid'}</span><small>${proofCount ? `${formatRegionalInteger(proofCount)} payment proof${proofCount === 1 ? '' : 's'}` : 'No payment proof'}</small></div>
-	        <label class="admin-po-tag" onclick="event.stopPropagation()"><span>Tag</span><input type="text" maxlength="120" value="${escapeHtml(order.tag || '')}" data-po-tag="${Number(order.id || 0)}" placeholder="Add tag"></label>
-	        <div class="admin-po-history-actions">
-	          ${order.temporary_mark_paid_eligible ? `<button type="button" class="admin-po-temporary-paid" data-po-mark-historical-paid="${Number(order.id || 0)}" data-po-number="${escapeHtml(order.po_number || '')}" ${historicalPaidBusy ? 'disabled' : ''}>${historicalPaidBusy ? 'Marking…' : 'Mark paid'}</button>` : ''}
-	          <button type="button" ${draft ? `data-po-resume="${Number(order.id || 0)}"` : `data-po-open="${Number(order.id || 0)}"`}>${draft ? 'Resume' : 'View breakdown'} →</button>
-	        </div>
-	      </article>`;
+	    const orders = poHistoryVisibleOrders();
+	    const pageCount = Math.max(1, Math.ceil(orders.length / PO_HISTORY_PAGE_SIZE));
+	    const page = Math.max(0, Math.min(pageCount - 1, Number(state.inventoryRecap.historyPage || 0)));
+	    state.inventoryRecap.historyPage = page;
+	    const pageRows = orders.slice(page * PO_HISTORY_PAGE_SIZE, (page + 1) * PO_HISTORY_PAGE_SIZE);
+	    if (poRefs.historyPager) poRefs.historyPager.hidden = pageCount <= 1;
+	    if (poRefs.historyPageText) poRefs.historyPageText.textContent = `${formatRegionalInteger(page + 1)} / ${formatRegionalInteger(pageCount)}`;
+	    poRefs.historyPageButtons.forEach((button) => {
+	      const step = Number(button.getAttribute('data-po-history-page') || 0);
+	      button.disabled = step < 0 ? page <= 0 : page >= pageCount - 1;
+	    });
+	    if (poRefs.historyFoot) poRefs.historyFoot.textContent = `${formatRegionalInteger(pageRows.length)} of ${formatRegionalInteger(orders.length)} purchase ${orders.length === 1 ? 'order' : 'orders'}`;
+	    if (poRefs.historyExport) poRefs.historyExport.disabled = !orders.length;
+	    if (!orders.length) {
+	      const query = String(state.inventoryRecap.historySearch || '').trim();
+	      poRefs.historyList.innerHTML = query
+	        ? inventoryTableMessage(`Nothing matches “${query}”`, 'Try a PO number, tag, product or SKU.')
+	        : inventoryTableMessage(tab === 'draft' ? 'No drafts' : (tab === 'open' ? 'Nothing is waiting to arrive' : 'No purchase orders yet'), tab === 'all' ? 'Confirmed and draft purchase orders appear here.' : '');
+	      return;
+	    }
+	    const listKey = `${tab}|${page}|${state.inventoryRecap.historySort.column}|${state.inventoryRecap.historySort.ascending}`;
+	    const animate = state.inventoryRecap.historyListKey !== listKey;
+	    state.inventoryRecap.historyListKey = listKey;
+	    const { column: sortColumn, ascending } = state.inventoryRecap.historySort;
+	    const head = poHistoryColumns.map((column, index) => {
+	      const active = index === sortColumn;
+	      return `<th scope="col" class="${column.num ? 'is-num' : ''} ${column.cls || ''}" aria-sort="${active ? (ascending ? 'ascending' : 'descending') : 'none'}"><button type="button" class="ed-stock-th${active ? ' is-active' : ''}" data-po-history-sort="${index}">${escapeHtml(column.label)}<svg class="ed-stock-sort${active && ascending ? ' is-up' : ''}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M7 13l5 5 5-5"/></svg></button></th>`;
 	    }).join('');
+	    const body = pageRows.map((order, index) => {
+	      const id = Number(order.id || 0);
+	      const draft = String(order.status || '') === 'draft';
+	      const progress = Math.max(0, Math.min(100, Number(order.progress_percent || 0)));
+	      const status = poStatusPill(order);
+	      const payment = poPaymentState(order);
+	      const confirmed = draft ? '' : inventoryShortDate(order.confirmed_at || order.placed_at);
+	      return `<tr class="ed-stock-row ed-po-row${animate ? ' is-entering' : ''}" style="--ed-stock-delay:${(Math.min(index, 20) * 0.02).toFixed(2)}s" data-po-open="${id}" ${draft ? `data-po-draft-context="${id}"` : ''}>
+	        <td><a class="ed-po-link" href="../dashboard/?view=po-detail&amp;po=${id}" data-po-open="${id}">${escapeHtml(order.po_number || 'Purchase order')}</a></td>
+	        <td class="ed-po-mono">${confirmed ? escapeHtml(confirmed) : '<span class="ed-stock-muted">—</span>'}</td>
+	        <td class="ed-po-wrap">${order.tag ? escapeHtml(order.tag) : '<span class="ed-stock-muted">—</span>'}</td>
+	        <td class="ed-po-wrap ed-stock-muted">${escapeHtml(poItemsText(order))}</td>
+	        <td class="is-num">${formatRegionalInteger(order.ordered_qty || 0)}</td>
+	        <td class="is-num">${order.no_cogs ? formatCurrency(0) : formatCurrency(order.estimated_total || 0, { compact: true })}</td>
+	        <td class="ed-stock-cover ed-po-received${progress >= 100 ? ' is-done' : ''}"><span class="ed-stock-bar" aria-hidden="true"><i style="width:${progress}%"></i></span><span class="ed-stock-days">${formatRegionalInteger(progress)}%</span></td>
+	        <td class="ed-po-payment ${payment.tone}">${escapeHtml(payment.text)}</td>
+	        <td><span class="ed-pill ${status.tone}">${escapeHtml(status.text)}</span></td>
+	      </tr>`;
+	    }).join('');
+	    poRefs.historyList.innerHTML = `<table class="ed-stock-grid ed-po-grid"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+	  };
+
+	  const exportPoHistoryCsv = () => {
+	    const orders = poHistoryVisibleOrders();
+	    if (!orders.length) return;
+	    const cell = (value) => {
+	      const text = String(value ?? '');
+	      return /[",\n;]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+	    };
+	    const lines = [
+	      ['PO number', 'Status', 'Type', 'Confirmed', 'Created', 'Tag', 'Items', 'Units ordered', 'Units received', 'Value', 'Paid', 'Left to pay', 'Note'],
+	      ...orders.map((order) => [
+	        order.po_number, poStatusPill(order).text, purchaseOrderTypeLabel(order), poDateValue(order.confirmed_at), poDateValue(order.placed_at), order.tag,
+	        (order.items || []).map((item) => `${item.product_name || item.sku} × ${item.ordered_qty}`).join('; '),
+	        Number(order.ordered_qty || 0), Number(order.received_qty || 0), Math.round(Number(order.estimated_total || 0)),
+	        Math.round(Number(order.paid_total || 0)), Math.round(Number(order.amount_due || 0)), order.note
+	      ])
+	    ].map((row) => row.map(cell).join(','));
+	    const blob = new Blob([`﻿${lines.join('\n')}`], { type: 'text/csv;charset=utf-8' });
+	    const link = document.createElement('a');
+	    link.href = URL.createObjectURL(blob);
+	    link.download = `purchase-orders-${activeLocalDate || new Date().toISOString().slice(0, 10)}.csv`;
+	    document.body.appendChild(link);
+	    link.click();
+	    window.setTimeout(() => { URL.revokeObjectURL(link.href); link.remove(); }, 0);
 	  };
 
 	  const markHistoricalPoPaid = async (orderId, poNumber) => {
@@ -9395,14 +11649,14 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	    if (!order?.temporary_mark_paid_eligible) return;
 	    if (!window.confirm(`Mark ${poNumber || order.po_number || 'this purchase order'} as fully paid? This historical cleanup will not create another Accounting cash expense.`)) return;
 	    state.inventoryRecap.historicalPaidOrderId = orderId;
-	    renderPoHistory();
+	    renderPoDetail();
 	    try {
 	      const data = await postPoAction({ action: 'mark_historical_paid', order_id: orderId });
 	      state.inventoryRecap.historicalPaidOrderId = 0;
 	      applyInventoryRecapData(data);
 	    } catch (error) {
 	      state.inventoryRecap.historicalPaidOrderId = 0;
-	      renderPoHistory();
+	      renderPoDetail();
 	      window.alert(error?.message || 'The purchase order could not be marked paid.');
 	    }
 	  };
@@ -9411,7 +11665,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	    if (orderId < 1 || state.inventoryRecap.noCogsOrderId) return;
 	    const order = purchaseOrders().find((candidate) => Number(candidate.id || 0) === orderId);
 	    if (!order || order.no_cogs) return;
-	    if (!window.confirm(`Mark ${order.po_number || 'this purchase order'} as No COGS? Every product will cost Rp0 and the PO will count as paid. No Accounting expense is created.`)) return;
+	    if (!window.confirm(`Mark ${order.po_number || 'this purchase order'} as No COGS? Every product will cost Rp 0 and the PO will count as paid. No Accounting expense is created.`)) return;
 	    state.inventoryRecap.noCogsOrderId = orderId;
 	    renderPoDetail();
 	    try {
@@ -9425,113 +11679,209 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	    }
 	  };
 
+	  // Purchase order details (PurchaseDetail board): the items table on the left; the order,
+	  // its payments and the remaining actions in cards on the right. The PO number is the page title.
+	  const poDetailTag = (order) => {
+	    const status = String(order?.status || '');
+	    const progress = Math.max(0, Math.min(100, Number(order?.progress_percent || 0)));
+	    if (status === 'draft') return { text: 'Draft · not sent to Store Ops', tone: '' };
+	    if (status === 'cancelled') return { text: 'Cancelled', tone: 'is-bad' };
+	    if (status === 'received') return { text: 'Received in full', tone: 'is-good' };
+	    if (status === 'partially_received') return { text: `${formatRegionalInteger(progress)}% received`, tone: 'is-warn' };
+	    return { text: 'Waiting for delivery', tone: 'is-info' };
+	  };
+
+	  const syncPoDetailTopbar = (order) => {
+	    const tag = document.querySelector('[data-po-detail-tag]');
+	    if (tag) {
+	      const value = order ? poDetailTag(order) : null;
+	      tag.hidden = !value;
+	      tag.className = `ed-pill ed-po-topbar-status ${value?.tone || ''}`;
+	      tag.textContent = value?.text || '';
+	    }
+	    document.querySelectorAll('[data-po-detail-copy], [data-po-detail-print]').forEach((button) => { button.disabled = !order; });
+	    if (state.activeView !== 'po-detail') return;
+	    const title = document.querySelector('[data-dashboard-title]');
+	    if (title && order?.po_number) {
+	      title.textContent = order.po_number;
+	      // PurchaseDetail board: the status pill sits in the title tab, right after the PO number.
+	      const value = poDetailTag(order);
+	      if (value?.text) {
+	        const pill = document.createElement('span');
+	        pill.className = `ed-pill ed-po-title-status ${value.tone || ''}`;
+	        pill.textContent = value.text;
+	        title.append(pill);
+	      }
+	      document.title = `${order.po_number} · Executive Dashboard`;
+	    }
+	  };
+
 	  const renderPoDetail = () => {
 	    if (!poRefs.detailContent) return;
 	    const order = selectedPurchaseOrder();
+	    syncPoDetailTopbar(order);
 	    if (!order) {
-	      poRefs.detailContent.innerHTML = '<p class="admin-empty">Choose a purchase order from PO History.</p>';
-	      if (poRefs.detailActions) poRefs.detailActions.innerHTML = '';
+	      poRefs.detailContent.innerHTML = state.inventoryRecap.data
+	        ? `<div class="ed-stock-table">${inventoryTableMessage('Choose a purchase order', 'Open one from Purchase history or Stock coverage.')}</div>`
+	        : `<div class="ed-stock-table">${inventoryTableMessage('Loading purchase order', '', true)}</div>`;
 	      return;
 	    }
-	    if (poRefs.detailNumber) poRefs.detailNumber.textContent = order.po_number || 'PO breakdown';
+	    const id = Number(order.id || 0);
+	    if (poRefs.detailNumber) poRefs.detailNumber.textContent = order.po_number || 'Purchase order';
 	    if (poRefs.detailStatus) poRefs.detailStatus.textContent = `${purchaseOrderTypeLabel(order)}${order.no_cogs ? ' · No COGS' : ''} · ${purchaseOrderStatusLabel(order.status)} · created ${String(order.placed_at || '').slice(0, 10)}`;
 	    const paid = Math.max(0, Number(order.paid_total || 0));
 	    const due = Math.max(0, Number(order.amount_due || 0));
-	    const draft = String(order.status || '') === 'draft';
+	    const status = String(order.status || '');
+	    const draft = status === 'draft';
+	    const cancelled = status === 'cancelled';
 	    const noCogs = Boolean(order.no_cogs);
-	    const noCogsBusy = state.inventoryRecap.noCogsOrderId === Number(order.id || 0);
-	    const canMarkNoCogs = !noCogs && String(order.status || '') !== 'cancelled' && !(order.payments || []).length;
-	    if (poRefs.detailActions) poRefs.detailActions.innerHTML = `
-	      <label class="admin-po-tag"><span>Tag</span><input type="text" maxlength="120" value="${escapeHtml(order.tag || '')}" data-po-tag="${Number(order.id || 0)}" placeholder="Add tag"></label>
-	      <button type="button" class="admin-po-download-action" data-po-download="${Number(order.id || 0)}" aria-label="Download ${escapeHtml(order.po_number || 'purchase order')} PDF"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 20h14"/></svg><span><strong>Download PO</strong><small>PDF copy</small></span></button>
-	      ${draft ? `<button type="button" class="admin-po-resume-action" data-po-resume="${Number(order.id || 0)}"><span>Resume draft</span><b>Continue this purchase order</b></button>` : `<button type="button" class="admin-po-pay-action${due <= 0 ? ' is-paid' : ''}" data-po-pay="${Number(order.id || 0)}" ${due <= 0 ? 'disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/></svg><span><strong>${due <= 0 ? 'Paid' : 'Pay PO'}</strong><small>${noCogs ? 'No COGS · Rp0' : due <= 0 ? 'Payment complete' : `${formatCurrency(paid)} paid · ${formatCurrency(due)} left`}</small></span></button>`}
-	      ${canMarkNoCogs ? `<details class="admin-po-advanced"><summary>Advanced</summary><div><button type="button" data-po-mark-no-cogs="${Number(order.id || 0)}" ${noCogsBusy ? 'disabled' : ''}><strong>${noCogsBusy ? 'Saving…' : 'Mark as No COGS'}</strong><small>Set every product to Rp0 and count this PO as paid. No Accounting expense is created.</small></button></div></details>` : ''}
-	    `;
+	    const noCogsBusy = state.inventoryRecap.noCogsOrderId === id;
+	    const historicalPaidBusy = state.inventoryRecap.historicalPaidOrderId === id;
+	    const cancelling = state.inventoryRecap.cancellingOrderId === id;
+	    const canMarkNoCogs = !noCogs && !cancelled && !(order.payments || []).length;
+	    const canPay = !draft && !cancelled && due > 0;
 	    const items = Array.isArray(order.items) ? order.items : [];
+	    const units = items.reduce((sum, item) => sum + Number(item.ordered_qty || 0), 0);
+	    const itemRows = items.map((item) => {
+	      const subtotal = Number(item.ordered_qty || 0) * Number(item.unit_cost || 0);
+	      const short = Number(item.received_qty || 0) < Number(item.ordered_qty || 0);
+	      return `<tr>
+	        <td class="ed-po-mono">${escapeHtml(item.sku || '')}</td>
+	        <td class="ed-po-product"><strong>${escapeHtml(item.product_name || item.sku || '')}</strong>${item.line_note ? `<small>${escapeHtml(item.line_note)}</small>` : ''}</td>
+	        <td class="is-num">${formatRegionalInteger(item.ordered_qty || 0)}</td>
+	        <td class="is-num${short && !draft && !cancelled ? ' is-warn' : ''}">${formatRegionalInteger(item.received_qty || 0)}</td>
+	        <td class="is-num">${formatCurrency(item.unit_cost || 0)}</td>
+	        <td class="is-num">${formatCurrency(subtotal)}</td>
+	      </tr>`;
+	    }).join('');
+	    const payments = (order.payments || []).map((payment) => {
+	      const proofs = payment.proofs || (payment.proof?.url ? [payment.proof] : []);
+	      return `<li class="is-paid">
+	        <i aria-hidden="true"></i>
+	        <span><b>${escapeHtml(inventoryShortDate(payment.paid_at) || 'Payment')} · ${escapeHtml(payment.account_name || 'Payment account')}</b><small>Accounting transaction #${Number(payment.accounting_transaction_id || 0)}</small>
+	        ${proofs.length ? `<span class="admin-po-proof-links">${proofs.map((proof, index) => `<a href="${escapeHtml(proof.url)}" target="_blank" rel="noopener" class="admin-po-proof-link">Open proof${proofs.length > 1 ? ` ${index + 1}` : ''}<small>${escapeHtml(proof.name || 'Payment proof')}</small></a>`).join('')}</span>` : '<small class="admin-po-proof-missing">No proof was captured for this older payment.</small>'}</span>
+	        <em>${formatCurrency(payment.amount || 0)}</em>
+	      </li>`;
+	    }).join('');
+	    const leftText = noCogs ? 'No COGS' : (draft ? 'Not confirmed' : (cancelled ? 'Cancelled' : (due > 0 ? `${formatCurrency(due, { compact: true })} left` : 'Paid')));
 	    poRefs.detailContent.innerHTML = `
-	      <div class="admin-po-detail-summary">
-	        <div><span>Order total</span><strong>${formatCurrency(order.estimated_total || 0)}</strong><small>${noCogs ? 'No COGS · every product Rp0' : 'Ordered quantity × COGS'}</small></div>
-	        <div><span>Paid so far</span><strong>${formatCurrency(paid)}</strong><small>${noCogs ? 'Settled outside Pay PO' : `${formatRegionalInteger(order.payment_percent || 0)}% recorded in Accounting`}</small></div>
-	        <div><span>Left to pay</span><strong>${formatCurrency(due)}</strong><small>${draft ? 'Available after confirmation' : 'Current balance due'}</small></div>
-	        <div><span>Stock progress</span><strong>${formatRegionalInteger(order.received_qty || 0)} / ${formatRegionalInteger(order.ordered_qty || 0)}</strong><small>${formatRegionalInteger(order.progress_percent || 0)}% added to stock</small></div>
-	      </div>
-	      <section class="admin-po-detail-section"><div class="admin-po-section-head"><div><span class="admin-panel-kicker">Ordered items</span><h3>Products and receiving</h3></div></div>
-	        <div class="admin-po-item-list">${items.map((item) => {
-	          const subtotal = Number(item.ordered_qty || 0) * Number(item.unit_cost || 0);
-	          const complete = Number(item.remaining_qty || 0) <= 0;
-	          return `<article><div><span class="admin-po-received ${complete ? 'is-complete' : ''}">${complete ? 'Added to stock' : `${formatRegionalInteger(item.remaining_qty || 0)} awaiting stock`}</span><strong>${escapeHtml(item.product_name || item.sku || '')}</strong><small>${escapeHtml(item.sku || '')}${item.line_note ? ` · ${escapeHtml(item.line_note)}` : ''}</small></div><div><span>${formatRegionalInteger(item.received_qty || 0)} / ${formatRegionalInteger(item.ordered_qty || 0)} received</span><strong>${formatCurrency(subtotal)}</strong><small>${formatRegionalInteger(item.ordered_qty || 0)} × ${formatCurrency(item.unit_cost || 0)}</small></div></article>`;
-	        }).join('')}</div>
-	      </section>
-	      <section class="admin-po-detail-section"><div class="admin-po-section-head"><div><span class="admin-panel-kicker">Payment activity</span><h3>Accounting ledger links</h3></div></div>
-	        <div class="admin-po-payment-list">${(order.payments || []).length ? order.payments.map((payment) => { const proofs = payment.proofs || (payment.proof?.url ? [payment.proof] : []); return `<article><div><strong>${formatCurrency(payment.amount || 0)}</strong><span>${escapeHtml(payment.account_name || 'Payment account')}</span></div><div class="admin-po-payment-record-meta"><small>${escapeHtml(String(payment.paid_at || '').replace('T', ' '))} · Accounting transaction #${Number(payment.accounting_transaction_id || 0)}</small>${proofs.length ? `<div class="admin-po-proof-links">${proofs.map((proof, index) => `<a href="${escapeHtml(proof.url)}" target="_blank" rel="noopener" class="admin-po-proof-link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h7v7M10 14 21 3M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></svg><span>Open proof ${proofs.length > 1 ? index + 1 : ''}</span><small>${escapeHtml(proof.name || 'Payment proof')}</small></a>`).join('')}</div>` : '<span class="admin-po-proof-missing">No proof was captured for this older payment.</span>'}</div></article>`; }).join('') : '<p class="admin-empty">No payments recorded yet.</p>'}</div>
-	      </section>`;
+	      <div class="ed-po-detail-grid">
+	        <section class="ed-stock-table ed-po-items" aria-labelledby="ed-po-items-title">
+	          <div class="ed-po-card-head"><h2 id="ed-po-items-title">Items</h2><p>Unit cost is saved on the PO and becomes COGS when received</p></div>
+	          <div class="ed-stock-scroll">
+	            <table class="ed-stock-grid ed-po-items-grid">
+	              <thead><tr><th scope="col">SKU</th><th scope="col">Product</th><th scope="col" class="is-num">Ordered</th><th scope="col" class="is-num">Received</th><th scope="col" class="is-num">Unit cost</th><th scope="col" class="is-num">Subtotal</th></tr></thead>
+	              <tbody>${itemRows || `<tr><td colspan="6" class="admin-empty">No item lines</td></tr>`}</tbody>
+	            </table>
+	          </div>
+	          <div class="ed-stock-foot">${formatRegionalInteger(items.length)} ${items.length === 1 ? 'SKU' : 'SKUs'} · ${formatRegionalInteger(units)} units · ${formatCurrency(order.estimated_total || 0)}${noCogs ? ' · No COGS' : ''}</div>
+	        </section>
+	        <div class="ed-po-side">
+	          <section class="ed-po-card" aria-labelledby="ed-po-order-title">
+	            <h2 id="ed-po-order-title">Order</h2>
+	            <dl class="ed-po-facts">
+	              <dt>Type</dt><dd>${escapeHtml(purchaseOrderTypeLabel(order))}${noCogs ? ' · No COGS' : ''}</dd>
+	              <dt>Confirmed</dt><dd class="ed-po-mono">${draft ? '<span class="ed-stock-muted">Not yet</span>' : escapeHtml(inventoryShortDate(order.confirmed_at || order.placed_at) || '—')}</dd>
+	              <dt>Created</dt><dd class="ed-po-mono">${escapeHtml(inventoryShortDate(order.placed_at) || '—')}${order.placed_by ? `<span class="ed-po-by"> by ${escapeHtml(order.placed_by)}</span>` : ''}</dd>
+	              ${order.completed_at ? `<dt>Received</dt><dd class="ed-po-mono">${escapeHtml(inventoryShortDate(order.completed_at))}</dd>` : ''}
+	              <dt><label for="ed-po-tag-${id}">Tag</label></dt><dd><input id="ed-po-tag-${id}" class="ed-po-tag-input" type="text" maxlength="120" value="${escapeHtml(order.tag || '')}" data-po-tag="${id}" placeholder="Add tag"></dd>
+	              ${order.note ? `<dt>Note</dt><dd class="ed-po-note">${escapeHtml(order.note)}</dd>` : ''}
+	            </dl>
+	          </section>
+	          <section class="ed-po-card" aria-labelledby="ed-po-pay-title">
+	            <div class="ed-po-card-row"><h2 id="ed-po-pay-title">Payments</h2><span class="ed-po-left${due > 0 && canPay ? ' is-warn' : ''}${due <= 0 && !draft && !cancelled ? ' is-good' : ''}">${escapeHtml(leftText)}</span></div>
+	            <ol class="ed-po-payments">
+	              ${payments}
+	              ${!noCogs && !cancelled && due > 0 ? `<li class="is-due"><i aria-hidden="true"></i><span><b>${draft ? 'Payable after confirmation' : 'Balance due'}</b></span><em>${formatCurrency(due)}</em></li>` : ''}
+	              ${!payments && (noCogs || due <= 0) ? `<li class="is-empty"><span>${noCogs ? 'No COGS: settled outside Pay PO, no Accounting expense' : 'No payments recorded'}</span></li>` : ''}
+	            </ol>
+	            <button type="button" class="ed-po-primary admin-po-pay-action${canPay ? '' : ' is-paid'}" data-po-pay="${id}" ${canPay ? '' : 'disabled'}>${canPay ? 'Record payment' : (due <= 0 && !draft && !cancelled ? 'Paid in full' : 'Record payment')}</button>
+	            ${order.temporary_mark_paid_eligible ? `<button type="button" class="ed-po-secondary admin-po-temporary-paid" data-po-mark-historical-paid="${id}" data-po-number="${escapeHtml(order.po_number || '')}" ${historicalPaidBusy ? 'disabled' : ''}>${historicalPaidBusy ? 'Marking…' : 'Mark paid'}<small>Older PO paid outside the dashboard</small></button>` : ''}
+	            <p class="ed-po-paid-line">${noCogs ? 'Every product costs Rp 0' : `${formatCurrency(paid)} paid of ${formatCurrency(order.estimated_total || 0)}`}</p>
+	          </section>
+	          <section class="ed-po-card" aria-labelledby="ed-po-actions-title">
+	            <h2 id="ed-po-actions-title">Other actions</h2>
+	            <div class="ed-po-actions">
+	              ${draft ? `<button type="button" class="ed-po-action admin-po-resume-action" data-po-resume="${id}">Resume draft</button>` : ''}
+	              <button type="button" class="ed-po-action admin-po-download-action" data-po-download="${id}">Download PO PDF</button>
+	              ${canMarkNoCogs ? `<button type="button" class="ed-po-action" data-po-mark-no-cogs="${id}" ${noCogsBusy ? 'disabled' : ''}>${noCogsBusy ? 'Saving…' : 'Mark as no COGS (samples, gifts)'}</button>` : ''}
+	              ${poIsOpen(order) ? `<button type="button" class="ed-po-action is-danger" data-inventory-po-cancel="${id}" data-inventory-po-number="${escapeHtml(order.po_number || '')}" ${cancelling ? 'disabled' : ''}>${cancelling ? 'Cancelling…' : 'Cancel the rest of this PO'}</button>` : ''}
+	            </div>
+	          </section>
+	        </div>
+	      </div>`;
 	  };
 
 	  const renderInventoryPurchaseOrders = () => {
 	    if (!inventoryRecapRefs.poList) return;
 	    const orders = (Array.isArray(state.inventoryRecap.data?.purchase_orders)
 	      ? state.inventoryRecap.data.purchase_orders
-	      : []).filter((order) => String(order.status || '') !== 'cancelled' && !purchaseOrderIsPaid(order));
-	    const openOrders = orders.filter((order) => ['pending', 'partially_received'].includes(String(order.status || '')));
+	      : []).filter((order) => String(order.status || '') !== 'cancelled' && !purchaseOrderIsPaid(order))
+	      // Stock still to arrive first, then drafts, then received POs that only wait for payment.
+	      .map((order, index) => ({ order, index, rank: { pending: 0, partially_received: 0, draft: 1, received: 2 }[String(order.status || '')] ?? 1 }))
+	      .sort((left, right) => left.rank - right.rank || left.index - right.index)
+	      .map(({ order }) => order);
 	    if (inventoryRecapRefs.poSummary) {
-	      const incoming = Number(state.inventoryRecap.data?.summary?.incoming_qty || 0);
-	      inventoryRecapRefs.poSummary.textContent = openOrders.length
-	        ? `${formatRegionalInteger(openOrders.length)} open · ${formatRegionalInteger(incoming)} units incoming`
-	        : 'No stock currently in transit';
+	      const statuses = new Set(orders.map((order) => String(order.status || '')));
+	      inventoryRecapRefs.poSummary.textContent = statuses.has('received')
+	        ? 'Open POs are counted in coverage below; received POs stay here until they are paid'
+	        : statuses.has('draft') ? 'Open POs are counted in coverage below; drafts are not' : 'Counted in coverage below';
 	    }
 	    if (!orders.length) {
-	      inventoryRecapRefs.poList.innerHTML = '<p class="admin-empty">Your first placed PO will appear here with live receiving progress.</p>';
+	      inventoryRecapRefs.poList.innerHTML = state.inventoryRecap.loading && !state.inventoryRecap.data
+	        ? '<p class="ed-stock-po-empty">Loading purchase orders.</p>'
+	        : '<p class="ed-stock-po-empty">Nothing on the way. A confirmed PO shows here until it is received and paid.</p>';
 	      return;
 	    }
-	    const previewLimit = 8;
+	    // Two even rows of three on a wide screen; the rest stay one click away.
+	    const previewLimit = 6;
 	    const showAll = Boolean(state.inventoryRecap.showAllPurchaseOrders);
 	    const visibleOrders = showAll ? orders : orders.slice(0, previewLimit);
 	    const hiddenCount = orders.length - visibleOrders.length;
 	    const toggle = orders.length > previewLimit
-	      ? `<button type="button" class="admin-inventory-po-toggle" data-inventory-po-toggle aria-expanded="${showAll ? 'true' : 'false'}">${showAll ? 'Show fewer' : `Show all ${formatRegionalInteger(orders.length)} · ${formatRegionalInteger(hiddenCount)} more`}</button>`
+	      ? `<button type="button" class="ed-stock-po-toggle" data-inventory-po-toggle aria-expanded="${showAll ? 'true' : 'false'}">${showAll ? 'Show fewer' : `Show all ${formatRegionalInteger(orders.length)} · ${formatRegionalInteger(hiddenCount)} more`}</button>`
 	      : '';
-	    inventoryRecapRefs.poList.innerHTML = visibleOrders.map((order) => {
+	    inventoryRecapRefs.poList.innerHTML = visibleOrders.map((order, index) => {
+	      const status = String(order.status || 'pending');
 	      const ordered = Math.max(0, Number(order.ordered_qty || 0));
 	      const received = Math.max(0, Number(order.received_qty || 0));
+	      const remaining = Math.max(0, ordered - received);
 	      const progress = Math.max(0, Math.min(100, Number(order.progress_percent || (ordered > 0 ? (received / ordered) * 100 : 0))));
-	      const itemPreview = (Array.isArray(order.items) ? order.items : [])
-	        .slice(0, 3)
-	        .map((item) => `${item.sku} ${formatRegionalInteger(item.received_qty || 0)}/${formatRegionalInteger(item.ordered_qty || 0)}`)
-	        .join(' · ');
-	      const isOpen = ['pending', 'partially_received'].includes(String(order.status || ''));
-	      const isDraft = String(order.status || '') === 'draft';
-	      const cancelling = state.inventoryRecap.cancellingOrderId === Number(order.id || 0);
-	      return `
-	        <article class="admin-inventory-po-card is-${escapeHtml(order.status || 'pending')}" data-po-open="${Number(order.id || 0)}" ${isDraft ? `data-po-draft-context="${Number(order.id || 0)}"` : ''} tabindex="0" role="button">
-	          <div class="admin-inventory-po-card-head">
-	            <div>
-	              <strong>${escapeHtml(order.po_number || 'Purchase order')}</strong>
-	              <span>${escapeHtml(purchaseOrderTypeLabel(order))} · ${escapeHtml(purchaseOrderStatusLabel(order.status))}</span>
-	            </div>
-	            <div class="admin-inventory-po-card-actions">
-	              <b>${formatRegionalInteger(progress)}%</b>
-	              ${isDraft ? `<button type="button" data-po-resume="${Number(order.id || 0)}">Resume</button>` : ''}
-	              ${isOpen ? `<button type="button" data-inventory-po-cancel="${Number(order.id || 0)}" data-inventory-po-number="${escapeHtml(order.po_number || '')}" ${cancelling ? 'disabled' : ''}>${cancelling ? 'Cancelling…' : 'Cancel PO'}</button>` : ''}
-	            </div>
-	          </div>
-	          <div class="admin-inventory-po-progress"><i style="width:${progress}%"></i></div>
-	          <div class="admin-inventory-po-card-meta">
-	            <span><b>${formatRegionalInteger(received)}</b> added to stock</span>
-	            <span><b>${formatRegionalInteger(Math.max(0, ordered - received))}</b> still incoming</span>
-	            <span>${escapeHtml(String(order.placed_at || '').slice(0, 10))}</span>
-	            <label class="admin-po-card-tag" onclick="event.stopPropagation()"><span>Tag</span><input type="text" maxlength="120" value="${escapeHtml(order.tag || '')}" data-po-tag="${Number(order.id || 0)}" placeholder="Add tag"></label>
-	          </div>
-	          <small>${escapeHtml(itemPreview || 'No item lines')}</small>
-	        </article>
-	      `;
+	      const items = Array.isArray(order.items) ? order.items : [];
+	      const names = Array.from(new Set(items.map((item) => String(item.product_name || item.sku || '').trim()).filter(Boolean)));
+	      // As many whole names as fit in about two short lines, then a count of the rest.
+	      const shownNames = names.reduce((list, name) => (list.length && `${list.join(', ')}, ${name}`.length > 56 ? list : [...list, name]), []);
+	      const itemText = names.length
+	        ? `${shownNames.join(', ')}${names.length > shownNames.length ? ` +${formatRegionalInteger(names.length - shownNames.length)} more` : ''}`
+	        : 'No item lines';
+	      const placed = inventoryShortDate(order.confirmed_at || order.placed_at);
+	      const side = status === 'draft'
+	        ? { text: 'Draft · not sent', tone: 'is-warn', units: `${formatRegionalInteger(ordered)} units` }
+	        : status === 'received'
+	          ? { text: 'Received · unpaid', tone: 'is-warn', units: `${formatCurrency(order.amount_due || 0, { compact: true })} due` }
+	          : status === 'partially_received'
+	            ? { text: `${formatRegionalInteger(progress)}% received`, tone: '', units: `${formatRegionalInteger(remaining)} units` }
+	            : { text: placed ? `Ordered ${placed}` : 'Waiting for delivery', tone: '', units: `${formatRegionalInteger(remaining)} units` };
+	      return `<a href="../dashboard/?view=po-detail&amp;po=${Number(order.id || 0)}" class="ed-stock-po is-${escapeHtml(status)}" style="--ed-stock-delay:${(index * 0.03).toFixed(2)}s" data-po-open="${Number(order.id || 0)}" ${status === 'draft' ? `data-po-draft-context="${Number(order.id || 0)}"` : ''} aria-label="${escapeHtml(order.po_number || 'Purchase order')}, ${escapeHtml(side.text)}, ${escapeHtml(side.units)}">
+	        <span class="ed-stock-po-main"><strong>${escapeHtml(order.po_number || 'Purchase order')}</strong><small>${escapeHtml(itemText)}</small></span>
+	        <span class="ed-stock-po-side"><strong class="${side.tone}">${escapeHtml(side.text)}</strong><small>${escapeHtml(side.units)}</small></span>
+	      </a>`;
 	    }).join('') + toggle;
+	  };
+
+	  const inventoryShortDate = (value) => {
+	    const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+	    if (!match) return '';
+	    const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(match[2]) - 1] || '';
+	    const year = Number(match[1]) !== new Date().getFullYear() ? ` ${match[1]}` : '';
+	    return `${Number(match[3])} ${month}${year}`;
 	  };
 
 	  const cancelInventoryPurchaseOrder = async (orderId, poNumber) => {
 	    if (orderId < 1 || state.inventoryRecap.cancellingOrderId) return;
 	    if (!window.confirm(`Cancel ${poNumber || 'this purchase order'}? It will also be removed from Store Ops.`)) return;
 	    state.inventoryRecap.cancellingOrderId = orderId;
-	    renderInventoryPurchaseOrders();
+	    renderPoDetail();
 	    try {
 	      const data = await requestJson(inventoryRecapUrl({ force: true }), {
 	        method: 'POST',
@@ -9545,8 +11895,8 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	      applyInventoryRecapData(data);
 	    } catch (error) {
 	      state.inventoryRecap.cancellingOrderId = 0;
-	      renderInventoryPurchaseOrders();
-	      if (inventoryRecapRefs.poSummary) inventoryRecapRefs.poSummary.textContent = error?.message || 'Unable to cancel purchase order.';
+	      renderPoDetail();
+	      window.alert(error?.message || 'Unable to cancel purchase order.');
 	    }
 	  };
 
@@ -9579,6 +11929,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	    state.inventoryRecap.resumedDraftItems = Array.isArray(order.items) ? order.items : [];
 	    state.inventoryRecap.purchaseMode = String(order.order_type || '') === 'overflow' ? 'overflow' : 'reorder';
 	    state.inventoryRecap.planSelected = {};
+	    state.inventoryRecap.planDefaultOff = true;
 	    state.inventoryRecap.planQuantities = {};
 	    state.inventoryRecap.planNotes = {};
 	    state.inventoryRecap.overflowItems = {};
@@ -9611,6 +11962,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	      if (state.inventoryRecap.activeDraftOrderId === Number(orderId)) {
 	        state.inventoryRecap.activeDraftOrderId = 0;
 	        state.inventoryRecap.resumedDraftItems = [];
+	        state.inventoryRecap.planDefaultOff = false;
 	      }
 	      applyInventoryRecapData(data);
 	    } catch (error) {
@@ -9765,7 +12117,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	  const syncInventoryProductFilters = (rows) => {
 	    state.inventoryRecap.productBrand = syncInventoryProductFilter(
 	      inventoryRecapRefs.productBrand,
-	      'All brands',
+	      'All',
 	      inventoryDistinctValues(rows, 'brand_name'),
 	      state.inventoryRecap.productBrand
 	    );
@@ -9774,38 +12126,28 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	      : rows;
 	    state.inventoryRecap.productType = syncInventoryProductFilter(
 	      inventoryRecapRefs.productType,
-	      'All products',
+	      'All',
 	      inventoryDistinctValues(brandRows, 'base_product_name'),
 	      state.inventoryRecap.productType
 	    );
-	    const productRows = state.inventoryRecap.productType
-	      ? brandRows.filter((item) => inventorySearchToken(item.base_product_name) === inventorySearchToken(state.inventoryRecap.productType))
-	      : brandRows;
-	    state.inventoryRecap.productFlavor = syncInventoryProductFilter(
-	      inventoryRecapRefs.productFlavor,
-	      'All flavors',
-	      inventoryDistinctValues(productRows, 'flavor_name'),
-	      state.inventoryRecap.productFlavor
-	    );
 	  };
 
+	  // One search box covers what the Flavor and Volume filters used to: every word must match the
+	  // SKU, tag, brand, product, flavour or size ("pandan 250", "250 ml", "010106").
 	  const inventoryProductMatchesSearch = (item) => {
 	    const query = inventorySearchToken(state.inventoryRecap.productSearch);
+	    const volume = Number(item.volume || 0);
+	    const volumeText = volume > 0 ? String(Math.round(volume * 100) / 100) : '';
 	    const haystack = inventorySearchToken([
-	      item.sku, item.tag, item.brand_name, item.base_product_name, item.product_name, item.flavor_name
+	      item.sku, item.tag, item.brand_name, item.base_product_name, item.product_name, item.flavor_name,
+	      volumeText, volumeText ? `${volumeText}${item.unit_name || ''}` : ''
 	    ].join(' '));
 	    const matchesQuery = query === '' || query.split(/\s+/).every((token) => haystack.includes(token));
 	    const matchesBrand = !state.inventoryRecap.productBrand
 	      || inventorySearchToken(item.brand_name) === inventorySearchToken(state.inventoryRecap.productBrand);
 	    const matchesProduct = !state.inventoryRecap.productType
 	      || inventorySearchToken(item.base_product_name) === inventorySearchToken(state.inventoryRecap.productType);
-	    const matchesFlavor = !state.inventoryRecap.productFlavor
-	      || inventorySearchToken(item.flavor_name) === inventorySearchToken(state.inventoryRecap.productFlavor);
-	    const volumeInput = String(state.inventoryRecap.productVolume || '').trim();
-	    const requestedVolume = Number(volumeInput);
-	    const matchesVolume = volumeInput === ''
-	      || (Number.isFinite(requestedVolume) && Math.abs(Number(item.volume || 0) - requestedVolume) < 0.01);
-	    return matchesQuery && matchesBrand && matchesProduct && matchesFlavor && matchesVolume;
+	    return matchesQuery && matchesBrand && matchesProduct;
 	  };
 
 	  const inventoryProjectedStockMarkup = (item, predictedStock, predictionAvailable) => {
@@ -9839,106 +12181,237 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	      </details>`;
 	  };
 
+	  // Stock coverage table (StockCoverage board): tabs, search and filters above one sortable,
+	  // paged table. A row opens in place to show the projection, the demand blocks and the
+	  // product's trigger and MOQ settings.
+	  const INVENTORY_PAGE_SIZE = 25;
+	  const needsPurchaseRisks = ['urgent', 'triggered', 'partial', 'near'];
+	  const inventoryRowInFilter = (item, filter) => filter === 'all'
+	    || (filter === 'initial' && Boolean(item.initial_purchase))
+	    || (filter === 'triggered' && !item.initial_purchase && needsPurchaseRisks.includes(String(item.risk || '')));
+	  const inventoryDailyDemand = (item) => Math.max(0, Number(item.average_30_day_demand || 0)) / 30;
+	  const inventoryCoverDays = (item) => {
+	    const daily = inventoryDailyDemand(item);
+	    if (!(daily > 0)) return null;
+	    return Math.max(0, Number(item.covered_stock ?? item.predicted_stock ?? item.current_stock ?? 0)) / daily;
+	  };
+	  const inventoryCoverText = (days) => {
+	    if (days === null) return 'No sales';
+	    if (days >= 365) return '365+ days';
+	    const whole = Math.floor(days);
+	    return `${formatRegionalInteger(whole)} ${whole === 1 ? 'day' : 'days'}`;
+	  };
+	  // Rates keep one decimal with a point, as on the board (4.1 sold per day).
+	  const inventoryRateText = (value) => (value >= 100 ? formatRegionalInteger(value) : (value > 0 ? value.toFixed(1) : '0'));
+	  const inventoryStatus = (item) => {
+	    const risk = String(item.risk || '');
+	    if (risk === 'urgent') return { text: 'Order now', tone: 'is-bad' };
+	    if (risk === 'triggered') return { text: 'Order this week', tone: 'is-warn' };
+	    if (risk === 'partial') return { text: item.risk_label || 'Partial required', tone: 'is-info' };
+	    if (risk === 'near') return { text: 'Near trigger', tone: 'is-warn' };
+	    if (risk === 'incoming') return { text: 'Covered by PO', tone: 'is-good' };
+	    if (risk === 'healthy') return { text: 'Covered', tone: 'is-good' };
+	    if (risk === 'initial') return { text: item.risk_label || 'Initial purchase', tone: Number(item.recommended_order_qty || 0) > 0 ? 'is-info' : '' };
+	    return { text: 'Building history', tone: '' };
+	  };
+	  const inventoryColumns = [
+	    { label: 'Product', ascending: true },
+	    { label: 'Stock', num: true },
+	    { label: 'Sold per day', num: true },
+	    { label: 'Cover', cls: 'ed-stock-col-cover', ascending: true },
+	    { label: 'Trigger', num: true },
+	    { label: 'On order', num: true },
+	    { label: 'Suggested buy', num: true },
+	    { label: 'Status' }
+	  ];
+	  const inventorySortValue = (item, column) => {
+	    if (column === 1) return Number(item.current_stock || 0);
+	    if (column === 2) return inventoryDailyDemand(item);
+	    if (column === 3) { const days = inventoryCoverDays(item); return days === null ? Number.POSITIVE_INFINITY : days; }
+	    if (column === 4) return Number(item.trigger_qty || 0);
+	    if (column === 5) return Number(item.incoming_qty || 0);
+	    if (column === 6) return Number(item.recommended_order_qty || 0);
+	    return 0;
+	  };
+	  const inventorySortCompare = (left, right) => {
+	    const { column, ascending } = state.inventoryRecap.sort;
+	    if (column === 0) {
+	      const byName = String(left.product_name || left.sku || '').localeCompare(String(right.product_name || right.sku || ''), undefined, { sensitivity: 'base', numeric: true });
+	      return (ascending ? byName : -byName) || inventoryUrgencyCompare(left, right);
+	    }
+	    if (column > 0 && column < 7) {
+	      const difference = inventorySortValue(left, column) - inventorySortValue(right, column);
+	      if (difference) return ascending ? difference : -difference;
+	      return inventoryUrgencyCompare(left, right);
+	    }
+	    const urgency = inventoryUrgencyCompare(left, right);
+	    return column === 7 && ascending ? -urgency : urgency;
+	  };
+
+	  const syncInventoryPager = (page, pageCount) => {
+	    if (inventoryRecapRefs.pager) inventoryRecapRefs.pager.hidden = pageCount <= 1;
+	    if (inventoryRecapRefs.pageText) inventoryRecapRefs.pageText.textContent = `${formatRegionalInteger(page + 1)} / ${formatRegionalInteger(Math.max(1, pageCount))}`;
+	    inventoryRecapRefs.pageButtons.forEach((button) => {
+	      const step = Number(button.getAttribute('data-inventory-page') || 0);
+	      button.disabled = step < 0 ? page <= 0 : page >= pageCount - 1;
+	    });
+	  };
+
+	  const inventoryTableMessage = (title, text, loading = false) => `
+	    <div class="ed-stock-empty${loading ? ' is-loading' : ''}" role="status">
+	      ${loading
+	        ? '<span class="ed-spin" aria-hidden="true"></span>'
+	        : '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2M8.5 11h5"/></svg>'}
+	      <strong>${escapeHtml(title)}</strong>
+	      ${text ? `<span>${escapeHtml(text)}</span>` : ''}
+	    </div>`;
+
+	  const inventoryDetailMarkup = (item, detailId) => {
+	    const sku = String(item.sku || '');
+	    const automatic = String(item.trigger_mode || 'auto') !== 'manual';
+	    const moqSaving = Boolean(state.inventoryRecap.moqSaving[sku]);
+	    const modeSaving = Boolean(state.inventoryRecap.modeSaving[sku]);
+	    const message = String(state.inventoryRecap.settingsMessage[sku] || '');
+	    const stock = Math.max(0, Number(item.current_stock || 0));
+	    const predictedStock = Number(item.predicted_stock ?? stock);
+	    const coveredStock = Number(item.covered_stock ?? predictedStock);
+	    const committedQty = Math.max(0, Number(item.committed_qty || 0));
+	    const predictionAvailable = Boolean(item.prediction_available);
+	    const trigger = Math.max(0, Number(item.trigger_qty || 0));
+	    const initialPurchase = Boolean(item.initial_purchase);
+	    const purchaseDays = Math.max(1, Number(item.purchase_days || 22.5));
+	    const purchaseDaysLabel = formatRegionalNumber(purchaseDays, { maximumFractionDigits: 1 });
+	    const meterTarget = initialPurchase ? Math.max(0, Number(item.initial_target_qty || 0)) : trigger;
+	    const stockPercent = Math.max(0, Math.min(100, meterTarget > 0 ? (predictedStock / meterTarget) * 100 : 100));
+	    const status = inventoryStatus(item);
+	    return `
+	      <tr class="ed-stock-detail" id="${detailId}">
+	        <td colspan="${inventoryColumns.length}">
+	          <div class="ed-stock-detail-grid">
+	            <section class="ed-stock-detail-block admin-inventory-predicted-stock" aria-label="Stock after listed orders">
+	              <h3><span class="${status.tone}">${escapeHtml(item.risk_label || status.text)}</span><small>${escapeHtml(inventoryRecapStockUnitText(item))}</small></h3>
+	              <dl class="ed-stock-figures">
+	                <div><dt>Stock now</dt><dd><strong>${formatRegionalInteger(stock)}</strong></dd></div>
+	                <div><dt>${initialPurchase ? 'Initial target' : 'Projected stock'}</dt><dd>${initialPurchase ? `<strong>${formatRegionalInteger(item.initial_target_qty || 0)}</strong>` : inventoryProjectedStockMarkup(item, predictedStock, predictionAvailable)}</dd></div>
+	                <div><dt>${initialPurchase ? 'Buy now' : 'Trigger at'}</dt><dd><strong>${formatRegionalInteger(initialPurchase ? item.recommended_order_qty || 0 : trigger)}</strong></dd></div>
+	              </dl>
+	              <div class="ed-stock-meter" role="img" aria-label="${escapeHtml(`${formatRegionalInteger(stockPercent)}% of the ${initialPurchase ? 'initial target' : 'trigger'}`)}"><i style="width:${stockPercent}%"></i></div>
+	              ${Number(item.incoming_qty || 0) > 0 ? `<span class="admin-inventory-incoming-qty">${formatRegionalInteger(item.incoming_qty || 0)} units in process</span>` : ''}
+	              <p>${initialPurchase
+	                ? `${formatRegionalInteger(item.initial_coverage_days || 14)}-day opening stock · ${formatRegionalInteger(item.initial_raw_qty || 0)} estimated units · MOQ ${formatRegionalInteger(item.purchase_moq || 1)} · buy ${formatRegionalInteger(item.recommended_order_qty || 0)}`
+	                : !predictionAvailable
+	                ? 'Store Ops commitments unavailable · using on-hand stock until the queue reconnects'
+	                : Number(item.incoming_qty || 0) > 0
+	                ? `${formatRegionalNumber(stock, { maximumFractionDigits: 1 })} on hand − ${formatRegionalNumber(committedQty, { maximumFractionDigits: 1 })} committed = ${formatRegionalNumber(predictedStock, { maximumFractionDigits: 1 })} projected · + ${formatRegionalInteger(item.incoming_qty || 0)} incoming PO = ${formatRegionalNumber(coveredStock, { maximumFractionDigits: 1 })} covered · buy ${formatRegionalInteger(item.recommended_order_qty || 0)} more`
+	                : item.restock_needed
+	                ? `${formatRegionalNumber(committedQty, { maximumFractionDigits: 1 })} committed to listed Store Ops orders · ${formatRegionalInteger(item.trigger_shortfall_qty || 0)} below trigger · ${purchaseDaysLabel}-day order ${formatRegionalInteger(item.raw_purchase_qty || 0)} · buy ${formatRegionalInteger(item.recommended_order_qty || 0)}`
+	                : trigger > 0 ? `${formatRegionalNumber(Math.max(0, predictedStock - trigger), { maximumFractionDigits: 1 })} projected above trigger` : 'No demand trigger yet'}</p>
+	            </section>
+	            <section class="ed-stock-detail-block" aria-label="Demand history">
+	              <h3>Demand<small>${initialPurchase ? 'Own sales so far' : `Last ${formatRegionalInteger(item.history_days || 90)} days in 10-day blocks`}</small></h3>
+	              <div class="ed-stock-buckets" style="--bucket-count:${Math.max(2, Number(item.ten_day_buckets?.length || 9))}" role="img" aria-label="Demand history blocks">${inventoryBucketBars(item)}</div>
+	              <div class="ed-stock-metrics">
+	                <span><b>${formatRegionalNumber(item.total_90_day_demand || 0, { maximumFractionDigits: 1 })}</b> ${initialPurchase ? 'own sales' : `${formatRegionalInteger(item.history_days || 90)}-day total`}</span>
+	                <span><b>${formatRegionalNumber(item.average_30_day_demand || 0, { maximumFractionDigits: 1 })}</b> monthly average</span>
+	                <span><b>${formatRegionalInteger(initialPurchase ? item.initial_target_qty || 0 : item.automatic_trigger || 0)}</b> ${initialPurchase ? 'initial target' : 'auto trigger'}</span>
+	              </div>
+	              <p>${initialPurchase ? 'The first purchase is kept separate from replenishment.' : 'The observation window starts on the first sale and grows daily until the 90-day model takes over.'}</p>
+	            </section>
+	            <form class="ed-stock-detail-block ed-stock-settings" data-inventory-settings="${escapeHtml(sku)}" aria-label="Trigger and MOQ for ${escapeHtml(item.product_name || sku)}">
+	              <h3>Trigger and MOQ</h3>
+	              <label class="ed-stock-switch">
+	                <input type="checkbox" role="switch" data-inventory-automatic ${automatic ? 'checked' : ''} ${modeSaving ? 'aria-busy="true"' : ''}>
+	                <span>Automatic trigger</span>
+	              </label>
+	              <div class="ed-stock-setting-fields">
+	                <label><span>Manual trigger</span><input type="number" min="0" step="1" inputmode="numeric" value="${Math.max(0, Math.round(Number(item.manual_trigger || 0)))}" data-inventory-manual-trigger ${automatic ? 'disabled' : ''}></label>
+	                <label><span>MOQ</span><input type="number" min="1" step="1" inputmode="numeric" value="${Math.max(1, Number(item.purchase_moq || 1))}" data-inventory-moq></label>
+	                <button type="button" class="ed-btn is-small" data-inventory-moq-save ${moqSaving ? 'disabled' : ''}>${moqSaving ? 'Saving' : 'Save MOQ'}</button>
+	              </div>
+	              <div class="admin-inventory-setting-status ed-stock-setting-status">
+	                <small class="${message.startsWith('Could') ? 'is-error' : ''}" data-inventory-setting-message>${escapeHtml(message || (initialPurchase ? `Initial target ${formatRegionalInteger(item.initial_target_qty || 0)}` : automatic ? `Auto value ${formatRegionalInteger(item.automatic_trigger || 0)}` : 'Manual value active'))}</small>
+	                ${inventoryTriggerWhy(item)}
+	              </div>
+	            </form>
+	          </div>
+	        </td>
+	      </tr>`;
+	  };
+
 	  const renderInventoryRecapList = (rows) => {
 	    if (!inventoryRecapRefs.list) return;
-	    if (state.inventoryRecap.loading && !state.inventoryRecap.data) {
-	      inventoryRecapRefs.list.innerHTML = '<p class="admin-empty">Building 90-day product triggers.</p>';
-	      return;
-	    }
 	    const filter = state.inventoryRecap.filter || 'triggered';
-	    syncInventoryProductFilters(rows);
-	    const needsPurchaseRisks = ['urgent', 'triggered', 'partial', 'near'];
-	    const visibleRows = rows.filter((item) => (
-	      (filter === 'all'
-	        || (filter === 'initial' && Boolean(item.initial_purchase))
-	        || (filter === 'triggered' && !item.initial_purchase && needsPurchaseRisks.includes(String(item.risk || ''))))
-	      && inventoryProductMatchesSearch(item)
-	    )).sort(inventoryUrgencyCompare);
 	    inventoryRecapRefs.filters.forEach((button) => {
 	      button.classList.toggle('is-active', button.getAttribute('data-inventory-filter') === filter);
 	    });
-	    if (!visibleRows.length) {
-	      const hasProductSearch = String(state.inventoryRecap.productSearch || '').trim() !== ''
-	        || state.inventoryRecap.productBrand !== ''
-	        || state.inventoryRecap.productType !== ''
-	        || state.inventoryRecap.productFlavor !== ''
-	        || String(state.inventoryRecap.productVolume || '').trim() !== '';
-	      const emptyLabel = filter === 'initial' ? 'No products are waiting for their first stock.' : 'No products currently need purchase.';
-	      inventoryRecapRefs.list.innerHTML = `<p class="admin-empty">${hasProductSearch ? 'No products match this search.' : emptyLabel}</p>`;
+	    if (state.inventoryRecap.loading && !state.inventoryRecap.data) {
+	      inventoryRecapRefs.list.innerHTML = inventoryTableMessage('Building 90-day product triggers', 'Reading stock, sales and listed Store Ops orders.', true);
+	      if (inventoryRecapRefs.foot) inventoryRecapRefs.foot.textContent = 'Loading products';
+	      syncInventoryPager(0, 0);
 	      return;
 	    }
-	    inventoryRecapRefs.list.innerHTML = visibleRows.map((item) => {
-	      const sku = String(item.sku || '');
-	      const automatic = String(item.trigger_mode || 'auto') !== 'manual';
-	      const moqSaving = Boolean(state.inventoryRecap.moqSaving[sku]);
-	      const modeSaving = Boolean(state.inventoryRecap.modeSaving[sku]);
-	      const message = String(state.inventoryRecap.settingsMessage[sku] || '');
-	      const stock = Math.max(0, Number(item.current_stock || 0));
-	      const predictedStock = Number(item.predicted_stock ?? stock);
-	      const coveredStock = Number(item.covered_stock ?? predictedStock);
-	      const committedQty = Math.max(0, Number(item.committed_qty || 0));
-	      const predictionAvailable = Boolean(item.prediction_available);
-	      const trigger = Math.max(0, Number(item.trigger_qty || 0));
-	      const initialPurchase = Boolean(item.initial_purchase);
-	      const purchaseDays = Math.max(1, Number(item.purchase_days || 22.5));
-	      const purchaseDaysLabel = formatRegionalNumber(purchaseDays, { maximumFractionDigits: 1 });
-	      const meterTarget = initialPurchase ? Math.max(0, Number(item.initial_target_qty || 0)) : trigger;
-	      const stockPercent = Math.max(0, Math.min(100, meterTarget > 0 ? (predictedStock / meterTarget) * 100 : 100));
-	      return `
-	      <article class="admin-inventory-trigger-row ${inventoryRecapRiskClass(item.risk)}">
-	        <div class="admin-inventory-trigger-product">
-	          <span class="admin-inventory-trigger-state">${escapeHtml(item.risk_label || 'Trigger status')}</span>
-	          <strong>${escapeHtml(item.product_name || sku || '-')}</strong>
-	          <small>${escapeHtml(sku)} · ${escapeHtml(inventoryRecapStockUnitText(item))}</small>
-	        </div>
-	        <div class="admin-inventory-trigger-balance">
-	          <div><span>Stock now</span><strong>${formatRegionalInteger(stock)}</strong></div>
-	          <div class="admin-inventory-predicted-stock"><span>${initialPurchase ? 'Initial target' : 'Projected stock'}</span>${initialPurchase ? `<strong>${formatRegionalInteger(item.initial_target_qty || 0)}</strong>` : inventoryProjectedStockMarkup(item, predictedStock, predictionAvailable)}</div>
-	          <div><span>${initialPurchase ? 'Buy now' : 'Trigger at'}</span><strong>${formatRegionalInteger(initialPurchase ? item.recommended_order_qty || 0 : trigger)}</strong></div>
-	          <div class="admin-inventory-trigger-meter"><i style="width:${stockPercent}%"></i><mark style="left:100%"></mark></div>
-	          ${Number(item.incoming_qty || 0) > 0 ? `<span class="admin-inventory-incoming-qty">${formatRegionalInteger(item.incoming_qty || 0)} units in process</span>` : ''}
-	          <small>${initialPurchase
-	            ? `${formatRegionalInteger(item.initial_coverage_days || 14)}-day opening stock · ${formatRegionalInteger(item.initial_raw_qty || 0)} estimated units · MOQ ${formatRegionalInteger(item.purchase_moq || 1)} · buy ${formatRegionalInteger(item.recommended_order_qty || 0)}`
-	            : !predictionAvailable
-	            ? 'Store Ops commitments unavailable · using on-hand stock until the queue reconnects'
-	            : Number(item.incoming_qty || 0) > 0
-	            ? `${formatRegionalNumber(stock, { maximumFractionDigits: 1 })} on hand − ${formatRegionalNumber(committedQty, { maximumFractionDigits: 1 })} committed = ${formatRegionalNumber(predictedStock, { maximumFractionDigits: 1 })} projected · + ${formatRegionalInteger(item.incoming_qty || 0)} incoming PO = ${formatRegionalNumber(coveredStock, { maximumFractionDigits: 1 })} covered · buy ${formatRegionalInteger(item.recommended_order_qty || 0)} more`
-	            : item.restock_needed
-	            ? `${formatRegionalNumber(committedQty, { maximumFractionDigits: 1 })} committed to listed Store Ops orders · ${formatRegionalInteger(item.trigger_shortfall_qty || 0)} below trigger · ${purchaseDaysLabel}-day order ${formatRegionalInteger(item.raw_purchase_qty || 0)} · buy ${formatRegionalInteger(item.recommended_order_qty || 0)}`
-	            : trigger > 0 ? `${formatRegionalNumber(Math.max(0, predictedStock - trigger), { maximumFractionDigits: 1 })} projected above trigger` : 'No demand trigger yet'}</small>
-	        </div>
-	        <div class="admin-inventory-trigger-signal">
-	          <div class="admin-inventory-bucket-chart" style="--bucket-count:${Math.max(2, Number(item.ten_day_buckets?.length || 9))}" aria-label="Demand history blocks">${inventoryBucketBars(item)}</div>
-	          <div class="admin-inventory-signal-metrics">
-	            <span><b>${formatRegionalNumber(item.total_90_day_demand || 0, { maximumFractionDigits: 1 })}</b> ${initialPurchase ? 'own sales' : `${formatRegionalInteger(item.history_days || 90)}-day total`}</span>
-	            <span><b>${formatRegionalNumber(item.average_30_day_demand || 0, { maximumFractionDigits: 1 })}</b> monthly average</span>
-	            <span><b>${formatRegionalInteger(initialPurchase ? item.initial_target_qty || 0 : item.automatic_trigger || 0)}</b> ${initialPurchase ? 'initial target' : 'auto trigger'}</span>
-	          </div>
-	          <small>${initialPurchase ? 'The first purchase is kept separate from replenishment.' : 'The observation window starts on the first sale and grows daily until the 90-day model takes over.'}</small>
-	        </div>
-	        <form class="admin-inventory-trigger-settings" data-inventory-settings="${escapeHtml(sku)}">
-	          <label class="admin-inventory-auto-switch">
-	            <input type="checkbox" data-inventory-automatic ${automatic ? 'checked' : ''} ${modeSaving ? 'aria-busy="true"' : ''}>
-	            <span aria-hidden="true"></span>
-	            <b>Automatic</b>
-	          </label>
-	          <label>
-	            <span>Manual trigger</span>
-	            <input type="number" min="0" step="1" value="${Math.max(0, Math.round(Number(item.manual_trigger || 0)))}" data-inventory-manual-trigger ${automatic ? 'disabled' : ''}>
-	          </label>
-	          <label>
-	            <span>MOQ</span>
-	            <input type="number" min="1" step="1" value="${Math.max(1, Number(item.purchase_moq || 1))}" data-inventory-moq>
-	          </label>
-	          <button type="button" data-inventory-moq-save ${moqSaving ? 'disabled' : ''}>${moqSaving ? 'Saving' : 'Save MOQ'}</button>
-	          <div class="admin-inventory-setting-status">
-	            <small class="${message.startsWith('Could') ? 'is-error' : ''}" data-inventory-setting-message>${escapeHtml(message || (initialPurchase ? `Initial target ${formatRegionalInteger(item.initial_target_qty || 0)}` : automatic ? `Auto value ${formatRegionalInteger(item.automatic_trigger || 0)}` : 'Manual value active'))}</small>
-	            ${inventoryTriggerWhy(item)}
-	          </div>
-	        </form>
-	      </article>
-	    `;
+	    syncInventoryProductFilters(rows);
+	    const tabRows = rows.filter((item) => inventoryRowInFilter(item, filter));
+	    const visibleRows = tabRows.filter((item) => inventoryProductMatchesSearch(item)).sort(inventorySortCompare);
+	    const pageCount = Math.max(1, Math.ceil(visibleRows.length / INVENTORY_PAGE_SIZE));
+	    const page = Math.max(0, Math.min(pageCount - 1, Number(state.inventoryRecap.page || 0)));
+	    state.inventoryRecap.page = page;
+	    const pageRows = visibleRows.slice(page * INVENTORY_PAGE_SIZE, (page + 1) * INVENTORY_PAGE_SIZE);
+	    syncInventoryPager(page, pageCount);
+	    const summary = state.inventoryRecap.data?.summary || {};
+	    const historyDays = Math.max(1, Number(state.inventoryRecap.data?.meta?.forecast_history_days || state.inventoryRecap.data?.meta?.lookback_days || 90));
+	    const noun = filter === 'triggered' ? 'products need a purchase' : (filter === 'initial' ? 'products wait for a first purchase' : 'products');
+	    const searching = visibleRows.length !== tabRows.length;
+	    if (inventoryRecapRefs.foot) {
+	      inventoryRecapRefs.foot.textContent = [
+	        `${formatRegionalInteger(pageRows.length)} of ${formatRegionalInteger(searching ? visibleRows.length : tabRows.length)} ${searching ? 'matching products' : noun}`,
+	        `cover uses ${formatRegionalInteger(historyDays)} days of sales`,
+	        summary.prediction_available === false ? 'Store Ops queue unavailable, so stock on hand is used' : (summary.prediction_warning || '')
+	      ].filter(Boolean).join(' · ');
+	    }
+	    if (!visibleRows.length) {
+	      const query = String(state.inventoryRecap.productSearch || '').trim();
+	      const filtered = query !== '' || state.inventoryRecap.productBrand !== '' || state.inventoryRecap.productType !== '';
+	      inventoryRecapRefs.list.innerHTML = filtered
+	        ? inventoryTableMessage(query ? `Nothing matches “${query}”` : 'No products match these filters', 'Try a product name, flavour, size or SKU.')
+	        : filter === 'initial'
+	          ? inventoryTableMessage('No products are waiting for their first stock', 'New SKUs appear here until their first purchase arrives.')
+	          : filter === 'triggered'
+	            ? inventoryTableMessage('No products need a purchase', 'Every product is above its trigger after listed orders.')
+	            : inventoryTableMessage('No products yet', 'Products from the SKU database appear here.');
+	      return;
+	    }
+	    const listKey = `${filter}|${page}|${state.inventoryRecap.sort.column}|${state.inventoryRecap.sort.ascending}`;
+	    const animate = state.inventoryRecap.listKey !== listKey;
+	    state.inventoryRecap.listKey = listKey;
+	    const { column: sortColumn, ascending } = state.inventoryRecap.sort;
+	    const head = inventoryColumns.map((column, index) => {
+	      const active = index === sortColumn;
+	      return `<th scope="col" class="${column.num ? 'is-num' : ''} ${column.cls || ''}" aria-sort="${active ? (ascending ? 'ascending' : 'descending') : 'none'}"><button type="button" class="ed-stock-th${active ? ' is-active' : ''}" data-inventory-sort="${index}">${escapeHtml(column.label)}<svg class="ed-stock-sort${active && ascending ? ' is-up' : ''}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M7 13l5 5 5-5"/></svg></button></th>`;
 	    }).join('');
+	    const body = pageRows.map((item, index) => {
+	      const sku = String(item.sku || '');
+	      const expanded = state.inventoryRecap.expandedSku === sku;
+	      const detailId = `ed-stock-detail-${page}-${index}`;
+	      const days = inventoryCoverDays(item);
+	      const coverTone = days === null ? 'is-none' : (days < 7 ? 'is-bad' : (days < 14 ? 'is-warn' : ''));
+	      const coverPercent = days === null ? 0 : Math.max(days > 0 ? 3 : 0, Math.min(100, (days / 45) * 100));
+	      const status = inventoryStatus(item);
+	      const initialPurchase = Boolean(item.initial_purchase);
+	      const buy = Math.max(0, Number(item.recommended_order_qty || 0));
+	      return `
+	      <tr class="ed-stock-row${expanded ? ' is-open' : ''}${animate ? ' is-entering' : ''}" style="--ed-stock-delay:${(Math.min(index, 20) * 0.02).toFixed(2)}s" data-inventory-row="${escapeHtml(sku)}">
+	        <td class="ed-stock-product"><button type="button" class="ed-stock-name" data-inventory-expand="${escapeHtml(sku)}" aria-expanded="${expanded ? 'true' : 'false'}" aria-controls="${detailId}"><strong>${escapeHtml(item.product_name || sku || '-')}</strong><small>${escapeHtml(sku)}</small></button></td>
+	        <td class="is-num">${formatRegionalInteger(item.current_stock || 0)}</td>
+	        <td class="is-num">${inventoryRateText(inventoryDailyDemand(item))}</td>
+	        <td class="ed-stock-cover ${coverTone}"><span class="ed-stock-bar" aria-hidden="true"><i style="width:${coverPercent.toFixed(1)}%"></i></span><span class="ed-stock-days">${inventoryCoverText(days)}</span></td>
+	        <td class="is-num">${initialPurchase ? '<span class="ed-stock-muted">—</span>' : formatRegionalInteger(item.trigger_qty || 0)}</td>
+	        <td class="is-num">${formatRegionalInteger(item.incoming_qty || 0)}</td>
+	        <td class="is-num is-strong">${formatRegionalInteger(buy)}</td>
+	        <td class="ed-stock-status"><span class="ed-pill ${status.tone}">${escapeHtml(status.text)}</span><svg class="ed-stock-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></td>
+	      </tr>${expanded ? inventoryDetailMarkup(item, detailId) : ''}`;
+	    }).join('');
+	    inventoryRecapRefs.list.innerHTML = `<table class="ed-stock-grid"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
 	  };
 
 	  const initializePurchasePlan = () => {
@@ -10012,7 +12485,10 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	      const entered = Math.max(0, Math.round(Number(state.inventoryRecap.planQuantities[sku] ?? item.recommended_order_qty ?? 0)));
 	      const quantity = entered > 0 ? Math.ceil(entered / moq) * moq : 0;
 	      const unitCost = state.inventoryRecap.planNoCogs ? 0 : Math.max(0, Number(item.cogs || 0));
-	      return { ...item, selected: Boolean(state.inventoryRecap.planSelected[sku]), quantity, moq, unitCost, subtotal: quantity * unitCost, note: String(state.inventoryRecap.planNotes[sku] || '') };
+	      // PurchasePlanning board: every recommended line starts ticked ("Clear all"); a resumed draft
+	      // starts with only its own lines.
+	      const picked = state.inventoryRecap.planSelected[sku];
+	      return { ...item, selected: picked === undefined ? !state.inventoryRecap.planDefaultOff : Boolean(picked), quantity, moq, unitCost, subtotal: quantity * unitCost, note: String(state.inventoryRecap.planNotes[sku] || '') };
 	    }).sort(inventoryUrgencyCompare);
 	  };
 
@@ -10029,12 +12505,12 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	    if (!purchasePlanRefs.overflowResults) return;
 	    const query = String(state.inventoryRecap.overflowProductSearch || '').trim().toLowerCase();
 	    if (!query) {
-	      purchasePlanRefs.overflowResults.innerHTML = '<p class="admin-empty">Start typing to find a product.</p>';
+	      purchasePlanRefs.overflowResults.innerHTML = '';
 	      return;
 	    }
 	    const results = purchaseCatalogRows().filter((item) => `${item.product_name || ''} ${item.sku || ''}`.toLowerCase().includes(query)).slice(0, 12);
 	    if (!results.length) {
-	      purchasePlanRefs.overflowResults.innerHTML = '<p class="admin-empty">No products match that search.</p>';
+	      purchasePlanRefs.overflowResults.innerHTML = `<p class="ed-plan-empty">Nothing matches “${escapeHtml(state.inventoryRecap.overflowProductSearch || '')}”.</p>`;
 	      return;
 	    }
 	    purchasePlanRefs.overflowResults.innerHTML = results.map((item) => {
@@ -10082,14 +12558,16 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	    const { rows, lines, total } = purchasePlanSummary();
 	    const cash = Number(state.inventoryRecap.data?.summary?.cash_available || state.inventoryRecap.data?.cash?.available || 0);
 	    const shortfall = Math.max(0, total - cash);
-	    if (purchasePlanRefs.kicker) purchasePlanRefs.kicker.textContent = overflowMode ? 'Manual production overflow' : 'Triggered products only';
-	    if (purchasePlanRefs.title) purchasePlanRefs.title.textContent = overflowMode ? 'Buy extra finished stock' : 'MOQ-ready purchase plan';
+	    if (purchasePlanRefs.title) purchasePlanRefs.title.textContent = overflowMode ? 'Overflow stock' : 'Recommended order';
 	    purchasePlanRefs.modes.forEach((button) => {
 	      const active = button.getAttribute('data-purchase-plan-mode') === state.inventoryRecap.purchaseMode;
 	      button.classList.toggle('is-active', active);
-	      button.setAttribute('aria-pressed', active ? 'true' : 'false');
+	      button.setAttribute('aria-checked', active ? 'true' : 'false');
 	      button.disabled = draftLocked && !active;
 	    });
+	    const activeDraft = draftLocked ? purchaseOrders().find((order) => Number(order.id || 0) === Number(state.inventoryRecap.activeDraftOrderId || 0)) : null;
+	    if (purchasePlanRefs.poTitle) purchasePlanRefs.poTitle.textContent = activeDraft?.po_number ? `${activeDraft.po_number} · draft` : (overflowMode ? 'New overflow purchase order' : 'New purchase order');
+	    if (purchasePlanRefs.units) purchasePlanRefs.units.textContent = formatRegionalInteger(rows.reduce((sum, item) => sum + Number(item.quantity || 0), 0));
 	    if (purchasePlanRefs.rule) purchasePlanRefs.rule.hidden = overflowMode;
 	    if (purchasePlanRefs.selectionBar) purchasePlanRefs.selectionBar.hidden = overflowMode;
 	    if (purchasePlanRefs.overflowAdder) purchasePlanRefs.overflowAdder.hidden = !overflowMode;
@@ -10099,38 +12577,43 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	    if (overflowMode) renderOverflowProductResults();
 	    if (!allRows.length) {
 	      purchasePlanRefs.list.innerHTML = overflowMode
-	        ? '<p class="admin-empty">No overflow products added yet. Search above to add the extra stock you need to pay for.</p>'
-	        : '<p class="admin-empty">Nothing is below its trigger. The purchase plan is clear.</p>';
+	        ? '<p class="ed-plan-empty">No products added yet. Search above to add the extra stock production made.</p>'
+	        : '<p class="ed-plan-empty">Nothing is below its trigger. The purchase plan is clear.</p>';
 	    } else if (!visibleRows.length) {
-	      purchasePlanRefs.list.innerHTML = '<p class="admin-empty">No purchase recommendations match this search.</p>';
+	      purchasePlanRefs.list.innerHTML = `<p class="ed-plan-empty">Nothing matches “${escapeHtml(state.inventoryRecap.planSearch || '')}”.</p>`;
 	    } else {
+	      // PurchasePlanning board rows: tick, name and why, MOQ, unit cost, a stepper, the subtotal.
 	      purchasePlanRefs.list.innerHTML = visibleRows.map((item, index) => {
 	        const purchaseDaysLabel = formatRegionalNumber(item.purchase_days || 22.5, { maximumFractionDigits: 1 });
+	        const sku = escapeHtml(item.sku || '');
+	        const name = escapeHtml(item.product_name || item.sku || '-');
+	        const days = inventoryCoverDays(item);
+	        const why = overflowMode
+	          ? `${formatRegionalInteger(item.current_stock || 0)} in stock now · exact quantity, no MOQ rounding`
+	          : item.initial_purchase
+	            ? `Initial purchase · ${formatRegionalInteger(item.initial_coverage_days || 14)} days of opening stock`
+	            : `${days === null ? 'No recent sales' : `${inventoryCoverText(days)} of cover left`}${Number(item.incoming_qty || 0) > 0 ? ` · <b class="admin-inventory-incoming-qty">${formatRegionalInteger(item.incoming_qty || 0)} units in process</b>` : ''}`;
+	        const detail = overflowMode ? '' : `Trigger gap ${formatRegionalInteger(item.trigger_shortfall_qty || 0)} · ${purchaseDaysLabel}-day order ${formatRegionalInteger(item.raw_purchase_qty || 0)} · MOQ ${formatRegionalInteger(item.moq)} · rounded +${formatRegionalInteger(item.moq_rounding_qty || 0)}`;
+	        const step = overflowMode ? 1 : item.moq;
 	        return `
-	        <article class="admin-purchase-row ${inventoryRecapRiskClass(item.risk)}${item.selected ? ' is-selected' : ''}">
-	          ${overflowMode ? `<button type="button" class="admin-purchase-remove" data-overflow-product-remove="${escapeHtml(item.sku || '')}" ${draftLocked ? 'disabled' : ''} aria-label="Remove ${escapeHtml(item.product_name || item.sku || '')}">×</button>` : `<label class="admin-purchase-select">
-	            <input type="checkbox" data-purchase-plan-select="${escapeHtml(item.sku || '')}" ${item.selected ? 'checked' : ''} ${draftLocked ? 'disabled' : ''} aria-label="Include ${escapeHtml(item.product_name || item.sku || '')} in this purchase order">
-	            <span aria-hidden="true"></span>
-	          </label>`}
-	          <div class="admin-purchase-product">
-	            <strong>${escapeHtml(item.product_name || item.sku || '-')}</strong>
-	            <span>${overflowMode ? `${escapeHtml(item.sku || '')} · ${formatRegionalInteger(item.current_stock || 0)} currently in stock` : `${escapeHtml(item.sku || '')} · stock ${formatRegionalInteger(item.current_stock || 0)} / predicted after listed orders ${formatRegionalNumber(item.predicted_stock ?? item.current_stock ?? 0, { maximumFractionDigits: 1 })} / trigger ${formatRegionalInteger(item.trigger_qty || 0)}`}</span>
-	            <small>${overflowMode ? `Usual MOQ ${formatRegionalInteger(item.moq)} is shown for reference only · this PO keeps your exact quantity` : `Trigger gap ${formatRegionalInteger(item.trigger_shortfall_qty || 0)} · ${purchaseDaysLabel}-day order ${formatRegionalInteger(item.raw_purchase_qty || 0)} · MOQ ${formatRegionalInteger(item.moq)} · rounded +${formatRegionalInteger(item.moq_rounding_qty || 0)}${Number(item.incoming_qty || 0) > 0 ? ` · <b class="admin-inventory-incoming-qty">${formatRegionalInteger(item.incoming_qty || 0)} units in process</b>` : ''}`}</small>
-	          </div>
-	          <label class="admin-purchase-quantity">
-	            <span>${overflowMode ? 'Extra quantity' : 'Buy quantity'}</span>
-	            <input type="number" min="${overflowMode ? '1' : '0'}" step="${overflowMode ? '1' : item.moq}" value="${item.quantity}" data-purchase-plan-qty="${escapeHtml(item.sku || '')}" ${draftLocked ? 'disabled' : ''} aria-label="Purchase quantity for ${escapeHtml(item.product_name || item.sku || '')}">
-	            <small>${overflowMode ? 'Exact units' : `Multiples of ${formatRegionalInteger(item.moq)}`}</small>
-	          </label>
-	          <div class="admin-purchase-cost">
-	            <span>${formatCurrency(item.unitCost)} each</span>
-	            <strong>${formatCurrency(item.subtotal)}</strong>
-	          </div>
-	          <label class="admin-purchase-line-note">
-	            <span>Line note</span>
-	            <input type="text" value="${escapeHtml(item.note)}" data-purchase-plan-line-note="${escapeHtml(item.sku || '')}" ${draftLocked ? 'disabled' : ''} placeholder="Optional instruction">
-	          </label>
-	        </article>
+	        <div role="listitem" class="ed-plan-row admin-purchase-row${item.selected ? ' is-selected' : ''}" style="--ed-stock-delay:${(Math.min(index, 20) * 0.02).toFixed(2)}s">
+	          ${overflowMode
+	            ? `<button type="button" class="ed-plan-remove admin-purchase-remove" data-overflow-product-remove="${sku}" ${draftLocked ? 'disabled' : ''} aria-label="Remove ${name}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>`
+	            : `<input type="checkbox" class="ed-plan-check" data-purchase-plan-select="${sku}" ${item.selected ? 'checked' : ''} ${draftLocked ? 'disabled' : ''} aria-label="Include ${name}">`}
+	          <span class="ed-plan-name"${detail ? ` title="${escapeHtml(detail)}"` : ''}>
+	            <strong>${name}</strong>
+	            <small>${why}</small>
+	            <input type="text" class="ed-plan-line-note" value="${escapeHtml(item.note)}" data-purchase-plan-line-note="${sku}" ${draftLocked ? 'disabled' : ''} placeholder="Add a line note" aria-label="Line note for ${name}">
+	          </span>
+	          <span class="ed-plan-meta">MOQ <b>${formatRegionalInteger(item.moq)}</b></span>
+	          <span class="ed-plan-meta">Unit <b>${formatCurrency(item.unitCost)}</b></span>
+	          <span class="ed-plan-stepper">
+	            <button type="button" data-purchase-plan-step="-1" data-purchase-plan-sku="${sku}" aria-label="${step === 1 ? 'One fewer' : `${formatRegionalInteger(step)} fewer`}" ${draftLocked || Number(item.quantity || 0) <= (overflowMode ? 1 : item.moq) ? 'disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+	            <input type="number" min="${overflowMode ? '1' : '0'}" step="${step}" value="${item.quantity}" data-purchase-plan-qty="${sku}" ${draftLocked ? 'disabled' : ''} aria-label="Quantity of ${name}">
+	            <button type="button" data-purchase-plan-step="1" data-purchase-plan-sku="${sku}" aria-label="${step === 1 ? 'One more' : `${formatRegionalInteger(step)} more`}" ${draftLocked ? 'disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button>
+	          </span>
+	          <span class="ed-plan-subtotal">${formatCurrency(item.subtotal)}</span>
+	        </div>
 	      `;
 	      }).join('');
 	    }
@@ -10139,7 +12622,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	        ? `${formatRegionalInteger(lines)} products locked to the draft PDF · confirm after production accepts it`
 	        : overflowMode
 	          ? `${formatRegionalInteger(lines)} products added · exact quantities, no MOQ rounding`
-	          : `${formatRegionalInteger(lines)} selected of ${formatRegionalInteger(allRows.length)} products · quantities stay in full MOQ multiples`;
+	          : `Rounded up to each product's MOQ · ${formatRegionalInteger(lines)} of ${formatRegionalInteger(allRows.length)} selected`;
 	    }
 	    if (purchasePlanRefs.toggleAll) {
 	      const allSelected = visibleRows.length > 0 && visibleRows.every((item) => item.selected);
@@ -10169,15 +12652,16 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElement !== purchasePlanRefs.search) purchasePlanRefs.search.value = state.inventoryRecap.planSearch;
 	    if (purchasePlanRefs.copy) {
 	      purchasePlanRefs.copy.disabled = state.inventoryRecap.loading || !rows.length;
-	      purchasePlanRefs.copy.lastChild.textContent = state.inventoryRecap.copied ? ' Copied' : ' Copy text';
+	      purchasePlanRefs.copy.lastChild.textContent = state.inventoryRecap.copied ? 'Copied' : 'Copy text';
 	    }
 	    if (purchasePlanRefs.place) {
 	      purchasePlanRefs.place.disabled = state.inventoryRecap.loading || state.inventoryRecap.placingOrder || !rows.length;
-	      purchasePlanRefs.place.lastChild.textContent = state.inventoryRecap.placingOrder ? ' Confirming…' : ' Confirm Order';
+	      purchasePlanRefs.place.lastChild.textContent = state.inventoryRecap.placingOrder ? 'Confirming…' : 'Confirm order';
 	    }
 	    if (purchasePlanRefs.download) {
 	      purchasePlanRefs.download.disabled = state.inventoryRecap.loading || state.inventoryRecap.placingOrder || !rows.length;
-	      purchasePlanRefs.download.lastChild.textContent = state.inventoryRecap.activeDraftOrderId ? ' Download Draft PDF' : ' Save Draft PDF';
+	      purchasePlanRefs.download.lastChild.textContent = 'Draft PDF';
+	      purchasePlanRefs.download.title = state.inventoryRecap.activeDraftOrderId ? 'Download the saved draft as a PDF' : 'Save this plan as a draft and download it as a PDF';
 	    }
 	  };
 
@@ -10204,6 +12688,55 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
 	    ].filter((line, index, all) => line !== '' || all[index - 1] !== '').join('\n');
 	  };
 
+	  // The four KPI cards and the tab counts. "Need a purchase" counts the same rows as the
+	  // Needs purchase tab, so the card and the tab never disagree.
+	  const renderInventoryKpis = (rows, summary) => {
+	    const loaded = Boolean(state.inventoryRecap.data);
+	    const needRows = rows.filter((item) => inventoryRowInFilter(item, 'triggered'));
+	    const initialRows = rows.filter((item) => inventoryRowInFilter(item, 'initial'));
+	    const counts = { triggered: needRows.length, initial: initialRows.length, all: rows.length };
+	    inventoryRecapRefs.filterCounts.forEach((element) => {
+	      element.textContent = loaded ? formatRegionalInteger(counts[element.getAttribute('data-inventory-filter-count')] || 0) : '';
+	    });
+	    const lowCover = needRows.filter((item) => { const days = inventoryCoverDays(item); return days !== null && days < 7; }).length;
+	    const urgent = needRows.some((item) => String(item.risk || '') === 'urgent');
+	    if (inventoryRecapRefs.triggered) inventoryRecapRefs.triggered.textContent = loaded ? formatRegionalInteger(needRows.length) : '—';
+	    if (inventoryRecapRefs.triggeredMeta) {
+	      inventoryRecapRefs.triggeredMeta.textContent = !loaded
+	        ? 'Reading listed Store Ops orders'
+	        : needRows.length
+	          ? `${formatRegionalInteger(lowCover)} below 7 days of cover`
+	          : 'Every product is above its trigger';
+	    }
+	    if (inventoryRecapRefs.needKpi) {
+	      inventoryRecapRefs.needKpi.classList.toggle('is-bad', loaded && (urgent || lowCover > 0));
+	      inventoryRecapRefs.needKpi.classList.toggle('is-warn', loaded && !urgent && lowCover === 0 && needRows.length > 0);
+	    }
+	    const covers = rows.map(inventoryCoverDays).filter((days) => days !== null).sort((left, right) => left - right);
+	    const middle = Math.floor(covers.length / 2);
+	    const median = covers.length ? (covers.length % 2 ? covers[middle] : (covers[middle - 1] + covers[middle]) / 2) : null;
+	    if (inventoryRecapRefs.cover) inventoryRecapRefs.cover.textContent = loaded && median !== null ? inventoryCoverText(median) : '—';
+	    if (inventoryRecapRefs.coverMeta) {
+	      inventoryRecapRefs.coverMeta.textContent = loaded
+	        ? `Across ${formatRegionalInteger(covers.length)} selling ${covers.length === 1 ? 'SKU' : 'SKUs'}`
+	        : 'Days of sales in stock';
+	    }
+	    const openOrders = purchaseOrders().filter((order) => ['pending', 'partially_received'].includes(String(order.status || '')));
+	    const openUnits = openOrders.reduce((total, order) => total + Math.max(0, Number(order.remaining_qty ?? (Number(order.ordered_qty || 0) - Number(order.received_qty || 0)))), 0);
+	    const openValue = openOrders.reduce((total, order) => total + (Array.isArray(order.items) ? order.items : []).reduce((sum, item) => (
+	      sum + Math.max(0, Number(item.remaining_qty ?? (Number(item.ordered_qty || 0) - Number(item.received_qty || 0)))) * Math.max(0, Number(item.unit_cost || 0))
+	    ), 0), 0);
+	    if (inventoryRecapRefs.incoming) inventoryRecapRefs.incoming.textContent = loaded ? `${formatRegionalInteger(openOrders.length)} ${openOrders.length === 1 ? 'PO' : 'POs'}` : '—';
+	    if (inventoryRecapRefs.incomingMeta) {
+	      inventoryRecapRefs.incomingMeta.textContent = !loaded
+	        ? 'Reading purchase orders'
+	        : openOrders.length
+	          ? `${formatRegionalInteger(openUnits)} units · ${formatCurrency(openValue, { compact: true })}`
+	          : 'Nothing in transit';
+	    }
+	    if (inventoryRecapRefs.initial) inventoryRecapRefs.initial.textContent = loaded ? formatRegionalInteger(summary.initial_purchase_count ?? initialRows.length) : '—';
+	  };
+
 	  const renderInventoryRecap = (data = state.inventoryRecap.data) => {
 	    if (data) state.inventoryRecap.data = data;
 	    syncInventoryRecapAlert();
@@ -10218,23 +12751,7 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
 	        ? `Needs purchase, including ${formatRegionalInteger(partialRequiredCount)} partially covered items`
 	        : 'Needs purchase');
 	    }
-	    if (inventoryRecapRefs.status) {
-	      inventoryRecapRefs.status.textContent = state.inventoryRecap.loading
-	        ? 'Reading Store Ops commitments'
-	        : summary.prediction_available
-	          ? `${formatRegionalInteger(summary.listed_order_count || 0)} listed orders · ${formatRegionalNumber(summary.committed_qty || 0, { maximumFractionDigits: 1 })} units committed`
-	          : 'Projection unavailable';
-	    }
-	    if (inventoryRecapRefs.triggered) inventoryRecapRefs.triggered.textContent = formatRegionalInteger(summary.alert_count ?? summary.triggered_count ?? 0);
-	    if (inventoryRecapRefs.suggested) inventoryRecapRefs.suggested.textContent = formatRegionalInteger(summary.total_recommended_qty || 0);
-	    if (inventoryRecapRefs.manual) inventoryRecapRefs.manual.textContent = formatRegionalInteger(summary.manual_count || 0);
-	    if (inventoryRecapRefs.stockValue) {
-	      const stockValue = Number(summary.total_current_stock_value ?? rows.reduce((total, item) => (
-	        total + (Math.max(0, Number(item.current_stock || 0)) * Math.max(0, Number(item.cogs || 0)))
-	      ), 0));
-	      inventoryRecapRefs.stockValue.textContent = formatCurrency(stockValue);
-	    }
-	    if (inventoryRecapRefs.window) inventoryRecapRefs.window.textContent = summary.prediction_warning || (summary.prediction_available ? 'Live Store Ops queue' : 'Using on-hand stock only');
+	    renderInventoryKpis(rows, summary);
 	    if (inventoryRecapRefs.globalDays instanceof HTMLInputElement && document.activeElement !== inventoryRecapRefs.globalDays) {
 	      inventoryRecapRefs.globalDays.value = String(Math.max(1, Number(meta.purchase_days_equivalent || 22.5)));
 	    }
@@ -10244,9 +12761,12 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
 	      if (saveLabel) saveLabel.textContent = state.inventoryRecap.globalSettingsSaving ? 'Applying' : 'Apply';
 	    }
 	    if (inventoryRecapRefs.globalDaysMessage) {
-	      inventoryRecapRefs.globalDaysMessage.textContent = state.inventoryRecap.globalSettingsMessage || 'Applies to all products';
+	      inventoryRecapRefs.globalDaysMessage.textContent = state.inventoryRecap.globalSettingsSaving
+	        ? 'Saving order days…'
+	        : state.inventoryRecap.globalSettingsMessage;
 	      inventoryRecapRefs.globalDaysMessage.classList.toggle('is-error', state.inventoryRecap.globalSettingsMessage.startsWith('Could'));
 	    }
+	    inventoryRecapRefs.globalDaysForm?.classList.toggle('is-busy', Boolean(state.inventoryRecap.globalSettingsSaving));
 	    renderInventoryRecapList(rows);
 	    renderInventoryPurchaseOrders();
 	    renderPurchasePlan();
@@ -10462,6 +12982,287 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
 	    }
 	  };
 
+  // ---------- Date range picker (DateRange board) ----------
+  // One popover for every dashboard range: quick ranges on the left; From and To, two months and
+  // Cancel / Apply on the right. A first click sets the start, a second the end (hovering previews
+  // the band). Future days are off unless the caller allows them. On a phone it is a bottom sheet
+  // with one month and the quick ranges in a row.
+  const edDateRange = (() => {
+    const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const pad = (value) => String(value).padStart(2, '0');
+    const keyOf = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+    const dateOf = (key) => { const [year, month, day] = String(key).split('-').map(Number); return new Date(year, month - 1, day || 1); };
+    const addDays = (key, days) => { const date = dateOf(key); date.setDate(date.getDate() + days); return keyOf(date); };
+    const monthOf = (key) => `${String(key).slice(0, 7)}-01`;
+    const addMonths = (key, months) => { const date = dateOf(monthOf(key)); date.setMonth(date.getMonth() + months, 1); return keyOf(date); };
+    const shortLabel = (key) => `${Number(key.slice(8, 10))} ${MONTH_NAMES[Number(key.slice(5, 7)) - 1].slice(0, 3)}`;
+    const longLabel = (key) => `${shortLabel(key)} ${key.slice(0, 4)}`;
+    const daysBetween = (start, end) => Math.round((dateOf(end) - dateOf(start)) / 86400000) + 1;
+    const phone = () => window.matchMedia('(max-width: 767px)').matches;
+    let root = null;
+    let scrim = null;
+    let current = null;
+
+    const presetsFor = (options) => {
+      const today = options.today;
+      return [
+        options.allowAll ? { id: 'all', label: 'All time', range: ['', ''] } : null,
+        ...(options.presets === false ? [] : [
+          { id: 'today', label: 'Today', range: [today, today] },
+          { id: 'yesterday', label: 'Yesterday', range: [addDays(today, -1), addDays(today, -1)] },
+          { id: '7-days', label: 'Last 7 days', range: [addDays(today, -6), today] },
+          { id: '30-days', label: 'Last 30 days', range: [addDays(today, -29), today] },
+          { id: 'month', label: 'This month', range: [monthOf(today), today] },
+          { id: 'last-month', label: 'Last month', range: [addMonths(today, -1), addDays(monthOf(today), -1)] },
+          { id: 'year', label: 'This year', range: [`${today.slice(0, 4)}-01-01`, today] }
+        ]),
+        options.presets === false ? null : { id: 'custom', label: 'Custom', range: null }
+      ].filter(Boolean);
+    };
+
+    const ensureRoot = () => {
+      if (root) return;
+      scrim = document.createElement('div');
+      scrim.className = 'ed-dr-scrim';
+      scrim.hidden = true;
+      root = document.createElement('div');
+      root.className = 'ed-dr';
+      root.setAttribute('role', 'dialog');
+      root.setAttribute('aria-modal', 'false');
+      root.setAttribute('aria-label', 'Choose dates');
+      root.hidden = true;
+      document.body.append(scrim, root);
+      root.addEventListener('click', (event) => {
+        const target = event.target instanceof Element ? event.target : null;
+        if (!target || !current) return;
+        const preset = target.closest('[data-dr-preset]');
+        if (preset) {
+          const item = current.presets[Number(preset.getAttribute('data-dr-preset'))];
+          if (!item) return;
+          current.preset = item.id;
+          if (item.range) {
+            [current.start, current.end] = item.range;
+            current.picking = false;
+            if (current.end) current.month = monthOf(current.end);
+          }
+          render();
+          return;
+        }
+        const day = target.closest('[data-dr-day]');
+        if (day instanceof HTMLButtonElement && !day.disabled) {
+          const key = day.getAttribute('data-dr-day');
+          if (current.picking && current.start) {
+            current.end = key < current.start ? current.start : key;
+            current.start = key < current.start ? key : current.start;
+            current.picking = false;
+          } else {
+            current.start = key;
+            current.end = '';
+            current.picking = true;
+          }
+          current.hover = '';
+          current.preset = current.presets.find((item) => item.range && item.range[0] === current.start && item.range[1] === current.end)?.id || 'custom';
+          render();
+          root.querySelector(`[data-dr-day="${key}"]`)?.focus({ preventScroll: true });
+          return;
+        }
+        const step = target.closest('[data-dr-month]');
+        if (step instanceof HTMLButtonElement && !step.disabled) {
+          current.month = addMonths(current.month, Number(step.getAttribute('data-dr-month')));
+          render();
+          return;
+        }
+        if (target.closest('[data-dr-cancel]')) { close(true); return; }
+        if (target.closest('[data-dr-apply]')) apply();
+      });
+      root.addEventListener('pointerover', (event) => {
+        const day = event.target instanceof Element ? event.target.closest('[data-dr-day]') : null;
+        if (!current?.picking || !day || day.disabled) return;
+        const key = day.getAttribute('data-dr-day');
+        if (key === current.hover) return;
+        current.hover = key;
+        render();
+      });
+      root.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') { event.stopPropagation(); close(true); }
+      });
+      scrim.addEventListener('click', () => close(true));
+      document.addEventListener('pointerdown', (event) => {
+        if (!current || root.hidden) return;
+        const target = event.target;
+        if (root.contains(target) || current.anchor?.contains?.(target)) return;
+        close(true);
+      }, true);
+      window.addEventListener('resize', () => { if (current) place(); });
+      window.addEventListener('scroll', () => { if (current && !phone()) place(); }, true);
+    };
+
+    const monthMarkup = (monthKey, first, last) => {
+      const start = current.start;
+      const end = current.picking ? (current.hover || '') : current.end;
+      const low = start && end ? (start <= end ? start : end) : start;
+      const high = start && end ? (start <= end ? end : start) : '';
+      const firstDay = dateOf(monthKey);
+      const offset = (firstDay.getDay() + 6) % 7;
+      const count = new Date(firstDay.getFullYear(), firstDay.getMonth() + 1, 0).getDate();
+      const cells = [];
+      for (let index = 0; index < offset; index += 1) cells.push('<span class="ed-dr-cell"></span>');
+      for (let day = 1; day <= count; day += 1) {
+        const key = `${monthKey.slice(0, 8)}${pad(day)}`;
+        const column = (offset + day - 1) % 7;
+        const isStart = key === low;
+        const isEnd = Boolean(high) && key === high;
+        const inside = Boolean(high) && key > low && key < high;
+        const banded = inside || ((isStart || isEnd) && Boolean(high) && low !== high);
+        const off = (current.max && key > current.max) || (current.min && key < current.min);
+        const cellClass = [
+          'ed-dr-cell',
+          banded ? 'is-band' : '',
+          banded && (isStart || column === 0) && !isEnd ? 'is-band-start' : '',
+          banded && (isEnd || column === 6) && !isStart ? 'is-band-end' : '',
+          banded && isStart && column === 6 ? 'is-band-end' : '',
+          banded && isEnd && column === 0 ? 'is-band-start' : '',
+          current.picking && current.hover && banded ? 'is-preview' : ''
+        ].filter(Boolean).join(' ');
+        const dayClass = ['ed-dr-day', isStart || isEnd ? 'is-picked' : '', key === current.today ? 'is-today' : ''].filter(Boolean).join(' ');
+        cells.push(`<span class="${cellClass}"><button type="button" class="${dayClass}" data-dr-day="${key}" aria-label="${escapeHtml(longLabel(key))}" aria-pressed="${isStart || isEnd ? 'true' : 'false'}"${off ? ' disabled' : ''}>${day}</button></span>`);
+      }
+      const nextOff = current.max && addMonths(monthKey, 1) > monthOf(current.max);
+      return `<div class="ed-dr-month">
+        <div class="ed-dr-month-head">
+          ${first ? '<button type="button" class="ed-dr-nav" data-dr-month="-1" aria-label="Previous month"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 7-5 5 5 5"/></svg></button>' : ''}
+          <strong>${MONTH_NAMES[Number(monthKey.slice(5, 7)) - 1]} ${monthKey.slice(0, 4)}</strong>
+          ${last ? `<button type="button" class="ed-dr-nav" data-dr-month="1" aria-label="Next month"${nextOff ? ' disabled' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 7 5 5-5 5"/></svg></button>` : ''}
+        </div>
+        <div class="ed-dr-weekdays" aria-hidden="true"><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span></div>
+        <div class="ed-dr-grid" role="grid">${cells.join('')}</div>
+      </div>`;
+    };
+
+    const render = () => {
+      if (!root || !current) return;
+      const single = phone();
+      const months = single ? [current.month] : [addMonths(current.month, -1), current.month];
+      const allTime = current.preset === 'all';
+      const startText = allTime ? 'Any date' : (current.start ? longLabel(current.start) : 'Pick a start date');
+      const endText = allTime ? 'Today' : (current.end ? longLabel(current.end) : 'Pick an end date');
+      const ready = allTime || (current.start && current.end && !current.picking);
+      const span = allTime ? 'Every loaded order'
+        : !ready ? (current.picking ? 'Choose the last day' : 'Choose the first day')
+          : `${formatRegionalInteger(daysBetween(current.start, current.end))} ${daysBetween(current.start, current.end) === 1 ? 'day' : 'days'}${current.today ? ` · today is ${shortLabel(current.today)}` : ''}`;
+      root.classList.toggle('is-sheet', single);
+      root.classList.toggle('has-presets', current.presets.length > 0);
+      root.innerHTML = `
+        ${current.presets.length ? `<div class="ed-dr-presets" role="listbox" aria-label="Quick ranges">${current.presets.map((item, index) => `<button type="button" role="option" class="ed-dr-preset" data-dr-preset="${index}" aria-selected="${item.id === current.preset ? 'true' : 'false'}">${escapeHtml(item.label)}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17l9-10"/></svg></button>`).join('')}</div>` : ''}
+        <div class="ed-dr-main">
+          ${current.title ? `<strong class="ed-dr-title">${escapeHtml(current.title)}</strong>` : ''}
+          <div class="ed-dr-fields">
+            <span class="ed-dr-field${current.picking ? '' : ' is-active'}"><small>From</small><b>${escapeHtml(startText)}</b></span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            <span class="ed-dr-field${current.picking ? ' is-active' : ''}"><small>To</small><b>${escapeHtml(endText)}</b></span>
+          </div>
+          <div class="ed-dr-months">${months.map((monthKey, index) => monthMarkup(monthKey, index === 0, index === months.length - 1)).join('')}</div>
+          <div class="ed-dr-foot">
+            <span role="status">${escapeHtml(span)}</span>
+            <button type="button" class="ed-dr-cancel" data-dr-cancel>Cancel</button>
+            <button type="button" class="ed-dr-apply" data-dr-apply${ready ? '' : ' disabled'}>Apply</button>
+          </div>
+        </div>`;
+      if (single) root.querySelector('.ed-dr-preset[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    };
+
+    const place = () => {
+      if (!root || !current) return;
+      if (phone()) {
+        root.style.top = '';
+        root.style.left = '';
+        scrim.hidden = false;
+        return;
+      }
+      scrim.hidden = true;
+      const anchorBox = current.anchor?.getBoundingClientRect?.() || { left: 24, right: 24, bottom: 80, top: 80 };
+      const width = Math.min(root.offsetWidth || 700, window.innerWidth - 24);
+      const height = root.offsetHeight || 440;
+      let left = Math.min(anchorBox.right - width, window.innerWidth - width - 12);
+      left = Math.max(12, left);
+      let top = anchorBox.bottom + 8;
+      if (top + height > window.innerHeight - 12 && anchorBox.top - height - 8 > 12) top = anchorBox.top - height - 8;
+      root.style.left = `${Math.round(left)}px`;
+      root.style.top = `${Math.round(Math.max(12, top))}px`;
+    };
+
+    const close = (cancelled = false) => {
+      if (!current) return;
+      const { anchor, onCancel } = current;
+      current = null;
+      if (root) root.hidden = true;
+      if (scrim) scrim.hidden = true;
+      anchor?.setAttribute?.('aria-expanded', 'false');
+      if (cancelled && typeof onCancel === 'function') onCancel();
+      if (anchor instanceof HTMLElement && document.contains(anchor)) anchor.focus({ preventScroll: true });
+    };
+
+    const apply = () => {
+      if (!current) return;
+      const allTime = current.preset === 'all';
+      if (!allTime && (!current.start || !current.end || current.picking)) return;
+      const result = { start: allTime ? '' : current.start, end: allTime ? '' : current.end, preset: current.preset };
+      const onApply = current.onApply;
+      close(false);
+      if (typeof onApply === 'function') onApply(result);
+    };
+
+    const open = (options = {}) => {
+      ensureRoot();
+      if (current && current.anchor === options.anchor) { close(true); return; }
+      if (current) close(true);
+      const today = options.today || todayDate();
+      const max = options.max === undefined ? today : options.max;
+      const base = { today, max, min: options.min || '', allowAll: Boolean(options.allowAll), presets: options.presets };
+      const presets = presetsFor(base);
+      const start = String(options.start || '');
+      const end = String(options.end || '');
+      current = {
+        ...base,
+        presets,
+        anchor: options.anchor || null,
+        title: options.title || '',
+        onApply: options.onApply,
+        onCancel: options.onCancel,
+        start,
+        end,
+        picking: false,
+        hover: '',
+        preset: !start && !end && base.allowAll ? 'all' : (presets.find((item) => item.range && item.range[0] === start && item.range[1] === end)?.id || 'custom'),
+        month: monthOf(end || start || (max && max < today ? max : today))
+      };
+      if (max && current.month > monthOf(max)) current.month = monthOf(max);
+      if (!phone() && current.month === monthOf(current.start || current.month) && current.start && monthOf(current.start) === current.month && current.month !== monthOf(max || today)) current.month = addMonths(current.month, 1);
+      render();
+      root.hidden = false;
+      current.anchor?.setAttribute?.('aria-expanded', 'true');
+      place();
+      window.requestAnimationFrame(place);
+      (root.querySelector('.ed-dr-preset[aria-selected="true"]') || root.querySelector('.ed-dr-day.is-picked') || root.querySelector('.ed-dr-day:not(:disabled)'))?.focus({ preventScroll: true });
+    };
+
+    return { open, close, isOpen: () => Boolean(current) };
+  })();
+  // Shared with shipment-arrangement.js, whose day label opens the same picker.
+  window.edDateRange = edDateRange;
+
+  // The Orders "Date" filter: the DateRange popover, with All time for the unfiltered default.
+  const applyOrdersDateRange = ({ start, end }) => {
+    state.orders.filters.startDate = start || '';
+    state.orders.filters.endDate = end || '';
+    resetOrderRenderWindow();
+    syncOrderLoadedAll();
+    syncOrderFilterControls();
+    renderSkuOrderTree();
+    renderOrders();
+    ensureEnoughOrderRows().catch(showOrderLoadError);
+  };
+
   const closeOrdersDatePopover = () => {
     if (ordersRefs.datePopover) ordersRefs.datePopover.hidden = true;
   };
@@ -10549,6 +13350,18 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
     if (homeRefs.summaryCheckout) homeRefs.summaryCheckout.textContent = formatRegionalInteger(summary.checkout_clicks);
     if (homeRefs.summaryTime) homeRefs.summaryTime.textContent = formatSeconds(Number(summary.avg_time_spent_seconds || 0));
     if (homeRefs.endpointLabel) homeRefs.endpointLabel.textContent = endpoint;
+    // Campaigns board cards: each conversion step as a share of the one before, and the source that
+    // brought the most views.
+    const views = Number(summary.total_views || 0);
+    const orderClicks = Number(summary.order_now_clicks || 0);
+    const setText = (selector, text) => { const node = document.querySelector(selector); if (node) node.textContent = text; };
+    setText('[data-home-summary-order-meta]', views > 0 ? `${formatPercentValue(orderClicks / views * 100)} of views` : 'Sticky and hero buttons');
+    setText('[data-home-summary-checkout-meta]', orderClicks > 0 ? `${formatPercentValue(Number(summary.checkout_clicks || 0) / orderClicks * 100)} of Order Now` : 'WhatsApp checkout clicks');
+    const topSource = [...bySource].sort((left, right) => Number(right.views || 0) - Number(left.views || 0))[0];
+    const sourceViews = bySource.reduce((sum, item) => sum + Number(item.views || 0), 0);
+    setText('[data-home-summary-best-source]', topSource && Number(topSource.views || 0) > 0 ? toTitleCase(topSource.source || 'unknown').replace(/^Tiktok$/, 'TikTok').replace(/^Youtube$/, 'YouTube') : '—');
+    setText('[data-home-summary-best-source-meta]', topSource && sourceViews > 0 ? `${formatPercentValue(Number(topSource.views || 0) / sourceViews * 100, 0)} of views` : 'No views yet');
+    setEdLivePill(document.querySelector('[data-home-live]'), 'live', data.meta?.generated_at || Date.now());
 
     if (homeRefs.urlTableBody) {
       homeRefs.urlTableBody.innerHTML = renderRows(byUrl, 6, (item) => `
@@ -10583,22 +13396,38 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
       </div>
     `, 'Belum ada aktivitas.');
 
+    // Campaigns board: two lines, Bubur and Jamu (no total line); the legend under the title toggles them.
     drawMultiLineChart(homeRefs.trendCanvas, timeseriesByProduct, state.home.metric, HOME_METRIC_UNITS, [
-      { key: 'total', label: HOME_TREND_SERIES.total.label, color: HOME_TREND_SERIES.total.color, visible: true },
+      { key: 'total', label: HOME_TREND_SERIES.total.label, color: HOME_TREND_SERIES.total.color, visible: false },
       { key: 'bubur', label: HOME_TREND_SERIES.bubur.label, color: HOME_TREND_SERIES.bubur.color, visible: state.home.series.bubur },
       { key: 'jamu', label: HOME_TREND_SERIES.jamu.label, color: HOME_TREND_SERIES.jamu.color, visible: state.home.series.jamu }
     ]);
+    // "Activity by hour · Average over the 7 days": for 7D / 30D / 90D each hour is a daily average.
+    const hourDays = ({ '7d': 7, '30d': 30, '90d': 90 })[state.home.timeframe] || 1;
+    const hourValue = (item) => Number(item[state.home.metric] || 0) / hourDays;
+    const hourText = (value) => (hourDays > 1 ? formatRegionalNumber(value, { maximumFractionDigits: 1 }) : formatRegionalInteger(value));
     drawBarChart(homeRefs.hourCanvas, hourOfDay, {
-      value: (item) => item[state.home.metric] || 0,
-      label: (item) => String(Number(item.hour || 0)),
+      value: hourValue,
+      label: (item) => String(Number(item.hour || 0)).padStart(2, '0'),
+      color: () => getThemePalette().categorical[0],
+      gapRatio: 0.2,
+      tickSteps: 2,
+      labelEvery: 6,
+      padding: { top: 8, right: 4 },
+      minAxis: 34,
       metric: state.home.metric,
       unitsMap: HOME_METRIC_UNITS,
-      valueLabel: (_item, value) => formatRegionalInteger(value),
-      tooltipTitle: (item) => `Hour ${Number(item.hour || 0)} ${getTimezoneLabel(state.timezone)}`,
-      tooltipValue: (_item, value) => formatRegionalInteger(value),
+      valueLabel: (_item, value) => hourText(value),
+      tooltipTitle: (item) => `${String(Number(item.hour || 0)).padStart(2, '0')}.00 ${getTimezoneLabel(state.timezone)}${hourDays > 1 ? ' · daily average' : ''}`,
+      tooltipValue: (_item, value) => hourText(value),
       limit: 24
     });
-    renderProductCartRundown(homeRefs.productCartRundown, homeRefs.productCartMeta, data.product_cart, 'No cart adds in this timeframe.');
+    const checkoutsByProduct = timeseriesByProduct.reduce((sums, bucket) => {
+      ['bubur', 'jamu'].forEach((key) => { sums[key] += Number(bucket?.[key]?.checkout_clicks || 0); });
+      return sums;
+    }, { bubur: 0, jamu: 0 });
+    const cartRangeText = ({ '1h': 'last hour', '24h': 'last 24 hours', '7d': 'last 7 days', '30d': 'last 30 days', '90d': 'last 90 days', all: 'all time' })[state.home.timeframe] || '';
+    renderProductCartRundown(homeRefs.productCartRundown, homeRefs.productCartMeta, data.product_cart, 'No cart adds in this period.', checkoutsByProduct, cartRangeText);
     drawBarChart(homeRefs.sourceCanvas, bySource, {
       value: (item) => item.views || 0,
       label: (item) => String(toTitleCase(item.source || 'unknown')),
@@ -10620,7 +13449,15 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
     renderSourceLegend(bySource);
     setLastUpdated(homeRefs.lastUpdated, data.meta?.generated_at);
     if (homeRefs.trendTitle) homeRefs.trendTitle.textContent = HOME_METRIC_LABELS[state.home.metric];
-    if (homeRefs.trendMeta) homeRefs.trendMeta.textContent = `Timeframe: ${state.home.timeframe.toUpperCase()} • Scope: Landing pages • Timezone: ${getTimezoneLabel(state.timezone)}`;
+    const homeRangeText = ({ '1h': 'last hour', '24h': 'last 24 hours', '7d': 'last 7 days', '30d': 'last 30 days', '90d': 'last 90 days', all: 'all time' })[state.home.timeframe] || 'selected period';
+    if (homeRefs.trendMeta) homeRefs.trendMeta.textContent = `Bubur and Jamu landing pages, ${homeRangeText}`;
+    const hourMeta = document.querySelector('[data-home-hour-meta]');
+    if (hourMeta) {
+      hourMeta.textContent = ({ '7d': 'Average over the 7 days', '30d': 'Average over the 30 days', '90d': 'Average over the 90 days', '1h': 'The last hour', '24h': 'The last 24 hours', all: 'All time' })[state.home.timeframe] || homeRangeText;
+      hourMeta.title = `By hour of day, ${getTimezoneLabel(state.timezone)}`;
+    }
+    const hourLegend = document.querySelector('[data-home-hour-legend]');
+    if (hourLegend) hourLegend.textContent = ({ views: 'Views', order_now_clicks: 'Order Now clicks', checkout_clicks: 'Checkouts' })[state.home.metric] || 'Views';
     homeRefs.timeframeButtons.forEach((button) => {
       button.classList.toggle('is-active', button.dataset.homeTimeframe === state.home.timeframe);
     });
@@ -10640,62 +13477,201 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
     const summary = data.summary || {};
     const timeseries = Array.isArray(data.timeseries) ? data.timeseries : [];
 
-    if (websiteRefs.summaryVisitors) websiteRefs.summaryVisitors.textContent = formatRegionalInteger(summary.total_visitors);
-    if (websiteRefs.summaryPageViews) websiteRefs.summaryPageViews.textContent = formatRegionalInteger(summary.total_page_views);
-    if (websiteRefs.summaryAddToCart) websiteRefs.summaryAddToCart.textContent = formatRegionalInteger(summary.add_to_cart_events);
-    if (websiteRefs.summaryCheckout) websiteRefs.summaryCheckout.textContent = formatRegionalInteger(summary.checkout_clicks);
-    if (websiteRefs.summaryTime) websiteRefs.summaryTime.textContent = formatSeconds(Number(summary.avg_time_spent_seconds || 0));
-    if (websiteRefs.summaryTopRegion) websiteRefs.summaryTopRegion.textContent = summary.top_region || 'Unknown';
-    if (websiteRefs.excludedCount) websiteRefs.excludedCount.textContent = formatRegionalInteger(summary.excluded_ip_count);
+    const visitors = Number(summary.total_visitors || 0);
+    const setText = (target, text) => { if (target) target.textContent = text; };
+    setText(websiteRefs.summaryVisitors, formatRegionalInteger(visitors));
+    setText(websiteRefs.summaryPageViews, formatRegionalInteger(summary.total_page_views));
+    setText(websiteRefs.summaryAddToCart, formatRegionalInteger(summary.add_to_cart_events));
+    setText(websiteRefs.summaryCheckout, formatRegionalInteger(summary.checkout_clicks));
+    setText(websiteRefs.summaryTime, formatWebsiteVisitTime(Number(summary.avg_time_spent_seconds || 0)));
+    setText(websiteRefs.excludedCount, formatRegionalInteger(summary.excluded_ip_count));
+    setText(document.querySelector('[data-website-excluded-ip-word]'), Number(summary.excluded_ip_count || 0) === 1 ? 'owner IP' : 'owner IPs');
+    // shares the board shows under Add to cart and Top region, from the same response
+    const share = (part) => (visitors > 0 ? `${(Number(part || 0) / visitors * 100).toFixed(1)}% of visitors` : 'No visitors yet');
+    setText(document.querySelector('[data-website-cart-share]'), share(summary.add_to_cart_events));
+    const regions = Array.isArray(data.by_region) ? data.by_region : [];
+    const topRegion = regions[0] || null;
+    // Short province names, as on the boards' province list ("DI Yogyakarta"), so the tile keeps one line.
+    const regionName = topRegion && topRegion.region_label && topRegion.region_label !== 'Unknown' ? String(topRegion.region_label).replace(/^Daerah Istimewa /i, 'DI ') : '';
+    setText(websiteRefs.summaryTopRegion, regionName || (summary.top_region && summary.top_region !== 'Unknown' ? summary.top_region : 'Unknown'));
+    setText(document.querySelector('[data-website-region-share]'), regionName ? share(topRegion.visitors) : 'No region detected yet');
+    setText(document.querySelector('[data-website-checkout-note]'), state.website.site === 'zero' ? 'Checkout clicks' : 'WhatsApp checkout clicks');
     if (websiteRefs.settingsEndpointLabel) websiteRefs.settingsEndpointLabel.textContent = settingsEndpoint;
 
-    drawLineChart(websiteRefs.trendCanvas, timeseries, state.website.metric, WEBSITE_METRIC_UNITS, {
-      lineColor: '#60a5fa'
+    const siteColor = getThemePalette().categorical[state.website.site === 'zero' ? 1 : 0];
+    // Websites board: daily charts label each day by its number ("20 … 30 1 2"); the tooltip keeps "02 Dec".
+    const dailyAxis = state.website.timeframe === '7d' || state.website.timeframe === '30d';
+    const chartRows = dailyAxis
+      ? timeseries.map((row) => { const day = String(row.label || '').match(/^0?(\d{1,2})\b/); return day ? { ...row, label: day[1], tooltipTitle: row.label } : row; })
+      : timeseries;
+    drawLineChart(websiteRefs.trendCanvas, chartRows, state.website.metric, WEBSITE_METRIC_UNITS, {
+      lineColor: siteColor,
+      tickSteps: 4
     });
+    const swatch = document.querySelector('[data-website-legend-swatch]');
+    if (swatch) swatch.style.borderTopColor = siteColor;
+    setText(document.querySelector('[data-website-legend-label]'), WEBSITE_BOARD_METRICS[state.website.metric]?.legend || 'Visitors');
 
-    setLastUpdated(websiteRefs.lastUpdated, data.meta?.generated_at);
     const siteLabel = WEBSITE_SITE_LABELS[state.website.site]?.title || 'Website';
-    if (websiteRefs.trendTitle) websiteRefs.trendTitle.textContent = `${siteLabel} ${WEBSITE_METRIC_LABELS[state.website.metric].replace(/^Website\s+/i, '').replace(/^website\s+/i, '')}`;
-    if (websiteRefs.trendMeta) websiteRefs.trendMeta.textContent = `Timeframe: ${state.website.timeframe.toUpperCase()} • Scope: ${siteLabel} • Timezone: ${getTimezoneLabel(state.timezone)}`;
-    websiteRefs.timeframeButtons.forEach((button) => {
-      button.classList.toggle('is-active', button.dataset.websiteTimeframe === state.website.timeframe);
-    });
-    websiteRefs.metricButtons.forEach((button) => {
-      button.classList.toggle('is-active', button.dataset.websiteMetric === state.website.metric);
-    });
+    setText(websiteRefs.trendTitle, `${WEBSITE_BOARD_METRICS[state.website.metric]?.title || 'Visitors'} ${({ '1h': 'every 5 minutes', '24h': 'by hour', '7d': 'by day', '30d': 'by day', '90d': 'by week' })[state.website.timeframe] || 'by month'}`);
+    setText(websiteRefs.trendMeta, `${WEBSITE_TIMEFRAME_LABELS[state.website.timeframe] || 'Selected period'} · ${siteLabel}`);
+    renderWebsiteLiveLine(data.meta?.generated_at);
+    renderWebsiteSegments();
     renderWebsitePaidMetrics();
   };
 
+  // Board copy for the chart and its period ("Visitors by day", "Last 7 days · jenanggemi.com").
+  const WEBSITE_BOARD_METRICS = {
+    visitors: { title: 'Visitors', legend: 'Visitors' },
+    page_views: { title: 'Page views', legend: 'Page views' },
+    add_to_cart_events: { title: 'Add to cart', legend: 'Add to cart' },
+    checkout_clicks: { title: 'Checkout intent', legend: 'Checkout' }
+  };
+  const WEBSITE_TIMEFRAME_LABELS = { '1h': 'Last hour', '24h': 'Last 24 hours', '7d': 'Last 7 days', '30d': 'Last 30 days', '90d': 'Last 90 days', all: 'All time' };
+  // Time on site as people say it: 42s, 1m 42s, 9h 16m.
+  const formatWebsiteVisitTime = (seconds) => {
+    if (!Number.isFinite(seconds) || seconds <= 0) return '0s';
+    if (seconds < 60) return `${Math.round(seconds)}s`;
+    if (seconds < 3600) return `${Math.floor(seconds / 60)}m ${String(Math.round(seconds % 60)).padStart(2, '0')}s`;
+    return `${Math.floor(seconds / 3600)}h ${String(Math.floor((seconds % 3600) / 60)).padStart(2, '0')}m`;
+  };
+
+  const renderWebsiteSegments = () => {
+    websiteRefs.timeframeButtons.forEach((button) => {
+      const on = button.dataset.websiteTimeframe === state.website.timeframe;
+      button.classList.toggle('is-active', on);
+      button.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+    websiteRefs.metricButtons.forEach((button) => {
+      const on = button.dataset.websiteMetric === state.website.metric;
+      button.classList.toggle('is-active', on);
+      button.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+  };
+
+  // "Live · updated 12.04" under the tabs, and the Live pill in the top bar.
+  const renderWebsiteLiveLine = (generatedAt) => {
+    const stamp = generatedAt ? new Date(generatedAt) : null;
+    const valid = stamp && !Number.isNaN(stamp.getTime());
+    const time = valid ? formatDashboardTime(stamp, state.timezone, { hour: '2-digit', minute: '2-digit', hour12: false }).replace(':', '.') : '';
+    const online = isBrowserOnline();
+    if (websiteRefs.lastUpdated) websiteRefs.lastUpdated.textContent = !online ? 'Offline · showing the last numbers' : (time ? `Live · updated ${time}` : 'Waiting for the first sync');
+    websiteRefs.lastUpdated?.closest('.ed-ws-status')?.classList.toggle('is-offline', !online);
+    setEdLivePill(document.querySelector('[data-website-live]'), online ? (valid ? 'live' : 'checking') : 'offline', valid ? stamp : null);
+  };
+
+  // Which section tabs a site has, as on the board: Jenang Gemi sells items; ZERO has a catalog and a voucher.
+  const WEBSITE_SITE_TABS = { jenang_gemi: ['analytics', 'items', 'discounts'], zero: ['analytics', 'catalog', 'voucher', 'discounts'] };
+  const WEBSITE_SITE_URLS = { jenang_gemi: 'https://jenanggemi.com/', zero: 'https://zerofoods.id/' };
+
   const renderWebsiteShell = () => {
-    const isDetail = state.website.screen === 'detail' && Boolean(state.website.site);
-    const siteConfig = WEBSITE_SITE_LABELS[state.website.site] || null;
-
-    if (websiteRefs.selector) websiteRefs.selector.hidden = false;
-    if (websiteRefs.detail) websiteRefs.detail.hidden = !isDetail;
-    if (websiteRefs.header) websiteRefs.header.classList.toggle('is-detail', isDetail);
-    websiteRefs.backButtons.forEach((button) => {
-      button.hidden = !isDetail;
-    });
+    const site = WEBSITE_SITE_LABELS[state.website.site] ? state.website.site : 'jenang_gemi';
+    const tabs = WEBSITE_SITE_TABS[site];
+    if (!tabs.includes(state.website.tab)) state.website.tab = 'analytics';
+    const tab = state.website.tab;
+    if (websiteRefs.selector) {
+      websiteRefs.selector.hidden = false;
+      websiteRefs.selector.dataset.site = site;
+    }
+    if (websiteRefs.detail) websiteRefs.detail.hidden = false;
     websiteRefs.openButtons.forEach((button) => {
-      button.classList.toggle('is-active', button.dataset.websiteOpen === state.website.site);
+      const on = button.dataset.websiteOpen === site;
+      button.classList.toggle('is-active', on);
+      button.setAttribute('aria-selected', on ? 'true' : 'false');
+      button.tabIndex = on ? 0 : -1;
     });
+    document.querySelectorAll('[data-website-tab]').forEach((button) => {
+      const own = tabs.includes(button.dataset.websiteTab);
+      const on = own && button.dataset.websiteTab === tab;
+      button.hidden = !own;
+      button.setAttribute('aria-selected', on ? 'true' : 'false');
+      button.tabIndex = on ? 0 : -1;
+    });
+    if (jenangGemiStoreRefs.panel) jenangGemiStoreRefs.panel.hidden = site !== 'jenang_gemi' || tab === 'analytics';
+    if (zeroStoreRefs.panel) zeroStoreRefs.panel.hidden = site !== 'zero' || tab === 'analytics';
+    document.querySelectorAll('[data-website-pane]').forEach((pane) => {
+      pane.hidden = pane.dataset.websitePane !== tab;
+    });
+    const visit = document.querySelector('[data-website-visit]');
+    if (visit) visit.href = WEBSITE_SITE_URLS[site];
+    renderWebsitePaidMetrics();
+  };
 
-    if (!isDetail || !siteConfig) {
-      if (zeroStoreRefs.panel) zeroStoreRefs.panel.hidden = true;
-      if (jenangGemiStoreRefs.panel) jenangGemiStoreRefs.panel.hidden = true;
-      if (websiteRefs.heroChip) websiteRefs.heroChip.textContent = 'Official Website Dashboard';
-      if (websiteRefs.heroTitle) websiteRefs.heroTitle.textContent = 'Your web ecosystem.';
-      if (websiteRefs.heroCopy) websiteRefs.heroCopy.textContent = 'See the storefronts you own and the growth channels that bring people to them—all from one connected workspace.';
+  const setWebsiteTab = (tab) => {
+    state.website.tab = tab;
+    renderWebsiteShell();
+    if (tab === 'analytics' && state.website.data) renderWebsite(state.website.data);
+    if (tab === 'items' || tab === 'discounts') renderWebsiteStorePanes();
+  };
+
+  // Latest website orders (Websites board): the newest five of the open site, any status.
+  const WEBSITE_ORDER_STATUS = {
+    PENDING_PAYMENT: ['Waiting payment', 'is-warn'],
+    AWAITING_FULFILLMENT_SETUP: ['Paid', 'is-good'],
+    IS_LISTED: ['In Store Ops', 'is-info'],
+    IS_BEING_FULFILLED: ['Packing', 'is-info'],
+    FULFILLED: ['Shipped', '']
+  };
+  const renderWebsiteRecentOrders = () => {
+    const body = document.querySelector('[data-website-orders]');
+    const foot = document.querySelector('[data-website-orders-foot]');
+    if (!body) return;
+    const site = state.website.site === 'zero' ? 'zero_website' : 'jenang_gemi_website';
+    const recent = state.website.recent[site];
+    if (!recent) {
+      body.innerHTML = '<tr><td colspan="5" class="admin-empty">Loading orders…</td></tr>';
+      if (foot) foot.textContent = '';
       return;
     }
-
-    if (websiteRefs.heroChip) websiteRefs.heroChip.textContent = siteConfig.chip;
-    if (websiteRefs.heroTitle) websiteRefs.heroTitle.textContent = siteConfig.title;
-    if (websiteRefs.heroCopy) websiteRefs.heroCopy.textContent = siteConfig.copy;
-    if (websiteRefs.scopeNote) websiteRefs.scopeNote.textContent = siteConfig.scope;
-    if (zeroStoreRefs.panel) zeroStoreRefs.panel.hidden = state.website.site !== 'zero';
-    if (jenangGemiStoreRefs.panel) jenangGemiStoreRefs.panel.hidden = state.website.site !== 'jenang_gemi';
+    if (recent.error) {
+      body.innerHTML = `<tr><td colspan="5" class="admin-empty">Orders could not be loaded. ${escapeHtml(recent.error)}</td></tr>`;
+      if (foot) foot.textContent = '';
+      return;
+    }
+    const orders = Array.isArray(recent.orders) ? recent.orders : [];
+    body.innerHTML = orders.length ? orders.map((order) => {
+      const [label, tone] = order.dismissed && order.status === 'PENDING_PAYMENT' ? ['Removed', ''] : (WEBSITE_ORDER_STATUS[order.status] || [toTitleCase(String(order.status || 'Unknown').toLowerCase().replace(/_/g, ' ')), '']);
+      return `<tr>
+        <td class="ed-ws-mono"><span class="ed-ws-order-id">${escapeHtml(order.order_id || '')}</span></td>
+        <td class="ed-ws-wrap">${escapeHtml(order.customer_name || '—')}</td>
+        <td class="is-num ed-ws-mono">${formatRegionalInteger(order.units || 0)}</td>
+        <td class="is-num ed-ws-mono">${escapeHtml(formatCurrency(order.net_revenue || 0))}</td>
+        <td><span class="ed-pill ${tone}">${escapeHtml(label)}</span></td>
+      </tr>`;
+    }).join('') : '<tr><td colspan="5" class="admin-empty">No website orders yet.</td></tr>';
+    const week = Number(recent.week_count || 0);
+    if (foot) {
+      foot.textContent = !orders.length ? '' : (week >= orders.length
+        ? `${formatRegionalInteger(orders.length)} of ${formatRegionalInteger(week)} this week`
+        : `${formatRegionalInteger(orders.length)} latest · ${formatRegionalInteger(week)} this week`);
+    }
+  };
+  // Paid orders, units and revenue per site. They used to arrive with the old website-order inbox,
+  // which 4.0 no longer has, so the Websites view reads them itself.
+  const loadWebsitePaidMetrics = async () => {
+    try {
+      const data = await requestJson(websiteOrderActionUrl('metrics'), { cache: 'no-store', timeoutMs: 12000 });
+      state.notifications.metrics = data.metrics || {};
+      state.website.metricsError = '';
+    } catch (error) {
+      state.website.metricsError = error.message || 'Paid orders could not be loaded.';
+    }
     renderWebsitePaidMetrics();
+  };
+  const loadWebsiteRecentOrders = async () => {
+    const site = state.website.site === 'zero' ? 'zero_website' : 'jenang_gemi_website';
+    try {
+      const url = new URL(websiteOrdersEndpoint, window.location.href);
+      url.searchParams.set('action', 'recent');
+      url.searchParams.set('platform', site);
+      url.searchParams.set('limit', '5');
+      url.searchParams.set('_ts', String(Date.now()));
+      const data = await requestJson(url.toString(), { cache: 'no-store', timeoutMs: 12000 });
+      state.website.recent[site] = { orders: Array.isArray(data.orders) ? data.orders : [], week_count: Number(data.week_count || 0) };
+    } catch (error) {
+      if (!state.website.recent[site] || state.website.recent[site].error) state.website.recent[site] = { error: error.message || 'Try again in a moment.' };
+    }
+    renderWebsiteRecentOrders();
   };
 
   // Websites opens straight into a site, like the board: the storefronts are tabs above it, not a hub.
@@ -10715,6 +13691,10 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
 	      renderWebsite(state.website.data);
 	    } else {
 	      state.website.data = null;
+	      // the other site's figures never linger while this one loads
+	      [websiteRefs.summaryVisitors, websiteRefs.summaryPageViews, websiteRefs.summaryAddToCart, websiteRefs.summaryCheckout, websiteRefs.summaryTime, websiteRefs.summaryTopRegion]
+	        .forEach((target) => { if (target) target.textContent = '—'; });
+	      drawLineChart(websiteRefs.trendCanvas, [], state.website.metric, WEBSITE_METRIC_UNITS, {});
 	      restoreViewClientCache('website', websiteClientCacheKey(), (data, cache) => {
 	        if (state.activeView !== 'website' || state.website.site !== site) return;
 	        applyWebsiteData(data, { loadedAt: cache.savedAt || Date.now() });
@@ -10728,6 +13708,9 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
 	        setJenangGemiStoreError(error.message);
 	      });
 	    }
+	    renderWebsiteRecentOrders();
+	    loadWebsiteRecentOrders().catch(() => {});
+	    loadWebsitePaidMetrics().catch(() => {});
 	    loadNotifications().catch(() => {});
 	  };
 
@@ -10764,10 +13747,10 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
     }).format(parsed);
   };
 
-  const renderZeroVoucher = () => {
+  const renderZeroVoucher = (fillForm = true) => {
     const voucher = state.zeroStore.voucher;
     const form = zeroStoreRefs.voucherForm;
-    if (form && voucher) {
+    if (form && voucher && fillForm) {
       form.elements.code.value = '';
       form.elements.discount_percent.value = Number(voucher.discount_percent || 15);
       form.elements.starts_at.value = voucher.starts_at || '';
@@ -10775,25 +13758,52 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
       form.elements.stacking_mode.value = voucher.stacking_mode || 'compound';
       form.elements.is_enabled.checked = Boolean(voucher.is_enabled);
     }
+    const switchLabel = form?.querySelector('[data-zero-voucher-switch-label]');
+    if (switchLabel && form) switchLabel.textContent = form.elements.is_enabled.checked ? 'Voucher on' : 'Voucher off';
     if (zeroStoreRefs.voucherCodeHint) {
-      zeroStoreRefs.voucherCodeHint.textContent = voucher?.configured
-        ? `Saved code: ${voucher.code_hint || '••••'} — leave blank to keep it, or type a replacement.`
-        : 'No voucher code saved yet.';
+      zeroStoreRefs.voucherCodeHint.textContent = voucher?.configured ? '· one saved' : '· none saved';
+      if (form?.elements.code) form.elements.code.title = voucher?.configured ? 'Leave it blank to keep the saved code' : 'At least 4 characters';
     }
+    // Event voucher board: the state with its dot, what it means, and a worked example on a real ZERO price.
     if (zeroStoreRefs.voucherStatus) {
-      if (!voucher?.configured) {
-        zeroStoreRefs.voucherStatus.innerHTML = '<strong>Not configured</strong><span>Save a code and schedule to make the event voucher available.</span>';
-        zeroStoreRefs.voucherStatus.dataset.status = 'inactive';
-        return;
+      const status = zeroStoreRefs.voucherStatus;
+      const when = (value) => {
+        const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})/.exec(String(value || ''));
+        return match ? { day: wsDay(match[1]), time: `${match[2]}.${match[3]}` } : { day: '', time: '' };
+      };
+      let label = 'Not set up';
+      let tone = 'is-off';
+      let text = 'Save a code and its dates to offer the event voucher.';
+      if (voucher?.configured) {
+        const now = Date.now();
+        const startsAt = new Date(`${voucher.starts_at}:00+07:00`).getTime();
+        const endsAt = new Date(`${voucher.ends_at}:00+07:00`).getTime();
+        const start = when(voucher.starts_at);
+        const end = when(voucher.ends_at);
+        if (!voucher.is_enabled) { label = 'Off'; text = 'Nobody can use the code until you turn it on.'; }
+        else if (now < startsAt) { label = 'Scheduled'; tone = 'is-info'; text = `Starts ${start.day} at ${start.time} WIB and ends ${end.day} at ${end.time}. Customers enter the code at checkout.`; }
+        else if (now <= endsAt) { label = 'Live'; tone = 'is-good'; text = `Live until ${end.day} at ${end.time} WIB. Customers enter the code at checkout.`; }
+        else { label = 'Ended'; text = `Ended ${end.day} at ${end.time} WIB. Set new dates to run it again.`; }
       }
-      const now = Date.now();
-      const startsAt = new Date(`${voucher.starts_at}:00+07:00`).getTime();
-      const endsAt = new Date(`${voucher.ends_at}:00+07:00`).getTime();
-      const isLive = voucher.is_enabled && now >= startsAt && now <= endsAt;
-      const stateLabel = !voucher.is_enabled ? 'Disabled' : isLive ? 'Live now' : now < startsAt ? 'Scheduled' : 'Ended';
-      const behavior = voucher.stacking_mode === 'override' ? 'replaces active product discounts' : 'compounds on active product discounts';
-      zeroStoreRefs.voucherStatus.innerHTML = `<strong>${escapeHtml(stateLabel)} · ${escapeHtml(formatRegionalNumber(voucher.discount_percent || 0))}% off</strong><span>${escapeHtml(formatVoucherWindow(voucher.starts_at))} to ${escapeHtml(formatVoucherWindow(voucher.ends_at))} WIB · ${escapeHtml(behavior)}.</span>`;
-      zeroStoreRefs.voucherStatus.dataset.status = isLive ? 'live' : 'inactive';
+      const percent = Number(form?.elements.discount_percent?.value || voucher?.discount_percent || 0);
+      const override = (form?.elements.stacking_mode?.value || voucher?.stacking_mode) === 'override';
+      const today = todayDate();
+      const example = (state.zeroStore.items || []).find((item) => Number(item.is_active || 0) === 1 && Number(item.price || 0) > 0)
+        || (state.zeroStore.items || []).find((item) => Number(item.price || 0) > 0);
+      let exampleHtml = '';
+      if (example && percent > 0) {
+        const price = Number(example.price || 0);
+        const live = (state.zeroStore.discounts || []).find((discount) => Number(discount.is_active ?? 1) === 1 && discount.starts_on <= today && discount.ends_on >= today && (discount.item_keys || []).includes(example.item_key));
+        const afterDiscount = live ? Math.max(0, live.discount_type === 'percent' ? price * (1 - Number(live.amount || 0) / 100) : price - Number(live.amount || 0)) : price;
+        const pays = Math.round((override ? price : afterDiscount) * (1 - Math.min(100, percent) / 100));
+        exampleHtml = `<div class="ed-ws-example">
+          <span>Example · ${escapeHtml(storeItemName(example))}<b>${escapeHtml(formatCurrency(price))}</b></span>
+          ${live ? `<span>With ${escapeHtml(live.name || 'its discount')}<b>${escapeHtml(formatCurrency(Math.round(afterDiscount)))}</b></span>` : ''}
+          <span>Customer pays with the code<b class="is-strong">${escapeHtml(formatCurrency(pays))}</b></span>
+        </div>`;
+      }
+      status.innerHTML = `<span class="ed-ws-state ${tone}"><i aria-hidden="true"></i><span>${escapeHtml(label)}</span></span><p>${escapeHtml(text)}</p>${exampleHtml}`;
+      status.dataset.status = tone === 'is-good' ? 'live' : 'inactive';
     }
   };
 
@@ -10916,6 +13926,7 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
     }
     renderZeroVoucher();
     syncZeroDiscountRangeFields();
+    renderStoreDiscountPane('zero');
   };
 
   const loadZeroStore = async () => {
@@ -10924,6 +13935,7 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
     state.zeroStore.items = Array.isArray(data.items) ? data.items : [];
     state.zeroStore.discounts = Array.isArray(data.discounts) ? data.discounts : [];
     state.zeroStore.voucher = data.voucher || null;
+    state.zeroStore.loadedAt = Date.now();
     renderZeroStore();
   };
 
@@ -11021,36 +14033,49 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
     renderZeroDiscountCalendar();
   };
 
+  // Preferences board: "Ignored · N", each browser's label over its ID, and a quiet Remove.
   const renderDeviceExclusionList = () => {
     if (!websiteRefs.deviceExclusionList) return;
-    const items = state.website.deviceExclusions;
+    const items = Array.isArray(state.website.deviceExclusions) ? state.website.deviceExclusions : [];
+    const count = document.querySelector('[data-device-exclusion-count]');
+    if (count) count.textContent = formatRegionalInteger(items.length);
+    renderCurrentDeviceId();
     if (!items.length) {
-      websiteRefs.deviceExclusionList.innerHTML = '<p class="admin-empty">Belum ada device yang dikecualikan.</p>';
+      websiteRefs.deviceExclusionList.innerHTML = '<p class="ed-pref-none">No ignored browsers yet</p>';
       return;
     }
-
-    websiteRefs.deviceExclusionList.innerHTML = items.map((item) => `
-      <div class="admin-settings-device-row">
-        <span class="admin-settings-device-mark" aria-hidden="true"></span>
-        <span class="admin-settings-device-copy">
-          <strong>${escapeHtml(item.label || 'Unlabeled device')}</strong>
-          <code>${escapeHtml(item.device_id || '')}</code>
-        </span>
-        <button type="button" class="admin-settings-device-remove" data-delete-device-exclusion="${escapeHtml(String(item.id || ''))}" aria-label="Remove ignored device">
-          <img src="https://cdn.jsdelivr.net/npm/lucide-static@0.468.0/icons/trash-2.svg" alt="" width="18" height="18" loading="lazy" referrerpolicy="no-referrer">
-        </button>
-      </div>
-    `).join('');
+    websiteRefs.deviceExclusionList.innerHTML = items.map((item) => {
+      const label = String(item.label || '').trim() || (item.device_id && item.device_id === state.website.currentDeviceId ? 'This browser' : 'Unlabeled browser');
+      return `
+      <div class="ed-pref-ignored-row">
+        <span><strong>${escapeHtml(label)}</strong><small>${escapeHtml(item.device_id || '')}</small></span>
+        <button type="button" class="ed-pref-remove" data-delete-device-exclusion="${escapeHtml(String(item.id || ''))}" aria-label="Stop ignoring ${escapeHtml(label)}">Remove</button>
+      </div>`;
+    }).join('');
   };
 
   const renderCurrentDeviceId = () => {
     if (websiteRefs.currentDeviceId) {
-      websiteRefs.currentDeviceId.textContent = state.website.currentDeviceId || 'Unavailable on this browser.';
+      websiteRefs.currentDeviceId.textContent = state.website.currentDeviceId || 'Unavailable on this browser';
+      websiteRefs.currentDeviceId.title = state.website.currentDeviceId || '';
     }
     if (websiteRefs.ignoreCurrentDeviceButton) {
-      websiteRefs.ignoreCurrentDeviceButton.disabled = !state.website.currentDeviceId;
+      const id = state.website.currentDeviceId;
+      const ignored = Boolean(id) && (Array.isArray(state.website.deviceExclusions) ? state.website.deviceExclusions : []).some((item) => item.device_id === id);
+      websiteRefs.ignoreCurrentDeviceButton.disabled = !id || ignored;
+      websiteRefs.ignoreCurrentDeviceButton.textContent = ignored ? 'Ignored' : 'Ignore this browser';
     }
   };
+  // "Add another device ID" opens a one-field row under it; the plus turns into a cross.
+  document.querySelector('[data-pref-add-device]')?.addEventListener('click', (event) => {
+    const toggle = event.currentTarget;
+    const open = toggle.getAttribute('aria-expanded') !== 'true';
+    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (websiteRefs.deviceExclusionForm) {
+      websiteRefs.deviceExclusionForm.hidden = !open;
+      if (open) websiteRefs.deviceExclusionForm.querySelector('input[name="device_id"]')?.focus();
+    }
+  });
 
   const clearDeviceExclusionError = () => {
     if (!websiteRefs.deviceExclusionError) return;
@@ -11081,23 +14106,35 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
     marketplaceAuthRefs.notice.classList.toggle('is-error', Boolean(isError));
   };
 
+  // Preferences board wording: a status word and a button that says what pressing it does.
   const marketplaceAuthorizationStatus = (row) => {
     const token = row && typeof row.token === 'object' ? row.token : null;
     const status = String(token?.authorization_state || (token ? 'connected' : 'not_connected'));
-    if (status === 'renewal_due') return { status, label: 'Renewal due', button: 'Renew authorization' };
-    if (status === 'expired') return { status, label: 'Authorization expired', button: 'Reconnect Shopee' };
-    if (status === 'connected') return { status, label: 'Connected', button: 'Renew authorization' };
-    return { status: 'not_connected', label: 'Not connected', button: 'Connect Shopee' };
+    if (status === 'renewal_due') return { status, label: 'Renewal due', button: 'Renew now', primary: true };
+    if (status === 'expired') return { status, label: 'Expired', button: 'Reconnect', primary: true };
+    if (status === 'connected') return { status, label: 'Connected', button: 'Renew', primary: false };
+    return { status: 'not_connected', label: 'Not connected', button: 'Connect', primary: true };
+  };
+  // "812 404 117": Shopee shop IDs in groups of three, as the board writes them.
+  const marketplaceShopIdText = (shopId) => String(Math.trunc(Number(shopId) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  // "Last confirmed 15 Oct": the year only when it is not this year.
+  const marketplaceAuthorizationShortDate = (value) => {
+    const text = String(value || '').trim();
+    if (!text) return '';
+    const date = new Date(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(text) ? text : `${text.replace(' ', 'T')}Z`);
+    if (!Number.isFinite(date.getTime())) return text;
+    const sameYear = cachedDateFormat('en-CA', { timeZone: state.timezone, year: 'numeric' }).format(date) === todayDate().slice(0, 4);
+    return cachedDateFormat(getRegionalDateLocale(), { timeZone: state.timezone, day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) }).format(date);
   };
 
   const renderMarketplaceAuthorization = () => {
     if (!marketplaceAuthRefs.list) return;
     if (state.marketplaceAuthorization.loading && !state.marketplaceAuthorization.accounts.length) {
-      marketplaceAuthRefs.list.innerHTML = '<p class="admin-empty">Checking Shopee authorization status...</p>';
+      marketplaceAuthRefs.list.innerHTML = '<p class="ed-pref-empty">Checking Shopee authorization…</p>';
       return;
     }
     if (!state.marketplaceAuthorization.accounts.length) {
-      marketplaceAuthRefs.list.innerHTML = '<p class="admin-empty">Shopee authorization status is temporarily unavailable. Existing API Ingest connections have not been changed.</p>';
+      marketplaceAuthRefs.list.innerHTML = '<p class="ed-pref-empty">Shopee authorization status is unavailable right now. Existing connections have not changed.</p>';
       return;
     }
 
@@ -11106,33 +14143,99 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
       const status = marketplaceAuthorizationStatus(row);
       const accountKey = String(row.account_key || '');
       const company = String(row.company || accountKey || 'Shopee shop');
+      const shopName = `${/^jenang\s*gemi$/i.test(company) ? 'JG' : company} Shopee`;
       const shopId = Number(row.configured_shop_id || token?.shop_id || 0);
       const credentials = row && typeof row.credentials === 'object' ? row.credentials : {};
       const ready = Boolean(credentials.partner_id && credentials.partner_key && shopId > 0);
       const expiry = marketplaceAuthorizationDate(token?.authorization_expires_at);
-      const authorized = marketplaceAuthorizationDate(token?.authorized_at);
+      const authorized = marketplaceAuthorizationShortDate(token?.authorized_at);
       const exactExpiry = token?.authorization_expiry_source === 'shopee_partner_api';
       const dateTitle = status.status === 'not_connected'
         ? 'Authorization'
         : (exactExpiry ? 'Renew before' : 'Estimated renew by');
       const dateValue = status.status === 'not_connected' ? 'Not completed' : expiry;
-      const detail = token ? `Last confirmed ${authorized}` : 'No saved Shopee authorization';
+      const detail = token ? (authorized ? `Last confirmed ${authorized}` : 'Confirmed') : 'No saved authorization';
+      const tone = status.status.replaceAll('_', '-');
       return `
-        <div class="admin-marketplace-auth-row" data-marketplace-auth-account="${escapeHtml(accountKey)}">
-          <div class="admin-marketplace-auth-shop">
-            <strong>${escapeHtml(company)}</strong>
-            <span>${shopId > 0 ? `Shopee Shop ID ${escapeHtml(String(shopId))}` : 'Expected Shop ID is not configured'}</span>
-          </div>
-          <span class="admin-marketplace-auth-status is-${escapeHtml(status.status.replaceAll('_', '-'))}">${escapeHtml(status.label)}</span>
-          <div class="admin-marketplace-auth-date">
-            <span>${escapeHtml(dateTitle)}</span>
-            <strong>${escapeHtml(dateValue)}</strong>
-            <span>${escapeHtml(detail)}</span>
-          </div>
-          <button type="button" class="admin-primary-btn" data-marketplace-auth-renew="${escapeHtml(accountKey)}" data-marketplace-auth-company="${escapeHtml(company)}" ${ready ? '' : 'disabled'}>${escapeHtml(ready ? status.button : 'Configuration required')}</button>
+        <div class="ed-pref-shop" data-marketplace-auth-account="${escapeHtml(accountKey)}">
+          <span class="ed-pref-shop-name"><strong>${escapeHtml(shopName)}</strong><small class="is-${escapeHtml(tone)}"><i aria-hidden="true"></i>${escapeHtml(status.label)}<span>· ${shopId > 0 ? `Shop ID ${escapeHtml(marketplaceShopIdText(shopId))}` : 'Shop ID not set up'}</span></small></span>
+          <span class="ed-pref-shop-date">${escapeHtml(dateTitle)}<b>${escapeHtml(dateValue)}</b>${escapeHtml(detail)}</span>
+          <button type="button" class="${status.primary && ready ? 'ed-pref-primary' : 'ed-pref-btn'}" data-marketplace-auth-renew="${escapeHtml(accountKey)}" data-marketplace-auth-company="${escapeHtml(company)}" data-marketplace-auth-shop-id="${escapeHtml(shopId > 0 ? marketplaceShopIdText(shopId) : '')}" data-marketplace-auth-name="${escapeHtml(shopName)}" ${ready ? '' : 'disabled title="The shop needs its Shopee app keys and Shop ID first"'}>${escapeHtml(ready ? status.button : 'Needs setup')}</button>
         </div>
       `;
     }).join('');
+  };
+  // The renew dialog closes on its backdrop, as the board's scrim does.
+  marketplaceAuthRefs.dialog?.addEventListener('click', (event) => {
+    if (event.target === marketplaceAuthRefs.dialog && typeof marketplaceAuthRefs.dialog.close === 'function') marketplaceAuthRefs.dialog.close();
+  });
+
+  // Preferences board: API health in one card — when the checks last ran, how many pass, one bar per
+  // check and the failing ones. It reads the API health page's saved run in this browser and runs the
+  // checks itself when that is missing or more than ten minutes old.
+  const API_HEALTH_CACHE_KEY = 'jg-api-health-cache-v1';
+  const prefHealth = { loading: false, error: '' };
+  const prefHealthRefs = {
+    card: document.querySelector('[data-pref-health]'),
+    meta: document.querySelector('[data-pref-health-meta]'),
+    pass: document.querySelector('[data-pref-health-pass]'),
+    of: document.querySelector('[data-pref-health-of]'),
+    bar: document.querySelector('[data-pref-health-bar]'),
+    list: document.querySelector('[data-pref-health-list]')
+  };
+  const readPrefHealthCache = () => {
+    let stored = null;
+    try {
+      const entry = JSON.parse(window.localStorage.getItem(API_HEALTH_CACHE_KEY) || 'null');
+      stored = entry?.payload && Array.isArray(entry.payload.checks) ? entry : null;
+    } catch (_error) { /* storage can be blocked */ }
+    return prefHealth.entry && (!stored || prefHealth.entry.savedAt >= Number(stored.savedAt || 0)) ? prefHealth.entry : stored;
+  };
+  const renderPrefHealth = () => {
+    if (!prefHealthRefs.card) return;
+    const entry = readPrefHealthCache();
+    const checks = entry ? entry.payload.checks : [];
+    if (!checks.length) {
+      prefHealthRefs.pass.textContent = '—';
+      prefHealthRefs.of.textContent = prefHealth.loading ? 'Running the checks…' : prefHealth.error ? 'The checks could not run' : 'Not checked yet';
+      prefHealthRefs.bar.innerHTML = '';
+      prefHealthRefs.bar.setAttribute('aria-label', 'No checks yet');
+      prefHealthRefs.list.innerHTML = prefHealth.error ? `<p class="ed-pref-health-error">${escapeHtml(prefHealth.error)}</p>` : '';
+      return;
+    }
+    const at = new Date(entry.payload.generated_at || entry.savedAt);
+    const sameDay = dashboardDateKey(at) === todayDate();
+    const time = `${sameDay ? '' : `${formatDashboardTime(at, state.timezone, { day: 'numeric', month: 'short' })}, `}${formatDashboardTime(at, state.timezone, { hour: '2-digit', minute: '2-digit', hour12: false }).replace(':', '.')} ${getTimezoneLabel(state.timezone)}`;
+    prefHealthRefs.meta.textContent = `Last checked ${time} · runs every minute while open`;
+    const failing = checks.filter((check) => !check.ok);
+    const passing = checks.length - failing.length;
+    prefHealthRefs.pass.textContent = formatRegionalInteger(passing);
+    prefHealthRefs.of.textContent = `of ${formatRegionalInteger(checks.length)} ${checks.length === 1 ? 'check' : 'checks'} passing`;
+    prefHealthRefs.bar.style.setProperty('--pref-health-count', String(checks.length));
+    prefHealthRefs.bar.innerHTML = checks.map((check) => `<span class="${check.ok ? 'is-ok' : 'is-bad'}" title="${escapeHtml(`${check.label || check.id}: ${check.ok ? 'passing' : 'failing'}`)}"></span>`).join('');
+    prefHealthRefs.bar.setAttribute('aria-label', `${passing} checks passing, ${failing.length} failing`);
+    const shown = failing.slice(0, 3);
+    prefHealthRefs.list.innerHTML = shown.map((check) => `<a class="ed-pref-health-row" href="../api-health/"><i aria-hidden="true"></i><span>${escapeHtml(check.label || check.id || 'Check')}</span><b>${escapeHtml(Number(check.status_code) > 0 ? `HTTP ${check.status_code}` : 'No answer')}</b></a>`).join('')
+      + (failing.length > shown.length ? `<p class="ed-pref-health-more">${formatRegionalInteger(failing.length - shown.length)} more failing</p>` : '');
+  };
+  const loadPrefHealth = async () => {
+    const entry = readPrefHealthCache();
+    renderPrefHealth();
+    if (prefHealth.loading || (entry && Date.now() - Number(entry.savedAt || 0) < 10 * 60 * 1000)) return;
+    prefHealth.loading = true;
+    renderPrefHealth();
+    try {
+      const payload = await requestJson(`../api/api-health/?run=1&_ts=${Date.now()}`, { cache: 'no-store', timeoutMs: 30000 });
+      if (!payload?.ok || !Array.isArray(payload.checks)) throw new Error(payload?.error || 'API health is unavailable right now.');
+      prefHealth.entry = { savedAt: Date.now(), payload };
+      try { window.localStorage.setItem(API_HEALTH_CACHE_KEY, JSON.stringify(prefHealth.entry)); } catch (_error) { /* storage is optional */ }
+      prefHealth.error = '';
+    } catch (error) {
+      prefHealth.error = error?.message || 'API health is unavailable right now.';
+    } finally {
+      prefHealth.loading = false;
+      renderPrefHealth();
+    }
   };
 
   const loadMarketplaceAuthorization = async (options = {}) => {
@@ -11164,8 +14267,14 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
   const showMarketplaceAuthorizationDialog = (accountKey, company) => {
     state.marketplaceAuthorization.selectedAccount = accountKey;
     state.marketplaceAuthorization.selectedCompany = company;
+    // Preferences board: "Renew ZERO Shopee" over "Shop ID 903 118 562 · secure handoff to Shopee".
+    const source = marketplaceAuthRefs.list?.querySelector(`[data-marketplace-auth-renew="${CSS.escape(accountKey)}"]`);
+    const shopName = source?.dataset.marketplaceAuthName || `${company} Shopee`;
+    const shopIdText = source?.dataset.marketplaceAuthShopId || '';
+    const dialogTitle = marketplaceAuthRefs.dialog?.querySelector('[data-marketplace-auth-dialog-title]');
+    if (dialogTitle) dialogTitle.textContent = `${source?.textContent?.trim() === 'Connect' ? 'Connect' : 'Renew'} ${shopName}`;
     if (marketplaceAuthRefs.dialogShop) {
-      marketplaceAuthRefs.dialogShop.textContent = `You are renewing ${company}. Use that shop's owner or administrator account on Shopee.`;
+      marketplaceAuthRefs.dialogShop.textContent = shopIdText ? `Shop ID ${shopIdText} · secure handoff to Shopee` : 'Secure handoff to Shopee';
     }
     if (marketplaceAuthRefs.dialogError) {
       marketplaceAuthRefs.dialogError.hidden = true;
@@ -11274,7 +14383,9 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
     if (hourlyRequestToken !== state.overview.hourlyRequestToken) return;
     state.overview.hourlyRows = hourlyOrderRows(Array.isArray(hourlyData.orders) ? hourlyData.orders : []);
     state.overview.hourlyDate = today;
+    phoneOverview.todayOrders = Array.isArray(hourlyData.orders) ? hourlyData.orders : [];
 	    renderOverviewHourlyPanel();
+    renderOverviewPhone();
 	  };
 
 	  const applyOverviewData = (data, options = {}) => {
@@ -11356,11 +14467,30 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
 	    syncInventoryRecapAlert();
 	  };
 
+    // Customers and Repeat orders come from Customer Profiles, which can take a while on real data.
+    // The last answer is kept in this browser and drawn at once; the fresh one replaces it.
+    const CUSTOMER_LIFECYCLE_CACHE_KEY = 'jg-overview-customers-v1';
+    const readCustomerLifecycleCache = () => {
+      try {
+        const cached = JSON.parse(window.localStorage.getItem(CUSTOMER_LIFECYCLE_CACHE_KEY) || 'null');
+        return cached && cached.ok ? cached : null;
+      } catch (_error) { return null; }
+    };
+    const writeCustomerLifecycleCache = (data) => {
+      try {
+        const { ok, generated_at, summary, segments, definitions, lifecycle_chart, repeat_order_trend } = data || {};
+        window.localStorage.setItem(CUSTOMER_LIFECYCLE_CACHE_KEY, JSON.stringify({ ok, generated_at, summary, segments, definitions, lifecycle_chart, repeat_order_trend }));
+      } catch (_error) { /* Browser storage is optional. */ }
+    };
     const loadCustomerLifecycle = async (options = {}) => {
       const cacheAge = Date.now() - Number(state.overview.customerLifecycleLoadedAt || 0);
       if (!options.force && !options.forceRefresh && state.overview.customerLifecycleData && cacheAge < 300000) {
         renderCustomerLifecycle(state.overview.customerLifecycleData);
         return state.overview.customerLifecycleData;
+      }
+      if (!state.overview.customerLifecycleData) {
+        const cached = readCustomerLifecycleCache();
+        if (cached) renderCustomerLifecycle(cached);
       }
       if (state.overview.customerLifecyclePromise) return state.overview.customerLifecyclePromise;
       state.overview.customerLifecycleLoading = true;
@@ -11369,11 +14499,13 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
           if (!data?.ok) throw new Error(data?.message || 'Customer lifecycle is unavailable.');
           state.overview.customerLifecycleData = data;
           state.overview.customerLifecycleLoadedAt = Date.now();
+          writeCustomerLifecycleCache(data);
           renderCustomerLifecycle(data);
           return data;
         })
         .catch((error) => {
-          renderCustomerLifecycleError(error);
+          // A cached answer stays on screen when a refresh fails; only an empty card shows the error.
+          if (!readCustomerLifecycleCache()) renderCustomerLifecycleError(error);
           throw error;
         })
         .finally(() => {
@@ -11901,6 +15033,7 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
           ok: true,
           start_date: nextRange.start,
           end_date: nextRange.end,
+          warning: String(data.warning || ''),
           orders: state.orders.rows
         };
         completed = true;
@@ -12265,7 +15398,7 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
 	    return pdf;
 	  };
 
-	  const downloadInventoryPurchasePdf = (placedOrder = null) => {
+	  const downloadInventoryPurchasePdf = (placedOrder = null, options = {}) => {
 	    const isPlacedOrder = Boolean(placedOrder && typeof placedOrder === 'object' && placedOrder.po_number);
 	    const current = purchasePlanSummary();
 	    const rows = isPlacedOrder
@@ -12289,6 +15422,13 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
 	    const orderType = isPlacedOrder ? String(placedOrder.order_type || 'reorder') : state.inventoryRecap.purchaseMode;
 	    const pdf = buildPurchaseOrderPdf({ rows, total, date, poNumber, note, orderType });
 	    const blob = new Blob([pdf], { type: 'application/pdf' });
+	    if (options.open) {
+	      // Print: the PDF opens in the browser's viewer, which prints it.
+	      const url = URL.createObjectURL(blob);
+	      const opened = window.open(url, '_blank');
+	      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+	      if (opened) return;
+	    }
 	    const link = document.createElement('a');
 	    link.href = URL.createObjectURL(blob);
 	    link.download = `${poNumber || 'jenang-gemi-purchase-plan'}-${date}.pdf`;
@@ -12361,6 +15501,7 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	      state.inventoryRecap.planEdited = {};
 	      state.inventoryRecap.planQuantities = {};
 	      state.inventoryRecap.planSelected = {};
+	      state.inventoryRecap.planDefaultOff = false;
 	      state.inventoryRecap.overflowItems = {};
 	      state.inventoryRecap.overflowQuantities = {};
 	      state.inventoryRecap.overflowNotes = {};
@@ -12517,20 +15658,17 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	    state.wallet.apiLoading = true;
 	    state.wallet.mode = 'api';
 	    renderWallet(state.wallet.data);
+	    // MonitorTools board: the API tab is a read-only GET (the terminal answers GET and POST alike).
+	    const startedAt = performance.now();
 	    try {
-	      const data = await requestJson(walletActionUrl('terminal'), {
-	        method: 'POST',
-	        headers: { 'Content-Type': 'application/json' },
-	        body: JSON.stringify({ query: state.wallet.apiQuery }),
-	        timeoutMs: 30000
-	      });
+	      const data = await requestJson(walletActionUrl('terminal', { query: state.wallet.apiQuery }), { timeoutMs: 30000 });
 	      state.wallet.apiResult = data;
-	      if (walletRefs.status) walletRefs.status.textContent = data?.command || 'Wallet API ready';
+	      state.wallet.apiMeta = { status: 200, ms: Math.round(performance.now() - startedAt), error: '' };
 	      renderWallet(state.wallet.data);
 	      return true;
 	    } catch (error) {
 	      state.wallet.apiResult = { ok: false, error: error?.message || 'wallet_api_failed', query: state.wallet.apiQuery };
-	      if (walletRefs.status) walletRefs.status.textContent = state.wallet.apiResult.error;
+	      state.wallet.apiMeta = { status: Number(error?.status) || 0, ms: Math.round(performance.now() - startedAt), error: error?.message || 'wallet_api_failed' };
 	      renderWallet(state.wallet.data);
 	      return false;
 	    } finally {
@@ -12544,9 +15682,11 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	    if (!output) return;
 	    try {
 	      await navigator.clipboard.writeText(output);
-	      if (walletRefs.status) walletRefs.status.textContent = 'Wallet API copied';
+	      state.wallet.apiCopiedAt = Date.now();
+	      renderWalletApiOutput();
+	      window.setTimeout(() => renderWalletApiOutput(), 1700);
 	    } catch (error) {
-	      if (walletRefs.status) walletRefs.status.textContent = 'Copy unavailable';
+	      if (walletRefs.apiFoot) walletRefs.apiFoot.textContent = 'Copy unavailable in this browser · select the text instead';
 	    }
 	  };
 
@@ -12833,50 +15973,57 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
     const targetRoas = getAdViewTargetRoas(campaign);
     const dailyBudget = Number(campaign.campaign_budget || 0);
     const dailySpend = Number(totals.expense || 0) / getAdViewElapsedDays();
+    // ShopeeAds board voice: a short verdict, then one plain sentence with the figure behind it.
     if (!economics.hasNetRevenue) {
       insights.push({
         tone: 'warning',
-        title: 'Seller net revenue is unavailable',
-        body: 'No matching seller-received order revenue was found for this campaign’s SKU in the selected range. Profit and Net ROAS stay unavailable instead of falling back to Shopee sale value.'
+        title: 'Net revenue not found yet',
+        body: 'No seller-received revenue matched this ad’s SKU in this period, so profit and Net ROAS stay blank rather than using Shopee’s sale value.'
       });
     }
     if (!economics.hasCogs) {
       const matchedSku = campaign?.economics?.matched_skus?.length > 0;
       insights.push({
         tone: 'warning',
-        title: matchedSku ? 'Matched SKU has no COGS value' : 'No SKU DB match',
+        title: matchedSku ? 'The SKU has no cost yet' : 'No SKU match',
         body: matchedSku
-          ? 'The product was matched, but its SKU DB COGS is empty or zero. Add the cost in SKU DB to unlock profit estimates.'
-          : 'Shopee’s seller SKU did not map unambiguously to SKU DB. Review the returned SKU under Campaign setup or use the manual override.'
+          ? 'Add its cost in the SKU database to see profit after ads.'
+          : 'Shopee’s seller SKU did not match one SKU in the database. Check Campaign setup, or set the cost in Edit details.'
       });
     }
     if (totals.expense <= 0) {
-      insights.push({ tone: 'neutral', title: 'No spend in this range', body: 'The ad is live but Shopee has reported no cost in the selected period. Check delivery, target ROAS, stock, and listing eligibility.' });
-      return insights;
+      insights.push({ tone: 'neutral', title: 'No spend in this period', body: 'The ad is live but Shopee reports no cost. Check delivery, the ROAS target, stock and the listing.' });
+      return insights.slice(0, 3);
     }
+    const contributionPerUnit = totals.broad_items > 0 ? economics.contribution / totals.broad_items : 0;
     if (economics.hasProfitInputs && economics.contribution < 0) {
-      insights.push({ tone: 'danger', title: 'Seller net revenue does not cover costs', body: `After COGS and ads, this campaign is ${formatCurrency(Math.abs(economics.contribution))} below break-even for the selected range.` });
+      insights.push({ tone: 'danger', title: 'Losing money after every cost', body: `After COGS and ads this ad is ${formatCurrency(Math.abs(economics.contribution))} below break-even in this period.` });
     } else if (economics.hasProfitInputs && economics.contribution > 0) {
-      insights.push({ tone: 'positive', title: 'Positive estimated contribution', body: `${formatCurrency(economics.contribution)} remains from seller net revenue after COGS and ad cost.` });
+      insights.push({ tone: 'positive', title: 'Earning after every cost', body: totals.broad_items > 0 ? `Each unit keeps ${formatCurrency(contributionPerUnit)} after ads and COGS.` : `${formatCurrency(economics.contribution)} is left after ads and COGS.` });
     }
     if (targetRoas > 0 && totals.broad_roas < targetRoas * 0.85) {
-      insights.push({ tone: 'warning', title: 'ROAS is below the Shopee target', body: `Actual ROAS is ${totals.broad_roas.toFixed(2)}x versus a ${targetRoas.toFixed(2)}x target. Review price, conversion, and whether the target is restricting delivery.` });
+      insights.push({ tone: 'warning', title: 'Below the Shopee target', body: `ROAS ${totals.broad_roas.toFixed(2)}× against a ${targetRoas.toFixed(2)}× target. Check the price, conversion and whether the target limits delivery.` });
     } else if (targetRoas > 0 && totals.broad_roas >= targetRoas) {
-      insights.push({ tone: 'positive', title: 'ROAS is meeting target', body: `Actual ROAS is ${totals.broad_roas.toFixed(2)}x against the ${targetRoas.toFixed(2)}x Shopee target.` });
+      insights.push({ tone: 'positive', title: 'Beating the Shopee target', body: `ROAS ${totals.broad_roas.toFixed(2)}× against a ${targetRoas.toFixed(2)}× target.` });
     }
     if (totals.broad_items > 0 && economics.hasProfitInputs && totals.cac > economics.grossProfitPerUnit) {
-      insights.push({ tone: 'danger', title: 'CAC exceeds net margin per unit', body: `${formatCurrency(totals.cac)} CAC per unit is higher than estimated ${formatCurrency(economics.grossProfitPerUnit)} seller net revenue after COGS per attributed unit.` });
+      insights.push({ tone: 'danger', title: 'Ads cost more than the margin', body: `${formatCurrency(totals.cac)} of ads per unit against ${formatCurrency(economics.grossProfitPerUnit)} left after COGS.` });
     }
     if (totals.impressions >= 1000 && totals.ctr < 1) {
-      insights.push({ tone: 'warning', title: 'Low click-through rate', body: `${totals.ctr.toFixed(2)}% CTR suggests the thumbnail, title, offer, or keyword relevance may need work.` });
+      insights.push({ tone: 'warning', title: 'Click-through is low', body: `${totals.ctr.toFixed(1)}% of people who see it click. The image or title may need work.` });
     }
     if (totals.clicks >= 30 && totals.conversion_rate < 2) {
-      insights.push({ tone: 'warning', title: 'Clicks are not converting efficiently', body: `${totals.conversion_rate.toFixed(2)}% click-to-order conversion points to listing, pricing, review, voucher, or stock friction.` });
+      insights.push({ tone: 'warning', title: 'Clicks rarely become orders', body: `${totals.conversion_rate.toFixed(1)}% of clicks turn into an order. Check the price, reviews, voucher and stock.` });
     }
     if (dailyBudget > 0 && dailySpend < dailyBudget * 0.25) {
-      insights.push({ tone: 'neutral', title: 'Budget is mostly unused', body: `Average spend is ${formatCurrency(dailySpend)}/day against a ${formatCurrency(dailyBudget)}/day budget. Delivery may be constrained by targeting or target ROAS.` });
+      insights.push({ tone: 'neutral', title: 'Budget is mostly unused', body: `It spends ${formatCurrency(dailySpend)} a day of a ${formatCurrency(dailyBudget)} budget. Targeting or the ROAS target may be holding it back.` });
     }
-    return insights.slice(0, 5);
+    // The board's card holds three; problems come before good news.
+    const rank = { danger: 0, warning: 1, neutral: 2, positive: 3 };
+    return insights.map((insight, index) => ({ ...insight, index }))
+      .sort((left, right) => (rank[left.tone] ?? 2) - (rank[right.tone] ?? 2) || left.index - right.index)
+      .slice(0, 3)
+      .sort((left, right) => left.index - right.index);
   };
 
   const renderAdViewLiveList = () => {
@@ -12884,7 +16031,7 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
     const campaigns = getAdViewCampaigns()
       .filter((campaign) => state.adView.account === 'all' || campaign.account_key === state.adView.account)
       .sort((a, b) => adViewCampaignTotals(b.campaign_key).expense - adViewCampaignTotals(a.campaign_key).expense);
-    if (adViewRefs.liveMeta) adViewRefs.liveMeta.textContent = `${campaigns.length} active ad${campaigns.length === 1 ? '' : 's'}`;
+    if (adViewRefs.liveMeta) adViewRefs.liveMeta.textContent = `${campaigns.length} running${state.adView.syncedLabel ? ` · synced ${state.adView.syncedLabel}` : ''}`;
     if (!campaigns.some((campaign) => campaign.campaign_key === state.adView.selectedCampaignKey)) {
       state.adView.selectedCampaignKey = campaigns[0]?.campaign_key || '';
     }
@@ -12896,9 +16043,9 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
       return `<button type="button" class="admin-ad-view-live-row${campaign.campaign_key === state.adView.selectedCampaignKey ? ' is-selected' : ''}" data-ad-view-select="${escapeHtml(campaign.campaign_key)}">
         <span class="admin-ad-view-product-image">${image}</span>
         <span class="admin-ad-view-live-copy"><strong>${escapeHtml(campaign.display_name)}</strong><small>${escapeHtml(orderChannelLabel({ platform: 'shopee', account_key: campaign.account_key }).label)} · ID ${escapeHtml(campaign.campaign_id)}</small></span>
-        <span class="admin-ad-view-live-metric" title="Cost ${escapeHtml(formatCurrency(totals.expense))}"><small>Cost</small><strong>${formatCellCurrency(totals.expense)}</strong></span>
-        <span class="admin-ad-view-live-metric" title="Net revenue ${escapeHtml(totals.net_revenue_available ? formatCurrency(totals.net_revenue) : 'not available')}"><small>Net revenue</small><strong>${totals.net_revenue_available ? formatCellCurrency(totals.net_revenue) : '—'}</strong></span>
-        <span class="admin-ad-view-live-roas${totals.net_revenue_available && totals.net_roas < 1 ? ' is-below' : ''}"><small>Net ROAS</small><strong>${totals.net_revenue_available ? `${totals.net_roas.toFixed(2)}x` : '—'}</strong></span>
+        <span class="admin-ad-view-live-metric" title="Cost ${escapeHtml(formatCurrency(totals.expense))}"><small>Cost</small><strong>${formatKpiCurrency(totals.expense)}</strong></span>
+        <span class="admin-ad-view-live-metric" title="Net revenue ${escapeHtml(totals.net_revenue_available ? formatCurrency(totals.net_revenue) : 'not available')}"><small>Net revenue</small><strong>${totals.net_revenue_available ? formatKpiCurrency(totals.net_revenue) : '—'}</strong></span>
+        <span class="admin-ad-view-live-roas${totals.net_revenue_available && totals.net_roas < 1 ? ' is-below' : ''}"><small>Net ROAS</small><strong>${totals.net_revenue_available ? `${totals.net_roas.toFixed(2)}×` : '—'}</strong></span>
       </button>`;
     }).join('') : '<div class="admin-ad-view-detail-empty"><strong>No live ads</strong><span>Sync Shopee Ads to refresh the campaign list.</span></div>';
   };
@@ -12906,8 +16053,12 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
   const renderAdViewDetail = () => {
     if (!adViewRefs.detail) return;
     const campaign = getAdViewCampaigns().find((entry) => entry.campaign_key === state.adView.selectedCampaignKey);
+    const headTarget = document.querySelector('[data-ad-view-detail-head]');
+    const insightsTarget = document.querySelector('[data-ad-view-insights]');
     if (!campaign) {
       adViewRefs.detail.innerHTML = '<div class="admin-ad-view-detail-empty"><strong>Select a live ad</strong><span>Its Shopee metrics and profitability will appear here.</span></div>';
+      if (headTarget) headTarget.innerHTML = '<div class="admin-ad-view-detail-empty"><strong>Select a live ad</strong><span>Its Shopee metrics and profitability will appear here.</span></div>';
+      if (insightsTarget) insightsTarget.innerHTML = '';
       return;
     }
     const totals = adViewCampaignTotals(campaign.campaign_key);
@@ -12917,42 +16068,53 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
     const image = campaign.primary_image_url
       ? `<img src="${escapeHtml(campaign.primary_image_url)}" alt="" loading="lazy">`
       : `<span>${escapeHtml(campaign.display_name.slice(0, 1).toUpperCase())}</span>`;
+    const matchedCount = Number(campaign.economics?.matched_skus?.length || 0);
+    // ShopeeAds board: "COGS from SKU database · purchased mix of 1,240 items".
     const cogsSource = campaign.economics?.unit_cogs_source === 'manual_override'
-      ? 'Manual override'
+      ? 'COGS set by hand in Edit details'
       : (campaign.economics?.unit_cogs_source === 'sku_db_purchased_mix'
-        ? `SKU DB • purchased mix (${Number(campaign.economics.purchased_mix_quantity || 0).toLocaleString('id-ID')} items)`
+        ? `COGS from SKU database · purchased mix of ${formatRegionalInteger(campaign.economics.purchased_mix_quantity || 0)} items`
         : (campaign.economics?.unit_cogs_source === 'sku_db_product_family'
-          ? `SKU DB • product family (${campaign.economics.matched_skus.length} SKU${campaign.economics.matched_skus.length === 1 ? '' : 's'})`
+          ? `COGS from SKU database · product family of ${formatRegionalInteger(matchedCount)} SKU${matchedCount === 1 ? '' : 's'}`
           : (campaign.economics?.unit_cogs_source === 'sku_db_average'
-          ? `SKU DB • ${campaign.economics.matched_skus.length} matched SKU${campaign.economics.matched_skus.length === 1 ? '' : 's'}`
-          : (campaign.economics?.matched_skus?.length ? 'Matched SKU has no COGS value' : 'No matching SKU in SKU DB'))));
+          ? `COGS from SKU database · average of ${formatRegionalInteger(matchedCount)} SKU${matchedCount === 1 ? '' : 's'}`
+          : (matchedCount ? 'The matched SKU has no COGS yet' : 'No SKU in the database matches this ad'))));
     const tags = (campaign.tags || []).map((tag) => `<span class="admin-ad-view-tag">${escapeHtml(tag)}</span>`).join('');
+    // ShopeeAds board: the selected ad's header sits on top of its metric tiles and chart; "Profit
+    // after ads" and "What the numbers say" are two cards under them. The subtitle is the listing
+    // name, the account and the ad ID.
+    const listingName = String(campaign.source_ad_name || campaign.product_name || '').trim();
+    const headMarkup = `
+      <span class="admin-ad-view-product-image is-large">${image}</span>
+      <div><span class="admin-ad-view-live-badge">Live</span><h3>${escapeHtml(campaign.display_name)}</h3><p>${escapeHtml([listingName && listingName !== campaign.display_name ? listingName : '', orderChannelLabel({ platform: 'shopee', account_key: campaign.account_key }).label, `ID ${campaign.campaign_id}`].filter(Boolean).join(' · '))}</p>${tags ? `<div>${tags}</div>` : ''}</div>
+      <button type="button" class="admin-soft-btn" data-ad-view-open-editor="${escapeHtml(campaign.campaign_key)}">Edit details</button>`;
+    if (headTarget) headTarget.innerHTML = headMarkup;
+    if (insightsTarget) insightsTarget.innerHTML = insights.map((insight) => `<article class="is-${insight.tone}"><strong>${escapeHtml(insight.title)}</strong><p>${escapeHtml(insight.body)}</p></article>`).join('') || '<article class="is-neutral"><strong>Not enough data yet</strong><p>Keep this ad selected after it has delivered more impressions, clicks, and orders.</p></article>';
+    const contributionPerUnit = totals.broad_items > 0 ? economics.contribution / totals.broad_items : 0;
+    const bidding = String(campaign.bidding_method || '').trim();
+    const biddingText = bidding ? `${bidding.charAt(0).toUpperCase()}${bidding.slice(1).toLowerCase()}${targetRoas > 0 && bidding.toLowerCase() === 'auto' ? ' · ROAS' : ''}` : '—';
+    const placement = String(campaign.campaign_placement || 'all').trim();
+    const setupOpen = Boolean(state.adView.setupOpen);
     adViewRefs.detail.innerHTML = `
-      <div class="admin-ad-view-detail-head">
-        <span class="admin-ad-view-product-image is-large">${image}</span>
-        <div><span class="admin-ad-view-live-badge">Live</span><h3>${escapeHtml(campaign.display_name)}</h3><p>${escapeHtml(campaign.source_ad_name || campaign.product_name || 'Shopee campaign')}</p><small>${escapeHtml(campaign.company)} • Campaign ID ${escapeHtml(campaign.campaign_id)}</small><div>${tags}</div></div>
-        <button type="button" class="admin-soft-btn" data-ad-view-open-editor="${escapeHtml(campaign.campaign_key)}">Edit details</button>
-      </div>
-      <div class="admin-ad-view-detail-section-head admin-ad-view-profit-heading"><div><span class="admin-panel-kicker">Profitability</span><h4>What Shopee does not know</h4></div><small>${escapeHtml(cogsSource)}</small></div>
+      <div class="admin-ad-view-detail-section-head admin-ad-view-profit-heading"><h3>Profit after ads</h3><small>${escapeHtml(cogsSource)}</small></div>
       <section class="admin-ad-view-profit-grid">
-        <article><span>CAC / unit</span><strong>${totals.broad_items > 0 ? formatCurrency(totals.cac) : '—'}</strong><small>Ad cost ÷ attributed units sold</small></article>
-        <article><span>COGS</span><strong>${economics.hasCogs ? formatCurrency(economics.estimatedCogs) : (campaign.economics?.matched_skus?.length ? 'Missing in DB' : 'Not matched')}</strong><small>${economics.hasCogs ? `${formatCurrency(economics.unitCogs)} / attributed item` : 'Open details to review or override'}</small></article>
-        <article><span>Net revenue / item</span><strong>${campaign.economics?.net_revenue_per_item != null ? formatCurrency(campaign.economics.net_revenue_per_item) : '—'}</strong><small>Actual seller-received SKU average</small></article>
-        <article><span>Net after COGS</span><strong>${economics.hasProfitInputs ? formatCurrency(economics.grossProfit) : '—'}</strong><small>Seller net revenue − COGS</small></article>
-        <article><span>Contribution after ads</span><strong class="${economics.contribution < 0 ? 'is-negative' : ''}">${economics.hasProfitInputs ? formatCurrency(economics.contribution) : '—'}</strong><small>Seller net revenue − COGS − ads</small></article>
-        <article><span>Contribution margin</span><strong>${economics.hasProfitInputs ? `${economics.contributionMargin.toFixed(1)}%` : '—'}</strong><small>${economics.breakEvenRoas > 0 ? `${economics.breakEvenRoas.toFixed(2)}x break-even Net ROAS` : (economics.hasProfitInputs ? 'Current unit margin cannot break even' : 'Requires net revenue and COGS')}</small></article>
+        <article><span>Ad cost per unit</span><strong>${totals.broad_items > 0 ? formatCurrency(totals.cac) : '—'}</strong><small title="Ad cost ÷ attributed units sold">Ad cost ÷ units sold</small></article>
+        <article><span>COGS per unit</span><strong>${economics.hasCogs ? formatCurrency(economics.unitCogs) : (matchedCount ? 'Missing' : 'Not matched')}</strong><small>${economics.hasCogs ? (campaign.economics?.unit_cogs_source === 'manual_override' ? 'Set by hand' : 'From the SKU database') : 'Set it in Edit details'}</small></article>
+        <article><span>Net revenue per unit</span><strong>${campaign.economics?.net_revenue_per_item != null ? formatCurrency(campaign.economics.net_revenue_per_item) : '—'}</strong><small>What the seller actually receives</small></article>
+        <article><span>Net after COGS</span><strong>${economics.hasProfitInputs && totals.broad_items > 0 ? formatCurrency(economics.grossProfitPerUnit) : '—'}</strong><small title="${economics.hasProfitInputs ? escapeHtml(`${formatCurrency(economics.grossProfit)} this period`) : ''}">Per unit, before ads</small></article>
+        <article><span>Contribution after ads</span><strong class="${economics.contribution < 0 ? 'is-negative' : 'is-positive'}" title="${economics.hasProfitInputs && totals.broad_items > 0 ? escapeHtml(`${formatCurrency(contributionPerUnit)} per unit`) : ''}">${economics.hasProfitInputs ? formatKpiCurrency(economics.contribution) : '—'}</strong><small>This period</small></article>
+        <article><span>Contribution margin</span><strong>${economics.hasProfitInputs ? `${economics.contributionMargin.toFixed(1)}%` : '—'}</strong><small>${economics.breakEvenRoas > 0 ? `Breaks even at ${economics.breakEvenRoas.toFixed(2)}× ROAS` : (economics.hasProfitInputs ? 'Cannot break even at this margin' : 'Needs net revenue and COGS')}</small></article>
       </section>
-      <section class="admin-ad-view-insights">${insights.map((insight) => `<article class="is-${insight.tone}"><strong>${escapeHtml(insight.title)}</strong><p>${escapeHtml(insight.body)}</p></article>`).join('') || '<article class="is-neutral"><strong>Not enough data yet</strong><p>Keep this ad selected after it has delivered more impressions, clicks, and orders.</p></article>'}</section>
-      <details class="admin-ad-view-direct-metrics">
-        <summary>Campaign setup and SKU mapping</summary>
-        <section class="admin-ad-view-settings-grid">
+      <div class="admin-ad-view-setup">
+        <button type="button" class="admin-ad-view-setup-toggle" data-ad-view-setup-toggle aria-expanded="${setupOpen ? 'true' : 'false'}">Campaign setup and SKU mapping<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></button>
+        <section class="admin-ad-view-settings-grid"${setupOpen ? '' : ' hidden'}>
           <span><small>Daily budget</small><strong>${formatCurrency(campaign.campaign_budget)}</strong></span>
-          <span><small>Bidding</small><strong>${escapeHtml(campaign.bidding_method || '—')}</strong></span>
-          <span><small>Target ROAS</small><strong>${targetRoas > 0 ? `${targetRoas.toFixed(2)}x` : '—'}</strong></span>
-          <span><small>Placement</small><strong>${escapeHtml(campaign.campaign_placement || 'All')}</strong></span>
+          <span><small>Bidding</small><strong>${escapeHtml(biddingText)}</strong></span>
+          <span><small>Target ROAS</small><strong>${targetRoas > 0 ? `${targetRoas.toFixed(2)}×` : '—'}</strong></span>
+          <span><small>Placement</small><strong>${escapeHtml(`${placement.charAt(0).toUpperCase()}${placement.slice(1)}`)}</strong></span>
           <span><small>Seller SKU</small><strong>${escapeHtml((campaign.seller_skus || []).join(', ') || 'Not returned yet')}</strong></span>
         </section>
-      </details>
+      </div>
     `;
     if (adViewRefs.actionCampaign) adViewRefs.actionCampaign.value = campaign.campaign_key;
   };
@@ -12963,47 +16125,68 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
     const metrics = getAdViewMetrics();
     const campaignA = campaigns.find((campaign) => campaign.campaign_key === state.adView.compareA);
     const campaignB = campaigns.find((campaign) => campaign.campaign_key === state.adView.compareB);
+    const days = getAdViewElapsedDays();
+    // ShopeeAds board: "Daily averages over the same 11.5 days".
+    const daysText = (Math.round(days * 10) / 10).toFixed(1).replace(/\.0$/, '');
+    const hoursText = String(Math.max(1, Math.round(days * 24)));
+    if (adViewRefs.compareMeta) {
+      adViewRefs.compareMeta.textContent = days >= 1
+        ? `Daily averages over the same ${daysText} ${daysText === '1' ? 'day' : 'days'}`
+        : `Daily averages over the same ${hoursText} ${hoursText === '1' ? 'hour' : 'hours'} today`;
+    }
+    [[adViewRefs.compareA, campaignA], [adViewRefs.compareB, campaignB]].forEach(([select, campaign]) => {
+      if (select) select.title = campaign ? `${campaign.display_name} · ${campaign.company} · ID ${campaign.campaign_id}` : '';
+    });
     if (!campaignA || !campaignB || campaignA.campaign_key === campaignB.campaign_key) {
-      adViewRefs.scorecard.innerHTML = '<p class="admin-empty">Select two different campaigns to compare daily averages.</p>';
-      if (adViewRefs.compareMeta) adViewRefs.compareMeta.textContent = 'Choose two campaigns';
+      adViewRefs.scorecard.innerHTML = `<p class="admin-empty">${campaigns.length < 2 ? 'Two live ads are needed for a comparison.' : 'Pick two different live ads to compare their daily averages.'}</p>`;
       return;
     }
     const a = aggregateAdViewMetrics(metrics.filter((row) => row.campaign_key === campaignA.campaign_key));
     const b = aggregateAdViewMetrics(metrics.filter((row) => row.campaign_key === campaignB.campaign_key));
-    const days = getAdViewElapsedDays();
+    // Board figures: 59.8/day, Rp 2.28M/day, Rp 357K/day, 6.40×. The full amount is each line's tooltip.
+    const compactRupiah = (value) => {
+      const amount = Math.abs(value);
+      const sign = value < 0 ? '−' : '';
+      if (amount >= 1e9) return `${sign}Rp ${(amount / 1e9).toFixed(2)}B`;
+      if (amount >= 1e6) return `${sign}Rp ${(amount / 1e6).toFixed(2)}M`;
+      if (amount >= 1e3) return `${sign}Rp ${Math.round(amount / 1e3)}K`;
+      return `${sign}Rp ${Math.round(amount)}`;
+    };
+    const perDay = (value, type) => {
+      if (type === 'roas') return `${Number(value || 0).toFixed(2)}×`;
+      const daily = Number(value || 0) / days;
+      return type === 'money' ? `${compactRupiah(daily)}/day` : `${daily.toFixed(1)}/day`;
+    };
     const definitions = [
       { key: 'broad_items', label: 'Units sold', note: 'Products sold after interacting with the ad', type: 'count', higherIsBetter: true },
       { key: 'broad_orders', label: 'Attributed orders', note: 'Shop orders attributed to the ad', type: 'count', higherIsBetter: true },
-      { key: 'net_revenue', label: 'Net revenue received', note: 'Attributed units valued at actual seller-received revenue per matching SKU', type: 'money', higherIsBetter: true },
+      { key: 'net_revenue', label: 'Net revenue', note: 'Attributed units valued at actual seller-received revenue per matching SKU', type: 'money', higherIsBetter: true, needsNet: true },
       { key: 'expense', label: 'Ad cost', note: 'Shown separately so higher spend is not mistaken for efficiency', type: 'money', higherIsBetter: false, cost: true },
-      { key: 'net_revenue_after_ads', label: 'Net revenue after ad cost', note: 'Seller-received net revenue minus advertising spend', type: 'money', higherIsBetter: true },
-      { key: 'net_roas', label: 'Net ROAS', note: 'Seller-received net revenue divided by advertising spend', type: 'roas', higherIsBetter: true }
+      { key: 'net_revenue_after_ads', label: 'Net after ad cost', note: 'Seller-received net revenue minus advertising spend', type: 'money', higherIsBetter: true, needsNet: true },
+      { key: 'net_roas', label: 'Net ROAS', note: 'Seller-received net revenue divided by advertising spend', type: 'roas', higherIsBetter: true, needsNet: true }
     ];
-    adViewRefs.scorecard.innerHTML = definitions.map((definition) => {
-      const oldValue = Number(a[definition.key] || 0);
-      const newValue = Number(b[definition.key] || 0);
-      const delta = oldValue !== 0 ? ((newValue - oldValue) / Math.abs(oldValue)) * 100 : (newValue > 0 ? 100 : 0);
-      const favorable = definition.higherIsBetter ? delta >= 0 : delta <= 0;
-      const max = Math.max(Math.abs(oldValue), Math.abs(newValue), 1);
-      const oldWidth = Math.max(1, Math.abs(oldValue) / max * 100);
-      const newWidth = Math.max(1, Math.abs(newValue) / max * 100);
-      const deltaText = definition.cost
-        ? `${delta >= 0 ? '+' : ''}${Math.round(delta)}% ${delta >= 0 ? 'higher' : 'lower'}`
-        : `${delta >= 0 ? '+' : ''}${Math.round(delta)}%`;
+    adViewRefs.scorecard.innerHTML = definitions.map((definition, index) => {
+      const known = !definition.needsNet || (a.net_revenue_available && b.net_revenue_available);
+      const valueA = Number(a[definition.key] || 0);
+      const valueB = Number(b[definition.key] || 0);
+      const delta = valueA !== 0 ? ((valueB - valueA) / Math.abs(valueA)) * 100 : null;
+      const favorable = delta === null ? null : (definition.higherIsBetter ? delta >= 0 : delta <= 0);
+      const max = Math.max(Math.abs(valueA), Math.abs(valueB), 1);
+      const width = (value) => `${(Math.abs(value) / max * 100).toFixed(1)}%`;
+      const deltaText = !known || delta === null
+        ? '—'
+        : `${delta >= 0 ? '+' : '−'}${Math.abs(Math.round(delta))}%${definition.cost ? (delta >= 0 ? ' higher' : ' lower') : ''}`;
+      const tone = !known || favorable === null ? '' : (favorable ? ' is-good' : ' is-bad');
+      const fullValue = (value) => (definition.type === 'money' ? `${formatCurrency(value / days)} a day` : '');
+      const line = (key, value) => `<div class="admin-ad-score-line is-${key.toLowerCase()}"${fullValue(value) ? ` title="${escapeHtml(fullValue(value))}"` : ''}><span>${key}</span><span class="admin-ad-score-track"><i class="admin-ad-score-fill" style="width:${known ? width(value) : '0%'};animation-delay:${(index * 0.03 + (key === 'B' ? 0.08 : 0)).toFixed(2)}s"></i></span><b>${escapeHtml(known ? perDay(value, definition.type) : '—')}</b></div>`;
       return `
-        <section class="admin-ad-score-row${definition.cost ? ' is-cost' : ''}">
-          <div class="admin-ad-score-head">
-            <div><strong>${escapeHtml(definition.label)}</strong><small>${escapeHtml(definition.note)}</small></div>
-            <span class="admin-ad-score-delta${favorable ? '' : ' is-negative'}${definition.cost ? ' is-cost' : ''}">${escapeHtml(deltaText)}</span>
-          </div>
-          <div class="admin-ad-score-line"><span>Old ad</span><span class="admin-ad-score-track"><i class="admin-ad-score-fill" style="width:${oldWidth}%"></i></span><b>${escapeHtml(formatAdViewRate(oldValue, definition.type, days))}</b></div>
-          <div class="admin-ad-score-line is-new"><span>New ad</span><span class="admin-ad-score-track"><i class="admin-ad-score-fill" style="width:${newWidth}%"></i></span><b>${escapeHtml(formatAdViewRate(newValue, definition.type, days))}</b></div>
+        <section class="admin-ad-score-row${definition.cost ? ' is-cost' : ''}" title="${escapeHtml(definition.note)}">
+          <div class="admin-ad-score-head"><strong>${escapeHtml(definition.label)}</strong><span class="admin-ad-score-delta${tone}">${escapeHtml(deltaText)}</span></div>
+          ${line('A', valueA)}
+          ${line('B', valueB)}
         </section>
       `;
     }).join('');
-    if (adViewRefs.compareMeta) {
-      adViewRefs.compareMeta.textContent = `${campaignA.display_name} vs ${campaignB.display_name} • ${days.toFixed(2)} elapsed days`;
-    }
   };
 
   const formatAdViewMetricValue = (metric, value, compact = false) => {
@@ -13042,21 +16225,36 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
     const prepared = prepareCanvas(canvas);
     if (!prepared) return;
     const { ctx, width, height } = prepared;
-    const padding = { top: 28, right: 24, bottom: 50, left: 34 };
+    // ShopeeAds board (Chart, kind line): several metrics each on their own scale with no y labels;
+    // one metric gets a labelled 0–max scale. The axis gutter (34px, 58px for rupiah) stays either
+    // way, the days sit 2.5% in from each end, and the lines are straight segments.
+    const single = selectedMetrics.length === 1;
+    const singleUnit = single ? AD_VIEW_METRIC_UNITS[selectedMetrics[0]] : '';
+    const padding = { top: 12, right: 18, bottom: 28, left: 18 + (singleUnit === 'idr' ? 58 : 34) };
     const chartWidth = width - padding.left - padding.right;
     const chartHeight = height - padding.top - padding.bottom;
     const palette = getThemePalette();
     const hoverColumns = [];
     bindChartHover(canvas);
 
-    ctx.strokeStyle = palette.grid;
-    ctx.lineWidth = 1;
-    for (let line = 0; line <= 4; line += 1) {
-      const y = Math.round(padding.top + (chartHeight * line / 4)) + 0.5;
-      ctx.beginPath();
-      ctx.moveTo(padding.left, y);
-      ctx.lineTo(width - padding.right, y);
-      ctx.stroke();
+    const singleMax = single
+      ? niceChartMax(Math.max(1, ...rows.map((row) => Number(row.metrics?.[selectedMetrics[0]] || 0))) * 1.04, 4)
+      : 0;
+    if (single && rows.length) {
+      const valueLabel = (_item, value) => (singleUnit === 'x'
+        ? `${Number(value || 0).toFixed(1).replace(/\.0$/, '')}×`
+        : formatChartTick(selectedMetrics[0], value, { [selectedMetrics[0]]: singleUnit === 'idr' ? 'idr' : 'units' }));
+      drawGrid(ctx, width, height, padding, singleMax, selectedMetrics[0], {}, palette, { valueLabel });
+    } else {
+      ctx.strokeStyle = palette.grid;
+      ctx.lineWidth = 1;
+      for (let line = 0; line <= 4; line += 1) {
+        const y = Math.round(padding.top + (chartHeight * line / 4)) + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(padding.left, y);
+        ctx.lineTo(width - padding.right, y);
+        ctx.stroke();
+      }
     }
     chartGeometryState.set(canvas, { top: padding.top, bottom: padding.top + chartHeight, left: padding.left, right: width - padding.right });
     if (!rows.length || !selectedMetrics.length) {
@@ -13068,11 +16266,13 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
       return;
     }
 
+    // Board scales: a labelled metric tops out at its nice maximum; stacked metrics at 108% of their peak.
     const maxByMetric = Object.fromEntries(selectedMetrics.map((metric) => [
       metric,
-      Math.max(1, ...rows.map((row) => Number(row.metrics?.[metric] || 0)))
+      single ? singleMax : Math.max(1, ...rows.map((row) => Number(row.metrics?.[metric] || 0))) * 1.08
     ]));
-    const rowX = (index) => padding.left + (chartWidth * index / Math.max(rows.length - 1, 1));
+    const rowX = (index) => padding.left + chartWidth * (rows.length > 1 ? 0.025 + 0.95 * index / (rows.length - 1) : 0.5);
+    const valueY = (metric, value) => padding.top + chartHeight - ((value / maxByMetric[metric]) * chartHeight);
 
     selectedMetrics.forEach((metric) => {
       const color = adViewMetricColor(metric, selectedMetrics);
@@ -13080,32 +16280,58 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
       ctx.lineWidth = 2;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      const points = rows.map((row, index) => {
-        const x = rowX(index);
-        const value = Number(row.metrics?.[metric] || 0);
-        const y = padding.top + chartHeight - ((value / maxByMetric[metric]) * (chartHeight - 8));
-        return { x, y, value };
-      });
       ctx.beginPath();
-      ctx.moveTo(points[0].x, points[0].y);
-      points.slice(0, -1).forEach((point, index) => {
-        const previous = points[index - 1] || point;
-        const next = points[index + 1];
-        const afterNext = points[index + 2] || next;
-        if (point.value === 0 && next.value === 0) {
-          ctx.lineTo(next.x, next.y);
-          return;
-        }
-        const tension = 1.18;
-        const controlOneX = point.x + ((next.x - previous.x) / 6 * tension);
-        const controlOneY = Math.max(padding.top, Math.min(padding.top + chartHeight, point.y + ((next.y - previous.y) / 6 * tension)));
-        const controlTwoX = next.x - ((afterNext.x - point.x) / 6 * tension);
-        const controlTwoY = Math.max(padding.top, Math.min(padding.top + chartHeight, next.y - ((afterNext.y - point.y) / 6 * tension)));
-        ctx.bezierCurveTo(controlOneX, controlOneY, controlTwoX, controlTwoY, next.x, next.y);
+      rows.forEach((row, index) => {
+        const x = rowX(index);
+        const y = valueY(metric, Number(row.metrics?.[metric] || 0));
+        if (index === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
       });
       ctx.stroke();
     });
 
+    // Action markers (board: "dotted lines are your actions"): a dashed line on the day, its title in
+    // a chip at the foot of the plot; neighbouring chips alternate height so they do not collide.
+    (Array.isArray(rows.markers) ? rows.markers : []).forEach((marker, markerIndex) => {
+      if (!Number.isInteger(marker.index) || marker.index < 0 || marker.index >= rows.length) return;
+      const x = Math.round(rowX(marker.index)) + 0.5;
+      ctx.save();
+      ctx.strokeStyle = palette.muted;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(x, padding.top);
+      ctx.lineTo(x, padding.top + chartHeight);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.font = chartFont(11, 400);
+      const maxWidth = Math.max(60, Math.min(190, chartWidth * 0.3));
+      let text = String(marker.label || '');
+      if (ctx.measureText(text).width > maxWidth) {
+        while (text.length > 1 && ctx.measureText(`${text}…`).width > maxWidth) text = text.slice(0, -1);
+        text = `${text.trimEnd()}…`;
+      }
+      const boxWidth = ctx.measureText(text).width + 14;
+      const boxHeight = 19;
+      const toLeft = x > padding.left + chartWidth * 0.7;
+      const boxX = toLeft ? x - 6 - boxWidth : x + 6;
+      const boxY = padding.top + chartHeight - 6 - (markerIndex % 2) * 26 - boxHeight;
+      ctx.fillStyle = palette.raise;
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') ctx.roundRect(boxX, boxY, boxWidth, boxHeight, 7);
+      else ctx.rect(boxX, boxY, boxWidth, boxHeight);
+      ctx.fill();
+      ctx.fillStyle = palette.ink;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, boxX + 7, boxY + boxHeight / 2 + 0.5);
+      ctx.restore();
+    });
+
+    const dailyAxis = rows.every((row) => row.hour === null || row.hour === undefined);
+    const dayStride = dailyAxis
+      ? xLabelStride(ctx, rows.map((row) => row.axisLabel || row.label), rows.length > 1 ? chartWidth / (rows.length - 1) : chartWidth, undefined, rows.length > 16 ? Math.ceil(rows.length / 8) : 2).every
+      : 1;
     rows.forEach((row, index) => {
       const x = rowX(index);
       const startX = index === 0 ? padding.left : (rowX(index - 1) + x) / 2;
@@ -13115,7 +16341,7 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
           <span class="admin-chart-tooltip-dot" style="background:${adViewMetricColor(selectedMetric, selectedMetrics)}"></span>
           <span>${escapeHtml(AD_VIEW_METRIC_LABELS[selectedMetric])}: ${escapeHtml(formatAdViewMetricValue(selectedMetric, row.metrics?.[selectedMetric] || 0))}</span>
         </div>
-      `).join('');
+      `).join('') + (Array.isArray(row.actions) ? row.actions.map((title) => `<div class="admin-chart-tooltip-row"><span>Action: ${escapeHtml(title)}</span></div>`).join('') : '');
       hoverColumns[index] = {
         x,
         y: padding.top + (chartHeight / 2),
@@ -13123,7 +16349,7 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
           const value = Number(row.metrics?.[metric] || 0);
           return {
             color: adViewMetricColor(metric, selectedMetrics),
-            y: padding.top + chartHeight - ((value / maxByMetric[metric]) * (chartHeight - 8))
+            y: valueY(metric, value)
           };
         }),
         hoverKey: `ad-view:${row.key}`,
@@ -13136,11 +16362,43 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
           bottom: padding.top + chartHeight
         }
       };
-      if (index === 0 || index === rows.length - 1 || rows.length <= 8 || (row.minute === 0 && row.hour % 3 === 0)) {
-        drawXAxisLabel(ctx, row.label, x, height, palette);
+      if (dailyAxis ? index % dayStride === 0 : (index === 0 || index === rows.length - 1 || rows.length <= 8 || (row.minute === 0 && row.hour % 3 === 0))) {
+        drawXAxisLabel(ctx, dailyAxis ? (row.axisLabel || row.label) : row.label, x, height, palette);
       }
     });
     chartHoverState.set(canvas, hoverColumns.filter(Boolean));
+  };
+
+  // The same number of days just before the shown period, read once per period for the tiles' "vs prior".
+  const adViewPriorWindow = () => {
+    const start = new Date(`${state.adView.startDate}T00:00:00Z`);
+    const end = new Date(`${state.adView.endDate}T00:00:00Z`);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) return null;
+    const days = Math.round((end.getTime() - start.getTime()) / 864e5) + 1;
+    const priorEnd = new Date(start.getTime() - 864e5);
+    const priorStart = new Date(priorEnd.getTime() - (days - 1) * 864e5);
+    return { start: priorStart.toISOString().slice(0, 10), end: priorEnd.toISOString().slice(0, 10), days };
+  };
+  const adViewPriorKey = () => {
+    const range = adViewPriorWindow();
+    return range ? `${state.adView.account}|${range.start}|${range.end}` : '';
+  };
+  const loadAdViewPrior = async () => {
+    const range = adViewPriorWindow();
+    const key = adViewPriorKey();
+    if (!range || !key) return;
+    if (state.adView.prior?.key === key && (state.adView.prior.data || state.adView.prior.loading)) return;
+    state.adView.prior = { key, days: range.days, data: null, loading: true };
+    try {
+      const params = new URLSearchParams({ account: state.adView.account, start_date: range.start, end_date: range.end });
+      const data = await requestJson(`${adsEndpoint}?${params.toString()}`, { cache: 'default' });
+      if (state.adView.prior?.key !== key) return;
+      state.adView.prior = { key, days: range.days, data, loading: false };
+    } catch (_error) {
+      if (state.adView.prior?.key === key) state.adView.prior = { key, days: range.days, data: null, loading: false };
+      return;
+    }
+    if (state.activeView === 'ad-view') renderAdViewKpis();
   };
 
   const renderAdViewKpis = () => {
@@ -13150,9 +16408,43 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
     if (adViewRefs.kpis.clicks) adViewRefs.kpis.clicks.textContent = formatRegionalNumber(aggregate.clicks);
     if (adViewRefs.kpis.broadOrders) adViewRefs.kpis.broadOrders.textContent = formatRegionalNumber(aggregate.broad_orders);
     if (adViewRefs.kpis.broadItems) adViewRefs.kpis.broadItems.textContent = formatRegionalNumber(aggregate.broad_items);
-    if (adViewRefs.kpis.expense) adViewRefs.kpis.expense.textContent = formatCurrency(aggregate.expense);
-    if (adViewRefs.kpis.netRevenue) adViewRefs.kpis.netRevenue.textContent = aggregate.net_revenue_available ? formatCurrency(aggregate.net_revenue) : '—';
-    if (adViewRefs.kpis.netRoas) adViewRefs.kpis.netRoas.textContent = aggregate.net_revenue_available ? `${aggregate.net_roas.toFixed(2)}x` : '—';
+    // ShopeeAds board: money tiles are compact (Rp 4.1M); the full amount is the tile's tooltip.
+    if (adViewRefs.kpis.expense) { adViewRefs.kpis.expense.textContent = formatKpiCurrency(aggregate.expense); adViewRefs.kpis.expense.title = formatCurrency(aggregate.expense); }
+    if (adViewRefs.kpis.netRevenue) { adViewRefs.kpis.netRevenue.textContent = aggregate.net_revenue_available ? formatKpiCurrency(aggregate.net_revenue) : '—'; adViewRefs.kpis.netRevenue.title = aggregate.net_revenue_available ? formatCurrency(aggregate.net_revenue) : ''; }
+    if (adViewRefs.kpis.netRoas) adViewRefs.kpis.netRoas.textContent = aggregate.net_revenue_available ? `${aggregate.net_roas.toFixed(2)}×` : '—';
+    // Board tiles: "+12% vs prior" — this period's daily rate against the same number of days just
+    // before it (ROAS as a difference, "+0.7"). Blank until the earlier period has loaded.
+    const prior = state.adView.prior?.key === adViewPriorKey() ? state.adView.prior : null;
+    const priorAggregate = prior?.data ? aggregateAdViewMetrics((prior.data.accounts || []).flatMap((account) => (account.metrics || [])
+      .filter((row) => adViewCampaignKey(account.account_key, row.campaign_id) === state.adView.selectedCampaignKey))) : null;
+    const elapsed = getAdViewElapsedDays();
+    adViewRefs.summaryMetricButtons.forEach((button) => {
+      const metric = button.dataset.adViewSummaryMetric || '';
+      const change = button.querySelector('[data-ad-view-kpi-change]');
+      if (!change) return;
+      let text = '';
+      let tone = '';
+      // A part of today against all of yesterday would read as a fall every morning, so Today has none.
+      if (priorAggregate && prior.days > 0 && state.adView.timeframe !== 'today') {
+        if (metric === 'net_roas') {
+          if (aggregate.net_revenue_available && priorAggregate.net_revenue_available && priorAggregate.expense > 0) {
+            const diff = aggregate.net_roas - priorAggregate.net_roas;
+            text = `${diff >= 0 ? '+' : '−'}${Math.abs(diff).toFixed(1)} vs prior`;
+            tone = diff >= 0 ? 'up' : 'down';
+          }
+        } else if (metric !== 'net_revenue' || (aggregate.net_revenue_available && priorAggregate.net_revenue_available)) {
+          const before = Number(priorAggregate[metric] || 0) / prior.days;
+          const now = Number(aggregate[metric] || 0) / elapsed;
+          if (before > 0) {
+            const percent = Math.round((now - before) / before * 100);
+            text = `${percent >= 0 ? '+' : '−'}${Math.abs(percent)}% vs prior`;
+            tone = percent >= 0 ? 'up' : 'down';
+          }
+        }
+      }
+      change.textContent = text;
+      change.dataset.tone = tone;
+    });
     adViewRefs.summaryMetricButtons.forEach((button) => {
       const metric = button.dataset.adViewSummaryMetric || '';
       const selected = state.adView.selectedMetrics.includes(metric);
@@ -13196,7 +16488,9 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
         key,
         hour,
         label: hour === null ? key.slice(5) : `${String(hour).padStart(2, '0')}:00`,
-        tooltipLabel: hour === null ? key : `${key.slice(0, 10)} • ${String(hour).padStart(2, '0')}:00`,
+        // Board x axis: the day of the month (20, 22, … 2); the tooltip names the full date.
+        axisLabel: hour === null ? String(Number(key.slice(8, 10))) : '',
+        tooltipLabel: hour === null ? cachedDateFormat('en-GB', { timeZone: 'Asia/Jakarta', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(`${key}T12:00:00+07:00`)) : `${key.slice(0, 10)} • ${String(hour).padStart(2, '0')}:00`,
         metrics: aggregateAdViewMetrics(bucketRows)
       };
     });
@@ -13233,17 +16527,39 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
           });
         })
       : hourlyRows;
+    // The selected ad's recorded actions become dashed markers on their day (or quarter hour).
+    const markers = [];
+    (state.adView.data?.events || [])
+      .filter((event) => adViewCampaignKey(event.account_key, event.campaign_id) === state.adView.selectedCampaignKey)
+      .sort((left, right) => String(left.event_at || '').localeCompare(String(right.event_at || '')))
+      .forEach((event) => {
+        const at = String(event.event_at || '');
+        const date = at.slice(0, 10);
+        const hour = Number(at.slice(11, 13));
+        const minute = Math.floor(Number(at.slice(14, 16) || 0) / 15) * 15;
+        const index = chartRows.findIndex((row) => (row.hour === null || row.hour === undefined
+          ? row.key === date
+          : row.key.startsWith(`${date}:${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`)));
+        if (index < 0) return;
+        const title = String(event.title || event.event_type || 'Action');
+        chartRows[index] = { ...chartRows[index], actions: [...(chartRows[index].actions || []), title] };
+        markers.push({ index, label: title });
+      });
+    chartRows.markers = markers;
     drawAdViewMetricChart(adViewRefs.chart, chartRows, state.adView.selectedMetrics);
+    // Board: "Net ROAS, Ad cost, Orders by day", then how to read it, then a legend of the picked lines.
+    const pickedNames = state.adView.selectedMetrics.map((metric) => (metric === 'net_revenue' ? 'Net revenue' : AD_VIEW_METRIC_LABELS[metric]));
     if (adViewRefs.trendTitle) adViewRefs.trendTitle.textContent = selectedCampaign
-      ? `${selectedCampaign.display_name} • ${hourly
-        ? `${today ? 'Today' : state.adView.endDate} • 15 min`
-        : `${state.adView.startDate} — ${state.adView.endDate}`}`
+      ? (pickedNames.length ? `${pickedNames.join(', ')} by ${hourly ? '15 minutes' : 'day'}` : 'Pick a metric to chart')
       : 'Select a live ad';
     if (adViewRefs.trendMeta) {
       adViewRefs.trendMeta.textContent = state.adView.selectedMetrics.length
-        ? `${state.adView.selectedMetrics.map((metric) => AD_VIEW_METRIC_LABELS[metric]).join(' • ')} • ${hourly ? 'hover for 15 min detail • ' : ''}each curve uses its own scale`
+        ? `Pick up to 4 metrics · each line on its own scale, hover for figures · dotted lines are your actions${hourly ? ` · ${today ? 'today' : state.adView.endDate} in 15-minute estimates` : ''}`
         : 'Select up to four metric cards';
+      adViewRefs.trendMeta.title = selectedCampaign ? `${selectedCampaign.display_name} · ${state.adView.startDate} to ${state.adView.endDate}` : '';
     }
+    const chartLegend = document.querySelector('[data-ad-view-chart-legend]');
+    if (chartLegend) chartLegend.innerHTML = selectedCampaign ? state.adView.selectedMetrics.map((metric, index) => `<span><i class="is-line" style="border-color:${escapeHtml(adViewMetricColor(metric, state.adView.selectedMetrics))}"></i>${escapeHtml(pickedNames[index])}</span>`).join('') : '';
   };
 
   const renderAdViewEvents = () => {
@@ -13254,13 +16570,17 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
     const events = (state.adView.data?.events || []).filter((event) =>
       adViewCampaignKey(event.account_key, event.campaign_id) === state.adView.selectedCampaignKey
     );
+    // Board: the selected ad's name sits at the right of the card title.
+    const eventsCampaign = campaignMap.get(state.adView.selectedCampaignKey);
+    if (adViewRefs.eventsMeta) adViewRefs.eventsMeta.textContent = eventsCampaign?.display_name || '';
     if (!events.length) {
       adViewRefs.events.innerHTML = '<p class="admin-empty">No actions recorded for this ad in the selected period.</p>';
       return;
     }
-    adViewRefs.events.innerHTML = events.map((event) => {
+    // ShopeeAds board rows: the date on the left, then the title, what followed, and the tags.
+    const sorted = [...events].sort((left, right) => String(left.event_at || '').localeCompare(String(right.event_at || '')));
+    adViewRefs.events.innerHTML = sorted.map((event) => {
       const key = adViewCampaignKey(event.account_key, event.campaign_id);
-      const campaign = campaignMap.get(key);
       const eventDate = String(event.event_at || '').slice(0, 10);
       const eventMs = new Date(`${eventDate}T00:00:00+07:00`).getTime();
       const beforeStart = getDateKeyForTimezone(new Date(eventMs - (3 * 86400000)));
@@ -13268,21 +16588,113 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
       const campaignRows = metricRows.filter((row) => row.campaign_key === key);
       const before = aggregateAdViewMetrics(campaignRows.filter((row) => row.metric_date >= beforeStart && row.metric_date < eventDate));
       const after = aggregateAdViewMetrics(campaignRows.filter((row) => row.metric_date >= eventDate && row.metric_date <= afterEnd));
-      const deltaPercent = (next, previous) => previous !== 0 ? (next - previous) / Math.abs(previous) * 100 : (next > 0 ? 100 : 0);
-      const impact = (before.expense > 0 || after.expense > 0)
-        ? `<p><strong>3-day associated change:</strong> net revenue ${deltaPercent(after.net_revenue, before.net_revenue) >= 0 ? '+' : ''}${Math.round(deltaPercent(after.net_revenue, before.net_revenue))}%, ad cost ${deltaPercent(after.expense, before.expense) >= 0 ? '+' : ''}${Math.round(deltaPercent(after.expense, before.expense))}%, Net ROAS ${deltaPercent(after.net_roas, before.net_roas) >= 0 ? '+' : ''}${Math.round(deltaPercent(after.net_roas, before.net_roas))}%.</p>`
+      const roasMoved = before.net_revenue_available && after.net_revenue_available && before.expense > 0 && after.expense > 0;
+      const followed = roasMoved
+        ? `Net ROAS ${before.net_roas.toFixed(1)}× before, ${after.net_roas.toFixed(1)}× in the 3 days from it`
         : '';
-      const beforeAfter = event.before_value || event.after_value
-        ? `<p>${escapeHtml(event.before_value || '—')} → ${escapeHtml(event.after_value || '—')}</p>` : '';
+      const beforeAfter = event.before_value || event.after_value ? `${event.before_value || '—'} → ${event.after_value || '—'}` : '';
+      const lines = [beforeAfter && !String(event.title || '').includes('→') ? beforeAfter : '', event.note || '', followed].filter(Boolean);
+      const tags = Array.from(new Set([event.event_type, ...(event.tags || [])].map((tag) => String(tag || '').trim()).filter(Boolean)));
+      const day = cachedDateFormat('en-GB', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short' }).format(new Date(`${eventDate}T12:00:00+07:00`));
       return `
         <article class="admin-ad-view-event">
-          <div class="admin-ad-view-event-head"><div><strong>${escapeHtml(event.title)}</strong><small>${escapeHtml(campaign?.display_name || key)}</small></div><button type="button" class="admin-icon-btn" data-ad-view-delete-event="${event.id}" aria-label="Delete action">×</button></div>
-          <small>${escapeHtml(new Date(`${event.event_at.replace(' ', 'T')}+07:00`).toLocaleString('id-ID', { timeZone: state.timezone }))} • ${escapeHtml(event.event_type)}</small>
-          ${beforeAfter}${event.note ? `<p>${escapeHtml(event.note)}</p>` : ''}${impact}
-          <span class="admin-ad-view-tag">${escapeHtml(event.event_type)}</span>${(event.tags || []).map((tag) => `<span class="admin-ad-view-tag">${escapeHtml(tag)}</span>`).join('')}
+          <span class="admin-ad-view-event-date" title="${escapeHtml(String(event.event_at || ''))} WIB">${escapeHtml(day)}</span>
+          <div class="admin-ad-view-event-body">
+            <strong>${escapeHtml(event.title)}</strong>
+            ${lines.map((line) => `<span>${escapeHtml(line)}</span>`).join('')}
+            ${tags.length ? `<span class="admin-ad-view-event-tags">${tags.map((tag) => `<span class="admin-ad-view-tag">${escapeHtml(tag)}</span>`).join('')}</span>` : ''}
+          </div>
+          <button type="button" class="admin-icon-btn admin-ad-view-event-delete" data-ad-view-delete-event="${event.id}" aria-label="Delete ${escapeHtml(event.title || 'action')}">×</button>
         </article>
       `;
     }).join('');
+  };
+
+  // ShopeeAds board: on this page the red banner names the account, what is left, the alert line and
+  // when the credit runs out, and offers "Top up in Shopee". Other pages keep the shell's wording.
+  const renderAdViewBudgetBanner = (lowCredit) => {
+    const banner = document.querySelector('[data-ed-budget-alert]');
+    if (!banner) return;
+    const strong = banner.querySelector('div > strong');
+    const shellText = banner.querySelector('[data-ed-budget-text]');
+    const link = banner.querySelector('a');
+    if (!strong || !shellText || !link) return;
+    if (!banner.dataset.adViewOriginal) {
+      banner.dataset.adViewOriginal = '1';
+      strong.dataset.shellText = strong.textContent;
+      link.dataset.shellHtml = link.innerHTML;
+      link.dataset.shellHref = link.getAttribute('href') || '';
+    }
+    let adText = banner.querySelector('[data-ed-budget-ads-text]');
+    const onAds = Array.isArray(lowCredit) && lowCredit.length > 0 && state.activeView === 'ad-view';
+    if (!onAds) {
+      strong.textContent = strong.dataset.shellText || strong.textContent;
+      shellText.hidden = false;
+      if (adText) adText.hidden = true;
+      if (link.dataset.shellHtml) link.innerHTML = link.dataset.shellHtml;
+      link.setAttribute('href', link.dataset.shellHref || '/dashboard/?view=ad-view');
+      link.setAttribute('data-dashboard-view-link', 'ad-view');
+      link.removeAttribute('target');
+      link.removeAttribute('rel');
+      return;
+    }
+    if (!adText) {
+      adText = document.createElement('span');
+      adText.dataset.edBudgetAdsText = '';
+      // Wide screens only: phones keep the shell's short "ad credit low · Rp … left" lines.
+      adText.className = 'ed-wide';
+      shellText.after(adText);
+    }
+    const first = lowCredit[0];
+    strong.textContent = lowCredit.length === 1
+      ? `${first.label} ad credit: ${formatCurrency(first.balance)} left`
+      : `${new Intl.ListFormat('en', { type: 'conjunction' }).format(lowCredit.map((item) => item.label))} are low on ad credit`;
+    adText.textContent = lowCredit.length === 1
+      ? `${first.threshold > 0 ? `Below your ${formatCurrency(first.threshold)} alert. ` : ''}${first.runsOutText ? `At today’s spend it runs out around ${first.runsOutText} and ads pause.` : 'Ads pause when it runs out.'}`
+      : `${lowCredit.map((item) => `${item.label} ${formatCurrency(item.balance)}`).join(' · ')}. Ads pause when credit runs out.`;
+    adText.hidden = false;
+    shellText.hidden = true;
+    link.innerHTML = '<span class="ed-wide">Top up in Shopee</span><span class="ed-narrow">Top up</span>';
+    link.setAttribute('href', 'https://seller.shopee.co.id/');
+    link.setAttribute('target', '_blank');
+    link.setAttribute('rel', 'noopener noreferrer');
+  };
+
+  // ShopeeAds board: paused ads under Ad credit, each with why (as far as the data tells) and Resume,
+  // which opens Seller Centre: this dashboard reads Shopee Ads, it never changes them.
+  const renderAdViewPaused = (accounts = []) => {
+    if (!adViewRefs.paused || !adViewRefs.pausedList) return;
+    const paused = accounts.flatMap((account) => (account.campaigns || [])
+      .filter((campaign) => String(campaign.campaign_status || '').toLowerCase() === 'paused')
+      .map((campaign) => {
+        const name = [campaign.alias_name, campaign.display_name, campaign.source_ad_name, campaign.product_name, campaign.settings?.common_info?.ad_name]
+          .map((value) => String(value || '').trim()).find(Boolean) || `Shopee Ad #${campaign.campaign_id}`;
+        const lastSpend = (account.metrics || [])
+          .filter((row) => String(row.campaign_id) === String(campaign.campaign_id) && Number(row.expense || 0) > 0)
+          .map((row) => String(row.metric_date || ''))
+          .sort()
+          .at(-1) || '';
+        return { campaign, account, name, lastSpend };
+      }))
+      .sort((left, right) => right.lastSpend.localeCompare(left.lastSpend) || left.name.localeCompare(right.name));
+    adViewRefs.paused.hidden = paused.length === 0;
+    if (!paused.length) return;
+    if (adViewRefs.pausedMeta) adViewRefs.pausedMeta.textContent = `${formatRegionalInteger(paused.length)} ${paused.length === 1 ? 'ad' : 'ads'}`;
+    const shown = paused.slice(0, 6);
+    adViewRefs.pausedList.innerHTML = shown.map(({ campaign, account, name, lastSpend }) => {
+      const accountLabel = orderChannelLabel({ platform: 'shopee', account_key: account.account_key }).label || account.company || account.account_key;
+      const why = lastSpend
+        ? `${accountLabel} · last spend ${cachedDateFormat('en-GB', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short' }).format(new Date(`${lastSpend}T12:00:00+07:00`))}`
+        : `${accountLabel} · paused in Shopee`;
+      const image = campaign.primary_image_url
+        ? `<img src="${escapeHtml(campaign.primary_image_url)}" alt="" loading="lazy">`
+        : `<span>${escapeHtml(name.slice(0, 1).toUpperCase())}</span>`;
+      return `<div class="admin-ad-view-paused-row">
+        <span class="admin-ad-view-product-image is-paused">${image}</span>
+        <span class="admin-ad-view-paused-copy"><span>${escapeHtml(name)}</span><small>${escapeHtml(why)}</small></span>
+        <a class="admin-ad-view-paused-resume" href="https://seller.shopee.co.id/" target="_blank" rel="noopener noreferrer" title="Resume ${escapeHtml(name)} in Shopee Seller Centre">Resume</a>
+      </div>`;
+    }).join('') + (paused.length > shown.length ? `<p class="admin-ad-view-paused-more">${formatRegionalInteger(paused.length - shown.length)} more paused in Shopee</p>` : '');
   };
 
   const applyAdCreditAlertState = (data = {}) => {
@@ -13364,7 +16776,9 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
     if (!visibleCampaigns.some((campaign) => campaign.campaign_key === state.adView.selectedCampaignKey)) {
       state.adView.selectedCampaignKey = visibleCampaigns[0]?.campaign_key || '';
     }
-    const optionHtml = campaigns.map((campaign) => `<option value="${escapeHtml(campaign.campaign_key)}">${escapeHtml(campaign.display_name)} — ${escapeHtml(campaign.company)}</option>`).join('');
+    // Board pickers name the ad only ("Syrup Original · Search"); the account is added when two ads share a name.
+    const nameCounts = campaigns.reduce((counts, campaign) => counts.set(campaign.display_name, (counts.get(campaign.display_name) || 0) + 1), new Map());
+    const optionHtml = campaigns.map((campaign) => `<option value="${escapeHtml(campaign.campaign_key)}">${escapeHtml(campaign.display_name)}${nameCounts.get(campaign.display_name) > 1 ? ` · ${escapeHtml(campaign.company)}` : ''}</option>`).join('');
     [adViewRefs.compareA, adViewRefs.compareB, adViewRefs.actionCampaign].forEach((select) => {
       if (!select) return;
       select.innerHTML = `<option value="">Choose campaign</option>${optionHtml}`;
@@ -13380,16 +16794,57 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
       ? (data.accounts || [])
       : (data.accounts || []).filter((account) => account.account_key === state.adView.account);
     if (adViewRefs.credits) {
-      const balances = selectedAccounts.map((account) => `
-        <span><small>${escapeHtml(account.company || account.account_key)}</small><strong class="${account.credit_alert_active ? 'is-credit-alert' : ''}">${formatCurrency(Number(account.balance?.total_balance || 0))}</strong></span>
-      `).join('');
+      // ShopeeAds board: one row per account (name, balance), a bar with a tick at its alert line, and
+      // how long the credit lasts at today's spend; below the line the row turns red.
+      const zone = state.timezone;
+      const todayKey = getDateKeyForTimezone(new Date(), zone);
+      const hourNow = Math.max(1, Number(formatDashboardTime(new Date(), zone, { hour: '2-digit', hour12: false })) + 1);
+      const todaySpend = (accountKey) => metrics.filter((row) => row.account_key === accountKey && String(row.metric_date || '') === todayKey).reduce((sum, row) => sum + Number(row.expense || 0), 0);
+      const scale = Math.max(1, ...selectedAccounts.map((account) => Math.max(Number(account.balance?.total_balance || 0), Number(account.credit_alert_threshold || 0) * 2)));
+      const thresholds = selectedAccounts.map((account) => Number(account.credit_alert_threshold || state.adView.creditAlerts?.[account.account_key] || 0)).filter((value) => value > 0);
+      const lowCredit = [];
+      const balances = selectedAccounts.map((account) => {
+        const balance = Number(account.balance?.total_balance || 0);
+        const threshold = Number(account.credit_alert_threshold || state.adView.creditAlerts?.[account.account_key] || 0);
+        const spentToday = todaySpend(account.account_key);
+        const perHour = spentToday > 0 ? spentToday / hourNow : 0;
+        // Board bars: each account on a scale of six times its alert line (Rp 500K → Rp 3M), so the
+        // alert tick sits at the same place on every row.
+        const accountScale = threshold > 0 ? threshold * 6 : scale;
+        let note = 'No spend recorded today';
+        let runsOutText = '';
+        if (perHour > 0) {
+          const hoursLeft = balance / perHour;
+          if (account.credit_alert_active && hoursLeft < 24 - hourNow + 1) {
+            const runsOut = new Date(Date.now() + hoursLeft * 3600000);
+            runsOutText = formatDashboardTime(runsOut, zone, { hour: '2-digit', minute: '2-digit', hour12: false }).replace(':', '.');
+            note = `Below the alert line · runs out around ${runsOutText}`;
+          } else {
+            const days = hoursLeft / 24;
+            note = `${account.credit_alert_active ? 'Below the alert line · ' : ''}About ${days >= 1 ? `${Math.round(days)} day${Math.round(days) === 1 ? '' : 's'}` : `${Math.max(1, Math.round(hoursLeft))} hours`} at today’s spend`;
+          }
+        } else if (account.credit_alert_active) {
+          note = 'Below the alert line';
+        }
+        const label = orderChannelLabel({ platform: 'shopee', account_key: account.account_key }).label || account.company || account.account_key;
+        if (account.credit_alert_active) lowCredit.push({ label, balance, threshold, runsOutText });
+        return `<div class="admin-ad-view-credit-row${account.credit_alert_active ? ' is-alert' : ''}">
+          <span class="admin-ad-view-credit-name">${escapeHtml(label)}</span>
+          <strong class="${account.credit_alert_active ? 'is-credit-alert' : ''}" title="${escapeHtml(formatCurrency(balance))}">${escapeHtml(formatCurrency(balance))}</strong>
+          <span class="admin-ad-view-credit-bar" aria-hidden="true"><i style="width:${Math.min(100, balance / accountScale * 100).toFixed(1)}%"></i>${threshold > 0 ? `<b style="left:${Math.min(100, threshold / accountScale * 100).toFixed(1)}%"></b>` : ''}</span>
+          <small>${escapeHtml(note)}</small>
+        </div>`;
+      }).join('');
+      const alertText = thresholds.length ? `Alert below ${formatCurrency(Math.min(...thresholds), { compact: true })}` : 'Set alert';
       adViewRefs.credits.innerHTML = `
         <article>
-          <div><span><i class="admin-status-dot"></i>Ad credit <button type="button" class="admin-ad-view-credit-settings" data-ad-view-credit-settings aria-label="Edit ad credit alert triggers" title="Edit alert triggers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21h-4v-.09A1.7 1.7 0 0 0 8.5 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-.6-1 1.7 1.7 0 0 0-1.1-.4H3v-4h.09A1.7 1.7 0 0 0 4.6 8.5a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1.1V3h4v.09A1.7 1.7 0 0 0 15.5 4.6a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.4 9c.15.38.36.72.67 1 .3.26.68.4 1.08.4H21v4h-.09a1.7 1.7 0 0 0-1.51.6Z"/></svg></button></span><small>Live Shopee balance by account</small></div>
-          <div class="admin-ad-view-credit-breakdown">${balances || '<span><small>No balances available</small><strong>—</strong></span>'}</div>
+          <div class="admin-ad-view-credit-head"><h3>Ad credit</h3><button type="button" class="admin-ad-view-credit-settings" data-ad-view-credit-settings aria-label="Edit ad credit alert triggers" title="Edit alert triggers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.6 3.6a2.8 2.8 0 0 1 2.8 0l5 2.9a2.8 2.8 0 0 1 1.4 2.4v5.8a2.8 2.8 0 0 1-1.4 2.4l-5 2.9a2.8 2.8 0 0 1-2.8 0l-5-2.9a2.8 2.8 0 0 1-1.4-2.4V8.9a2.8 2.8 0 0 1 1.4-2.4zM14.5 12a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z"/></svg><span>${escapeHtml(alertText)}</span></button></div>
+          <div class="admin-ad-view-credit-breakdown">${balances || '<div class="admin-ad-view-credit-row"><span class="admin-ad-view-credit-name">No balances available</span><strong>—</strong></div>'}</div>
         </article>
       `;
+      renderAdViewBudgetBanner(lowCredit);
     }
+    renderAdViewPaused(selectedAccounts);
     renderAdViewKpis();
 
     const byCampaign = new Map(campaigns.map((campaign) => [campaign.campaign_key, aggregateAdViewMetrics(metrics.filter((row) => row.campaign_key === campaign.campaign_key))]));
@@ -13412,11 +16867,17 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
       : new Date().toLocaleTimeString('id-ID', { timeZone: state.timezone, hour: '2-digit', minute: '2-digit' });
     const granularity = selectedAccounts.length && selectedAccounts.every((account) => account.granularity === 'hourly') ? '15 min estimate' : 'daily';
     if (adViewRefs.status) adViewRefs.status.textContent = `${visibleCampaigns.length} live ads • ${granularity} • refreshed ${updatedLabel}`;
+    // Board top bar: "Live 23.01"; the full sync line is the pill's tooltip.
+    setEdLivePill(document.querySelector('[data-ad-view-live]'), 'live',
+      latestMetricUpdate ? new Date(`${latestMetricUpdate.replace(' ', 'T')}Z`) : new Date(),
+      `${visibleCampaigns.length} live ads · ${granularity} data · refreshed ${updatedLabel}`);
+    state.adView.syncedLabel = updatedLabel.replace(':', '.');
     renderAdViewLiveList();
     renderAdViewDetail();
     renderAdViewScorecard();
     renderAdViewChart();
     renderAdViewEvents();
+    loadAdViewPrior().catch(() => {});
   };
 
   const buildAdViewUrl = () => {
@@ -13460,6 +16921,7 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 
     const syncPromise = (async () => {
       if (!background && adViewRefs.status) adViewRefs.status.textContent = 'Syncing every connected Shopee account…';
+      if (!background) setEdLivePill(document.querySelector('[data-ad-view-live]'), 'refreshing', null, 'Syncing every connected Shopee account…');
       if (adViewRefs.sync) adViewRefs.sync.disabled = true;
       const syncStartDate = background && state.adView.startDate < trailingAttributionStart
         ? trailingAttributionStart
@@ -13556,6 +17018,7 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
       return;
     }
     if (state.activeView === 'settings') {
+      loadPrefHealth().catch(() => {});
       await Promise.all([
         loadWebsiteSettings(options),
         loadMarketplaceAuthorization(options)
@@ -13565,8 +17028,9 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 
   const loadOverviewSafely = async (options = {}) => {
     try {
-      await loadOverview(options);
+      // Customer Profiles is requested alongside the sales summary, not after it.
       if (!options.skipHourly) loadCustomerLifecycle(options).catch(() => null);
+      await loadOverview(options);
       return true;
     } catch (error) {
       state.marketplaceRefresh.error = error.message || 'Unable to load fresh dashboard data.';
@@ -13606,11 +17070,16 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
       return true;
     } catch (error) {
       renderViewError('website', error);
+      // the live note and pill say the numbers stopped, instead of waiting forever
+      if (websiteRefs.lastUpdated) websiteRefs.lastUpdated.textContent = state.website.data ? 'Paused · showing the last numbers' : 'Not updated · analytics did not load';
+      websiteRefs.lastUpdated?.closest('.ed-ws-status')?.classList.add('is-offline');
+      setEdLivePill(document.querySelector('[data-website-live]'), 'stale', null, error?.message || '');
       return false;
     }
   };
 
   const loadWebsiteSettingsSafely = async (options = {}) => {
+    if (state.activeView === 'settings') loadPrefHealth().catch(() => {});
     const [websiteResult, marketplaceResult] = await Promise.allSettled([
       loadWebsiteSettings(options),
       loadMarketplaceAuthorization(options)
@@ -13676,7 +17145,8 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
         await loadHardSet();
         return true;
       } catch (error) {
-        if (hardSetRefs.switchNote) hardSetRefs.switchNote.textContent = error.message || 'Unable to load Hard Set.';
+        state.hardSet.error = error.message || 'Unable to load Big Set.';
+        renderHardSet();
         return false;
       }
     }
@@ -13772,6 +17242,7 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
     state.overview.year = Number(activeLocalDate.slice(0, 4)) || state.overview.year;
     state.overview.hourlyRows = [];
     state.overview.hourlyDate = activeLocalDate;
+    phoneOverview.todayOrders = [];
     state.orders.monthsSignature = '';
 
 	    await Promise.allSettled([
@@ -13794,24 +17265,149 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
     if (state.activeView === 'website' && state.website.screen === 'detail' && state.website.data) renderWebsite(state.website.data);
   };
 
+  // Preferences board: Timezone and Number format open a short menu (name, a mono hint, a tick);
+  // Date format and Currency are segmented. Each writes the hidden select the form saves from.
+  const regionalDateParts = (date = new Date(), timezone = regionalDefaults.timezone) => {
+    const parts = Object.fromEntries(cachedDateFormat('en-GB', { timeZone: timezone, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      .formatToParts(date).filter((part) => part.type !== 'literal').map((part) => [part.type, part.value]));
+    const iso = cachedDateFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+    return { ...parts, iso };
+  };
+  const regionalDateLabel = (format, parts) => (format === 'mdy' ? `${parts.month} ${parts.day}, ${parts.year}` : format === 'iso' ? parts.iso : `${parts.day} ${parts.month} ${parts.year}`);
+  const timezoneOffsetHint = (timezone) => {
+    try {
+      const name = new Intl.DateTimeFormat('en-US', { timeZone: timezone, timeZoneName: 'shortOffset' }).formatToParts(new Date()).find((part) => part.type === 'timeZoneName')?.value || '';
+      const match = /GMT([+-]\d+(?::\d+)?)?/.exec(name);
+      return `UTC${match?.[1] ? match[1].replace('-', '−') : '+0'}`;
+    } catch (_error) {
+      return '';
+    }
+  };
+  const REGIONAL_PICKERS = {
+    timezone: () => [['Asia/Jakarta', 'Jakarta · WIB'], ['Asia/Singapore', 'Singapore · SGT'], ['UTC', 'UTC'], ['America/New_York', 'US Eastern · ET'], ['America/Los_Angeles', 'US Pacific · PT']].map(([value, label]) => ({ value, label, hint: timezoneOffsetHint(value) })),
+    numberLocale: () => [['id-ID', 'Indonesia', '1.234.567'], ['en-US', 'United States', '1,234,567'], ['en-GB', 'United Kingdom', '1,234,567']].map(([value, label, hint]) => ({ value, label, hint })),
+    dateFormat: () => { const parts = regionalDateParts(); return ['dmy', 'mdy', 'iso'].map((value) => ({ value, label: regionalDateLabel(value, parts) })); },
+    currencyDisplay: () => [{ value: 'symbol', label: 'Rp' }, { value: 'code', label: 'IDR' }]
+  };
+  const regionalSelect = (name) => regionalRefs.form?.querySelector(`select[name="${name}"]`);
+  const closeRegionalMenus = (except = '') => {
+    regionalRefs.form?.querySelectorAll('[data-pref-select]').forEach((button) => {
+      if (button.dataset.prefSelect === except) return;
+      button.setAttribute('aria-expanded', 'false');
+      const menu = regionalRefs.form.querySelector(`[data-pref-menu="${button.dataset.prefSelect}"]`);
+      if (menu) menu.hidden = true;
+    });
+  };
+  const chooseRegional = (name, value) => {
+    const select = regionalSelect(name);
+    if (!select || select.value === value) { syncRegionalPickers(); return; }
+    select.value = value;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  const syncRegionalPickers = () => {
+    if (!regionalRefs.form) return;
+    ['timezone', 'numberLocale'].forEach((name) => {
+      const options = REGIONAL_PICKERS[name]();
+      const current = regionalSelect(name)?.value || '';
+      const chosen = options.find((option) => option.value === current) || options[0];
+      const button = regionalRefs.form.querySelector(`[data-pref-select="${name}"]`);
+      const menu = regionalRefs.form.querySelector(`[data-pref-menu="${name}"]`);
+      if (button) {
+        button.querySelector('[data-pref-shown]').textContent = chosen.label;
+        button.querySelector('[data-pref-hint]').textContent = chosen.hint;
+      }
+      if (menu) {
+        menu.innerHTML = options.map((option) => `<button type="button" role="option" class="ed-pref-option" data-pref-option="${escapeHtml(option.value)}" aria-selected="${option.value === chosen.value}"><span>${escapeHtml(option.label)}</span><small>${escapeHtml(option.hint)}</small><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17l9-10"/></svg></button>`).join('');
+      }
+    });
+    ['dateFormat', 'currencyDisplay'].forEach((name) => {
+      const seg = regionalRefs.form.querySelector(`[data-pref-seg="${name}"]`);
+      if (!seg) return;
+      const options = REGIONAL_PICKERS[name]();
+      const current = regionalSelect(name)?.value || options[0].value;
+      const index = Math.max(0, options.findIndex((option) => option.value === current));
+      seg.style.setProperty('--pref-count', String(options.length));
+      seg.style.setProperty('--pref-index', String(index));
+      const signature = options.map((option) => `${option.value}:${option.label}`).join('|');
+      if (seg.dataset.prefSignature !== signature) {
+        seg.dataset.prefSignature = signature;
+        seg.innerHTML = `<span class="ed-pref-seg-thumb" aria-hidden="true"></span>${options.map((option) => `<button type="button" role="radio" data-pref-seg-option="${escapeHtml(option.value)}">${escapeHtml(option.label)}</button>`).join('')}`;
+      }
+      seg.querySelectorAll('[data-pref-seg-option]').forEach((button) => {
+        const on = button.dataset.prefSegOption === current;
+        button.setAttribute('aria-checked', on ? 'true' : 'false');
+        button.tabIndex = on ? 0 : -1;
+      });
+    });
+  };
+  regionalRefs.form?.addEventListener('click', (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    const toggle = target?.closest('[data-pref-select]');
+    if (toggle) {
+      const name = toggle.dataset.prefSelect;
+      const menu = regionalRefs.form.querySelector(`[data-pref-menu="${name}"]`);
+      const open = toggle.getAttribute('aria-expanded') !== 'true';
+      closeRegionalMenus(name);
+      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (menu) {
+        menu.hidden = !open;
+        if (open) (menu.querySelector('[aria-selected="true"]') || menu.querySelector('[data-pref-option]'))?.focus({ preventScroll: true });
+      }
+      return;
+    }
+    const option = target?.closest('[data-pref-option]');
+    if (option) {
+      const name = option.closest('[data-pref-menu]')?.dataset.prefMenu || '';
+      closeRegionalMenus();
+      chooseRegional(name, option.dataset.prefOption || '');
+      regionalRefs.form.querySelector(`[data-pref-select="${name}"]`)?.focus({ preventScroll: true });
+      return;
+    }
+    const segOption = target?.closest('[data-pref-seg-option]');
+    if (segOption) chooseRegional(segOption.closest('[data-pref-seg]')?.dataset.prefSeg || '', segOption.dataset.prefSegOption || '');
+  });
+  regionalRefs.form?.addEventListener('keydown', (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    const menu = target?.closest('[data-pref-menu]');
+    if (menu && ['ArrowDown', 'ArrowUp', 'Home', 'End', 'Escape'].includes(event.key)) {
+      event.preventDefault();
+      const options = [...menu.querySelectorAll('[data-pref-option]')];
+      const index = options.indexOf(target.closest('[data-pref-option]'));
+      if (event.key === 'Escape') { closeRegionalMenus(); regionalRefs.form.querySelector(`[data-pref-select="${menu.dataset.prefMenu}"]`)?.focus(); return; }
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1 : Math.min(options.length - 1, Math.max(0, index + (event.key === 'ArrowDown' ? 1 : -1)));
+      options[next]?.focus();
+      return;
+    }
+    const seg = target?.closest('[data-pref-seg]');
+    if (seg && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
+      event.preventDefault();
+      const options = [...seg.querySelectorAll('[data-pref-seg-option]')];
+      const index = options.findIndex((button) => button.getAttribute('aria-checked') === 'true');
+      const next = options[(index + (['ArrowRight', 'ArrowDown'].includes(event.key) ? 1 : -1) + options.length) % options.length];
+      chooseRegional(seg.dataset.prefSeg, next.dataset.prefSegOption);
+      requestAnimationFrame(() => seg.querySelector('[aria-checked="true"]')?.focus());
+    }
+  });
+  document.addEventListener('click', (event) => {
+    if (event.target instanceof Element && event.target.closest('[data-pref-field]')) return;
+    closeRegionalMenus();
+  });
+
   const syncRegionalControls = () => {
     regionalRefs.controls.forEach((control) => {
       if (!(control instanceof HTMLSelectElement)) return;
       control.value = regionalDefaults[control.name] || REGIONAL_DEFAULTS_FALLBACK[control.name] || '';
     });
+    syncRegionalPickers();
   };
 
+  // The board's preview: "Wed, 2 Dec 2026, 09.51 WIB" in the chosen date order and time separator,
+  // and 1.234.567 Rupiah as every page will show it.
   const renderRegionalPreview = () => {
     if (regionalRefs.previewDate) {
-      regionalRefs.previewDate.textContent = `${formatDashboardTime(new Date(), regionalDefaults.timezone, {
-        weekday: 'short',
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false
-      })} ${getTimezoneLabel(regionalDefaults.timezone)}`;
+      const parts = regionalDateParts(new Date(), regionalDefaults.timezone);
+      const separator = regionalDefaults.numberLocale === 'id-ID' ? '.' : ':';
+      regionalRefs.previewDate.textContent = `${parts.weekday}, ${regionalDateLabel(regionalDefaults.dateFormat, parts)}, ${parts.hour}${separator}${parts.minute} ${getTimezoneLabel(regionalDefaults.timezone)}`;
     }
     if (regionalRefs.previewCurrency) {
       regionalRefs.previewCurrency.textContent = formatCurrency(1234567);
@@ -13991,10 +17587,10 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	        if (!isInventoryView(state.activeView)) return;
 	        applyInventoryRecapData(data, { loadedAt: cache.savedAt || Date.now() });
 	      }).catch(() => false);
-	      if (inventoryRecapRefs.status) {
-	        inventoryRecapRefs.status.textContent = isBrowserOnline()
-	          ? 'Loading Inventory Recap in background'
-	          : 'Offline / waiting for last Inventory Recap';
+	      if (inventoryRecapRefs.foot) {
+	        inventoryRecapRefs.foot.textContent = isBrowserOnline()
+	          ? 'Loading stock coverage'
+	          : 'Offline · waiting for the last saved stock coverage';
 	      }
 	    }
 	    if (isBrowserOnline()) {
@@ -14040,7 +17636,8 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	      return {
 	        rendered,
 	        refreshPromise: loadHardSet().catch((error) => {
-	          if (hardSetRefs.switchNote && state.activeView === 'hard-set') hardSetRefs.switchNote.textContent = error.message || 'Unable to load Hard Set.';
+	          state.hardSet.error = error.message || 'Unable to load Big Set.';
+	          if (state.activeView === 'hard-set') renderHardSet();
 	          return false;
 	        })
 	      };
@@ -14079,6 +17676,7 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	      showWebsiteSelector();
 	    }
 	    syncViewState();
+	    if (previousView === 'ad-view' && state.activeView !== 'ad-view') renderAdViewBudgetBanner(null);
 	    if (memoryPressure) {
 	      await releaseInactiveViewsForMemory(state.activeView);
 	    }
@@ -14496,6 +18094,23 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
     showLocationTooltip(provincePath, event.clientX, event.clientY);
   });
   overviewRefs.locationMap?.addEventListener('pointerleave', hideLocationTooltip);
+  // A row in the top eight highlights its province on the map, as on the board.
+  overviewRefs.locationList?.addEventListener('pointerover', (event) => {
+    const row = event.target instanceof Element ? event.target.closest('[data-location-row]') : null;
+    if (!row) return;
+    const path = Array.from(overviewRefs.locationMap?.querySelectorAll('.admin-location-province') || []).find((item) => item.getAttribute('data-location-province') === row.dataset.locationRow);
+    if (path) showLocationTooltip(path); else hideLocationTooltip();
+  });
+  overviewRefs.locationList?.addEventListener('pointerleave', hideLocationTooltip);
+  // The scale in the card header uses the map's own colours (seven steps, deep to bright).
+  const paintLocationSteps = () => {
+    document.querySelectorAll('[data-overview-location-steps] b').forEach((step, index) => {
+      const weight = [0.08, 0.22, 0.38, 0.55, 0.72, 0.88, 1][index] ?? 1;
+      step.style.setProperty('--step', provinceFillColor(weight * weight * 100, 100));
+    });
+  };
+  paintLocationSteps();
+  new MutationObserver(paintLocationSteps).observe(document.documentElement, { attributes: true, attributeFilter: ['data-admin-theme'] });
   overviewRefs.locationMap?.addEventListener('focusin', (event) => {
     const target = event.target;
     if (!(target instanceof Element)) return;
@@ -14523,14 +18138,23 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
     });
   });
 
+  // The chart's custom range uses the shared DateRange popover (DateRange board).
   overviewRefs.rangeToggle?.addEventListener('click', (event) => {
     event.stopPropagation();
-    if (!overviewRefs.rangePopover) return;
-    if (overviewRefs.rangePopover.hidden) {
-      openOverviewRangePopover();
-    } else {
-      closeOverviewRangePopover();
-    }
+    closeOverviewRangePopover();
+    const customRange = state.overview.customRange || {};
+    edDateRange.open({
+      anchor: overviewRefs.rangeToggle,
+      start: customRange.active ? customRange.startDate : '',
+      end: customRange.active ? customRange.endDate : '',
+      onApply: async ({ start, end }) => {
+        if (!start || !end) return;
+        state.overview.customRange = { active: true, startDate: start, endDate: end, rows: [] };
+        rangeDraftStart = '';
+        rangeHoverDate = '';
+        await loadOverviewSafely({ force: true, preferStale: false });
+      }
+    });
   });
 
   overviewRefs.rangePopover?.addEventListener('click', (event) => {
@@ -14606,9 +18230,10 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 
   overviewRefs.flavorMetricButtons.forEach((button) => {
     button.addEventListener('click', () => {
-      state.overview.flavorMetric = button.dataset.overviewFlavorMetric || 'quantity';
+      const key = overviewFlavorKeyOf(button);
+      state.overview.flavorMetrics = { ...state.overview.flavorMetrics, [key]: button.dataset.overviewFlavorMetric || 'quantity' };
       overviewRefs.flavorMetricButtons.forEach((candidate) => {
-        candidate.classList.toggle('is-active', candidate === button);
+        if (overviewFlavorKeyOf(candidate) === key) candidate.classList.toggle('is-active', candidate === button);
       });
       if (state.overview.data) renderOverview(state.overview.data);
     });
@@ -14623,6 +18248,36 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
     if (!Object.prototype.hasOwnProperty.call(state.overview.expandedLegends, key)) return;
     state.overview.expandedLegends[key] = !state.overview.expandedLegends[key];
     if (state.overview.data) renderOverview(state.overview.data);
+  });
+
+  // Each flavour and size donut and its legend highlight each other, as on the board: hovering a
+  // row lights its slice and names it in the middle; hovering a slice highlights its row.
+  bindOverviewDonutLegend('syrup', overviewRefs.syrupFlavorCanvas, () => overviewFlavorMetric('syrup'));
+  bindOverviewDonutLegend('drops', overviewRefs.dropsFlavorCanvas, () => overviewFlavorMetric('drops'));
+  bindOverviewDonutLegend('bubur', overviewRefs.buburFlavorCanvas, () => overviewFlavorMetric('bubur'));
+  bindOverviewDonutLegend('volume-syrup', overviewRefs.syrupVolumeCanvas, () => state.overview.productMetric);
+  bindOverviewDonutLegend('volume-drops', overviewRefs.dropsVolumeCanvas, () => state.overview.productMetric);
+
+  // Daily board: "click a day to see its orders" opens All orders filtered to that date.
+  const openDailyDayOrders = async (dateValue) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateValue || ''))) return;
+    state.orders.filters.startDate = dateValue;
+    state.orders.filters.endDate = dateValue;
+    resetOrderRenderWindow();
+    syncOrderLoadedAll();
+    syncOrderFilterControls();
+    await switchView('orders');
+  };
+  dailyRefs.sheetBody?.addEventListener('click', (event) => {
+    const cell = event.target instanceof Element ? event.target.closest('th.daily-day-cell[data-date][tabindex]') : null;
+    if (cell) openDailyDayOrders(cell.dataset.date).catch(() => {});
+  });
+  dailyRefs.sheetBody?.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    const cell = event.target instanceof Element ? event.target.closest('th.daily-day-cell[data-date][tabindex]') : null;
+    if (!cell) return;
+    event.preventDefault();
+    openDailyDayOrders(cell.dataset.date).catch(() => {});
   });
 
   dailyRefs.monthInput?.addEventListener('change', async () => {
@@ -14729,13 +18384,11 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
     if (!name || !dailyRefs.removeDialog) return;
     pendingDailyColumnRemoval = name;
     dailyRefs.removeForm?.reset();
+    resetDailyPin();
     if (dailyRefs.removeName) dailyRefs.removeName.textContent = dailyAccountFromCustomName(name).label;
-    if (dailyRefs.removeError) {
-      dailyRefs.removeError.hidden = true;
-      dailyRefs.removeError.textContent = '';
-    }
+    showDailyRemoveError('');
     dailyRefs.removeDialog.showModal();
-    window.setTimeout(() => dailyRefs.removePin?.focus(), 0);
+    window.setTimeout(() => focusDailyPinDigit(0), 0);
   });
 
   dailyRefs.editCancel?.addEventListener('click', () => dailyRefs.editDialog?.close());
@@ -14782,10 +18435,82 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
     renderDaily(currentDailyData());
   });
 
+  // The Dialogs board's six PIN boxes. They only feed the one hidden `pin` field the removal check reads.
+  const syncDailyPin = () => {
+    if (dailyRefs.removePin) dailyRefs.removePin.value = dailyRefs.removePinDigits.map((box) => box.value).join('');
+  };
+  const resetDailyPin = () => {
+    dailyRefs.removePinDigits.forEach((box) => { box.value = ''; });
+    syncDailyPin();
+  };
+  const showDailyRemoveError = (message) => {
+    if (dailyRefs.removeError) dailyRefs.removeError.textContent = message;
+    const boxes = dailyRefs.removePinBoxes;
+    if (!boxes) return;
+    boxes.classList.remove('is-bad');
+    if (!message) return;
+    void boxes.offsetWidth; // restart the shake on every failed try
+    boxes.classList.add('is-bad');
+  };
+  const focusDailyPinDigit = (index) => {
+    const digits = dailyRefs.removePinDigits;
+    const box = digits[Math.max(0, Math.min(index, digits.length - 1))];
+    if (!box) return;
+    box.focus();
+    box.select();
+  };
+  const spreadDailyPin = (start, digits) => {
+    let index = start;
+    for (const digit of digits) {
+      if (index >= dailyRefs.removePinDigits.length) break;
+      dailyRefs.removePinDigits[index].value = digit;
+      index += 1;
+    }
+    syncDailyPin();
+    focusDailyPinDigit(index);
+  };
+  dailyRefs.removePinDigits.forEach((box, index) => {
+    const count = dailyRefs.removePinDigits.length;
+    box.addEventListener('focus', () => box.select());
+    box.addEventListener('input', (event) => {
+      if (dailyRefs.removeError?.textContent) showDailyRemoveError('');
+      const typed = event.inputType === 'insertText' && typeof event.data === 'string';
+      const digits = (typed ? event.data : box.value).replace(/\D/g, '');
+      // A pasted, autofilled or suggested code fills the boxes from here (or from the start when it is the whole PIN).
+      if (digits.length > 1) { spreadDailyPin(digits.length >= count ? 0 : index, digits); return; }
+      box.value = digits || (typed ? box.value.replace(/\D/g, '').slice(0, 1) : '');
+      syncDailyPin();
+      if (digits && index < count - 1) focusDailyPinDigit(index + 1);
+    });
+    box.addEventListener('keydown', (event) => {
+      if (event.key === 'Backspace' && !box.value && index > 0) {
+        event.preventDefault();
+        dailyRefs.removePinDigits[index - 1].value = '';
+        syncDailyPin();
+        focusDailyPinDigit(index - 1);
+      } else if (event.key === 'ArrowLeft' && index > 0) {
+        event.preventDefault();
+        focusDailyPinDigit(index - 1);
+      } else if (event.key === 'ArrowRight' && index < count - 1) {
+        event.preventDefault();
+        focusDailyPinDigit(index + 1);
+      }
+    });
+    box.addEventListener('paste', (event) => {
+      event.preventDefault();
+      const digits = String(event.clipboardData?.getData('text') || '').replace(/\D/g, '');
+      if (!digits) return;
+      if (dailyRefs.removeError?.textContent) showDailyRemoveError('');
+      spreadDailyPin(digits.length >= count ? 0 : index, digits);
+    });
+  });
+
   dailyRefs.removeCancel?.addEventListener('click', () => dailyRefs.removeDialog?.close());
   dailyRefs.removeDialog?.addEventListener('close', () => {
     pendingDailyColumnRemoval = '';
     dailyRefs.removeForm?.reset();
+    resetDailyPin();
+    showDailyRemoveError('');
   });
   dailyRefs.removeForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -14793,19 +18518,14 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
     if (!(form instanceof HTMLFormElement) || !pendingDailyColumnRemoval) return;
     const pin = String(new FormData(form).get('pin') || '').trim();
     if (!pin) {
-      if (dailyRefs.removeError) {
-        dailyRefs.removeError.hidden = false;
-        dailyRefs.removeError.textContent = 'Enter the Dashboard PIN.';
-      }
+      showDailyRemoveError('Enter the Dashboard PIN.');
+      focusDailyPinDigit(0);
       return;
     }
 
     const name = pendingDailyColumnRemoval;
     if (dailyRefs.removeSubmit instanceof HTMLButtonElement) dailyRefs.removeSubmit.disabled = true;
-    if (dailyRefs.removeError) {
-      dailyRefs.removeError.hidden = true;
-      dailyRefs.removeError.textContent = '';
-    }
+    showDailyRemoveError('');
     try {
       await requestJson(dailyColumnsEndpoint, {
         method: 'POST',
@@ -14820,11 +18540,8 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
       setDailyPlatformFeedback(`Removed ${dailyAccountFromCustomName(name).label}.`);
       renderDaily(currentDailyData());
     } catch (error) {
-      if (dailyRefs.removeError) {
-        dailyRefs.removeError.hidden = false;
-        dailyRefs.removeError.textContent = error?.message || 'Unable to verify the Dashboard PIN.';
-      }
-      dailyRefs.removePin?.select();
+      showDailyRemoveError(error?.status === 403 ? 'That PIN is not right. Nothing was removed.' : (error?.message || 'Unable to verify the Dashboard PIN.'));
+      focusDailyPinDigit(0);
     } finally {
       if (dailyRefs.removeSubmit instanceof HTMLButtonElement) dailyRefs.removeSubmit.disabled = false;
     }
@@ -14856,6 +18573,7 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
   websiteRefs.timeframeButtons.forEach((button) => {
     button.addEventListener('click', async () => {
       state.website.timeframe = button.dataset.websiteTimeframe || '7d';
+      renderWebsiteSegments();
       await loadWebsiteSafely({ force: true, preferStale: false });
     });
   });
@@ -14863,13 +18581,32 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
   websiteRefs.metricButtons.forEach((button) => {
     button.addEventListener('click', () => {
       state.website.metric = button.dataset.websiteMetric || 'visitors';
+      renderWebsiteSegments();
       if (state.website.data) renderWebsite(state.website.data);
     });
   });
 
+  // Picking a site opens its Analytics, as on the board.
   websiteRefs.openButtons.forEach((button) => {
     button.addEventListener('click', async () => {
+      if (button.dataset.websiteOpen !== state.website.site) state.website.tab = 'analytics';
       await openWebsiteSite(button.dataset.websiteOpen || '');
+    });
+  });
+  document.querySelectorAll('[data-website-tab]').forEach((button) => {
+    button.addEventListener('click', () => setWebsiteTab(button.dataset.websiteTab || 'analytics'));
+  });
+  // arrow keys move along a tab row (site tabs and section tabs)
+  [websiteRefs.selector, document.querySelector('[data-website-tabs]')].forEach((list) => {
+    list?.addEventListener('keydown', (event) => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      const tabs = Array.from(list.querySelectorAll('[role="tab"]:not([hidden])'));
+      const index = tabs.indexOf(document.activeElement);
+      if (index < 0) return;
+      event.preventDefault();
+      const next = event.key === 'Home' ? 0 : (event.key === 'End' ? tabs.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length);
+      tabs[next].focus();
+      tabs[next].click();
     });
   });
 
@@ -14886,7 +18623,7 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
     setZeroVoucherError('');
     if (submitButton) {
       submitButton.disabled = true;
-      submitButton.textContent = 'Saving Voucher...';
+      submitButton.textContent = 'Saving…';
     }
     try {
       const data = await postZeroStore('save_voucher', {
@@ -14908,10 +18645,14 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
     } finally {
       if (submitButton) {
         submitButton.disabled = false;
-        submitButton.textContent = 'Save Event Voucher';
+        submitButton.textContent = 'Save voucher';
       }
     }
   });
+  // the switch label, the state card and the example follow the form as it is edited; Cancel puts the saved voucher back
+  zeroStoreRefs.voucherForm?.addEventListener('input', () => renderZeroVoucher(false));
+  zeroStoreRefs.voucherForm?.addEventListener('change', () => renderZeroVoucher(false));
+  zeroStoreRefs.voucherForm?.addEventListener('reset', () => window.setTimeout(() => renderZeroVoucher(true), 0));
 
   zeroStoreRefs.itemForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -15030,11 +18771,25 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
   });
 
   zeroStoreRefs.resetDiscount?.addEventListener('click', resetZeroDiscountForm);
+  // A discount runs forward in time, so its DateRange popover allows future days and has no quick ranges.
   zeroStoreRefs.calendarToggle?.addEventListener('click', () => {
-    if (!zeroStoreRefs.calendar) return;
-    zeroStoreRefs.calendar.hidden = !zeroStoreRefs.calendar.hidden;
-    state.zeroStore.calendarMonth = (state.zeroStore.rangeStart || todayDate()).slice(0, 7);
-    renderZeroDiscountCalendar();
+    if (zeroStoreRefs.calendar) zeroStoreRefs.calendar.hidden = true;
+    edDateRange.open({
+      anchor: zeroStoreRefs.calendarToggle,
+      start: state.zeroStore.rangeStart,
+      end: state.zeroStore.rangeEnd,
+      max: null,
+      presets: false,
+      title: 'Discount dates',
+      onApply: ({ start, end }) => {
+        state.zeroStore.rangeStart = start;
+        state.zeroStore.rangeEnd = end;
+        state.zeroStore.draftStart = '';
+        state.zeroStore.hoverDate = '';
+        syncZeroDiscountRangeFields();
+        renderZeroDiscountCalendar();
+      }
+    });
   });
   zeroStoreRefs.calendarPrev?.addEventListener('click', () => {
     const date = dateKeyToCalendarDate(firstMonthDay(state.zeroStore.calendarMonth));
@@ -15088,6 +18843,14 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	    runWalletBacktrack(true).catch(() => {});
 	  });
 
+	  walletRefs.backtrackStop?.addEventListener('click', () => {
+	    if (walletRefs.backtrackStop.dataset.walletBacktrackAction === 'retry') {
+	      if (!state.wallet.backtrackRunning) runWalletBacktrack(true).catch(() => {});
+	      return;
+	    }
+	    cancelWalletBacktrack().catch(() => {});
+	  });
+
 	  walletRefs.apiRun?.addEventListener('click', () => {
 	    runWalletTerminal().catch(() => {});
 	  });
@@ -15109,41 +18872,52 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	    copyWalletApiResult().catch(() => {});
 	  });
 
+	  const rerenderInventoryList = ({ resetPage = true } = {}) => {
+	    if (resetPage) state.inventoryRecap.page = 0;
+	    renderInventoryRecap(state.inventoryRecap.data);
+	  };
+
 	  inventoryRecapRefs.filters.forEach((button) => {
 	    button.addEventListener('click', () => {
 	      state.inventoryRecap.filter = button.getAttribute('data-inventory-filter') || 'all';
-	      renderInventoryRecap(state.inventoryRecap.data);
+	      rerenderInventoryList();
 	    });
 	  });
 
 	  inventoryRecapRefs.productSearch?.addEventListener('input', () => {
 	    state.inventoryRecap.productSearch = inventoryRecapRefs.productSearch.value;
-	    renderInventoryRecap(state.inventoryRecap.data);
+	    rerenderInventoryList();
 	  });
 
 	  inventoryRecapRefs.productBrand?.addEventListener('change', () => {
 	    state.inventoryRecap.productBrand = inventoryRecapRefs.productBrand.value;
-	    renderInventoryRecap(state.inventoryRecap.data);
+	    rerenderInventoryList();
 	  });
 
 	  inventoryRecapRefs.productType?.addEventListener('change', () => {
 	    state.inventoryRecap.productType = inventoryRecapRefs.productType.value;
-	    renderInventoryRecap(state.inventoryRecap.data);
+	    rerenderInventoryList();
 	  });
 
-	  inventoryRecapRefs.productFlavor?.addEventListener('change', () => {
-	    state.inventoryRecap.productFlavor = inventoryRecapRefs.productFlavor.value;
-	    renderInventoryRecap(state.inventoryRecap.data);
-	  });
-
-	  inventoryRecapRefs.productVolume?.addEventListener('input', () => {
-	    state.inventoryRecap.productVolume = inventoryRecapRefs.productVolume.value;
-	    renderInventoryRecap(state.inventoryRecap.data);
+	  inventoryRecapRefs.pageButtons.forEach((button) => {
+	    button.addEventListener('click', () => {
+	      state.inventoryRecap.page = Math.max(0, Number(state.inventoryRecap.page || 0) + Number(button.getAttribute('data-inventory-page') || 0));
+	      state.inventoryRecap.expandedSku = '';
+	      rerenderInventoryList({ resetPage: false });
+	      inventoryRecapRefs.list?.scrollTo?.({ top: 0 });
+	    });
 	  });
 
 	  inventoryRecapRefs.globalDaysForm?.addEventListener('submit', (event) => {
 	    event.preventDefault();
 	    saveGlobalInventoryDays().catch(() => {});
+	  });
+	  // Order days look like a filter on the board; a new value applies as soon as it is committed.
+	  inventoryRecapRefs.globalDays?.addEventListener('change', () => {
+	    const current = Number(state.inventoryRecap.data?.meta?.purchase_days_equivalent || 22.5);
+	    const next = Math.max(1, Math.min(90, Math.round(Number(inventoryRecapRefs.globalDays.value || current) * 2) / 2));
+	    inventoryRecapRefs.globalDays.value = String(next);
+	    if (next !== current) saveGlobalInventoryDays().catch(() => {});
 	  });
 
 	  inventoryRecapRefs.poList?.addEventListener('click', (event) => {
@@ -15153,21 +18927,12 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	      renderInventoryPurchaseOrders();
 	      return;
 	    }
-	    const cancel = target?.closest('[data-inventory-po-cancel]');
-	    if (cancel instanceof HTMLButtonElement) {
-	      cancelInventoryPurchaseOrder(Number(cancel.getAttribute('data-inventory-po-cancel') || 0), String(cancel.getAttribute('data-inventory-po-number') || '')).catch(() => {});
-	      return;
-	    }
-	    const resume = target?.closest('[data-po-resume]');
-	    if (resume) { resumePoDraft(Number(resume.getAttribute('data-po-resume') || 0)).catch(() => {}); return; }
 	    const open = target?.closest('[data-po-open]');
-	    if (open && !target?.closest('[data-po-tag]')) openPoDetail(Number(open.getAttribute('data-po-open') || 0)).catch(() => {});
+	    if (!open || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button > 0) return;
+	    event.preventDefault();
+	    openPoDetail(Number(open.getAttribute('data-po-open') || 0)).catch(() => {});
 	  });
 
-	  inventoryRecapRefs.poList?.addEventListener('change', (event) => {
-	    const input = event.target instanceof HTMLInputElement ? event.target.closest('[data-po-tag]') : null;
-	    if (input instanceof HTMLInputElement) savePoTag(Number(input.getAttribute('data-po-tag') || 0), input.value).catch(() => {});
-	  });
 	  inventoryRecapRefs.poList?.addEventListener('contextmenu', (event) => {
 	    const card = event.target instanceof Element ? event.target.closest('[data-po-draft-context]') : null;
 	    if (!card) return;
@@ -15189,10 +18954,33 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	  });
 
 	  inventoryRecapRefs.list?.addEventListener('click', (event) => {
-	    const saveMoq = event.target.closest('[data-inventory-moq-save]');
-	    if (!(saveMoq instanceof HTMLButtonElement)) return;
-	    const form = saveMoq.closest('[data-inventory-settings]');
-	    if (form instanceof HTMLFormElement) saveInventoryMoq(form).catch(() => {});
+	    const target = event.target instanceof Element ? event.target : null;
+	    const sortButton = target?.closest('[data-inventory-sort]');
+	    if (sortButton) {
+	      const column = Number(sortButton.getAttribute('data-inventory-sort') || 0);
+	      const current = state.inventoryRecap.sort;
+	      state.inventoryRecap.sort = current.column === column
+	        ? { column, ascending: !current.ascending }
+	        : { column, ascending: Boolean(inventoryColumns[column]?.ascending) };
+	      rerenderInventoryList();
+	      return;
+	    }
+	    const saveMoq = target?.closest('[data-inventory-moq-save]');
+	    if (saveMoq instanceof HTMLButtonElement) {
+	      const form = saveMoq.closest('[data-inventory-settings]');
+	      if (form instanceof HTMLFormElement) saveInventoryMoq(form).catch(() => {});
+	      return;
+	    }
+	    // A product row opens in place; clicks inside the opened panel stay there.
+	    if (!target || target.closest('.ed-stock-detail')) return;
+	    const row = target.closest('[data-inventory-row]');
+	    if (!row || (target.closest('a, input, select, textarea, label') && !target.closest('[data-inventory-expand]'))) return;
+	    const sku = String(row.getAttribute('data-inventory-row') || '');
+	    state.inventoryRecap.expandedSku = state.inventoryRecap.expandedSku === sku ? '' : sku;
+	    renderInventoryRecapList(Array.isArray(state.inventoryRecap.data?.items) ? state.inventoryRecap.data.items : []);
+	    const expandButton = Array.from(inventoryRecapRefs.list.querySelectorAll('[data-inventory-expand]'))
+	      .find((button) => button.getAttribute('data-inventory-expand') === sku);
+	    if (expandButton instanceof HTMLElement) expandButton.focus({ preventScroll: true });
 	  });
 
 	  inventoryRecapRefs.list?.addEventListener('keydown', (event) => {
@@ -15255,6 +19043,22 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	  });
 
 	  purchasePlanRefs.list?.addEventListener('click', (event) => {
+	    // The − and + steppers move a quantity by one MOQ (by one unit for overflow stock).
+	    const step = event.target instanceof Element ? event.target.closest('[data-purchase-plan-step]') : null;
+	    if (step instanceof HTMLButtonElement && !state.inventoryRecap.activeDraftOrderId) {
+	      const sku = String(step.getAttribute('data-purchase-plan-sku') || '');
+	      const direction = Number(step.getAttribute('data-purchase-plan-step') || 0);
+	      const row = purchasePlanRows().find((item) => String(item.sku || '') === sku);
+	      if (!row) return;
+	      if (state.inventoryRecap.purchaseMode === 'overflow') {
+	        state.inventoryRecap.overflowQuantities[sku] = Math.max(1, Number(row.quantity || 0) + direction);
+	      } else {
+	        state.inventoryRecap.planQuantities[sku] = Math.max(row.moq, Number(row.quantity || 0) + direction * row.moq);
+	        state.inventoryRecap.planEdited[sku] = true;
+	      }
+	      renderPurchasePlan();
+	      return;
+	    }
 	    const remove = event.target instanceof Element ? event.target.closest('[data-overflow-product-remove]') : null;
 	    if (!remove || state.inventoryRecap.activeDraftOrderId) return;
 	    const sku = String(remove.getAttribute('data-overflow-product-remove') || '');
@@ -15332,26 +19136,35 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 
 	  poRefs.historySearch?.addEventListener('input', () => {
 	    state.inventoryRecap.historySearch = poRefs.historySearch instanceof HTMLInputElement ? poRefs.historySearch.value : '';
+	    state.inventoryRecap.historyPage = 0;
 	    renderPoHistory();
 	  });
+	  poRefs.historyTabs.forEach((button) => button.addEventListener('click', () => {
+	    state.inventoryRecap.historyTab = button.getAttribute('data-po-history-tab') || 'all';
+	    state.inventoryRecap.historyPage = 0;
+	    renderPoHistory();
+	  }));
+	  poRefs.historyPageButtons.forEach((button) => button.addEventListener('click', () => {
+	    state.inventoryRecap.historyPage = Math.max(0, Number(state.inventoryRecap.historyPage || 0) + Number(button.getAttribute('data-po-history-page') || 0));
+	    renderPoHistory();
+	    poRefs.historyList?.scrollTo?.({ top: 0 });
+	  }));
+	  poRefs.historyExport?.addEventListener('click', () => exportPoHistoryCsv());
 	  poRefs.historyList?.addEventListener('click', (event) => {
 	    const target = event.target instanceof Element ? event.target : null;
-	    const historicalPaid = target?.closest('[data-po-mark-historical-paid]');
-	    if (historicalPaid) {
-	      markHistoricalPoPaid(
-	        Number(historicalPaid.getAttribute('data-po-mark-historical-paid') || 0),
-	        historicalPaid.getAttribute('data-po-number') || ''
-	      ).catch(() => {});
+	    const sortButton = target?.closest('[data-po-history-sort]');
+	    if (sortButton) {
+	      const column = Number(sortButton.getAttribute('data-po-history-sort') || 0);
+	      const current = state.inventoryRecap.historySort;
+	      state.inventoryRecap.historySort = current.column === column ? { column, ascending: !current.ascending } : { column, ascending: column === 0 || column === 2 || column === 3 };
+	      state.inventoryRecap.historyPage = 0;
+	      renderPoHistory();
 	      return;
 	    }
-	    const resume = target?.closest('[data-po-resume]');
-	    if (resume) { resumePoDraft(Number(resume.getAttribute('data-po-resume') || 0)).catch(() => {}); return; }
 	    const open = target?.closest('[data-po-open]');
-	    if (open && !target?.closest('[data-po-tag]')) openPoDetail(Number(open.getAttribute('data-po-open') || 0)).catch(() => {});
-	  });
-	  poRefs.historyList?.addEventListener('change', (event) => {
-	    const input = event.target instanceof HTMLInputElement ? event.target.closest('[data-po-tag]') : null;
-	    if (input instanceof HTMLInputElement) savePoTag(Number(input.getAttribute('data-po-tag') || 0), input.value).catch(() => {});
+	    if (!open || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button > 0) return;
+	    event.preventDefault();
+	    openPoDetail(Number(open.getAttribute('data-po-open') || 0)).catch(() => {});
 	  });
 	  poRefs.historyList?.addEventListener('contextmenu', (event) => {
 	    const card = event.target instanceof Element ? event.target.closest('[data-po-draft-context]') : null;
@@ -15369,8 +19182,21 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	  document.addEventListener('click', (event) => {
 	    if (poRefs.contextMenu && !poRefs.contextMenu.contains(event.target)) poRefs.contextMenu.hidden = true;
 	  });
-	  poRefs.detailActions?.addEventListener('click', (event) => {
+	  poRefs.detailContent?.addEventListener('click', (event) => {
 	    const target = event.target instanceof Element ? event.target : null;
+	    const historicalPaid = target?.closest('[data-po-mark-historical-paid]');
+	    if (historicalPaid) {
+	      markHistoricalPoPaid(
+	        Number(historicalPaid.getAttribute('data-po-mark-historical-paid') || 0),
+	        historicalPaid.getAttribute('data-po-number') || ''
+	      ).catch(() => {});
+	      return;
+	    }
+	    const cancel = target?.closest('[data-inventory-po-cancel]');
+	    if (cancel instanceof HTMLButtonElement) {
+	      cancelInventoryPurchaseOrder(Number(cancel.getAttribute('data-inventory-po-cancel') || 0), String(cancel.getAttribute('data-inventory-po-number') || '')).catch(() => {});
+	      return;
+	    }
 	    const markNoCogs = target?.closest('[data-po-mark-no-cogs]');
 	    if (markNoCogs) {
 	      markPoNoCogs(Number(markNoCogs.getAttribute('data-po-mark-no-cogs') || 0)).catch(() => {});
@@ -15387,9 +19213,36 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	    const pay = target?.closest('[data-po-pay]');
 	    if (pay) openPoPayment(Number(pay.getAttribute('data-po-pay') || 0));
 	  });
-	  poRefs.detailActions?.addEventListener('change', (event) => {
+	  poRefs.detailContent?.addEventListener('change', (event) => {
 	    const input = event.target instanceof HTMLInputElement ? event.target.closest('[data-po-tag]') : null;
 	    if (input instanceof HTMLInputElement) savePoTag(Number(input.getAttribute('data-po-tag') || 0), input.value).catch(() => {});
+	  });
+	  poRefs.detailContent?.addEventListener('keydown', (event) => {
+	    if (event.key === 'Enter' && event.target instanceof HTMLInputElement && event.target.matches('[data-po-tag]')) event.target.blur();
+	  });
+	  poRefs.detailCopy?.addEventListener('click', async () => {
+	    const order = selectedPurchaseOrder();
+	    if (!order) return;
+	    const text = [
+	      `${order.po_number || 'Purchase order'} · ${purchaseOrderTypeLabel(order)} · ${purchaseOrderStatusLabel(order.status)}`,
+	      order.tag ? `Tag: ${order.tag}` : '',
+	      '',
+	      ...(order.items || []).map((item, index) => `${index + 1}. ${item.product_name || item.sku} (${item.sku}) | Ordered ${formatRegionalInteger(item.ordered_qty || 0)} | Received ${formatRegionalInteger(item.received_qty || 0)} | ${formatCurrency(item.unit_cost || 0)} each | ${formatCurrency(Number(item.ordered_qty || 0) * Number(item.unit_cost || 0))}${item.line_note ? ` | Note: ${item.line_note}` : ''}`),
+	      '',
+	      `TOTAL: ${formatCurrency(order.estimated_total || 0)} · paid ${formatCurrency(order.paid_total || 0)} · left ${formatCurrency(order.amount_due || 0)}`,
+	      order.note ? `NOTE: ${order.note}` : ''
+	    ].filter((line, index, all) => line !== '' || all[index - 1] !== '').join('\n');
+	    try {
+	      await navigator.clipboard.writeText(text);
+	      poRefs.detailCopy.textContent = 'Copied';
+	    } catch (_error) {
+	      poRefs.detailCopy.textContent = 'Copy unavailable';
+	    }
+	    window.setTimeout(() => { if (poRefs.detailCopy) poRefs.detailCopy.textContent = 'Copy text'; }, 1400);
+	  });
+	  poRefs.detailPrint?.addEventListener('click', () => {
+	    const order = selectedPurchaseOrder();
+	    if (order) downloadInventoryPurchasePdf(order, { open: true });
 	  });
 	  document.querySelectorAll('[data-po-payment-close]').forEach((button) => button.addEventListener('click', () => { if (poRefs.paymentModal) poRefs.paymentModal.hidden = true; }));
 	  document.querySelectorAll('[data-po-payment-mode]').forEach((button) => button.addEventListener('click', () => {
@@ -15427,7 +19280,7 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	    const order = selectedPurchaseOrder();
 	    if (!order || state.inventoryRecap.paymentBusy) return;
 	    const amount = paymentAmount(order);
-	    if (amount < 1) { if (poRefs.paymentMessage) poRefs.paymentMessage.textContent = 'Choose an amount greater than Rp0.'; return; }
+	    if (amount < 1) { if (poRefs.paymentMessage) poRefs.paymentMessage.textContent = 'Choose an amount greater than Rp 0.'; return; }
 	    const proofInput = poRefs.paymentForm.querySelector('[data-po-payment-proof]');
 	    const proofs = proofInput instanceof HTMLInputElement ? Array.from(proofInput.files || []) : [];
 	    if (!proofs.length || proofs.length > 5) { if (poRefs.paymentMessage) poRefs.paymentMessage.textContent = 'Choose between 1 and 5 proofs of payment.'; return; }
@@ -15469,8 +19322,17 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	    const row = button.closest('tr');
 	    const amountInput = row?.querySelector('[data-wallet-balance-amount]');
 	    const observedInput = row?.querySelector('[data-wallet-balance-at]');
-	    const balance = amountInput instanceof HTMLInputElement ? amountInput.value : '';
-	    const observedAt = observedInput instanceof HTMLInputElement ? observedInput.value : '';
+	    // The fields show "1.900.000" and "2 Dec 2026, 11.30"; the API takes digits and an ISO time.
+	    const balance = amountInput instanceof HTMLInputElement ? amountInput.value.replace(/[^\d]/g, '') : '';
+	    const observedText = observedInput instanceof HTMLInputElement ? observedInput.value.trim() : '';
+	    const observedAt = observedText ? walletSeenAtIso(observedText) : '';
+	    if (observedInput instanceof HTMLInputElement) observedInput.setAttribute('aria-invalid', observedAt === null ? 'true' : 'false');
+	    if (amountInput instanceof HTMLInputElement) amountInput.setAttribute('aria-invalid', balance === '' ? 'true' : 'false');
+	    if (observedAt === null || balance === '') {
+	      if (walletRefs.status) walletRefs.status.textContent = balance === '' ? 'Enter the balance shown in the marketplace' : 'Write the time like 2 Dec 2026, 11.30';
+	      (balance === '' ? amountInput : observedInput)?.focus();
+	      return;
+	    }
 	    postWalletAction('set_balance', {
 	      platform,
 	      account_key: accountKey,
@@ -15535,6 +19397,8 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
     cancellation = normalizeOrderFilterValue(cancellation);
     if (!['active', 'canceled'].includes(cancellation)) return;
     const selected = state.orders.filters.cancellations.some((item) => normalizeOrderFilterValue(item) === cancellation);
+    // Orders board: "Not canceled" / "Canceled" are tabs, so one is always selected.
+    if (selected && !ordersOnPhone()) return;
     state.orders.filters.cancellations = selected ? [] : [cancellation];
     resetOrderRenderWindow();
     syncOrderLoadedAll();
@@ -15660,12 +19524,27 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
     ordersRefs.filterOpen?.focus();
   });
 
+  // Start and end in the filter workspace open the same DateRange popover as the toolbar's Date button.
   ordersRefs.dateToggleButtons.forEach((button) => {
     button.addEventListener('click', () => {
       state.orders.activeDateField = button.getAttribute('data-orders-date-toggle') === 'end' ? 'end' : 'start';
-      setOrdersCalendarMonth();
-      renderOrdersDateCalendar();
-      if (ordersRefs.datePopover) ordersRefs.datePopover.hidden = false;
+      closeOrdersDatePopover();
+      edDateRange.open({
+        anchor: button,
+        start: state.orders.filters.startDate,
+        end: state.orders.filters.endDate,
+        allowAll: true,
+        onApply: applyOrdersDateRange
+      });
+    });
+  });
+  ordersRefs.dateRangeButton?.addEventListener('click', () => {
+    edDateRange.open({
+      anchor: ordersRefs.dateRangeButton,
+      start: state.orders.filters.startDate,
+      end: state.orders.filters.endDate,
+      allowAll: true,
+      onApply: applyOrdersDateRange
     });
   });
 
@@ -15695,7 +19574,8 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
     window.requestAnimationFrame(async () => {
       state.orders.scrollPending = false;
       const node = ordersRefs.scroll;
-      if (!node || state.orders.loading) return;
+      // The Orders board pages instead of loading on scroll; this only runs if the table ever scrolls vertically.
+      if (!node || state.orders.loading || node.scrollHeight <= node.clientHeight + 1) return;
       const remaining = node.scrollHeight - node.scrollTop - node.clientHeight;
       if (remaining < 220) {
         const rows = filteredOrderRows();
@@ -15791,6 +19671,8 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
     } catch (error) {
       showAdViewError(error?.message || 'Unable to synchronize Shopee Ads.');
       if (adViewRefs.status) adViewRefs.status.textContent = 'Sync failed';
+      const adLivePill = document.querySelector('[data-ad-view-live]');
+      setEdLivePill(adLivePill, 'cached', state.adView.loadedAt || null, 'Sync failed: showing the last saved numbers');
     }
   });
 
@@ -15950,11 +19832,20 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
     else adViewRefs.editor.setAttribute('open', '');
   };
 
-  adViewRefs.detail?.addEventListener('click', (event) => {
+  [adViewRefs.detail, document.querySelector('[data-ad-view-detail-head]')].forEach((target) => target?.addEventListener('click', (event) => {
+    // "Campaign setup and SKU mapping" opens in place; the choice survives re-renders.
+    const setupToggle = event.target instanceof Element ? event.target.closest('[data-ad-view-setup-toggle]') : null;
+    if (setupToggle instanceof HTMLElement) {
+      state.adView.setupOpen = !state.adView.setupOpen;
+      setupToggle.setAttribute('aria-expanded', state.adView.setupOpen ? 'true' : 'false');
+      const grid = setupToggle.parentElement?.querySelector('.admin-ad-view-settings-grid');
+      if (grid) grid.hidden = !state.adView.setupOpen;
+      return;
+    }
     const button = event.target instanceof Element ? event.target.closest('[data-ad-view-open-editor]') : null;
     if (!(button instanceof HTMLElement)) return;
     openAdViewEditor(button.dataset.adViewOpenEditor || '');
-  });
+  }));
 
   document.querySelectorAll('[data-ad-view-editor-close]').forEach((button) => {
     button.addEventListener('click', () => adViewRefs.editor?.close());
@@ -16261,6 +20152,34 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
     hardSetRefs.dialog?.showModal();
   });
   hardSetRefs.cancel?.addEventListener('click', () => hardSetRefs.dialog?.close());
+  // Check again re-reads readiness; Lock again ends the Branch session (the SKU database's own
+  // lock), so the switch needs the Branch credentials again.
+  document.querySelector('[data-hard-set-recheck]')?.addEventListener('click', async () => {
+    if (state.hardSet.rechecking) return;
+    state.hardSet.rechecking = true;
+    renderHardSet();
+    try {
+      await loadHardSet();
+    } catch (error) {
+      state.hardSet.error = error.message || 'Unable to check readiness.';
+    } finally {
+      state.hardSet.rechecking = false;
+      renderHardSet();
+    }
+  });
+  document.querySelector('[data-hard-set-relock]')?.addEventListener('click', async () => {
+    if (state.hardSet.loading) return;
+    state.hardSet.loading = true;
+    renderHardSet();
+    try {
+      await fetch('../sku-db/logout/', { credentials: 'same-origin', redirect: 'manual', cache: 'no-store' });
+      state.hardSet.access = { branch: false, username: '' };
+      await loadHardSet().catch(() => {});
+    } finally {
+      state.hardSet.loading = false;
+      renderHardSet();
+    }
+  });
   hardSetRefs.form?.addEventListener('submit', async (event) => {
     event.preventDefault();
     const form = event.currentTarget;

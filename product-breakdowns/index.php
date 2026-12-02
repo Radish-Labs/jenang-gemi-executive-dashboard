@@ -38,7 +38,7 @@ $jsVersion = $buildVersion . '-' . (string) @filemtime(__DIR__ . '/product-break
                         </div>
                     </div>
                     <div class="admin-topbar-actions" data-admin-home-chrome>
-                        <a class="ed-frame-btn" href="../dashboard/product-analytics/" data-perf-compare><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg><span>Compare products</span></a>
+                        <a class="ed-frame-btn is-text" href="../dashboard/product-analytics/" data-perf-compare><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg><span>Compare products</span></a>
                         <button type="button" class="ed-frame-btn" data-perf-export disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5M5 19.5h14"/></svg><span>Export</span></button>
                         <?php render_admin_topbar_action_buttons(); ?>
                     </div>
@@ -56,7 +56,7 @@ $jsVersion = $buildVersion . '-' . (string) @filemtime(__DIR__ . '/product-break
                             <input
                                 type="search"
                                 data-catalog-search
-                                placeholder="Product, flavour, size or SKU"
+                                placeholder="Find any product, flavour, size, tag or SKU"
                                 autocomplete="off"
                                 aria-label="Search product, flavor, size, brand, tag, or SKU"
                             >
@@ -115,7 +115,7 @@ $jsVersion = $buildVersion . '-' . (string) @filemtime(__DIR__ . '/product-break
                         <div class="pp-card-foot">
                             <span data-results-count>Loading</span>
                             <span class="pp-grow"></span>
-                            <span>Click any name to open its analytics</span>
+                            <span>Click any row to open its analytics</span>
                         </div>
                     </section>
                 </main>

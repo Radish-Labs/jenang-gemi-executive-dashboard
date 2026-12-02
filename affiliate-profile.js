@@ -11,7 +11,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const menuTrigger = document.querySelector('[data-menu-trigger]');
   const menuPanel = document.querySelector('[data-menu-panel]');
   const profileTitle = document.querySelector('[data-profile-title]');
-  const profileCode = document.querySelector('[data-profile-code]');
+  const profileStatus = document.querySelector('[data-profile-status]');
+  const urlsSub = document.querySelector('[data-profile-urls-sub]');
+  const analyticsEndpoint = root.dataset.analyticsEndpoint || '../api/analytics/';
   const profileName = document.querySelector('[data-profile-name]');
   const profileForm = document.querySelector('[data-profile-form]');
   const profileError = document.querySelector('[data-profile-error]');
@@ -21,7 +23,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const loaderLabel = document.querySelector('[data-admin-loader-label]');
 
   const state = {
-    affiliate: null
+    affiliate: null,
+    checkouts: null,
+    pages: []
   };
 
   const escapeHtml = (value) => String(value)
@@ -69,12 +73,28 @@ document.addEventListener('DOMContentLoaded', () => {
   const renderUrls = (affiliate) => {
     if (!profileUrls) return;
     const urls = affiliate?.urls && typeof affiliate.urls === 'object' ? affiliate.urls : {};
-    const items = Object.entries(urls).map(([platform, url]) => {
-      const full = `https://jenanggemi.com${String(url || '')}`;
+    // One row per landing page: its link, the checkouts it brought in the last 30 days (by source) and Copy.
+    // Checkouts per landing page from by_url (page_path); a plain "platform" key may fall back to its source total.
+    // A product_platform page never borrows its platform's total, which would count the other product too.
+    const checkoutsFor = (key, path) => {
+      if (!state.checkouts) return null;
+      const clean = String(path || '').replace(/^\/+|\/+$/g, '').toLowerCase();
+      const pageRows = state.pages.filter((row) => String(row.page_path || '').replace(/^\/+|\/+$/g, '').toLowerCase() === clean);
+      if (pageRows.length) return pageRows.reduce((sum, row) => sum + Number(row.checkout_clicks || 0), 0);
+      if (!String(key).includes('_')) return Number(state.checkouts[String(key).toLowerCase()] || 0);
+      return state.pages.length ? 0 : null;
+    };
+    // Keys are "platform" or "product_platform" (live data: "bubur_facebook" -> "Bubur · Facebook").
+    const pageName = (key) => String(key || '').split('_').filter(Boolean).map((part) => PLATFORM_LABELS[part.toLowerCase()] || toTitleCase(part)).join(' · ');
+    const items = Object.entries(urls).map(([key, url]) => {
+      const path = String(url || '');
+      const full = `https://jenanggemi.com${path.startsWith('/') ? '' : '/'}${path}`;
+      const count = checkoutsFor(key, path);
       return `
       <div class="g-url-row">
-        <div class="g-url-copy"><strong>${escapeHtml(PLATFORM_LABELS[platform] || toTitleCase(platform))}</strong><a class="admin-affiliate-url" href="${escapeHtml(full)}" target="_blank" rel="noopener"><code>jenanggemi.com${escapeHtml(String(url || ''))}</code></a></div>
-        <button type="button" class="ed-btn is-small" data-copy-url="${escapeHtml(full)}">Copy</button>
+        <div class="g-url-copy"><strong>${escapeHtml(pageName(key))}</strong><a class="admin-affiliate-url" href="${escapeHtml(full)}" target="_blank" rel="noopener"><code>${escapeHtml(full.replace(/^https:\/\//, ''))}</code></a></div>
+        <span class="g-url-count"><b>${count === null ? '–' : count.toLocaleString('id-ID')}</b>checkouts</span>
+        <button type="button" class="g-copy-btn" data-copy-url="${escapeHtml(full)}">Copy</button>
       </div>`;
     }).join('');
     profileUrls.innerHTML = items || '<p class="g-caption">No landing pages yet. Tick a platform and save.</p>';
@@ -91,7 +111,7 @@ document.addEventListener('DOMContentLoaded', () => {
     profileForm?.querySelectorAll('.g-switch-field').forEach((field) => {
       const input = field.querySelector('input');
       const stateText = field.querySelector('.g-switch-state');
-      if (input && stateText) stateText.textContent = input.checked ? 'On' : 'Off';
+      if (input && stateText) stateText.textContent = input.checked ? stateText.dataset.on : stateText.dataset.off;
     });
   };
   profileForm?.addEventListener('change', syncSwitchText);
@@ -102,7 +122,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const displayName = affiliate.name || affiliate.code || 'Affiliate Profile';
     if (profileTitle) profileTitle.textContent = displayName;
     document.title = `${displayName} | Jenang Gemi Executive Dashboard`;
-    if (profileCode) profileCode.textContent = affiliate.code || 'Affiliate';
+    // Live when it has at least one landing page (a platform) and one product page switched on.
+    const live = (affiliate.platforms || []).length > 0 && (affiliate.products || []).length > 0;
+    if (profileStatus) {
+      profileStatus.hidden = false;
+      profileStatus.textContent = live ? 'Active' : 'No pages';
+      profileStatus.className = `ed-pill ${live ? 'is-good' : ''}`;
+    }
+    if (urlsSub) urlsSub.textContent = `Share these links; visits and checkouts count for ${displayName}`;
     if (profileName) profileName.textContent = displayName;
     if (profileForm) {
       const nameInput = profileForm.querySelector('input[name="name"]');
@@ -136,6 +163,20 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     renderAffiliate(affiliate);
     if (showLoader) finishLoader();
+    loadCheckouts();
+  };
+
+  // Checkouts per landing page: the affiliate's checkouts by source over the last 30 days.
+  const loadCheckouts = async () => {
+    try {
+      const params = new URLSearchParams({ timeframe: '30d', timezone: 'Asia/Jakarta', dataset: 'affiliate', affiliate_code: affiliateCode, recent_limit: '0' });
+      const data = await requestJson(`${analyticsEndpoint}?${params.toString()}`);
+      state.checkouts = Object.fromEntries((data.by_source || []).map((row) => [String(row.source || '').toLowerCase(), Number(row.checkout_clicks || 0)]));
+      state.pages = Array.isArray(data.by_url) ? data.by_url : [];
+    } catch (_error) {
+      state.checkouts = null;
+    }
+    if (state.affiliate) renderUrls(state.affiliate);
   };
 
   profileForm?.addEventListener('submit', async (event) => {

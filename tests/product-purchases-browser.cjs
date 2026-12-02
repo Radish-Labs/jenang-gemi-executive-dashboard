@@ -7,6 +7,8 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const root = path.resolve(__dirname, '..');
 const php = process.env.PHP_BINARY || 'php';
 const requests = [];
+// The year-earlier totals for "Average unit cost" are a second request marked compare=previous_year.
+const reports = () => requests.filter((request) => request.compare !== 'previous_year');
 let failReport = false;
 let slowVanilla = false;
 
@@ -53,11 +55,15 @@ const server = http.createServer((req, res) => {
     const ready = () => page.locator('[data-product-purchases][aria-busy="false"]').waitFor();
     await page.goto(base + '/product-purchases/');
     await ready();
-    assert.equal(requests.at(-1).end_date, '2026-09-24');
-    assert.equal(requests.at(-1).start_date, '2026-08-26');
+    // 4.0 board: the report opens on This year (1 Jan to today, Jakarta).
+    assert.equal(reports().at(-1).end_date, '2026-09-24');
+    assert.equal(reports().at(-1).start_date, '2026-01-01');
     const monthlyRequest = requests.findLast((request) => request.action === 'monthly');
-    assert.equal(monthlyRequest?.start_date, '2026-08-26', 'The monthly chart must use the report range.');
-    assert.equal(await page.locator('[data-purchases-chart] .pp-stack-col').count(), 2, 'Aug and Sep (Jakarta) must each have a month column.');
+    assert.equal(monthlyRequest?.start_date, '2026-01-01', 'The monthly chart must use the report range.');
+    assert.equal(await page.locator('[data-purchases-chart] .pp-stack-col').count(), 9, 'Jan to Sep (Jakarta) must each have a month column.');
+    const previousRequest = requests.findLast((request) => request.compare === 'previous_year');
+    assert.equal(previousRequest?.start_date, '2025-01-01', 'Average unit cost compares with the same dates last year.');
+    assert.equal(previousRequest?.end_date, '2025-09-24');
     assert.match(await page.locator('[data-purchases-chart-title]').innerText(), /Bought each month/);
     assert.equal(await page.locator('[data-ed-page="product-purchases"]').getAttribute('aria-current'), 'page');
     assert(await page.locator('a[href="../dashboard/?view=po-history"]').isVisible());
@@ -67,7 +73,7 @@ const server = http.createServer((req, res) => {
     await page.getByRole('button', { name: 'Apply', exact: true }).click();
     await ready();
     assert.equal(await page.locator('[data-purchases-ordered]').innerText(), '35');
-    assert.equal(await page.locator('[data-purchases-value]').innerText(), 'Rp4.070');
+    assert.equal(await page.locator('[data-purchases-value]').innerText(), 'Rp 4.070');
     assert.equal(await page.locator('[data-purchases-order-count]').innerText(), '3 purchase orders');
     assert.equal(await page.locator('[data-purchases-rows] tr').count(), 2);
     await page.locator('[data-purchases-search]').fill('mint');
@@ -77,7 +83,7 @@ const server = http.createServer((req, res) => {
     await ready();
     assert.equal(await page.locator('[data-purchases-title]').innerText(), '250ml VANILLA Syrup');
     assert.equal(await page.locator('[data-purchases-ordered]').innerText(), '25');
-    assert.equal(await page.locator('[data-purchases-value]').innerText(), 'Rp3.500');
+    assert.equal(await page.locator('[data-purchases-value]').innerText(), 'Rp 3.500');
     assert.equal(await page.locator('[data-purchases-rows] tr').count(), 3);
     assert.equal(await page.locator('[data-purchases-rows] a').first().getAttribute('href'), '../dashboard/?view=po-detail&po=3');
     assert((await page.locator('[data-purchases-rows]').innerText()).includes('Seasonal <sample>'));
@@ -115,11 +121,11 @@ const server = http.createServer((req, res) => {
     await page.locator('[data-purchases-period]').selectOption('all');
     await ready();
     assert(await page.locator('[data-purchases-start]').isDisabled());
-    assert(!requests.at(-1).start_date);
+    assert(!reports().at(-1).start_date);
     await page.locator('[data-purchases-period]').selectOption('lastmonth');
     await ready();
-    assert.equal(requests.at(-1).start_date, '2026-08-01');
-    assert.equal(requests.at(-1).end_date, '2026-08-31');
+    assert.equal(reports().at(-1).start_date, '2026-08-01');
+    assert.equal(reports().at(-1).end_date, '2026-08-31');
 
     slowVanilla = true;
     await page.locator('[data-purchases-product]').selectOption('010125000101');

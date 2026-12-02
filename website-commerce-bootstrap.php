@@ -811,6 +811,62 @@ function jg_website_notifications(PDO $pdo): array
     ), $rows);
 }
 
+/**
+ * The newest orders of one website, every status, for the Websites view's "Latest website orders"
+ * table, plus how many orders the site took since Monday 00:00 WIB. Read-only; one query for the
+ * orders and one for their unit counts. Dismissed (removed) unpaid orders are flagged, not hidden.
+ */
+function jg_website_recent_orders(PDO $pdo, string $platform, int $limit = 5, ?DateTimeImmutable $now = null): array
+{
+    $platform = jg_website_platform($platform);
+    $limit = max(1, min(50, $limit));
+    $timezone = new DateTimeZone('Asia/Jakarta');
+    $now = ($now ?? new DateTimeImmutable('now', $timezone))->setTimezone($timezone);
+    $weekStart = $now->setTime(0, 0)->modify('-' . ((int) $now->format('N') - 1) . ' days')
+        ->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+    $stmt = $pdo->prepare(
+        'SELECT o.id, o.order_id, o.platform, o.status, o.customer_name, o.net_revenue, o.gross_revenue,
+                o.created_at, o.paid_at, CASE WHEN d.order_id IS NULL THEN 0 ELSE 1 END AS dismissed
+         FROM website_orders o
+         LEFT JOIN website_order_dismissals d ON d.order_id = o.order_id
+         WHERE o.platform = :platform
+         ORDER BY o.created_at DESC, o.id DESC
+         LIMIT ' . $limit
+    );
+    $stmt->execute([':platform' => $platform]);
+    $rows = $stmt->fetchAll();
+    $units = [];
+    $ids = array_map(static fn (array $row): int => (int) $row['id'], $rows);
+    if ($ids !== []) {
+        $unitStmt = $pdo->prepare(
+            'SELECT website_order_id, COALESCE(SUM(quantity), 0) AS units FROM website_order_items
+             WHERE website_order_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')
+             GROUP BY website_order_id'
+        );
+        $unitStmt->execute($ids);
+        foreach ($unitStmt->fetchAll() as $unitRow) {
+            $units[(int) $unitRow['website_order_id']] = (int) $unitRow['units'];
+        }
+    }
+    $countStmt = $pdo->prepare('SELECT COUNT(*) FROM website_orders WHERE platform = :platform AND created_at >= :since');
+    $countStmt->execute([':platform' => $platform, ':since' => $weekStart]);
+    return [
+        'platform' => $platform,
+        'week_count' => (int) $countStmt->fetchColumn(),
+        'orders' => array_map(static fn (array $row): array => [
+            'order_id' => (string) $row['order_id'],
+            'status' => (string) $row['status'],
+            'dismissed' => (int) $row['dismissed'] === 1,
+            'customer_name' => (string) ($row['customer_name'] ?? ''),
+            'units' => $units[(int) $row['id']] ?? 0,
+            'net_revenue' => (float) ($row['net_revenue'] ?? 0),
+            'gross_revenue' => (float) ($row['gross_revenue'] ?? 0),
+            'created_at' => jg_website_atom((string) $row['created_at']),
+            'paid_at' => !empty($row['paid_at']) ? jg_website_atom((string) $row['paid_at']) : null,
+        ], $rows),
+    ];
+}
+
 function jg_website_metrics(PDO $pdo, ?string $platform = null, ?int $year = null): array
 {
     jg_website_ensure_schema($pdo);
