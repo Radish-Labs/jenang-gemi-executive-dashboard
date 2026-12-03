@@ -3065,10 +3065,11 @@ document.addEventListener('DOMContentLoaded', () => {
 	      productSearch: '',
 	      productBrand: '',
 	      productType: '',
-	      sort: { column: -1, ascending: false },
+	      productFlavor: '',
+	      productVolume: '',
+	      sortKey: 'urgency',
 	      page: 0,
 	      listKey: '',
-	      expandedSku: '',
 	      planQuantities: {},
 	      planEdited: {},
 	      planNotes: {},
@@ -3106,6 +3107,7 @@ purchaseMode: new URLSearchParams(window.location.search).get('purchase') === 'o
 	      moqSaving: {},
 	      settingsRevision: 0,
 	      settingsMessage: {},
+	      settingsSavedUntil: {},
 	      globalSettingsSaving: false,
 	      globalSettingsMessage: '',
 	      requestToken: 0
@@ -3488,6 +3490,9 @@ purchaseMode: new URLSearchParams(window.location.search).get('purchase') === 'o
 	    productSearch: document.querySelector('[data-inventory-product-search]'),
 	    productBrand: document.querySelector('[data-inventory-product-brand]'),
 	    productType: document.querySelector('[data-inventory-product-type]'),
+	    productFlavor: document.querySelector('[data-inventory-product-flavor]'),
+	    productVolume: document.querySelector('[data-inventory-product-volume]'),
+	    sort: document.querySelector('[data-inventory-sort]'),
 	    globalDaysForm: document.querySelector('[data-inventory-global-days-form]'),
 	    globalDays: document.querySelector('[data-inventory-global-days]'),
 	    globalDaysSave: document.querySelector('[data-inventory-global-days-save]'),
@@ -11812,11 +11817,41 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	      </div>`;
 	  };
 
+	  // A PO card's state chip: its own dot and edge colour, so the four states never look alike.
+	  const inventoryPoState = (order) => {
+	    const status = String(order?.status || 'pending');
+	    const progress = Math.max(0, Math.min(100, Number(order?.progress_percent || 0)));
+	    if (status === 'draft') return { key: 'draft', text: 'Draft · not sent' };
+	    if (status === 'received') return { key: 'unpaid', text: 'Awaiting payment' };
+	    if (status === 'partially_received') return { key: 'arriving', text: `Arriving · ${formatRegionalInteger(progress)}%` };
+	    return { key: 'ordered', text: 'Ordered' };
+	  };
+
+	  // SKU lines fill at most two lines of their card; the rest fold into "+N more".
+	  const fitInventoryPoSkus = () => {
+	    inventoryRecapRefs.poList?.querySelectorAll('[data-po-skus]').forEach((box) => {
+	      const items = Array.from(box.querySelectorAll('[data-po-sku]'));
+	      const more = box.querySelector('[data-po-sku-more]');
+	      if (!(more instanceof HTMLElement) || !items.length) return;
+	      items.forEach((item) => { item.hidden = false; });
+	      more.hidden = true;
+	      if (!box.clientHeight || box.scrollHeight <= box.clientHeight + 1) return;
+	      more.hidden = false;
+	      for (let shown = items.length - 1; shown >= 1; shown -= 1) {
+	        items[shown].hidden = true;
+	        more.textContent = `+${formatRegionalInteger(items.length - shown)} more`;
+	        if (box.scrollHeight <= box.clientHeight + 1) break;
+	      }
+	    });
+	  };
+
 	  const renderInventoryPurchaseOrders = () => {
 	    if (!inventoryRecapRefs.poList) return;
+	    // Every PO still to arrive or still to pay: open POs (paid or not), drafts, and received POs
+	    // until they are paid. Cancelled POs and received, settled ones leave.
 	    const orders = (Array.isArray(state.inventoryRecap.data?.purchase_orders)
 	      ? state.inventoryRecap.data.purchase_orders
-	      : []).filter((order) => String(order.status || '') !== 'cancelled' && !purchaseOrderIsPaid(order))
+	      : []).filter((order) => String(order.status || '') !== 'cancelled' && !(String(order.status || '') === 'received' && purchaseOrderIsPaid(order)))
 	      // Stock still to arrive first, then drafts, then received POs that only wait for payment.
 	      .map((order, index) => ({ order, index, rank: { pending: 0, partially_received: 0, draft: 1, received: 2 }[String(order.status || '')] ?? 1 }))
 	      .sort((left, right) => left.rank - right.rank || left.index - right.index)
@@ -11841,32 +11876,67 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	    const toggle = orders.length > previewLimit
 	      ? `<button type="button" class="ed-stock-po-toggle" data-inventory-po-toggle aria-expanded="${showAll ? 'true' : 'false'}">${showAll ? 'Show fewer' : `Show all ${formatRegionalInteger(orders.length)} · ${formatRegionalInteger(hiddenCount)} more`}</button>`
 	      : '';
+	    // Each card: number, state chip and its action; type and status; a received meter; a paid
+	    // meter; the tag; the SKU lines. Cards in a row share their row heights, so meters line up.
 	    inventoryRecapRefs.poList.innerHTML = visibleOrders.map((order, index) => {
+	      const id = Number(order.id || 0);
 	      const status = String(order.status || 'pending');
+	      const draft = status === 'draft';
+	      const poState = inventoryPoState(order);
 	      const ordered = Math.max(0, Number(order.ordered_qty || 0));
 	      const received = Math.max(0, Number(order.received_qty || 0));
-	      const remaining = Math.max(0, ordered - received);
+	      const remaining = Math.max(0, Number(order.remaining_qty ?? (ordered - received)));
 	      const progress = Math.max(0, Math.min(100, Number(order.progress_percent || (ordered > 0 ? (received / ordered) * 100 : 0))));
 	      const items = Array.isArray(order.items) ? order.items : [];
-	      const names = Array.from(new Set(items.map((item) => String(item.product_name || item.sku || '').trim()).filter(Boolean)));
-	      // As many whole names as fit in about two short lines, then a count of the rest.
-	      const shownNames = names.reduce((list, name) => (list.length && `${list.join(', ')}, ${name}`.length > 56 ? list : [...list, name]), []);
-	      const itemText = names.length
-	        ? `${shownNames.join(', ')}${names.length > shownNames.length ? ` +${formatRegionalInteger(names.length - shownNames.length)} more` : ''}`
-	        : 'No item lines';
-	      const placed = inventoryShortDate(order.confirmed_at || order.placed_at);
-	      const side = status === 'draft'
-	        ? { text: 'Draft · not sent', tone: 'is-warn', units: `${formatRegionalInteger(ordered)} units` }
-	        : status === 'received'
-	          ? { text: 'Received · unpaid', tone: 'is-warn', units: `${formatCurrency(order.amount_due || 0, { compact: true })} due` }
-	          : status === 'partially_received'
-	            ? { text: `${formatRegionalInteger(progress)}% received`, tone: '', units: `${formatRegionalInteger(remaining)} units` }
-	            : { text: placed ? `Ordered ${placed}` : 'Waiting for delivery', tone: '', units: `${formatRegionalInteger(remaining)} units` };
-	      return `<a href="../dashboard/?view=po-detail&amp;po=${Number(order.id || 0)}" class="ed-stock-po is-${escapeHtml(status)}" style="--ed-stock-delay:${(index * 0.03).toFixed(2)}s" data-po-open="${Number(order.id || 0)}" ${status === 'draft' ? `data-po-draft-context="${Number(order.id || 0)}"` : ''} aria-label="${escapeHtml(order.po_number || 'Purchase order')}, ${escapeHtml(side.text)}, ${escapeHtml(side.units)}">
-	        <span class="ed-stock-po-main"><strong>${escapeHtml(order.po_number || 'Purchase order')}</strong><small>${escapeHtml(itemText)}</small></span>
-	        <span class="ed-stock-po-side"><strong class="${side.tone}">${escapeHtml(side.text)}</strong><small>${escapeHtml(side.units)}</small></span>
-	      </a>`;
+	      const placed = inventoryShortDate(draft ? order.placed_at : (order.confirmed_at || order.placed_at));
+	      const cancelling = state.inventoryRecap.cancellingOrderId === id;
+	      const action = draft
+	        ? `<button type="button" class="ed-btn is-small ed-stock-po-action" data-po-resume="${id}">Resume</button>`
+	        : poIsOpen(order)
+	          ? `<button type="button" class="ed-btn is-small is-danger ed-stock-po-action" data-inventory-po-cancel="${id}" data-inventory-po-number="${escapeHtml(order.po_number || '')}" ${cancelling ? 'disabled' : ''}>${cancelling ? 'Cancelling…' : 'Cancel PO'}</button>`
+	          : '';
+	      const receivedText = draft
+	        ? `<b>${formatRegionalInteger(ordered)}</b> units ordered`
+	        : remaining <= 0
+	          ? `All <b>${formatRegionalInteger(received)}</b> added to stock`
+	          : `<b>${formatRegionalInteger(received)}</b> added to stock · <b>${formatRegionalInteger(remaining)}</b> still incoming`;
+	      const noCogs = Boolean(order.no_cogs);
+	      const total = Math.max(0, Number(order.estimated_total || 0));
+	      const paid = Math.max(0, Number(order.paid_total || 0));
+	      const due = Math.max(0, Number(order.amount_due ?? (total - paid)));
+	      const paidPercent = noCogs ? 0 : Math.max(0, Math.min(100, Number(order.payment_percent ?? (total > 0 ? (paid / total) * 100 : 0))));
+	      const paidInFull = !noCogs && !draft && due <= 0 && total > 0;
+	      const paidText = noCogs
+	        ? 'No COGS'
+	        : paidInFull
+	          ? `Paid in full · <b>${escapeHtml(formatKpiCurrency(total))}</b>`
+	          : `<b>${escapeHtml(formatKpiCurrency(paid))}</b> paid of ${escapeHtml(formatKpiCurrency(total))}`;
+	      const paidAside = noCogs
+	        ? '<span class="ed-stock-po-aside">Nothing to pay</span>'
+	        : draft
+	          ? '<span class="ed-stock-po-aside">Not confirmed</span>'
+	          : due > 0 ? `<span class="ed-stock-po-aside is-warn" title="${escapeHtml(formatCurrency(due))}">${escapeHtml(formatKpiCurrency(due))} due</span>` : '';
+	      const skuLines = items.map((item) => `<span data-po-sku>${escapeHtml(item.sku || '')} ${formatRegionalInteger(item.received_qty || 0)}/${formatRegionalInteger(item.ordered_qty || 0)}</span>`).join('');
+	      return `<article class="ed-stock-po is-${escapeHtml(status)} is-state-${poState.key}" style="--ed-stock-delay:${(index * 0.03).toFixed(2)}s" data-po-open="${id}" ${draft ? `data-po-draft-context="${id}"` : ''}>
+	        <div class="ed-stock-po-head"><div class="ed-stock-po-headin">
+	          <a class="ed-stock-po-number" href="../dashboard/?view=po-detail&amp;po=${id}" data-po-open="${id}">${escapeHtml(order.po_number || 'Purchase order')}</a>
+	          <span class="ed-stock-po-state"><i aria-hidden="true"></i>${escapeHtml(poState.text)}</span>
+	          ${action}
+	        </div></div>
+	        <p class="ed-stock-po-type">${escapeHtml(purchaseOrderTypeLabel(order))} · ${escapeHtml(draft ? 'Resume to confirm' : purchaseOrderStatusLabel(status))}</p>
+	        <div class="ed-stock-po-meter is-received">
+	          <span class="ed-stock-po-bar" role="img" aria-label="${formatRegionalInteger(progress)}% received"><i style="width:${progress}%"></i></span>
+	          <p><span>${receivedText}</span>${placed ? `<span class="ed-stock-po-aside">${draft ? 'Created' : 'Ordered'} ${escapeHtml(placed)}</span>` : ''}</p>
+	        </div>
+	        <div class="ed-stock-po-meter is-paid${noCogs ? ' is-nocogs' : ''}">
+	          <span class="ed-stock-po-bar" role="img" aria-label="${noCogs ? 'No COGS' : `${formatRegionalNumber(paidPercent, { maximumFractionDigits: 1 })}% paid`}"><i style="width:${paidPercent}%"></i></span>
+	          <p><span title="${escapeHtml(noCogs ? 'Every product costs Rp 0' : `${formatCurrency(paid)} paid of ${formatCurrency(total)}`)}">${paidText}</span>${paidAside}</p>
+	        </div>
+	        <label class="ed-stock-po-tag"><span>Tag</span><input type="text" maxlength="120" value="${escapeHtml(order.tag || '')}" data-po-tag="${id}" placeholder="Add tag" aria-label="Tag for ${escapeHtml(order.po_number || 'this purchase order')}"></label>
+	        <p class="ed-stock-po-skus" data-po-skus>${skuLines || '<span class="ed-stock-muted">No item lines</span>'}<em data-po-sku-more hidden></em></p>
+	      </article>`;
 	    }).join('') + toggle;
+	    window.requestAnimationFrame(fitInventoryPoSkus);
 	  };
 
 	  const inventoryShortDate = (value) => {
@@ -11882,6 +11952,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	    if (!window.confirm(`Cancel ${poNumber || 'this purchase order'}? It will also be removed from Store Ops.`)) return;
 	    state.inventoryRecap.cancellingOrderId = orderId;
 	    renderPoDetail();
+	    renderInventoryPurchaseOrders();
 	    try {
 	      const data = await requestJson(inventoryRecapUrl({ force: true }), {
 	        method: 'POST',
@@ -11896,6 +11967,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	    } catch (error) {
 	      state.inventoryRecap.cancellingOrderId = 0;
 	      renderPoDetail();
+	      renderInventoryPurchaseOrders();
 	      window.alert(error?.message || 'Unable to cancel purchase order.');
 	    }
 	  };
@@ -12030,8 +12102,9 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	  const inventoryBucketBars = (item) => {
 	    const values = Array.isArray(item.ten_day_buckets) ? item.ten_day_buckets.map(Number) : [];
 	    const maximum = Math.max(1, ...values);
+	    // The last three blocks (the latest 30 days) are drawn brighter, as on 3.99.
 	    return values.map((value, index) => (
-	      `<i style="--bucket-height:${Math.max(8, Math.round((Math.max(0, value) / maximum) * 100))}%" title="Block ${index + 1}: ${formatRegionalNumber(value, { maximumFractionDigits: 1 })}"></i>`
+	      `<i class="${index >= values.length - 3 ? 'is-recent' : ''}" style="--bucket-height:${Math.max(4, Math.round((Math.max(0, value) / maximum) * 100))}%" title="${inventoryDecimalText(Math.max(0, value))} sold in block ${index + 1} of ${values.length}"></i>`
 	    )).join('');
 	  };
 
@@ -12130,10 +12203,36 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	      inventoryDistinctValues(brandRows, 'base_product_name'),
 	      state.inventoryRecap.productType
 	    );
+	    const productRows = state.inventoryRecap.productType
+	      ? brandRows.filter((item) => inventorySearchToken(item.base_product_name) === inventorySearchToken(state.inventoryRecap.productType))
+	      : brandRows;
+	    state.inventoryRecap.productFlavor = syncInventoryProductFilter(
+	      inventoryRecapRefs.productFlavor,
+	      'All',
+	      inventoryDistinctValues(productRows, 'flavor_name'),
+	      state.inventoryRecap.productFlavor
+	    );
+	    const flavorRows = state.inventoryRecap.productFlavor
+	      ? productRows.filter((item) => inventorySearchToken(item.flavor_name) === inventorySearchToken(state.inventoryRecap.productFlavor))
+	      : productRows;
+	    state.inventoryRecap.productVolume = syncInventoryProductFilter(
+	      inventoryRecapRefs.productVolume,
+	      'All',
+	      Array.from(new Set(flavorRows.map(inventoryVolumeLabel).filter(Boolean))).sort((left, right) => parseFloat(left) - parseFloat(right) || left.localeCompare(right)),
+	      state.inventoryRecap.productVolume
+	    );
 	  };
 
-	  // One search box covers what the Flavor and Volume filters used to: every word must match the
-	  // SKU, tag, brand, product, flavour or size ("pandan 250", "250 ml", "010106").
+	  // The size a product comes in, as the Volume filter lists it ("250 ml").
+	  const inventoryVolumeLabel = (item) => {
+	    const volume = Number(item?.volume || 0);
+	    if (!(volume > 0)) return '';
+	    const unit = String(item?.unit_name || '').trim();
+	    return `${String(Math.round(volume * 100) / 100)}${unit ? ` ${unit}` : ''}`;
+	  };
+
+	  // The search box matches the SKU, tag, brand, product, flavour or size ("pandan 250", "250 ml",
+	  // "010106"); the Brand, Product, Flavor and Volume filters narrow it further, as on 3.99.
 	  const inventoryProductMatchesSearch = (item) => {
 	    const query = inventorySearchToken(state.inventoryRecap.productSearch);
 	    const volume = Number(item.volume || 0);
@@ -12147,43 +12246,55 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	      || inventorySearchToken(item.brand_name) === inventorySearchToken(state.inventoryRecap.productBrand);
 	    const matchesProduct = !state.inventoryRecap.productType
 	      || inventorySearchToken(item.base_product_name) === inventorySearchToken(state.inventoryRecap.productType);
-	    return matchesQuery && matchesBrand && matchesProduct;
+	    const matchesFlavor = !state.inventoryRecap.productFlavor
+	      || inventorySearchToken(item.flavor_name) === inventorySearchToken(state.inventoryRecap.productFlavor);
+	    const matchesVolume = !state.inventoryRecap.productVolume
+	      || inventorySearchToken(inventoryVolumeLabel(item)) === inventorySearchToken(state.inventoryRecap.productVolume);
+	    return matchesQuery && matchesBrand && matchesProduct && matchesFlavor && matchesVolume;
 	  };
 
+	  // Counts keep id-ID grouping (1.248); a fractional figure keeps one decimal with a point (196.7),
+	  // and a negative one gets a real minus sign (−9).
+	  const inventoryDecimalText = (value) => {
+	    const rounded = Math.round(Number(value || 0) * 10) / 10;
+	    const text = Number.isInteger(rounded) || Math.abs(rounded) >= 1000 ? formatRegionalInteger(rounded) : rounded.toFixed(1);
+	    return text.replace(/^-/, '−');
+	  };
+
+	  // Projected stock opens the orders behind it on hover or keyboard focus, and on a tap.
 	  const inventoryProjectedStockMarkup = (item, predictedStock, predictionAvailable) => {
-	    const value = predictionAvailable
-	      ? formatRegionalNumber(predictedStock, { maximumFractionDigits: 1 })
-	      : '—';
+	    const value = predictionAvailable ? inventoryDecimalText(predictedStock) : '—';
 	    const orders = Array.isArray(item.committed_orders)
 	      ? item.committed_orders.filter((order) => String(order?.order_id || '').trim() !== '')
 	      : [];
 	    if (!predictionAvailable || !orders.length) return `<strong>${value}</strong>`;
 	    const orderLabel = orders.length === 1 ? 'order' : 'orders';
+	    const panelId = `ed-stock-commit-${String(item.sku || '').replace(/[^A-Za-z0-9_-]/g, '')}`;
 	    return `
-	      <details class="admin-inventory-commitment-details" name="inventory-commitments">
-	        <summary aria-label="Projected stock ${escapeHtml(value)}. Show ${formatRegionalInteger(orders.length)} contributing ${orderLabel}">
-	          <strong>${value}</strong>
-	        </summary>
-	        <div class="admin-inventory-commitment-panel">
-	          <header>
+	      <span class="admin-inventory-commitment-details ed-stock-proj" data-inventory-proj>
+	        <button type="button" class="ed-stock-proj-btn" aria-expanded="false" aria-controls="${panelId}" aria-label="Projected stock ${escapeHtml(value)}. Show ${formatRegionalInteger(orders.length)} contributing ${orderLabel}">
+	          <strong>${value}</strong><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+	        </button>
+	        <span class="admin-inventory-commitment-panel" id="${panelId}" role="group" aria-label="Orders reducing stock">
+	          <span class="ed-stock-proj-head">
 	            <b>Orders reducing stock</b>
-	            <small>${formatRegionalNumber(item.committed_qty || 0, { maximumFractionDigits: 1 })} units committed</small>
-	          </header>
+	            <small>${inventoryDecimalText(item.current_stock || 0)} on hand − ${inventoryDecimalText(item.committed_qty || 0)} committed = ${value} projected</small>
+	          </span>
 	          <ul>${orders.map((order) => `
 	            <li>
 	              <a href="../order/?order_id=${encodeURIComponent(String(order.order_id || ''))}" target="_blank" rel="noopener noreferrer" aria-label="Open order ${escapeHtml(String(order.order_id || ''))} breakdown in a new tab">
 	                <span>${escapeHtml(String(order.order_id || ''))}</span><i aria-hidden="true">↗</i>
 	              </a>
-	              <b>−${formatRegionalNumber(order.quantity || 0, { maximumFractionDigits: 1 })}</b>
+	              <b>−${inventoryDecimalText(order.quantity || 0)}</b>
 	            </li>
 	          `).join('')}</ul>
-	        </div>
-	      </details>`;
+	        </span>
+	      </span>`;
 	  };
 
-	  // Stock coverage table (StockCoverage board): tabs, search and filters above one sortable,
-	  // paged table. A row opens in place to show the projection, the demand blocks and the
-	  // product's trigger and MOQ settings.
+	  // Stock coverage list: tabs, search, filters and a Sort by select above paged product rows.
+	  // The owner asked for the 3.99 rows back (Dec 2026), so every row shows its identity, stock,
+	  // demand and trigger controls at once, with nothing to expand.
 	  const INVENTORY_PAGE_SIZE = 25;
 	  const needsPurchaseRisks = ['urgent', 'triggered', 'partial', 'near'];
 	  const inventoryRowInFilter = (item, filter) => filter === 'all'
@@ -12201,51 +12312,37 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	    const whole = Math.floor(days);
 	    return `${formatRegionalInteger(whole)} ${whole === 1 ? 'day' : 'days'}`;
 	  };
-	  // Rates keep one decimal with a point, as on the board (4.1 sold per day).
-	  const inventoryRateText = (value) => (value >= 100 ? formatRegionalInteger(value) : (value > 0 ? value.toFixed(1) : '0'));
-	  const inventoryStatus = (item) => {
-	    const risk = String(item.risk || '');
-	    if (risk === 'urgent') return { text: 'Order now', tone: 'is-bad' };
-	    if (risk === 'triggered') return { text: 'Order this week', tone: 'is-warn' };
-	    if (risk === 'partial') return { text: item.risk_label || 'Partial required', tone: 'is-info' };
-	    if (risk === 'near') return { text: 'Near trigger', tone: 'is-warn' };
-	    if (risk === 'incoming') return { text: 'Covered by PO', tone: 'is-good' };
-	    if (risk === 'healthy') return { text: 'Covered', tone: 'is-good' };
-	    if (risk === 'initial') return { text: item.risk_label || 'Initial purchase', tone: Number(item.recommended_order_qty || 0) > 0 ? 'is-info' : '' };
-	    return { text: 'Building history', tone: '' };
-	  };
-	  const inventoryColumns = [
-	    { label: 'Product', ascending: true },
-	    { label: 'Stock', num: true },
-	    { label: 'Sold per day', num: true },
-	    { label: 'Cover', cls: 'ed-stock-col-cover', ascending: true },
-	    { label: 'Trigger', num: true },
-	    { label: 'On order', num: true },
-	    { label: 'Suggested buy', num: true },
-	    { label: 'Status' }
-	  ];
-	  const inventorySortValue = (item, column) => {
-	    if (column === 1) return Number(item.current_stock || 0);
-	    if (column === 2) return inventoryDailyDemand(item);
-	    if (column === 3) { const days = inventoryCoverDays(item); return days === null ? Number.POSITIVE_INFINITY : days; }
-	    if (column === 4) return Number(item.trigger_qty || 0);
-	    if (column === 5) return Number(item.incoming_qty || 0);
-	    if (column === 6) return Number(item.recommended_order_qty || 0);
+	  // Sort by: urgency first (as 3.99 listed them), or the lowest cover, the lowest stock, the
+	  // biggest suggested buy, or A–Z. Ties fall back to urgency.
+	  const inventorySortKeys = ['urgency', 'cover', 'stock', 'buy', 'name'];
+	  const inventorySortValue = (item, key) => {
+	    if (key === 'cover') { const days = inventoryCoverDays(item); return days === null ? Number.POSITIVE_INFINITY : days; }
+	    if (key === 'stock') return Number(item.current_stock || 0);
+	    if (key === 'buy') return -Number(item.recommended_order_qty || 0);
 	    return 0;
 	  };
 	  const inventorySortCompare = (left, right) => {
-	    const { column, ascending } = state.inventoryRecap.sort;
-	    if (column === 0) {
-	      const byName = String(left.product_name || left.sku || '').localeCompare(String(right.product_name || right.sku || ''), undefined, { sensitivity: 'base', numeric: true });
-	      return (ascending ? byName : -byName) || inventoryUrgencyCompare(left, right);
+	    const key = inventorySortKeys.includes(state.inventoryRecap.sortKey) ? state.inventoryRecap.sortKey : 'urgency';
+	    if (key === 'name') {
+	      return String(left.product_name || left.sku || '').localeCompare(String(right.product_name || right.sku || ''), undefined, { sensitivity: 'base', numeric: true })
+	        || inventoryUrgencyCompare(left, right);
 	    }
-	    if (column > 0 && column < 7) {
-	      const difference = inventorySortValue(left, column) - inventorySortValue(right, column);
-	      if (difference) return ascending ? difference : -difference;
-	      return inventoryUrgencyCompare(left, right);
+	    if (key !== 'urgency') {
+	      const difference = inventorySortValue(left, key) - inventorySortValue(right, key);
+	      if (difference) return difference;
 	    }
-	    const urgency = inventoryUrgencyCompare(left, right);
-	    return column === 7 && ascending ? -urgency : urgency;
+	    return inventoryUrgencyCompare(left, right);
+	  };
+	  // The pill and the 3 px edge of a row: red when out of stock, amber to buy soon, cyan when an
+	  // incoming PO covers only part, neutral near the trigger; covered rows carry none.
+	  const inventoryRowUrgency = (item) => {
+	    const risk = String(item.risk || '');
+	    if (risk === 'urgent') return { tone: 'is-bad', text: item.risk_label || 'Out of stock now' };
+	    if (risk === 'triggered') return { tone: 'is-warn', text: item.risk_label || 'Purchase soon' };
+	    if (risk === 'partial') return { tone: 'is-info', text: item.risk_label || 'Partial required' };
+	    if (risk === 'near') return { tone: 'is-near', text: item.risk_label || 'Near trigger' };
+	    if (risk === 'initial') return { tone: 'is-initial', text: item.risk_label || 'Initial purchase' };
+	    return null;
 	  };
 
 	  const syncInventoryPager = (page, pageCount) => {
@@ -12266,76 +12363,117 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	      ${text ? `<span>${escapeHtml(text)}</span>` : ''}
 	    </div>`;
 
-	  const inventoryDetailMarkup = (item, detailId) => {
+	  // The Manual trigger field shows the automatic value while Automatic is on, and the saved
+	  // manual value once it is off.
+	  const inventoryManualFieldValue = (item, automatic) => Math.max(0, Math.round(Number(automatic ? item?.automatic_trigger : item?.manual_trigger) || 0));
+
+	  // One product row: identity, stock, demand and the trigger controls. Side by side from 1300 px,
+	  // two by two on a tablet and stacked on a phone (ed4/pages.css).
+	  const inventoryRowMarkup = (item, index, animate) => {
 	    const sku = String(item.sku || '');
+	    const name = item.product_name || sku || '-';
 	    const automatic = String(item.trigger_mode || 'auto') !== 'manual';
 	    const moqSaving = Boolean(state.inventoryRecap.moqSaving[sku]);
 	    const modeSaving = Boolean(state.inventoryRecap.modeSaving[sku]);
+	    const settingSaving = moqSaving || Boolean(state.inventoryRecap.manualSaving[sku]);
+	    const justSaved = !settingSaving && Number(state.inventoryRecap.settingsSavedUntil[sku] || 0) > Date.now();
 	    const message = String(state.inventoryRecap.settingsMessage[sku] || '');
 	    const stock = Math.max(0, Number(item.current_stock || 0));
 	    const predictedStock = Number(item.predicted_stock ?? stock);
 	    const coveredStock = Number(item.covered_stock ?? predictedStock);
 	    const committedQty = Math.max(0, Number(item.committed_qty || 0));
+	    const incomingQty = Math.max(0, Number(item.incoming_qty || 0));
 	    const predictionAvailable = Boolean(item.prediction_available);
 	    const trigger = Math.max(0, Number(item.trigger_qty || 0));
 	    const initialPurchase = Boolean(item.initial_purchase);
-	    const purchaseDays = Math.max(1, Number(item.purchase_days || 22.5));
-	    const purchaseDaysLabel = formatRegionalNumber(purchaseDays, { maximumFractionDigits: 1 });
+	    const purchaseDaysLabel = inventoryDecimalText(Math.max(1, Number(item.purchase_days || 22.5)));
+	    // The bar measures projected stock against the trigger, with incoming PO units as a lighter
+	    // segment after it; the tick marks the trigger two thirds along (further left when stock
+	    // sits far above it).
 	    const meterTarget = initialPurchase ? Math.max(0, Number(item.initial_target_qty || 0)) : trigger;
-	    const stockPercent = Math.max(0, Math.min(100, meterTarget > 0 ? (predictedStock / meterTarget) * 100 : 100));
-	    const status = inventoryStatus(item);
+	    const stockPercent = Math.max(0, meterTarget > 0 ? (predictedStock / meterTarget) * 100 : 100);
+	    const coveredPercent = incomingQty > 0 && meterTarget > 0 ? Math.max(stockPercent, (Math.max(coveredStock, 0) / meterTarget) * 100) : stockPercent;
+	    const meterScale = Math.max(150, Math.min(300, coveredPercent * 1.1));
+	    const meterFill = meterTarget > 0 ? Math.min(100, (stockPercent / meterScale) * 100) : (predictedStock > 0 ? 100 : 0);
+	    const incomingFill = meterTarget > 0 ? Math.max(0, Math.min(100, (coveredPercent / meterScale) * 100) - meterFill) : 0;
+	    const tickAt = (100 / meterScale) * 100;
+	    const urgency = inventoryRowUrgency(item);
+	    const days = inventoryCoverDays(item);
+	    const historyDays = Math.max(1, Number(item.history_days || 90));
+	    const windowGrowing = !initialPurchase && historyDays < Math.max(1, Number(item.small_data_mature_days || 90));
+	    const buckets = Array.isArray(item.ten_day_buckets) ? item.ten_day_buckets.map((value) => Math.max(0, Number(value) || 0)) : [];
+	    // The 3.99 explanation, one short line per fact.
+	    const incomingLine = incomingQty > 0 ? `<li class="admin-inventory-incoming-qty">${formatRegionalInteger(incomingQty)} units in process</li>` : '';
+	    const whyLines = initialPurchase
+	      ? [
+	        `${formatRegionalInteger(item.initial_coverage_days || 14)}-day opening stock`,
+	        `${formatRegionalInteger(item.initial_raw_qty || 0)} estimated units · MOQ ${formatRegionalInteger(item.purchase_moq || 1)}`,
+	        `buy ${formatRegionalInteger(item.recommended_order_qty || 0)}`
+	      ]
+	      : !predictionAvailable
+	        ? ['Store Ops commitments unavailable', 'using on-hand stock until the queue reconnects']
+	        : incomingQty > 0
+	          ? [
+	            `${inventoryDecimalText(stock)} on hand − ${inventoryDecimalText(committedQty)} committed + ${formatRegionalInteger(incomingQty)} incoming PO = ${inventoryDecimalText(coveredStock)} covered`,
+	            Number(item.recommended_order_qty || 0) > 0 ? `buy ${formatRegionalInteger(item.recommended_order_qty || 0)} more` : 'nothing more to buy'
+	          ]
+	          : item.restock_needed
+	            ? [
+	              `${inventoryDecimalText(committedQty)} committed to listed Store Ops orders`,
+	              `${formatRegionalInteger(item.trigger_shortfall_qty || 0)} below trigger`,
+	              `${purchaseDaysLabel}-day order ${formatRegionalInteger(item.raw_purchase_qty || 0)} · buy ${formatRegionalInteger(item.recommended_order_qty || 0)}`
+	            ]
+	            : trigger > 0
+	              ? [`${inventoryDecimalText(Math.max(0, predictedStock - trigger))} projected above trigger`, ...(committedQty > 0 ? [`${inventoryDecimalText(committedQty)} committed to listed Store Ops orders`] : [])]
+	              : ['No demand trigger yet'];
+	    const statusText = message || (initialPurchase ? `Initial target ${formatRegionalInteger(item.initial_target_qty || 0)}` : automatic ? `Auto value ${formatRegionalInteger(item.automatic_trigger || 0)}` : 'Manual value active');
 	    return `
-	      <tr class="ed-stock-detail" id="${detailId}">
-	        <td colspan="${inventoryColumns.length}">
-	          <div class="ed-stock-detail-grid">
-	            <section class="ed-stock-detail-block admin-inventory-predicted-stock" aria-label="Stock after listed orders">
-	              <h3><span class="${status.tone}">${escapeHtml(item.risk_label || status.text)}</span><small>${escapeHtml(inventoryRecapStockUnitText(item))}</small></h3>
-	              <dl class="ed-stock-figures">
-	                <div><dt>Stock now</dt><dd><strong>${formatRegionalInteger(stock)}</strong></dd></div>
-	                <div><dt>${initialPurchase ? 'Initial target' : 'Projected stock'}</dt><dd>${initialPurchase ? `<strong>${formatRegionalInteger(item.initial_target_qty || 0)}</strong>` : inventoryProjectedStockMarkup(item, predictedStock, predictionAvailable)}</dd></div>
-	                <div><dt>${initialPurchase ? 'Buy now' : 'Trigger at'}</dt><dd><strong>${formatRegionalInteger(initialPurchase ? item.recommended_order_qty || 0 : trigger)}</strong></dd></div>
-	              </dl>
-	              <div class="ed-stock-meter" role="img" aria-label="${escapeHtml(`${formatRegionalInteger(stockPercent)}% of the ${initialPurchase ? 'initial target' : 'trigger'}`)}"><i style="width:${stockPercent}%"></i></div>
-	              ${Number(item.incoming_qty || 0) > 0 ? `<span class="admin-inventory-incoming-qty">${formatRegionalInteger(item.incoming_qty || 0)} units in process</span>` : ''}
-	              <p>${initialPurchase
-	                ? `${formatRegionalInteger(item.initial_coverage_days || 14)}-day opening stock · ${formatRegionalInteger(item.initial_raw_qty || 0)} estimated units · MOQ ${formatRegionalInteger(item.purchase_moq || 1)} · buy ${formatRegionalInteger(item.recommended_order_qty || 0)}`
-	                : !predictionAvailable
-	                ? 'Store Ops commitments unavailable · using on-hand stock until the queue reconnects'
-	                : Number(item.incoming_qty || 0) > 0
-	                ? `${formatRegionalNumber(stock, { maximumFractionDigits: 1 })} on hand − ${formatRegionalNumber(committedQty, { maximumFractionDigits: 1 })} committed = ${formatRegionalNumber(predictedStock, { maximumFractionDigits: 1 })} projected · + ${formatRegionalInteger(item.incoming_qty || 0)} incoming PO = ${formatRegionalNumber(coveredStock, { maximumFractionDigits: 1 })} covered · buy ${formatRegionalInteger(item.recommended_order_qty || 0)} more`
-	                : item.restock_needed
-	                ? `${formatRegionalNumber(committedQty, { maximumFractionDigits: 1 })} committed to listed Store Ops orders · ${formatRegionalInteger(item.trigger_shortfall_qty || 0)} below trigger · ${purchaseDaysLabel}-day order ${formatRegionalInteger(item.raw_purchase_qty || 0)} · buy ${formatRegionalInteger(item.recommended_order_qty || 0)}`
-	                : trigger > 0 ? `${formatRegionalNumber(Math.max(0, predictedStock - trigger), { maximumFractionDigits: 1 })} projected above trigger` : 'No demand trigger yet'}</p>
-	            </section>
-	            <section class="ed-stock-detail-block" aria-label="Demand history">
-	              <h3>Demand<small>${initialPurchase ? 'Own sales so far' : `Last ${formatRegionalInteger(item.history_days || 90)} days in 10-day blocks`}</small></h3>
-	              <div class="ed-stock-buckets" style="--bucket-count:${Math.max(2, Number(item.ten_day_buckets?.length || 9))}" role="img" aria-label="Demand history blocks">${inventoryBucketBars(item)}</div>
-	              <div class="ed-stock-metrics">
-	                <span><b>${formatRegionalNumber(item.total_90_day_demand || 0, { maximumFractionDigits: 1 })}</b> ${initialPurchase ? 'own sales' : `${formatRegionalInteger(item.history_days || 90)}-day total`}</span>
-	                <span><b>${formatRegionalNumber(item.average_30_day_demand || 0, { maximumFractionDigits: 1 })}</b> monthly average</span>
-	                <span><b>${formatRegionalInteger(initialPurchase ? item.initial_target_qty || 0 : item.automatic_trigger || 0)}</b> ${initialPurchase ? 'initial target' : 'auto trigger'}</span>
-	              </div>
-	              <p>${initialPurchase ? 'The first purchase is kept separate from replenishment.' : 'The observation window starts on the first sale and grows daily until the 90-day model takes over.'}</p>
-	            </section>
-	            <form class="ed-stock-detail-block ed-stock-settings" data-inventory-settings="${escapeHtml(sku)}" aria-label="Trigger and MOQ for ${escapeHtml(item.product_name || sku)}">
-	              <h3>Trigger and MOQ</h3>
-	              <label class="ed-stock-switch">
-	                <input type="checkbox" role="switch" data-inventory-automatic ${automatic ? 'checked' : ''} ${modeSaving ? 'aria-busy="true"' : ''}>
-	                <span>Automatic trigger</span>
-	              </label>
-	              <div class="ed-stock-setting-fields">
-	                <label><span>Manual trigger</span><input type="number" min="0" step="1" inputmode="numeric" value="${Math.max(0, Math.round(Number(item.manual_trigger || 0)))}" data-inventory-manual-trigger ${automatic ? 'disabled' : ''}></label>
-	                <label><span>MOQ</span><input type="number" min="1" step="1" inputmode="numeric" value="${Math.max(1, Number(item.purchase_moq || 1))}" data-inventory-moq></label>
-	                <button type="button" class="ed-btn is-small" data-inventory-moq-save ${moqSaving ? 'disabled' : ''}>${moqSaving ? 'Saving' : 'Save MOQ'}</button>
-	              </div>
-	              <div class="admin-inventory-setting-status ed-stock-setting-status">
-	                <small class="${message.startsWith('Could') ? 'is-error' : ''}" data-inventory-setting-message>${escapeHtml(message || (initialPurchase ? `Initial target ${formatRegionalInteger(item.initial_target_qty || 0)}` : automatic ? `Auto value ${formatRegionalInteger(item.automatic_trigger || 0)}` : 'Manual value active'))}</small>
-	                ${inventoryTriggerWhy(item)}
-	              </div>
-	            </form>
+	      <article class="ed-stock-item ${urgency?.tone || 'is-covered'}${animate ? ' is-entering' : ''}" style="--ed-stock-delay:${(Math.min(index, 20) * 0.02).toFixed(2)}s" data-inventory-row="${escapeHtml(sku)}">
+	        <div class="ed-stock-id">
+	          ${urgency ? `<span class="ed-pill ${urgency.tone}">${escapeHtml(urgency.text)}</span>` : ''}
+	          <h3>${escapeHtml(name)}</h3>
+	          <small>${escapeHtml(sku)} · ${escapeHtml(inventoryRecapStockUnitText(item))}</small>
+	        </div>
+	        <section class="ed-stock-balance admin-inventory-predicted-stock" aria-label="Stock for ${escapeHtml(name)}">
+	          <dl class="ed-stock-figures">
+	            <div><dt>Stock now</dt><dd><strong>${formatRegionalInteger(stock)}</strong></dd></div>
+	            <div><dt>${initialPurchase ? 'Initial target' : 'Projected stock'}</dt><dd>${initialPurchase ? `<strong>${formatRegionalInteger(item.initial_target_qty || 0)}</strong>` : inventoryProjectedStockMarkup(item, predictedStock, predictionAvailable)}</dd></div>
+	            <div><dt>${initialPurchase ? 'Buy now' : 'Trigger at'}</dt><dd><strong>${formatRegionalInteger(initialPurchase ? item.recommended_order_qty || 0 : trigger)}</strong></dd></div>
+	          </dl>
+	          <div class="ed-stock-meter-row">
+	            <span class="ed-stock-meter" role="img" aria-label="${escapeHtml(meterTarget > 0 ? `Projected stock is ${formatRegionalInteger(stockPercent)}% of the ${initialPurchase ? 'initial target' : 'trigger'}${incomingFill > 0 ? `, ${formatRegionalInteger(coveredPercent)}% with incoming POs` : ''}` : 'No trigger yet')}"><i style="width:${meterFill.toFixed(1)}%"></i>${incomingFill > 0 ? `<em style="left:${meterFill.toFixed(1)}%;width:${incomingFill.toFixed(1)}%"></em>` : ''}${meterTarget > 0 ? `<b style="left:${tickAt.toFixed(1)}%"></b>` : ''}</span>
+	            <span class="ed-stock-cover-days">${days === null ? 'No sales yet' : `${inventoryCoverText(days)} of cover`}</span>
 	          </div>
-	        </td>
-	      </tr>`;
+	          <ul class="ed-stock-why">${incomingLine}${whyLines.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>
+	        </section>
+	        <section class="ed-stock-demand" aria-label="Demand for ${escapeHtml(name)}">
+	          <span class="ed-stock-label">Sold per 10 days</span>
+	          <div class="ed-stock-buckets" style="--bucket-count:${Math.max(2, buckets.length || 9)}" role="img" aria-label="${escapeHtml(buckets.length ? `Units sold per 10 days, oldest first: ${buckets.map((value) => inventoryDecimalText(value)).join(', ')}` : 'No sales yet')}">${inventoryBucketBars(item)}</div>
+	          <div class="ed-stock-metrics">
+	            <span><b>${inventoryDecimalText(item.total_90_day_demand || 0)}</b> ${initialPurchase ? 'own sales' : `${formatRegionalInteger(historyDays)}-day total`}</span>
+	            <span><b>${inventoryDecimalText(item.average_30_day_demand || 0)}</b> monthly average</span>
+	            <span><b>${formatRegionalInteger(initialPurchase ? item.initial_target_qty || 0 : item.automatic_trigger || 0)}</b> ${initialPurchase ? 'initial target' : 'auto trigger'}</span>
+	          </div>
+	          ${windowGrowing ? '<p class="ed-stock-note">The observation window starts on the first sale and grows daily until the 90-day model takes over.</p>' : ''}
+	        </section>
+	        <form class="ed-stock-settings" data-inventory-settings="${escapeHtml(sku)}" aria-label="Trigger and MOQ for ${escapeHtml(name)}">
+	          <label class="ed-stock-switch">
+	            <input type="checkbox" role="switch" data-inventory-automatic ${automatic ? 'checked' : ''} ${modeSaving ? 'aria-busy="true"' : ''}>
+	            <span>Automatic</span>
+	          </label>
+	          <div class="ed-stock-setting-fields">
+	            <label><span>Manual trigger</span><input type="number" min="0" step="1" inputmode="numeric" value="${inventoryManualFieldValue(item, automatic)}" data-inventory-manual-trigger ${automatic ? 'disabled' : ''}></label>
+	            <label><span>MOQ</span><input type="number" min="1" step="1" inputmode="numeric" value="${Math.max(1, Number(item.purchase_moq || 1))}" data-inventory-moq></label>
+	          </div>
+	          <div class="ed-stock-save-row">
+	            <button type="button" class="ed-btn is-small ed-stock-save${justSaved ? ' is-saved' : ''}" data-inventory-moq-save disabled>${settingSaving ? 'Saving' : (justSaved ? 'Saved' : 'Save')}</button>
+	            <div class="admin-inventory-setting-status ed-stock-setting-status">
+	              <small class="${message.startsWith('Could') ? 'is-error' : ''}" data-inventory-setting-message>${escapeHtml(statusText)}</small>
+	              ${inventoryTriggerWhy(item)}
+	            </div>
+	          </div>
+	        </form>
+	      </article>`;
 	  };
 
 	  const renderInventoryRecapList = (rows) => {
@@ -12344,6 +12482,9 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	    inventoryRecapRefs.filters.forEach((button) => {
 	      button.classList.toggle('is-active', button.getAttribute('data-inventory-filter') === filter);
 	    });
+	    if (inventoryRecapRefs.sort instanceof HTMLSelectElement) {
+	      inventoryRecapRefs.sort.value = inventorySortKeys.includes(state.inventoryRecap.sortKey) ? state.inventoryRecap.sortKey : 'urgency';
+	    }
 	    if (state.inventoryRecap.loading && !state.inventoryRecap.data) {
 	      inventoryRecapRefs.list.innerHTML = inventoryTableMessage('Building 90-day product triggers', 'Reading stock, sales and listed Store Ops orders.', true);
 	      if (inventoryRecapRefs.foot) inventoryRecapRefs.foot.textContent = 'Loading products';
@@ -12371,7 +12512,8 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	    }
 	    if (!visibleRows.length) {
 	      const query = String(state.inventoryRecap.productSearch || '').trim();
-	      const filtered = query !== '' || state.inventoryRecap.productBrand !== '' || state.inventoryRecap.productType !== '';
+	      const filtered = query !== '' || state.inventoryRecap.productBrand !== '' || state.inventoryRecap.productType !== ''
+	        || state.inventoryRecap.productFlavor !== '' || state.inventoryRecap.productVolume !== '';
 	      inventoryRecapRefs.list.innerHTML = filtered
 	        ? inventoryTableMessage(query ? `Nothing matches “${query}”` : 'No products match these filters', 'Try a product name, flavour, size or SKU.')
 	        : filter === 'initial'
@@ -12381,37 +12523,10 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	            : inventoryTableMessage('No products yet', 'Products from the SKU database appear here.');
 	      return;
 	    }
-	    const listKey = `${filter}|${page}|${state.inventoryRecap.sort.column}|${state.inventoryRecap.sort.ascending}`;
+	    const listKey = `${filter}|${page}|${state.inventoryRecap.sortKey}`;
 	    const animate = state.inventoryRecap.listKey !== listKey;
 	    state.inventoryRecap.listKey = listKey;
-	    const { column: sortColumn, ascending } = state.inventoryRecap.sort;
-	    const head = inventoryColumns.map((column, index) => {
-	      const active = index === sortColumn;
-	      return `<th scope="col" class="${column.num ? 'is-num' : ''} ${column.cls || ''}" aria-sort="${active ? (ascending ? 'ascending' : 'descending') : 'none'}"><button type="button" class="ed-stock-th${active ? ' is-active' : ''}" data-inventory-sort="${index}">${escapeHtml(column.label)}<svg class="ed-stock-sort${active && ascending ? ' is-up' : ''}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M7 13l5 5 5-5"/></svg></button></th>`;
-	    }).join('');
-	    const body = pageRows.map((item, index) => {
-	      const sku = String(item.sku || '');
-	      const expanded = state.inventoryRecap.expandedSku === sku;
-	      const detailId = `ed-stock-detail-${page}-${index}`;
-	      const days = inventoryCoverDays(item);
-	      const coverTone = days === null ? 'is-none' : (days < 7 ? 'is-bad' : (days < 14 ? 'is-warn' : ''));
-	      const coverPercent = days === null ? 0 : Math.max(days > 0 ? 3 : 0, Math.min(100, (days / 45) * 100));
-	      const status = inventoryStatus(item);
-	      const initialPurchase = Boolean(item.initial_purchase);
-	      const buy = Math.max(0, Number(item.recommended_order_qty || 0));
-	      return `
-	      <tr class="ed-stock-row${expanded ? ' is-open' : ''}${animate ? ' is-entering' : ''}" style="--ed-stock-delay:${(Math.min(index, 20) * 0.02).toFixed(2)}s" data-inventory-row="${escapeHtml(sku)}">
-	        <td class="ed-stock-product"><button type="button" class="ed-stock-name" data-inventory-expand="${escapeHtml(sku)}" aria-expanded="${expanded ? 'true' : 'false'}" aria-controls="${detailId}"><strong>${escapeHtml(item.product_name || sku || '-')}</strong><small>${escapeHtml(sku)}</small></button></td>
-	        <td class="is-num">${formatRegionalInteger(item.current_stock || 0)}</td>
-	        <td class="is-num">${inventoryRateText(inventoryDailyDemand(item))}</td>
-	        <td class="ed-stock-cover ${coverTone}"><span class="ed-stock-bar" aria-hidden="true"><i style="width:${coverPercent.toFixed(1)}%"></i></span><span class="ed-stock-days">${inventoryCoverText(days)}</span></td>
-	        <td class="is-num">${initialPurchase ? '<span class="ed-stock-muted">—</span>' : formatRegionalInteger(item.trigger_qty || 0)}</td>
-	        <td class="is-num">${formatRegionalInteger(item.incoming_qty || 0)}</td>
-	        <td class="is-num is-strong">${formatRegionalInteger(buy)}</td>
-	        <td class="ed-stock-status"><span class="ed-pill ${status.tone}">${escapeHtml(status.text)}</span><svg class="ed-stock-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></td>
-	      </tr>${expanded ? inventoryDetailMarkup(item, detailId) : ''}`;
-	    }).join('');
-	    inventoryRecapRefs.list.innerHTML = `<table class="ed-stock-grid"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+	    inventoryRecapRefs.list.innerHTML = `<div class="ed-stock-rows">${pageRows.map((item, index) => inventoryRowMarkup(item, index, animate)).join('')}</div>`;
 	  };
 
 	  const initializePurchasePlan = () => {
@@ -12792,6 +12907,40 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
 	    if (why) why.hidden = message !== '';
 	  };
 
+	  // What the fields hold that is not saved yet. The manual trigger only counts while it is editable.
+	  const inventorySettingsDirty = (form) => {
+	    const item = inventorySettingItem(String(form?.getAttribute('data-inventory-settings') || ''));
+	    const manualInput = form?.querySelector('[data-inventory-manual-trigger]');
+	    const moqInput = form?.querySelector('[data-inventory-moq]');
+	    const manualDirty = manualInput instanceof HTMLInputElement && !manualInput.disabled && manualInput.value.trim() !== ''
+	      && Math.max(0, Math.round(Number(manualInput.value))) !== inventoryManualFieldValue(item, false);
+	    const moqDirty = moqInput instanceof HTMLInputElement && moqInput.value.trim() !== ''
+	      && Math.max(1, Math.round(Number(moqInput.value))) !== Math.max(1, Math.round(Number(item?.purchase_moq || 1)));
+	    return { manualDirty, moqDirty };
+	  };
+
+	  // Save is off until a field changes, reads Saving while a request runs and Saved for a moment after.
+	  const syncInventorySaveButton = (form) => {
+	    const button = form?.querySelector('[data-inventory-moq-save]');
+	    if (!(button instanceof HTMLButtonElement)) return;
+	    const sku = String(form.getAttribute('data-inventory-settings') || '');
+	    const saving = Boolean(state.inventoryRecap.moqSaving[sku] || state.inventoryRecap.manualSaving[sku]);
+	    const { manualDirty, moqDirty } = inventorySettingsDirty(form);
+	    const dirty = manualDirty || moqDirty;
+	    const saved = !saving && !dirty && Number(state.inventoryRecap.settingsSavedUntil[sku] || 0) > Date.now();
+	    button.disabled = saving || !dirty;
+	    button.textContent = saving ? 'Saving' : (saved ? 'Saved' : 'Save');
+	    button.classList.toggle('is-saved', saved);
+	  };
+
+	  const flashInventorySaved = (sku) => {
+	    state.inventoryRecap.settingsSavedUntil[sku] = Date.now() + 1800;
+	    window.setTimeout(() => {
+	      const form = inventorySettingForm(sku);
+	      if (form) syncInventorySaveButton(form);
+	    }, 1850);
+	  };
+
 	  const postInventoryProductSetting = (body) => requestJson(inventoryRecapUrl({ force: true }), {
 	    method: 'POST',
 	    headers: { 'Content-Type': 'application/json' },
@@ -12851,7 +13000,11 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
 	    state.inventoryRecap.modeDesired[sku] = desiredAutomatic;
 	    if (item) item.trigger_mode = desiredAutomatic ? 'auto' : 'manual';
 	    const manualInput = form.querySelector('[data-inventory-manual-trigger]');
-	    if (manualInput instanceof HTMLInputElement) manualInput.disabled = desiredAutomatic;
+	    if (manualInput instanceof HTMLInputElement) {
+	      manualInput.disabled = desiredAutomatic;
+	      manualInput.value = String(inventoryManualFieldValue(item, desiredAutomatic));
+	    }
+	    syncInventorySaveButton(form);
 	    state.inventoryRecap.settingsRevision += 1;
 	    setInventorySettingMessage(sku, desiredAutomatic ? 'Saving automatic…' : 'Saving manual mode…', form);
 	    if (state.inventoryRecap.modeSaving[sku]) return;
@@ -12873,7 +13026,11 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
 	        const liveToggle = liveForm?.querySelector('[data-inventory-automatic]');
 	        const liveManual = liveForm?.querySelector('[data-inventory-manual-trigger]');
 	        if (liveToggle instanceof HTMLInputElement) liveToggle.checked = persistedAutomatic;
-	        if (liveManual instanceof HTMLInputElement) liveManual.disabled = persistedAutomatic;
+	        if (liveManual instanceof HTMLInputElement) {
+	          liveManual.disabled = persistedAutomatic;
+	          liveManual.value = String(inventoryManualFieldValue(item, persistedAutomatic));
+	        }
+	        syncInventorySaveButton(liveForm);
 	        setInventorySettingMessage(sku, `Could not change Automatic: ${error.message || 'request failed'}`, liveForm);
 	        break;
 	      }
@@ -12900,9 +13057,11 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
 	    state.inventoryRecap.manualSaving[sku] = true;
 	    state.inventoryRecap.settingsRevision += 1;
 	    triggerInput.disabled = true;
+	    syncInventorySaveButton(form);
 	    setInventorySettingMessage(sku, 'Saving manual trigger…', form);
 	    try {
 	      await postInventoryProductSetting({ action: 'update_manual_trigger', sku, manual_trigger: manualTrigger });
+	      flashInventorySaved(sku);
 	      setInventorySettingMessage(sku, 'Manual trigger saved', form);
 	    } catch (error) {
 	      if (item) item.manual_trigger = previousTrigger;
@@ -12914,6 +13073,7 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
 	      const liveTrigger = liveForm?.querySelector('[data-inventory-manual-trigger]');
 	      const liveAutomatic = liveForm?.querySelector('[data-inventory-automatic]');
 	      if (liveTrigger instanceof HTMLInputElement) liveTrigger.disabled = liveAutomatic instanceof HTMLInputElement ? liveAutomatic.checked : false;
+	      syncInventorySaveButton(liveForm);
 	      queueInventorySettingRefresh();
 	    }
 	  };
@@ -12929,26 +13089,19 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
 	    moqInput.value = String(purchaseMoq);
 	    state.inventoryRecap.moqSaving[sku] = true;
 	    state.inventoryRecap.settingsRevision += 1;
-	    const saveButton = form.querySelector('[data-inventory-moq-save]');
-	    if (saveButton instanceof HTMLButtonElement) {
-	      saveButton.disabled = true;
-	      saveButton.textContent = 'Saving';
-	    }
+	    syncInventorySaveButton(form);
 	    setInventorySettingMessage(sku, 'Saving MOQ…', form);
 	    try {
 	      await postInventoryProductSetting({ action: 'update_purchase_moq', sku, purchase_moq: purchaseMoq });
 	      if (item) item.purchase_moq = purchaseMoq;
+	      flashInventorySaved(sku);
 	      setInventorySettingMessage(sku, 'MOQ saved', form);
 	    } catch (error) {
 	      moqInput.value = String(previousMoq);
 	      setInventorySettingMessage(sku, `Could not save MOQ: ${error.message || 'request failed'}`, form);
 	    } finally {
 	      delete state.inventoryRecap.moqSaving[sku];
-	      const liveButton = (inventorySettingForm(sku) || form)?.querySelector('[data-inventory-moq-save]');
-	      if (liveButton instanceof HTMLButtonElement) {
-	        liveButton.disabled = false;
-	        liveButton.textContent = 'Save MOQ';
-	      }
+	      syncInventorySaveButton(inventorySettingForm(sku) || form);
 	      queueInventorySettingRefresh();
 	    }
 	  };
@@ -18899,12 +19052,28 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	    rerenderInventoryList();
 	  });
 
+	  inventoryRecapRefs.productFlavor?.addEventListener('change', () => {
+	    state.inventoryRecap.productFlavor = inventoryRecapRefs.productFlavor.value;
+	    rerenderInventoryList();
+	  });
+
+	  inventoryRecapRefs.productVolume?.addEventListener('change', () => {
+	    state.inventoryRecap.productVolume = inventoryRecapRefs.productVolume.value;
+	    rerenderInventoryList();
+	  });
+
+	  inventoryRecapRefs.sort?.addEventListener('change', () => {
+	    state.inventoryRecap.sortKey = inventorySortKeys.includes(inventoryRecapRefs.sort.value) ? inventoryRecapRefs.sort.value : 'urgency';
+	    rerenderInventoryList();
+	  });
+
 	  inventoryRecapRefs.pageButtons.forEach((button) => {
 	    button.addEventListener('click', () => {
 	      state.inventoryRecap.page = Math.max(0, Number(state.inventoryRecap.page || 0) + Number(button.getAttribute('data-inventory-page') || 0));
-	      state.inventoryRecap.expandedSku = '';
 	      rerenderInventoryList({ resetPage: false });
-	      inventoryRecapRefs.list?.scrollTo?.({ top: 0 });
+	      // A new page starts at its first row.
+	      const table = inventoryRecapRefs.list?.closest('.ed-stock-table');
+	      if (table instanceof HTMLElement && table.getBoundingClientRect().top < 0) table.scrollIntoView({ block: 'start' });
 	    });
 	  });
 
@@ -18927,11 +19096,37 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	      renderInventoryPurchaseOrders();
 	      return;
 	    }
+	    const cancel = target?.closest('[data-inventory-po-cancel]');
+	    if (cancel instanceof HTMLButtonElement) {
+	      cancelInventoryPurchaseOrder(Number(cancel.getAttribute('data-inventory-po-cancel') || 0), String(cancel.getAttribute('data-inventory-po-number') || '')).catch(() => {});
+	      return;
+	    }
+	    const resume = target?.closest('[data-po-resume]');
+	    if (resume) { resumePoDraft(Number(resume.getAttribute('data-po-resume') || 0)).catch(() => {}); return; }
+	    // The tag field and the buttons stay in the card; anywhere else opens the PO.
+	    if (target?.closest('input, label, button, select, textarea')) return;
 	    const open = target?.closest('[data-po-open]');
 	    if (!open || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button > 0) return;
 	    event.preventDefault();
 	    openPoDetail(Number(open.getAttribute('data-po-open') || 0)).catch(() => {});
 	  });
+
+	  inventoryRecapRefs.poList?.addEventListener('change', (event) => {
+	    const input = event.target instanceof HTMLInputElement ? event.target.closest('[data-po-tag]') : null;
+	    if (input instanceof HTMLInputElement) savePoTag(Number(input.getAttribute('data-po-tag') || 0), input.value).catch(() => {});
+	  });
+
+	  inventoryRecapRefs.poList?.addEventListener('keydown', (event) => {
+	    if (event.key === 'Enter' && event.target instanceof HTMLInputElement && event.target.matches('[data-po-tag]')) event.target.blur();
+	  });
+
+	  if (inventoryRecapRefs.poList && 'ResizeObserver' in window) {
+	    let poFitFrame = 0;
+	    new ResizeObserver(() => {
+	      window.cancelAnimationFrame(poFitFrame);
+	      poFitFrame = window.requestAnimationFrame(fitInventoryPoSkus);
+	    }).observe(inventoryRecapRefs.poList);
+	  }
 
 	  inventoryRecapRefs.poList?.addEventListener('contextmenu', (event) => {
 	    const card = event.target instanceof Element ? event.target.closest('[data-po-draft-context]') : null;
@@ -18953,35 +19148,61 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	    if (form instanceof HTMLFormElement) saveInventoryManualTrigger(form, manualTrigger).catch(() => {});
 	  });
 
+	  // Save wakes up as soon as the manual trigger or MOQ differs from what is saved.
+	  inventoryRecapRefs.list?.addEventListener('input', (event) => {
+	    const field = event.target instanceof HTMLInputElement ? event.target.closest('[data-inventory-manual-trigger], [data-inventory-moq]') : null;
+	    const form = field?.closest('[data-inventory-settings]');
+	    if (form instanceof HTMLFormElement) syncInventorySaveButton(form);
+	  });
+
+	  const closeInventoryProjections = (except = null) => {
+	    inventoryRecapRefs.list?.querySelectorAll('[data-inventory-proj].is-open').forEach((projection) => {
+	      if (projection === except) return;
+	      projection.classList.remove('is-open');
+	      projection.querySelector('.ed-stock-proj-btn')?.setAttribute('aria-expanded', 'false');
+	    });
+	  };
+
 	  inventoryRecapRefs.list?.addEventListener('click', (event) => {
 	    const target = event.target instanceof Element ? event.target : null;
-	    const sortButton = target?.closest('[data-inventory-sort]');
-	    if (sortButton) {
-	      const column = Number(sortButton.getAttribute('data-inventory-sort') || 0);
-	      const current = state.inventoryRecap.sort;
-	      state.inventoryRecap.sort = current.column === column
-	        ? { column, ascending: !current.ascending }
-	        : { column, ascending: Boolean(inventoryColumns[column]?.ascending) };
-	      rerenderInventoryList();
+	    // Projected stock: hover or focus shows the orders behind it; a tap pins them open.
+	    const projectionButton = target?.closest('.ed-stock-proj-btn');
+	    if (projectionButton) {
+	      const projection = projectionButton.closest('[data-inventory-proj]');
+	      closeInventoryProjections(projection);
+	      const open = projection?.classList.toggle('is-open');
+	      projectionButton.setAttribute('aria-expanded', open ? 'true' : 'false');
 	      return;
 	    }
-	    const saveMoq = target?.closest('[data-inventory-moq-save]');
-	    if (saveMoq instanceof HTMLButtonElement) {
-	      const form = saveMoq.closest('[data-inventory-settings]');
-	      if (form instanceof HTMLFormElement) saveInventoryMoq(form).catch(() => {});
-	      return;
+	    const saveButton = target?.closest('[data-inventory-moq-save]');
+	    if (saveButton instanceof HTMLButtonElement) {
+	      const form = saveButton.closest('[data-inventory-settings]');
+	      if (!(form instanceof HTMLFormElement)) return;
+	      const sku = String(form.getAttribute('data-inventory-settings') || '');
+	      const { manualDirty, moqDirty } = inventorySettingsDirty(form);
+	      const manualInput = form.querySelector('[data-inventory-manual-trigger]');
+	      if (manualDirty && manualInput instanceof HTMLInputElement && !state.inventoryRecap.manualSaving[sku]) saveInventoryManualTrigger(form, manualInput).catch(() => {});
+	      if (moqDirty) saveInventoryMoq(form).catch(() => {});
 	    }
-	    // A product row opens in place; clicks inside the opened panel stay there.
-	    if (!target || target.closest('.ed-stock-detail')) return;
-	    const row = target.closest('[data-inventory-row]');
-	    if (!row || (target.closest('a, input, select, textarea, label') && !target.closest('[data-inventory-expand]'))) return;
-	    const sku = String(row.getAttribute('data-inventory-row') || '');
-	    state.inventoryRecap.expandedSku = state.inventoryRecap.expandedSku === sku ? '' : sku;
-	    renderInventoryRecapList(Array.isArray(state.inventoryRecap.data?.items) ? state.inventoryRecap.data.items : []);
-	    const expandButton = Array.from(inventoryRecapRefs.list.querySelectorAll('[data-inventory-expand]'))
-	      .find((button) => button.getAttribute('data-inventory-expand') === sku);
-	    if (expandButton instanceof HTMLElement) expandButton.focus({ preventScroll: true });
 	  });
+
+	  document.addEventListener('click', (event) => {
+	    const inside = event.target instanceof Element ? event.target.closest('[data-inventory-proj]') : null;
+	    closeInventoryProjections(inside);
+	  });
+
+	  // Escape hides the orders even while the pointer or focus is still on the figure.
+	  document.addEventListener('keydown', (event) => {
+	    if (event.key !== 'Escape') return;
+	    closeInventoryProjections();
+	    inventoryRecapRefs.list?.querySelectorAll('[data-inventory-proj]').forEach((projection) => {
+	      if (projection.matches(':hover, :focus-within')) projection.classList.add('is-dismissed');
+	    });
+	  });
+	  ['focusout', 'mouseout'].forEach((type) => inventoryRecapRefs.list?.addEventListener(type, (event) => {
+	    const projection = event.target instanceof Element ? event.target.closest('[data-inventory-proj].is-dismissed') : null;
+	    if (projection && !(event.relatedTarget instanceof Node && projection.contains(event.relatedTarget))) projection.classList.remove('is-dismissed');
+	  }));
 
 	  inventoryRecapRefs.list?.addEventListener('keydown', (event) => {
 	    if (event.key !== 'Enter') return;

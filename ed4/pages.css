@@ -984,8 +984,10 @@ dialog.daily-column-remove-dialog { width: min(442px, calc(100vw - 24px)); max-w
 .ed-frame-btn.is-light:hover, .ed-frame-btn.is-primary:hover { background: var(--ed-fink); opacity: 0.88; }
 .ed-frame-btn svg { flex: none; }
 .admin-inventory-recap-view.is-active, .admin-purchase-order-view.is-active, .admin-po-history-view.is-active, .admin-po-detail-view.is-active { display: flex; flex-direction: column; gap: 12px; }
-/* Stock coverage (StockCoverage board): KPI cards, the purchase orders already on the way, then one
-   table card with tabs, search and filters. A row opens in place for its projection and settings. */
+/* Stock coverage: KPI cards, the purchase orders already on the way, then one card with tabs, search,
+   filters and the product rows. At the owner's request (Dec 2026) it carries everything the 3.99 page
+   showed: each row shows identity, stock, demand and the trigger controls at once, and each PO card
+   shows what has arrived and what has been paid. */
 .ed-stock { --ed-stock-s2: #b8b8b8; }
 :root[data-admin-theme='light'] .ed-stock { --ed-stock-s2: #4f4f4f; }
 .ed-stock-kpis .ed-kpi-label { display: flex; align-items: center; gap: 8px; }
@@ -996,31 +998,57 @@ dialog.daily-column-remove-dialog { width: min(442px, calc(100vw - 24px)); max-w
 :root[data-admin-theme='light'] .ed-stock-kpis .ed-kpi.is-warn { border-color: rgba(168, 100, 0, 0.32); }
 .ed-stock-kpis .ed-kpi.is-bad .ed-stock-kpi-dot { display: block; background: var(--ed-red); }
 .ed-stock-kpis .ed-kpi.is-warn .ed-stock-kpi-dot { display: block; background: var(--ed-amber); }
-.ed-stock-incoming { padding: 14px 18px 16px; border-radius: var(--ed-r-card); background: var(--ed-card); }
-.ed-stock-incoming-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin-bottom: 10px; }
+.ed-stock-incoming { padding: 16px 18px 18px; border-radius: var(--ed-r-card); background: var(--ed-card); }
+.ed-stock-incoming-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin-bottom: 12px; }
 .ed-stock-incoming-head h2 { margin: 0; font-size: 0.875rem; font-weight: 600; }
 .ed-stock-incoming-head span { color: var(--ed-ink3); font-size: 0.75rem; }
-.ed-stock-po-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-@media (max-width: 1100px) { .ed-stock-po-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.ed-stock-po { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; padding: 10px 12px; border: 1px solid var(--ed-line); border-radius: 13px; color: inherit; text-decoration: none; transition: background-color 0.25s; animation: ed-in 0.45s var(--ed-ease) var(--ed-stock-delay, 0s) both; }
-.ed-stock-po:hover { background: var(--ed-card2); color: inherit; }
-.ed-stock-po:focus-visible { outline: 2px solid var(--ed-ink2); outline-offset: 2px; }
-/* The status sits right of the PO number when there is room and drops under it when there isn't. */
-.ed-stock-po-main { flex: 1 1 168px; min-width: 0; }
-.ed-stock-po-main strong { display: block; font: 600 0.7813rem/1.35 var(--ed-mono); white-space: nowrap; }
-.ed-stock-po-main small { display: block; margin-top: 2px; color: var(--ed-ink3); font-size: 0.75rem; line-height: 1.35; overflow-wrap: anywhere; }
-.ed-stock-po-side { flex: 0 0 auto; margin-left: auto; text-align: right; }
-.ed-stock-po { container-type: inline-size; }
-@container (max-width: 300px) {
-  .ed-stock-po-side { flex-basis: 100%; margin-left: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; text-align: left; }
-  .ed-stock-po-side small { margin-top: 0; }
-}
-.ed-stock-po-side strong { display: block; font-size: 0.7813rem; font-weight: 600; line-height: 1.35; }
-.ed-stock-po-side strong.is-warn { color: var(--ed-amber); }
-.ed-stock-po-side small { display: block; margin-top: 2px; color: var(--ed-ink3); font-size: 0.7188rem; white-space: nowrap; }
+/* PO cards: three across from 1300 px, two on a tablet, one on a phone. Each card spans six rows of
+   the grid (subgrid), so cards in a row share row heights and their meters line up. */
+.ed-stock-po-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 1299px) { .ed-stock-po-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 767px) { .ed-stock-po-grid { grid-template-columns: minmax(0, 1fr); } }
+.ed-stock-po { --po-tone: var(--ed-p5); --po-ink: color-mix(in srgb, var(--po-tone) 70%, #fff); position: relative; display: grid; grid-row: span 6; grid-template-rows: subgrid; row-gap: 10px; align-content: start; min-width: 0; box-sizing: border-box; padding: 14px 16px 14px 15px; border: 1px solid var(--ed-line); border-left: 3px solid var(--po-tone); border-radius: 14px; background: var(--ed-card); cursor: pointer; transition: border-color 0.25s, background-color 0.25s; animation: ed-in 0.45s var(--ed-ease) var(--ed-stock-delay, 0s) both; }
+.ed-stock-po:hover { border-top-color: var(--ed-line2); border-right-color: var(--ed-line2); border-bottom-color: var(--ed-line2); }
+.ed-stock-po.is-state-ordered { --po-tone: var(--ed-p5); }
+.ed-stock-po.is-state-arriving { --po-tone: var(--ed-p1); }
+.ed-stock-po.is-state-unpaid { --po-tone: var(--ed-amber); --po-ink: var(--ed-amber); }
+.ed-stock-po.is-state-draft { --po-tone: var(--ed-p0); --po-ink: var(--ed-ink2); border-top-style: dashed; border-right-style: dashed; border-bottom-style: dashed; border-top-color: var(--ed-line2); border-right-color: var(--ed-line2); border-bottom-color: var(--ed-line2); }
+:root[data-admin-theme='light'] .ed-stock-po { --po-ink: color-mix(in srgb, var(--po-tone) 62%, #000); }
+:root[data-admin-theme='light'] .ed-stock-po.is-state-unpaid { --po-ink: var(--ed-amber); }
+:root[data-admin-theme='light'] .ed-stock-po.is-state-draft { --po-ink: var(--ed-ink2); }
+/* the header is a size container: number, chip and action share one line on a wide card; on a
+   narrow one the chip drops under the number and the action stays on the right */
+.ed-stock-po-head { container-type: inline-size; min-width: 0; }
+.ed-stock-po-headin { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'num state act'; align-items: center; gap: 6px 10px; }
+@container (max-width: 390px) { .ed-stock-po-headin { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'num act' 'state act'; } }
+.ed-stock-po-number { grid-area: num; justify-self: start; color: var(--ed-ink); font: 600 0.8125rem/1.35 var(--ed-mono); text-decoration: none; white-space: nowrap; }
+.ed-stock-po-number:hover { color: var(--ed-ink); text-decoration: underline; text-decoration-color: var(--ed-line2); text-underline-offset: 3px; }
+.ed-stock-po-number:focus-visible { outline: 2px solid var(--ed-ink2); outline-offset: 2px; border-radius: 4px; }
+.ed-stock-po-state { grid-area: state; justify-self: start; display: inline-flex; align-items: center; gap: 6px; height: 22px; box-sizing: border-box; padding: 0 9px; border: 1px solid color-mix(in srgb, var(--po-tone) 50%, transparent); border-radius: 999px; color: var(--po-ink); font-size: 0.7188rem; font-weight: 600; white-space: nowrap; }
+.ed-stock-po.is-state-draft .ed-stock-po-state { border-style: dashed; border-color: var(--ed-line2); }
+.ed-stock-po-state > i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--po-tone); }
+.ed-stock-po-action { grid-area: act; }
+.ed-stock-po-type { margin: 0; color: var(--ed-ink3); font-size: 0.75rem; line-height: 1.4; }
+.ed-stock-po-meter { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ed-stock-po-meter.is-received { --po-bar: var(--ed-stock-s2); }
+.ed-stock-po-meter.is-paid { --po-bar: var(--ed-p2); }
+.ed-stock-po-bar { display: block; height: 6px; border-radius: 9px; background: var(--ed-raise); overflow: hidden; }
+.ed-stock-po-bar > i { display: block; height: 100%; border-radius: 9px; background: var(--po-bar); transform-origin: left; animation: ed-stock-bar 0.7s var(--ed-ease) var(--ed-stock-delay, 0s) both; }
+.ed-stock-po-meter.is-nocogs .ed-stock-po-bar { box-sizing: border-box; border: 1px dashed var(--ed-line2); background: transparent; }
+.ed-stock-po-meter p { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; margin: 0; color: var(--ed-ink2); font-size: 0.75rem; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.ed-stock-po-meter p b { color: var(--ed-ink); font-weight: 600; }
+.ed-stock-po-aside { color: var(--ed-ink3); white-space: nowrap; }
+.ed-stock-po-aside.is-warn { color: var(--ed-amber); font-weight: 600; }
+.ed-stock-po-tag { display: flex; align-items: center; gap: 10px; min-width: 0; margin: 0; color: var(--ed-ink3); font-size: 0.75rem; cursor: text; }
+.ed-stock-po-tag input { flex: 1; min-width: 0; height: 32px; min-height: 32px; box-sizing: border-box; padding: 0 10px; border: 0; border-radius: 9px; background: var(--ed-card2); color: var(--ed-ink); font: 400 0.75rem var(--ed-font); text-overflow: ellipsis; }
+.ed-stock-po-skus { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 4px 12px; max-height: 36px; margin: 0; overflow: hidden; color: var(--ed-ink3); font: 400 0.6875rem/16px var(--ed-mono); font-variant-numeric: tabular-nums; }
+.ed-stock-po-skus > span { white-space: nowrap; }
+.ed-stock-po-skus > [hidden] { display: none; }
+.ed-stock-po-skus > em { color: var(--ed-ink2); font: 500 0.7188rem/16px var(--ed-font); font-style: normal; white-space: nowrap; }
 .ed-stock-po-empty { grid-column: 1 / -1; margin: 0; padding: 14px 2px; color: var(--ed-ink3); font-size: 0.7813rem; }
-.ed-stock-po-toggle { grid-column: 1 / -1; justify-self: center; min-height: 32px; padding: 0 14px; border-radius: 10px; background: transparent; color: var(--ed-ink2); font-size: 0.7813rem; font-weight: 500; }
+.ed-stock-po-toggle { grid-column: 1 / -1; justify-self: center; min-height: 36px; padding: 0 16px; border: 1px solid var(--ed-line); border-radius: 11px; background: transparent; color: var(--ed-ink); font-size: 0.7813rem; font-weight: 500; }
 .ed-stock-po-toggle:hover { background: var(--ed-card2); color: var(--ed-ink); }
+@media (pointer: coarse) { .ed-stock-po-tag input { height: 44px; min-height: 44px; } }
 .ed-stock-table { display: flex; flex-direction: column; min-width: 0; border-radius: var(--ed-r-card); background: var(--ed-card); }
 .ed-stock-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 14px 16px 12px 18px; }
 .ed-stock-gap { flex: 1; }
@@ -1049,7 +1077,6 @@ dialog.daily-column-remove-dialog { width: min(442px, calc(100vw - 24px)); max-w
 .ed-stock-grid th:first-child, .ed-stock-grid td:first-child { padding-left: 18px; }
 .ed-stock-grid th:last-child, .ed-stock-grid td:last-child { padding-right: 18px; }
 .ed-stock-grid th.is-num { text-align: right; }
-.ed-stock-grid th.ed-stock-col-cover { width: 200px; }
 .ed-stock-th { display: inline-flex; align-items: center; gap: 4px; min-height: 0; height: auto; padding: 0; border: 0; background: transparent !important; color: var(--ed-ink3); font-size: 0.75rem; font-weight: 500; white-space: nowrap; transition: color 0.2s; }
 .ed-stock-th:hover, .ed-stock-th.is-active { color: var(--ed-ink); }
 .ed-stock-th:active { transform: none; }
@@ -1062,82 +1089,117 @@ dialog.daily-column-remove-dialog { width: min(442px, calc(100vw - 24px)); max-w
 .ed-stock-row > td { height: 46px; padding: 6px 10px; font-size: 0.8125rem; white-space: nowrap; }
 .ed-stock-row > td.is-num { text-align: right; font: 400 0.75rem var(--ed-mono); }
 .ed-stock-row > td.is-strong { font-weight: 600; }
-.ed-stock-row.is-open > td { background: var(--ed-card2); border-bottom-color: transparent; }
-.ed-stock-product { min-width: 200px; max-width: 360px; white-space: normal !important; }
-.ed-stock-name { display: block; width: 100%; min-height: 0; height: auto; padding: 0; border: 0; border-radius: 6px; background: transparent !important; color: var(--ed-ink); text-align: left; font: inherit; }
-.ed-stock-name:active { transform: none; }
-.ed-stock-name:focus-visible { outline: 2px solid var(--ed-ink2); outline-offset: 3px; }
-.ed-stock-name strong { display: block; font-size: 0.8125rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
-.ed-stock-name small { display: block; margin-top: 2px; color: var(--ed-ink3); font-size: 0.7188rem; }
 .ed-stock-muted { color: var(--ed-ink3); }
 .ed-stock-cover { width: 200px; }
 .ed-stock-cover { --ed-stock-bar: var(--ed-stock-s2); }
 .ed-stock-cover.is-warn { --ed-stock-bar: var(--ed-amber); }
 .ed-stock-cover.is-bad { --ed-stock-bar: var(--ed-red); }
 .ed-stock-cover > .ed-stock-bar { display: inline-block; width: calc(100% - 74px); min-width: 50px; height: 5px; margin-right: 8px; border-radius: 9px; background: var(--ed-card2); overflow: hidden; vertical-align: middle; }
-.ed-stock-row.is-open .ed-stock-cover > .ed-stock-bar { background: var(--ed-raise); }
 .ed-stock-cover .ed-stock-bar > i { display: block; height: 100%; border-radius: 9px; background: var(--ed-stock-bar); transform-origin: left; animation: ed-stock-bar 0.7s var(--ed-ease) var(--ed-stock-delay, 0s) both; }
 @keyframes ed-stock-bar { from { transform: scaleX(0); } to { transform: none; } }
 .ed-stock-days { display: inline-block; min-width: 64px; font: 400 0.75rem var(--ed-mono); text-align: right; vertical-align: middle; }
 .ed-stock-cover.is-none .ed-stock-days { color: var(--ed-ink3); font-family: var(--ed-font); }
-.ed-stock-status { position: relative; padding-right: 40px !important; }
-.ed-stock-chev { position: absolute; top: 50%; right: 16px; width: 15px; height: 15px; margin-top: -7.5px; fill: none; stroke: var(--ed-ink3); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.35s var(--ed-ease), stroke 0.2s; }
-.ed-stock-row:hover .ed-stock-chev { stroke: var(--ed-ink); }
-.ed-stock-row.is-open .ed-stock-chev { transform: rotate(180deg); stroke: var(--ed-ink); }
-.ed-stock-detail > td, .ed-stock-detail:hover > td { height: auto; padding: 0; background: var(--ed-card2); }
-.ed-stock-detail-grid { position: sticky; left: 0; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px; box-sizing: border-box; width: 100cqw; max-width: 100%; padding: 2px 18px 18px; cursor: default; white-space: normal; animation: ed-in 0.4s var(--ed-ease) both; }
-.ed-stock-detail-block { position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; margin: 0; padding: 14px 16px; border-radius: 14px; background: var(--ed-card); }
-.ed-stock-detail-block h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 0; font-size: 0.8125rem; font-weight: 600; }
-.ed-stock-detail-block h3 small { color: var(--ed-ink3); font-size: 0.7188rem; font-weight: 400; }
-.ed-stock-detail-block h3 .is-bad { color: var(--ed-red); }
-.ed-stock-detail-block h3 .is-warn { color: var(--ed-amber); }
-.ed-stock-detail-block h3 .is-good { color: var(--ed-mint); }
-.ed-stock-detail-block h3 .is-info { color: var(--ed-cyan); }
-.ed-stock-detail-block p { margin: 0; color: var(--ed-ink3); font-size: 0.75rem; line-height: 1.45; overflow-wrap: anywhere; }
-.ed-stock-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; }
+/* Product rows: one row per product inside the list card. A 3 px left edge and the pill carry the
+   urgency; four blocks follow: identity, stock, demand, controls (24 / 26 / 28 / 22 from 1300 px). */
+.ed-stock-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; flex: 1 1 100%; min-width: 0; }
+.ed-stock-list { border-top: 1px solid var(--ed-line); }
+.ed-stock-rows { display: flex; flex-direction: column; }
+.ed-stock-item { --row-tone: transparent; --row-bar: var(--ed-stock-s2); position: relative; display: grid; grid-template-columns: minmax(0, 24fr) minmax(0, 26fr) minmax(0, 28fr) minmax(0, 22fr); align-items: start; gap: 18px 20px; padding: 16px 18px; border-top: 1px solid var(--ed-line); box-shadow: inset 3px 0 0 var(--row-tone); }
+.ed-stock-item:first-child { border-top: 0; }
+.ed-stock-item:hover, .ed-stock-item:focus-within { z-index: 2; }
+.ed-stock-item.is-entering { animation: ed-stock-row 0.45s var(--ed-ease) var(--ed-stock-delay, 0s) both; }
+.ed-stock-item.is-bad { --row-tone: var(--ed-red); --row-bar: var(--ed-red); }
+.ed-stock-item.is-warn { --row-tone: var(--ed-amber); --row-bar: var(--ed-amber); }
+.ed-stock-item.is-info { --row-tone: var(--ed-cyan); --row-bar: var(--ed-cyan); }
+.ed-stock-item.is-near { --row-tone: var(--ed-ink3); }
+.ed-stock-label, .ed-stock-figures dt, .ed-stock-setting-fields label > span { color: var(--ed-ink3); font-size: 0.7188rem; font-weight: 400; line-height: 1.3; }
+/* A: identity */
+.ed-stock-id { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.ed-stock-id > .ed-pill { margin-bottom: 2px; }
+.ed-stock-id h3 { margin: 0; color: var(--ed-ink); font-size: 0.875rem; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.ed-stock-id small { color: var(--ed-ink3); font: 400 0.6875rem/1.4 var(--ed-mono); overflow-wrap: anywhere; }
+/* B: stock now, projected stock and trigger; the bar with its trigger tick; the explanation */
+.ed-stock-balance { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ed-stock-figures { position: relative; display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0; }
 .ed-stock-figures > div { min-width: 0; }
-.ed-stock-figures dt { color: var(--ed-ink3); font-size: 0.7188rem; }
-.ed-stock-figures dd { margin: 2px 0 0; }
-.ed-stock-figures strong { font: 600 1rem/1.25 var(--ed-mono); }
-.ed-stock-meter { height: 5px; border-radius: 9px; background: var(--ed-card2); overflow: hidden; }
-.ed-stock-meter > i { display: block; height: 100%; border-radius: 9px; background: var(--ed-stock-s2); }
-.ed-stock .admin-inventory-incoming-qty { width: auto; color: var(--ed-cyan); font-size: 0.75rem; }
-/* the orders behind a projection open over the lower part of their own card, so the table's
-   scroll box never clips them */
-.ed-stock .admin-inventory-commitment-details { position: static; width: max-content; max-width: 100%; }
-.ed-stock .admin-inventory-commitment-details summary { display: inline-flex; align-items: center; gap: 4px; min-height: 0; padding: 0; color: var(--ed-ink); text-decoration: underline; text-decoration-color: var(--ed-line2); text-underline-offset: 4px; cursor: pointer; list-style: none; }
-.ed-stock .admin-inventory-commitment-details summary::-webkit-details-marker { display: none; }
-.ed-stock .admin-inventory-commitment-panel { position: absolute; z-index: 4; top: 86px; right: 10px; bottom: 10px; left: 10px; display: flex; flex-direction: column; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--ed-line2); border-radius: 12px; background: var(--ed-menu); box-shadow: var(--ed-shm); overflow: hidden; animation: ed-in 0.3s var(--ed-ease) both; }
-.ed-stock .admin-inventory-commitment-panel ul { flex: 1; min-height: 0; }
-.ed-stock .admin-inventory-commitment-panel header { display: grid; gap: 2px; padding-bottom: 8px; border-bottom: 1px solid var(--ed-line); font-size: 0.75rem; }
-.ed-stock .admin-inventory-commitment-panel header small { color: var(--ed-ink3); font-size: 0.7188rem; }
-.ed-stock .admin-inventory-commitment-panel ul { display: grid; max-height: 220px; margin: 0; padding: 4px 0 0; overflow: auto; list-style: none; }
+.ed-stock-figures dd { margin: 3px 0 0; }
+.ed-stock-figures strong { display: block; color: var(--ed-ink); font: 600 1.1875rem/1.25 var(--ed-font); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ed-stock-meter-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ed-stock-meter { position: relative; flex: 1; min-width: 60px; height: 6px; border-radius: 9px; background: var(--ed-raise); }
+.ed-stock-meter > i { display: block; height: 100%; border-radius: 9px; background: var(--row-bar); transform-origin: left; animation: ed-stock-bar 0.7s var(--ed-ease) var(--ed-stock-delay, 0s) both; }
+.ed-stock-meter > em { position: absolute; top: 0; bottom: 0; border-radius: 9px; background: var(--ed-cyan); opacity: 0.5; transform-origin: left; animation: ed-stock-bar 0.7s var(--ed-ease) var(--ed-stock-delay, 0s) both; }
+.ed-stock-meter > b { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--ed-ink); }
+.ed-stock-cover-days { flex: none; color: var(--ed-ink2); font-size: 0.7188rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ed-stock-why { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; color: var(--ed-ink2); font-size: 0.75rem; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.ed-stock-why li { overflow-wrap: anywhere; }
+.ed-stock-why li::first-letter { text-transform: uppercase; }
+.ed-stock .admin-inventory-incoming-qty { width: auto; color: var(--ed-cyan); font-weight: 500; }
+/* projected stock opens the orders behind it on hover, keyboard focus or a tap, under the figures */
+.ed-stock .admin-inventory-commitment-details { position: static; display: inline-block; width: auto; max-width: 100%; }
+.ed-stock-proj-btn { display: inline-flex; align-items: center; gap: 2px; min-height: 0; height: auto; padding: 0; border: 0; border-radius: 4px; background: transparent !important; color: var(--ed-ink); font: inherit; cursor: pointer; }
+.ed-stock-proj-btn:active { transform: none; }
+.ed-stock-proj-btn:focus-visible { outline: 2px solid var(--ed-ink2); outline-offset: 3px; }
+.ed-stock-proj-btn strong { text-decoration: underline dotted var(--ed-ink3); text-decoration-thickness: 1.5px; text-underline-offset: 5px; }
+.ed-stock-proj-btn svg { flex: none; width: 14px; height: 14px; fill: none; stroke: var(--ed-ink3); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.35s var(--ed-ease); }
+.ed-stock-proj.is-open .ed-stock-proj-btn svg { transform: rotate(180deg); }
+.ed-stock .admin-inventory-commitment-panel { position: absolute; z-index: 6; top: calc(100% + 8px); left: 0; display: none; flex-direction: column; gap: 6px; width: min(320px, 100%); box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--ed-line2); border-radius: 12px; background: var(--ed-menu); box-shadow: var(--ed-shm); animation: ed-in 0.25s var(--ed-ease) both; }
+.ed-stock .admin-inventory-commitment-panel::before { content: ''; position: absolute; top: -10px; right: 0; left: 0; height: 10px; }
+.ed-stock-proj:hover .admin-inventory-commitment-panel, .ed-stock-proj:focus-within .admin-inventory-commitment-panel, .ed-stock-proj.is-open .admin-inventory-commitment-panel { display: flex; }
+.ed-stock-proj.is-dismissed:not(.is-open) .admin-inventory-commitment-panel { display: none; }
+.ed-stock-proj-head { display: grid; gap: 2px; padding-bottom: 8px; border-bottom: 1px solid var(--ed-line); font-size: 0.75rem; }
+.ed-stock-proj-head small { color: var(--ed-ink3); font-size: 0.7188rem; line-height: 1.4; }
+.ed-stock .admin-inventory-commitment-panel ul { display: grid; max-height: 220px; margin: 0; padding: 0; overflow: auto; list-style: none; }
 .ed-stock .admin-inventory-commitment-panel li { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 6px 2px; font-size: 0.75rem; }
 .ed-stock .admin-inventory-commitment-panel li > a { display: inline-flex; gap: 5px; align-items: baseline; min-width: 0; color: var(--ed-ink); font-family: var(--ed-mono); overflow-wrap: anywhere; }
 .ed-stock .admin-inventory-commitment-panel li > b { flex: none; font: 600 0.75rem var(--ed-mono); color: var(--ed-ink2); }
-.ed-stock-buckets { display: grid; grid-template-columns: repeat(var(--bucket-count, 9), minmax(0, 1fr)); align-items: end; gap: 4px; height: 54px; }
-.ed-stock-buckets > i { display: block; height: var(--bucket-height, 8%); min-height: 3px; border-radius: 4px 4px 2px 2px; background: var(--ed-stock-s2); opacity: 0.55; transform-origin: bottom; animation: ed-stock-grow 0.6s var(--ed-ease) both; transition: opacity 0.2s; }
-.ed-stock-buckets > i:last-child { opacity: 1; }
-.ed-stock-buckets > i:hover { opacity: 1; }
+/* C: demand per 10-day block (the latest 30 days brighter), its totals and the window note */
+.ed-stock-demand { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ed-stock-buckets { display: grid; grid-template-columns: repeat(var(--bucket-count, 9), minmax(0, 1fr)); align-items: end; gap: 4px; height: 52px; border-bottom: 1px solid var(--ed-line2); }
+.ed-stock-buckets > i { display: block; height: var(--bucket-height, 4%); min-height: 2px; border-radius: 3px 3px 0 0; background: var(--ed-stock-s2); opacity: 0.38; transform-origin: bottom; animation: ed-stock-grow 0.6s var(--ed-ease) var(--ed-stock-delay, 0s) both; transition: opacity 0.2s; }
+.ed-stock-buckets > i.is-recent { opacity: 1; }
+.ed-stock-buckets > i:hover { opacity: 0.85; }
+.ed-stock-buckets > i.is-recent:hover { opacity: 1; }
 @keyframes ed-stock-grow { from { transform: scaleY(0); } to { transform: none; } }
-.ed-stock-metrics { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--ed-ink3); font-size: 0.75rem; }
-.ed-stock-metrics b { color: var(--ed-ink); font: 600 0.75rem var(--ed-mono); }
-.ed-stock-switch { display: inline-flex; align-items: center; gap: 10px; width: max-content; font-size: 0.7813rem; cursor: pointer; }
+.ed-stock-metrics { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--ed-ink3); font-size: 0.75rem; line-height: 1.4; }
+.ed-stock-metrics span { white-space: nowrap; }
+.ed-stock-metrics b { color: var(--ed-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.ed-stock-note { margin: 0; color: var(--ed-ink3); font-size: 0.7188rem; line-height: 1.45; }
+/* D: Automatic, manual trigger, MOQ and Save, in a thin-bordered box */
+.ed-stock-settings { display: flex; flex-direction: column; gap: 10px; min-width: 0; margin: 0; padding: 12px; border: 1px solid var(--ed-line); border-radius: 12px; }
+.ed-stock-switch { display: inline-flex; align-items: center; gap: 10px; width: max-content; max-width: 100%; color: var(--ed-ink); font-size: 0.7813rem; font-weight: 500; cursor: pointer; }
 .ed-stock-switch input[aria-busy='true'] { opacity: 0.6; }
-.ed-stock-setting-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 8px; }
-.ed-stock-setting-fields label { display: flex; flex-direction: column; gap: 5px; min-width: 0; color: var(--ed-ink2); font-size: 0.7188rem; }
-.ed-stock-setting-fields input { width: 100%; min-height: 36px; height: 36px; box-sizing: border-box; }
-.ed-stock-setting-fields .ed-btn { min-height: 36px; }
-.ed-stock-setting-status { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 0.7188rem; }
+.ed-stock-setting-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.ed-stock-setting-fields label { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.ed-stock-setting-fields label > span { white-space: nowrap; }
+.ed-stock-setting-fields input { width: 100%; min-width: 0; min-height: 34px; height: 34px; box-sizing: border-box; padding: 0 10px; font-variant-numeric: tabular-nums; }
+.ed-stock-save-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
+.ed-stock-save { flex: none; min-width: 64px; }
+.ed-stock-save.is-saved:disabled { color: var(--ed-mint); opacity: 1; }
+/* the status sits beside Save when it fits whole, and moves under it when it does not */
+.ed-stock-setting-status { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; flex: 1 1 auto; min-width: 0; font-size: 0.7188rem; line-height: 1.4; }
 .ed-stock-setting-status small { color: var(--ed-ink3); font-size: 0.7188rem; }
 .ed-stock-setting-status small.is-error { color: var(--ed-red); }
 .ed-stock .admin-inventory-trigger-why { position: static; display: block; margin: 0; }
 .ed-stock .admin-inventory-trigger-why[open] { flex-basis: 100%; }
-.ed-stock .admin-inventory-trigger-why summary { min-height: 0; padding: 0; color: var(--ed-ink2); font-size: 0.7188rem; text-decoration: underline; text-decoration-color: var(--ed-line2); text-underline-offset: 3px; cursor: pointer; list-style: none; }
+.ed-stock .admin-inventory-trigger-why summary { display: inline-flex; align-items: center; min-height: 0; padding: 0; color: var(--ed-ink2); font-size: 0.7188rem; text-decoration: underline; text-decoration-color: var(--ed-line2); text-underline-offset: 3px; cursor: pointer; list-style: none; }
+.ed-stock .admin-inventory-trigger-why summary::before { content: '·'; margin-right: 6px; color: var(--ed-ink3); text-decoration: none; }
+.ed-stock .admin-inventory-trigger-why[open] summary::before { content: none; }
 .ed-stock .admin-inventory-trigger-why summary::-webkit-details-marker { display: none; }
 .ed-stock .admin-inventory-trigger-why summary:hover { color: var(--ed-ink); }
 .ed-stock .admin-inventory-trigger-why > div { position: static; flex-basis: 100%; display: grid; gap: 5px; width: auto; box-sizing: border-box; margin-top: 4px; padding: 10px 12px; border: 1px solid var(--ed-line); border-radius: 12px; background: transparent; box-shadow: none; color: var(--ed-ink2); font-size: 0.7188rem; line-height: 1.4; animation: ed-in 0.3s var(--ed-ease) both; }
 .ed-stock .admin-inventory-trigger-why > div b { color: var(--ed-ink); font-family: var(--ed-mono); }
+/* two by two below 1300 px (identity and stock, then demand and controls); stacked on a phone */
+@media (max-width: 1299px) { .ed-stock-item { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+@media (max-width: 767px) {
+  .ed-stock-item { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 16px 14px 16px 16px; }
+  .ed-stock-filters { gap: 8px; }
+}
+/* touch: 44 px fields and targets; the projected-stock button keeps its line height in the layout */
+@media (pointer: coarse) {
+  .ed-stock-setting-fields input { min-height: 44px; height: 44px; }
+  .ed-stock-proj-btn { min-height: 44px; margin: -10px 0; }
+  .ed-stock .admin-inventory-trigger-why summary { min-height: 44px; }
+}
 .ed-stock-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 44px 20px; color: var(--ed-ink3); font-size: 0.7813rem; text-align: center; }
 .ed-stock-empty svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .ed-stock-empty strong { color: var(--ed-ink); font-size: 0.8438rem; font-weight: 600; }
@@ -1151,9 +1213,7 @@ dialog.daily-column-remove-dialog { width: min(442px, calc(100vw - 24px)); max-w
 .ed-stock-page-btn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .ed-stock-page-btn:disabled { color: var(--ed-ink3); opacity: 0.55; }
 @media (max-width: 1300px) {
-  .ed-stock-detail-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .ed-stock-settings { grid-column: 1 / -1; }
-  .ed-stock-grid th.ed-stock-col-cover, .ed-stock-cover { width: 170px; }
+  .ed-stock-cover { width: 170px; }
 }
 /* the phone top bar keeps only the title and its own tools, as on the phone boards */
 @media (max-width: 767px) {
@@ -1164,7 +1224,6 @@ dialog.daily-column-remove-dialog { width: min(442px, calc(100vw - 24px)); max-w
   [data-admin-dashboard][data-active-view='po-detail'] .ed-view-actions[data-ed-view-actions='po-detail'] { display: none; }
 }
 @media (max-width: 760px) {
-  .ed-stock-po-grid { grid-template-columns: minmax(0, 1fr); }
   .ed-stock-toolbar { padding: 12px 12px 10px; }
   .ed-stock-gap { display: none; }
   .ed-stock-tabs { flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; }
@@ -1175,15 +1234,10 @@ dialog.daily-column-remove-dialog { width: min(442px, calc(100vw - 24px)); max-w
   .ed-stock-orderdays label { flex: 1; }
   .ed-stock-orderdays input { flex: 1; width: 72px; min-width: 64px; }
   .ed-stock-grid th:first-child, .ed-stock-grid td.ed-stock-product { position: sticky; left: 0; z-index: 2; background: var(--ed-card); box-shadow: 1px 0 0 var(--ed-line); }
-  .ed-stock-row:hover > td.ed-stock-product, .ed-stock-row.is-open > td.ed-stock-product { background: var(--ed-card2); }
-  .ed-stock-product { min-width: 150px; max-width: 170px; }
-  .ed-stock-detail-grid { grid-template-columns: minmax(0, 1fr); padding: 2px 12px 14px; }
-  .ed-stock-setting-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .ed-stock-setting-fields .ed-btn { grid-column: 1 / -1; }
   .ed-stock-foot { padding: 8px 12px; }
-
+  .ed-stock-incoming { padding: 14px 12px 14px; }
 }
-@media (prefers-reduced-motion: reduce) { .ed-stock-row.is-entering, .ed-stock-po, .ed-stock-detail-grid, .ed-stock-cover .ed-stock-bar > i, .ed-stock-buckets > i { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .ed-stock-row.is-entering, .ed-stock-item.is-entering, .ed-stock-po, .ed-stock-cover .ed-stock-bar > i, .ed-stock-meter > i, .ed-stock-meter > em, .ed-stock-po-bar > i, .ed-stock-buckets > i, .ed-stock .admin-inventory-commitment-panel { animation: none; } }
 
 /* purchase planning: the plan on the left, the order summary beside it */
 /* (PurchasePlanning board) a mode card and the recommended order on the left, the PO beside them */
