@@ -11443,20 +11443,51 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	  const PO_HISTORY_PAGE_SIZE = 9;
 	  const poIsOpen = (order) => ['pending', 'partially_received'].includes(String(order?.status || ''));
 	  const poInHistoryTab = (order, tab) => tab === 'open' ? poIsOpen(order) : (tab === 'draft' ? String(order.status || '') === 'draft' : true);
-	  const poStatusPill = (order) => ({
-	    draft: { text: 'Draft', tone: '' },
-	    pending: { text: 'Confirmed', tone: 'is-info' },
-	    partially_received: { text: 'Partly received', tone: 'is-warn' },
-	    received: { text: 'Received', tone: 'is-good' },
-	    cancelled: { text: 'Cancelled', tone: 'is-bad' }
-	  }[String(order?.status || '')] || { text: purchaseOrderStatusLabel(order?.status), tone: '' });
-	  const poPaymentState = (order) => {
+	  // The status words, for the CSV. The table itself names only drafts and cancelled POs (beside
+	  // the number); a confirmed PO says nothing and its coloured Received and Payment cells say the rest.
+	  const poStatusText = (order) => ({
+	    draft: 'Draft',
+	    pending: 'Waiting to arrive',
+	    partially_received: 'Partly received',
+	    received: 'Received',
+	    cancelled: 'Cancelled'
+	  }[String(order?.status || '')] || purchaseOrderStatusLabel(order?.status));
+	  const poHistoryFlag = (order) => ({
+	    draft: '<span class="ed-po-flag is-draft">Draft</span>',
+	    cancelled: '<span class="ed-po-flag is-cancelled">Cancelled</span>'
+	  }[String(order?.status || '')] || '');
+	  // Colour by state: blue waiting, cyan arriving, green received; red unpaid, amber part paid,
+	  // green paid. A bar shows only while a PO is part way, so those rows stand out.
+	  const poHistoryMark = (tone, text) => `<span class="ed-po-mark is-${tone}"><i aria-hidden="true"></i>${escapeHtml(text)}</span>`;
+	  const poHistoryMeter = (tone, percent, text, label) => `<span class="ed-po-meter is-${tone}" title="${escapeHtml(label)}"><span class="ed-po-meter-bar" aria-hidden="true"><i style="width:${Math.max(0, Math.min(100, percent))}%"></i></span><b>${escapeHtml(text)}</b></span>`;
+	  const poReceivedCell = (order) => {
 	    const status = String(order?.status || '');
-	    if (order?.no_cogs) return { text: 'No COGS', tone: 'is-muted' };
-	    if (status === 'draft' || status === 'cancelled') return { text: '—', tone: 'is-muted' };
-	    if (purchaseOrderIsPaid(order)) return { text: 'Paid', tone: 'is-good' };
-	    if (Number(order?.paid_total || 0) > 0) return { text: `${formatCurrency(order.amount_due || 0, { compact: true })} left`, tone: 'is-warn' };
-	    return { text: 'Unpaid', tone: 'is-muted' };
+	    const progress = Math.max(0, Math.min(100, Number(order?.progress_percent || 0)));
+	    const units = `${formatRegionalInteger(order?.received_qty || 0)} of ${formatRegionalInteger(order?.ordered_qty || 0)} units received`;
+	    if (status === 'draft') return '<span class="ed-stock-muted">—</span>';
+	    if (status === 'cancelled') return progress > 0 ? `<span class="ed-stock-muted" title="${escapeHtml(units)}">${formatRegionalInteger(progress)}% came in</span>` : '<span class="ed-stock-muted">—</span>';
+	    if (status === 'received' || progress >= 100) return poHistoryMark('good', 'Received');
+	    if (progress > 0) return poHistoryMeter('arriving', progress, `${formatRegionalInteger(progress)}%`, units);
+	    return poHistoryMark('waiting', 'Waiting');
+	  };
+	  const poPaymentCell = (order) => {
+	    const status = String(order?.status || '');
+	    if (status === 'draft' || status === 'cancelled') return '<span class="ed-stock-muted">—</span>';
+	    if (order?.no_cogs) return poHistoryMark('muted', 'No COGS');
+	    if (purchaseOrderIsPaid(order)) return poHistoryMark('good', 'Paid');
+	    const total = Number(order?.estimated_total || 0);
+	    const paid = Number(order?.paid_total || 0);
+	    if (paid > 0) {
+	      const percent = Number.isFinite(Number(order?.payment_percent)) ? Number(order.payment_percent) : (total > 0 ? Math.round((paid / total) * 100) : 0);
+	      return poHistoryMeter('part', percent, `${formatCurrency(order.amount_due || 0, { compact: true })} due`, `${formatCurrency(paid)} paid of ${formatCurrency(total)}`);
+	    }
+	    const id = Number(order?.id || 0);
+	    const busy = state.inventoryRecap.historicalPaidOrderId === id;
+	    // Older POs paid outside the dashboard can still be marked paid from the list, as before 4.0.
+	    const markPaid = order?.temporary_mark_paid_eligible
+	      ? `<button type="button" class="ed-po-mark-paid" data-po-mark-historical-paid="${id}" data-po-number="${escapeHtml(order.po_number || '')}" title="Older PO paid outside the dashboard" ${busy ? 'disabled' : ''}>${busy ? 'Marking…' : 'Mark paid'}</button>`
+	      : '';
+	    return `<span class="ed-po-pay">${poHistoryMark('bad', 'Unpaid')}${markPaid}</span>`;
 	  };
 	  const poItemsText = (order) => {
 	    const names = Array.from(new Set((Array.isArray(order?.items) ? order.items : []).map((item) => String(item.product_name || item.sku || '').trim()).filter(Boolean)));
@@ -11467,7 +11498,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	  const poDateValue = (value) => String(value || '').slice(0, 10);
 	  const poHistoryColumns = [
 	    { label: 'PO' }, { label: 'Confirmed' }, { label: 'Tag' }, { label: 'Items' }, { label: 'Units', num: true },
-	    { label: 'Value', num: true }, { label: 'Received', cls: 'ed-po-col-received' }, { label: 'Payment' }, { label: 'Status' }
+	    { label: 'Value', num: true }, { label: 'Received', cls: 'ed-po-col-received' }, { label: 'Payment', cls: 'ed-po-col-payment' }
 	  ];
 	  const poHistorySortValue = (order, column) => {
 	    if (column === 0) return String(order.po_number || '');
@@ -11476,9 +11507,9 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	    if (column === 3) return poItemsText(order).toLowerCase();
 	    if (column === 4) return Number(order.ordered_qty || 0);
 	    if (column === 5) return Number(order.estimated_total || 0);
-	    if (column === 6) return Number(order.progress_percent || 0);
-	    if (column === 7) return Number(order.amount_due || 0);
-	    return ['draft', 'pending', 'partially_received', 'received', 'cancelled'].indexOf(String(order.status || ''));
+	    if (column === 6) return ['draft', 'cancelled'].includes(String(order.status || '')) ? -1 : Number(order.progress_percent || 0);
+	    if (['draft', 'cancelled'].includes(String(order.status || ''))) return -1;
+	    return order.no_cogs ? 0 : Number(order.amount_due || 0);
 	  };
 
 	  const renderPoHistoryKpis = (orders) => {
@@ -11604,20 +11635,18 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	    const body = pageRows.map((order, index) => {
 	      const id = Number(order.id || 0);
 	      const draft = String(order.status || '') === 'draft';
-	      const progress = Math.max(0, Math.min(100, Number(order.progress_percent || 0)));
-	      const status = poStatusPill(order);
-	      const payment = poPaymentState(order);
+	      const cancelled = String(order.status || '') === 'cancelled';
 	      const confirmed = draft ? '' : inventoryShortDate(order.confirmed_at || order.placed_at);
-	      return `<tr class="ed-stock-row ed-po-row${animate ? ' is-entering' : ''}" style="--ed-stock-delay:${(Math.min(index, 20) * 0.02).toFixed(2)}s" data-po-open="${id}" ${draft ? `data-po-draft-context="${id}"` : ''}>
-	        <td><a class="ed-po-link" href="../dashboard/?view=po-detail&amp;po=${id}" data-po-open="${id}">${escapeHtml(order.po_number || 'Purchase order')}</a></td>
+	      const poName = order.po_number || 'Purchase order';
+	      return `<tr class="ed-stock-row ed-po-row${cancelled ? ' is-cancelled' : ''}${animate ? ' is-entering' : ''}" style="--ed-stock-delay:${(Math.min(index, 20) * 0.02).toFixed(2)}s" data-po-open="${id}" ${draft ? `data-po-draft-context="${id}"` : ''}>
+	        <td><span class="ed-po-number"><a class="ed-po-link" href="../dashboard/?view=po-detail&amp;po=${id}" data-po-open="${id}">${escapeHtml(poName)}</a>${poHistoryFlag(order)}</span></td>
 	        <td class="ed-po-mono">${confirmed ? escapeHtml(confirmed) : '<span class="ed-stock-muted">—</span>'}</td>
-	        <td class="ed-po-wrap">${order.tag ? escapeHtml(order.tag) : '<span class="ed-stock-muted">—</span>'}</td>
+	        <td class="ed-po-tag-cell"><textarea class="ed-po-tag-field" rows="1" maxlength="120" spellcheck="false" data-po-tag="${id}" placeholder="Add tag" aria-label="Tag for ${escapeHtml(poName)}">${escapeHtml(order.tag || '')}</textarea></td>
 	        <td class="ed-po-wrap ed-stock-muted">${escapeHtml(poItemsText(order))}</td>
 	        <td class="is-num">${formatRegionalInteger(order.ordered_qty || 0)}</td>
 	        <td class="is-num">${order.no_cogs ? formatCurrency(0) : formatCurrency(order.estimated_total || 0, { compact: true })}</td>
-	        <td class="ed-stock-cover ed-po-received${progress >= 100 ? ' is-done' : ''}"><span class="ed-stock-bar" aria-hidden="true"><i style="width:${progress}%"></i></span><span class="ed-stock-days">${formatRegionalInteger(progress)}%</span></td>
-	        <td class="ed-po-payment ${payment.tone}">${escapeHtml(payment.text)}</td>
-	        <td><span class="ed-pill ${status.tone}">${escapeHtml(status.text)}</span></td>
+	        <td class="ed-po-received">${poReceivedCell(order)}</td>
+	        <td class="ed-po-payment">${poPaymentCell(order)}</td>
 	      </tr>`;
 	    }).join('');
 	    poRefs.historyList.innerHTML = `<table class="ed-stock-grid ed-po-grid"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
@@ -11633,7 +11662,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	    const lines = [
 	      ['PO number', 'Status', 'Type', 'Confirmed', 'Created', 'Tag', 'Items', 'Units ordered', 'Units received', 'Value', 'Paid', 'Left to pay', 'Note'],
 	      ...orders.map((order) => [
-	        order.po_number, poStatusPill(order).text, purchaseOrderTypeLabel(order), poDateValue(order.confirmed_at), poDateValue(order.placed_at), order.tag,
+	        order.po_number, poStatusText(order), purchaseOrderTypeLabel(order), poDateValue(order.confirmed_at), poDateValue(order.placed_at), order.tag,
 	        (order.items || []).map((item) => `${item.product_name || item.sku} × ${item.ordered_qty}`).join('; '),
 	        Number(order.ordered_qty || 0), Number(order.received_qty || 0), Math.round(Number(order.estimated_total || 0)),
 	        Math.round(Number(order.paid_total || 0)), Math.round(Number(order.amount_due || 0)), order.note
@@ -11655,6 +11684,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	    if (!window.confirm(`Mark ${poNumber || order.po_number || 'this purchase order'} as fully paid? This historical cleanup will not create another Accounting cash expense.`)) return;
 	    state.inventoryRecap.historicalPaidOrderId = orderId;
 	    renderPoDetail();
+	    renderPoHistory();
 	    try {
 	      const data = await postPoAction({ action: 'mark_historical_paid', order_id: orderId });
 	      state.inventoryRecap.historicalPaidOrderId = 0;
@@ -11662,6 +11692,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	    } catch (error) {
 	      state.inventoryRecap.historicalPaidOrderId = 0;
 	      renderPoDetail();
+	      renderPoHistory();
 	      window.alert(error?.message || 'The purchase order could not be marked paid.');
 	    }
 	  };
@@ -19382,10 +19413,31 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	      renderPoHistory();
 	      return;
 	    }
+	    const historicalPaid = target?.closest('[data-po-mark-historical-paid]');
+	    if (historicalPaid) {
+	      markHistoricalPoPaid(
+	        Number(historicalPaid.getAttribute('data-po-mark-historical-paid') || 0),
+	        historicalPaid.getAttribute('data-po-number') || ''
+	      ).catch(() => {});
+	      return;
+	    }
+	    // The tag field and Mark paid stay in the row; anywhere else opens the PO.
+	    if (target?.closest('input, label, button, select, textarea')) return;
 	    const open = target?.closest('[data-po-open]');
 	    if (!open || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button > 0) return;
 	    event.preventDefault();
 	    openPoDetail(Number(open.getAttribute('data-po-open') || 0)).catch(() => {});
+	  });
+	  // A row's tag wraps like the other cells (a one-line field that grows), and Enter saves it.
+	  poRefs.historyList?.addEventListener('change', (event) => {
+	    const field = event.target instanceof HTMLTextAreaElement && event.target.matches('[data-po-tag]') ? event.target : null;
+	    if (field) savePoTag(Number(field.getAttribute('data-po-tag') || 0), field.value.replace(/\s+/g, ' ').trim()).catch(() => {});
+	  });
+	  poRefs.historyList?.addEventListener('keydown', (event) => {
+	    if (event.key === 'Enter' && event.target instanceof HTMLTextAreaElement && event.target.matches('[data-po-tag]')) {
+	      event.preventDefault();
+	      event.target.blur();
+	    }
 	  });
 	  poRefs.historyList?.addEventListener('contextmenu', (event) => {
 	    const card = event.target instanceof Element ? event.target.closest('[data-po-draft-context]') : null;

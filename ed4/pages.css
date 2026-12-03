@@ -1362,20 +1362,59 @@ dialog.daily-column-remove-dialog { width: min(442px, calc(100vw - 24px)); max-w
 .admin-po-history-view.is-active > *, .admin-po-detail-view.is-active > * { margin: 0; }
 .ed-po-export { display: inline-flex; align-items: center; gap: 7px; height: 36px; min-height: 36px; padding: 0 12px; border-radius: 11px; font-size: 0.7813rem; font-weight: 500; white-space: nowrap; }
 .ed-po-export svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.ed-po-grid { min-width: 1060px; }
+.ed-po-grid { min-width: 1000px; }
 .ed-po-row > td { font-size: 0.8125rem; }
 .ed-po-link { color: var(--ed-ink); font: 400 0.75rem var(--ed-mono); white-space: nowrap; text-decoration: underline; text-decoration-color: var(--ed-line2); text-underline-offset: 3px; }
 .ed-po-link:hover { color: var(--ed-ink); text-decoration-color: var(--ed-ink3); }
 .ed-po-mono { font: 400 0.75rem var(--ed-mono) !important; }
 .ed-po-wrap { min-width: 110px; max-width: 220px; white-space: normal !important; overflow-wrap: anywhere; line-height: 1.35; }
 .ed-po-grid th.ed-po-col-received, .ed-po-received { width: 150px; }
-.ed-po-received.is-done { --ed-stock-bar: var(--ed-mint); }
-.ed-po-received .ed-stock-days { min-width: 40px; }
-.ed-po-received > .ed-stock-bar { width: calc(100% - 50px); }
+.ed-po-grid th.ed-po-col-payment, .ed-po-payment { width: 190px; }
+/* Room for the number and a Draft or Cancelled word, so columns hold still from page to page. */
+.ed-po-grid th:first-child { width: 250px; }
+.ed-po-grid th:nth-child(2) { width: 96px; }
+@media (max-width: 1299px) {
+  .ed-po-grid th:first-child { width: 196px; }
+  .ed-po-grid th:nth-child(2) { width: 80px; }
+  .ed-po-number { flex-wrap: wrap; gap: 4px 8px; }
+  .ed-po-tag-cell { width: 130px; }
+  .ed-po-grid th.ed-po-col-received, .ed-po-received { width: 128px; }
+  .ed-po-grid th.ed-po-col-payment, .ed-po-payment { width: 170px; }
+}
+/* Phones swipe the table: the pinned PO column stays narrow and the tag (16px there) gets room. */
+@media (max-width: 767px) {
+  .ed-po-grid th:first-child { width: auto; }
+  .ed-po-tag-cell { width: auto; min-width: 210px; }
+}
 .ed-po-payment { font-size: 0.7813rem !important; white-space: nowrap; }
-.ed-po-payment.is-good { color: var(--ed-mint); }
-.ed-po-payment.is-warn { color: var(--ed-amber); }
-.ed-po-payment.is-muted { color: var(--ed-ink3); }
+/* Only drafts and cancelled POs are named, beside the number; a confirmed PO carries no word. */
+.ed-po-number { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.ed-po-flag { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border: 1px dashed var(--ed-line2); border-radius: 999px; color: var(--ed-ink2); font-size: 0.6875rem; font-weight: 500; line-height: 1; white-space: nowrap; }
+.ed-po-flag.is-cancelled { border-style: solid; border-color: var(--ed-redl); color: var(--ed-red); }
+.ed-po-row.is-cancelled > td:nth-child(n+4) { color: var(--ed-ink3); }
+.ed-po-row.is-cancelled .ed-po-link { color: var(--ed-ink2); text-decoration-line: line-through; }
+/* Received and Payment carry the state colour, as text and a dot; a bar only while part way. */
+.ed-po-mark { display: inline-flex; align-items: center; gap: 7px; color: var(--po-mark, var(--ed-ink2)); font-size: 0.7813rem; font-weight: 500; white-space: nowrap; }
+.ed-po-mark > i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.ed-po-mark.is-waiting { --po-mark: var(--ed-p5); }
+.ed-po-mark.is-good { --po-mark: var(--ed-mint); }
+.ed-po-mark.is-bad { --po-mark: var(--ed-red); }
+.ed-po-mark.is-muted { --po-mark: var(--ed-ink3); }
+.ed-po-mark.is-muted > i { box-sizing: border-box; border: 1.5px solid currentColor; background: transparent; }
+.ed-po-meter { display: flex; align-items: center; gap: 10px; color: var(--po-mark); }
+.ed-po-meter.is-arriving { --po-mark: var(--ed-p1); }
+.ed-po-meter.is-part { --po-mark: var(--ed-amber); }
+.ed-po-meter-bar { flex: 1 1 auto; min-width: 44px; height: 6px; border-radius: 9px; background: var(--ed-card2); overflow: hidden; }
+.ed-po-meter-bar > i { display: block; height: 100%; border-radius: 9px; background: currentColor; transform-origin: left; animation: ed-stock-bar 0.7s var(--ed-ease) var(--ed-stock-delay, 0s) both; }
+.ed-po-meter > b { flex: none; font: 500 0.75rem var(--ed-mono); white-space: nowrap; }
+.ed-po-pay { display: inline-flex; align-items: center; gap: 12px; }
+.ed-po-mark-paid { height: 28px; min-height: 28px; padding: 0 10px; border: 1px solid var(--ed-line2); border-radius: 8px; background: transparent; color: var(--ed-ink2); font-size: 0.7188rem; font-weight: 500; white-space: nowrap; }
+.ed-po-mark-paid:hover { border-color: var(--ed-ink3); color: var(--ed-ink); }
+/* The tag is edited in its row, as before 4.0: plain text until hovered or focused. */
+.ed-po-tag-cell { width: 160px; }
+.ed-po-tag-field { display: block; width: calc(100% + 8px); min-width: 104px; height: auto; min-height: 30px; margin: 0 0 0 -8px; padding: 6px 8px; border-radius: 8px; background: transparent; font-size: 0.8125rem; line-height: 1.35; resize: none; overflow: hidden; field-sizing: content; overflow-wrap: anywhere; }
+@media (pointer: coarse) { .ed-po-tag-field { min-height: 44px; padding-block: 12px; } .ed-po-mark-paid { height: 44px; min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .ed-po-meter-bar > i { animation: none; } }
 .ed-po-topbar-status[hidden] { display: none; }
 .ed-po-topbar-status { align-self: center; margin-right: 4px; }
 /* PurchaseDetail board: the status pill follows the PO number inside the title tab (phones keep it beside the actions) */
