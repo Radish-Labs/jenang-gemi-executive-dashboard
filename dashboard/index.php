@@ -830,14 +830,20 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
 	                                    <span class="ed-sr">Search products</span>
 	                                    <input type="search" data-inventory-product-search placeholder="Search products" autocomplete="off">
 	                                </label>
-	                                <label class="ed-stock-filter"><span>Brand</span><select data-inventory-product-brand aria-label="Filter by brand"><option value="">All</option></select></label>
-	                                <label class="ed-stock-filter"><span>Product</span><select data-inventory-product-type aria-label="Filter by product"><option value="">All</option></select></label>
-	                                <form class="ed-stock-filter ed-stock-orderdays" data-inventory-global-days-form title="Order days apply to every product">
-	                                    <label><span>Order days</span><input type="number" min="1" max="90" step="0.5" value="22.5" inputmode="decimal" data-inventory-global-days aria-label="Order days for every product"></label>
-	                                    <button type="submit" class="ed-sr admin-sr-only" data-inventory-global-days-save><span data-inventory-global-days-save-label>Apply</span></button>
-	                                </form>
+	                                <div class="ed-stock-filters">
+	                                    <label class="ed-stock-filter"><span>Brand</span><select data-inventory-product-brand aria-label="Filter by brand"><option value="">All</option></select></label>
+	                                    <label class="ed-stock-filter"><span>Product</span><select data-inventory-product-type aria-label="Filter by product"><option value="">All</option></select></label>
+	                                    <label class="ed-stock-filter"><span>Flavor</span><select data-inventory-product-flavor aria-label="Filter by flavor"><option value="">All</option></select></label>
+	                                    <label class="ed-stock-filter"><span>Volume</span><select data-inventory-product-volume aria-label="Filter by volume"><option value="">All</option></select></label>
+	                                    <span class="ed-stock-gap" aria-hidden="true"></span>
+	                                    <label class="ed-stock-filter"><span>Sort by</span><select data-inventory-sort aria-label="Sort products"><option value="urgency">Urgency</option><option value="cover">Cover</option><option value="stock">Stock</option><option value="buy">Suggested buy</option><option value="name">Name</option></select></label>
+	                                    <form class="ed-stock-filter ed-stock-orderdays" data-inventory-global-days-form title="Order days apply to every product">
+	                                        <label><span>Order days</span><input type="number" min="1" max="90" step="0.5" value="22.5" inputmode="decimal" data-inventory-global-days aria-label="Order days for every product"></label>
+	                                        <button type="submit" class="ed-sr admin-sr-only" data-inventory-global-days-save><span data-inventory-global-days-save-label>Apply</span></button>
+	                                    </form>
+	                                </div>
 	                            </div>
-	                            <div class="ed-stock-scroll" data-inventory-recap-list>
+	                            <div class="ed-stock-list" data-inventory-recap-list>
 	                                <p class="ed-stock-empty">Calculating product triggers.</p>
 	                            </div>
 	                            <div class="ed-stock-foot">

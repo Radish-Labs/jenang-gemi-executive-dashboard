@@ -460,7 +460,10 @@ if (rail) {
         ? `${rupiah(low[0].balance?.total_balance)} left${outAround(low[0])}`
         : low.map(account => `${account.company || names[account.account_key] || 'Shopee'} ${rupiah(account.balance?.total_balance)}`).join(' · ') + ' left';
       const who = rail.querySelector('[data-ed-budget-who]');
-      if (who) who.textContent = (low.length === 1 ? label(low[0]) : `${low.length} Shopee accounts`) + ' · review budget';
+      // One line in the sidebar (everything there stays visible): the account, or how many.
+      if (who) who.textContent = low.length === 1 ? label(low[0]) : `${low.length} Shopee accounts`;
+      const budgetLink = rail.querySelector('[data-ed-budget-link]');
+      if (budgetLink) budgetLink.title = `${low.length === 1 ? label(low[0]) : `${low.length} Shopee accounts`}: review the ad budget`;
       budgetDetails = 'done';
     } catch (_) { budgetDetails = null; }
   };
