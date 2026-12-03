@@ -102,6 +102,16 @@ assert.match(dashboard, /data-view-panel="po-history"[\s\S]*Bought this year[\s\
 assert.match(dashboard, /data-view-panel="po-detail"[\s\S]*data-po-detail-content/);
 assert.match(script, /Items<\/h2><p>Unit cost is saved on the PO and becomes COGS when received[\s\S]*Order<\/h2>[\s\S]*Payments<\/h2>[\s\S]*Other actions<\/h2>/, 'PO details follow the PurchaseDetail board.');
 assert.match(script, /const exportPoHistoryCsv[\s\S]*text\/csv/, 'Purchase history exports the listed POs as CSV.');
+const poHistoryRender = script.slice(script.indexOf('const renderPoHistory = '), script.indexOf('const exportPoHistoryCsv'));
+assert.doesNotMatch(script, /text: 'Confirmed'/, 'Purchase history no longer labels a confirmed PO "Confirmed".');
+assert.doesNotMatch(poHistoryRender, /ed-pill/, 'Purchase history has no status pill column.');
+assert.match(script, /const poHistoryFlag[\s\S]{0,200}>Draft<[\s\S]{0,200}>Cancelled</, 'Only drafts and cancelled POs are named beside the number.');
+assert.match(script, /const poReceivedCell[\s\S]*poHistoryMark\('good', 'Received'\)[\s\S]*poHistoryMeter\('arriving'[\s\S]*poHistoryMark\('waiting', 'Waiting'\)/, 'Received shows waiting, arriving and received in their own colours.');
+assert.match(script, /const poPaymentCell[\s\S]*poHistoryMark\('good', 'Paid'\)[\s\S]*poHistoryMeter\('part'[\s\S]*data-po-mark-historical-paid[\s\S]*poHistoryMark\('bad', 'Unpaid'\)/, 'Payment shows paid, part paid and unpaid in their own colours, with Mark paid for older POs.');
+assert.match(poHistoryRender, /<textarea class="ed-po-tag-field"[^`]*data-po-tag="\$\{id\}"/, 'A PO tag is edited in its history row.');
+assert.match(script, /poRefs\.historyList\?\.addEventListener\('change'[\s\S]{0,300}data-po-tag[\s\S]{0,200}savePoTag/, 'A history row saves its tag.');
+const pageStyles = fs.readFileSync(path.join(root, 'ed4/pages.css'), 'utf8');
+assert.match(pageStyles, /\.ed-po-mark\.is-waiting \{ --po-mark: var\(--ed-p5\)[\s\S]*\.ed-po-mark\.is-good \{ --po-mark: var\(--ed-mint\)[\s\S]*\.ed-po-mark\.is-bad \{ --po-mark: var\(--ed-red\)[\s\S]*\.ed-po-meter\.is-arriving \{ --po-mark: var\(--ed-p1\)[\s\S]*\.ed-po-meter\.is-part \{ --po-mark: var\(--ed-amber\)/, 'Each PO state has its own colour.');
 assert.match(script, /admin-po-download-action" data-po-download="\$\{id\}">Download PO PDF</);
 assert.match(script, /closest\('\[data-po-download\]'\)[\s\S]*purchaseOrders\(\)\.find[\s\S]*downloadInventoryPurchasePdf\(order\)/);
 assert.match(styles, /\.admin-po-download-action[\s\S]*min-width:164px/);
