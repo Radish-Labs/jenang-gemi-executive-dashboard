@@ -298,6 +298,21 @@ try {
             throw new InvalidArgumentException('Invalid inventory settings request.');
         }
     }
+    // A tag, a historical "mark paid" or No COGS changes that one order and nothing else in the recap.
+    // The dashboard asks for just the order back (response: "order") instead of a rebuilt recap
+    // (1 MB, 3-4 s: every SKU, 90 days of orders, Store Ops and the accounting summary).
+    if (is_array($updatedOrder)
+        && is_array($body ?? null)
+        && (string) ($body['response'] ?? '') === 'order'
+        && in_array($action ?? '', ['update_order_tag', 'mark_historical_paid', 'mark_no_cogs'], true)) {
+        echo json_encode([
+            'ok' => true,
+            'partial' => true,
+            'updated_order' => $updatedOrder,
+            'message' => 'Purchase order updated.',
+        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        return;
+    }
     if (is_array($fastSettingUpdate)) {
         echo json_encode([
             'ok' => true,

@@ -293,9 +293,12 @@ function jg_accounting_purchase_order_payment_ledger_rows_read(PDO $skuPdo, stri
          ORDER BY p.paid_at DESC, p.id DESC'
     );
     $stmt->execute([':start_at' => $range['start_at'], ':end_at' => $range['end_at']]);
-    return array_map(static function (array $payment) use ($skuPdo, $includeProofs): array {
+    $payments = $stmt->fetchAll();
+    // Every payment's proof files in one query, not one query per payment.
+    $proofsByPayment = $includeProofs ? jg_purchase_orders_payment_proofs_by_payment($skuPdo, $payments) : [];
+    return array_map(static function (array $payment) use ($proofsByPayment, $includeProofs): array {
         $paymentId = (int) ($payment['id'] ?? 0);
-        $proofs = $includeProofs ? jg_purchase_orders_payment_proofs($skuPdo, $payment) : [];
+        $proofs = $includeProofs ? jg_purchase_orders_payment_proof_list($payment, $proofsByPayment[$paymentId] ?? []) : [];
         $primaryProof = $proofs[0] ?? null;
         $category = jg_purchase_orders_accounting_category($payment);
         return [
@@ -319,7 +322,7 @@ function jg_accounting_purchase_order_payment_ledger_rows_read(PDO $skuPdo, stri
             'receipt_name' => (string) ($primaryProof['name'] ?? ''),
             'receipts' => $proofs,
         ];
-    }, $stmt->fetchAll());
+    }, $payments);
 }
 
 /**

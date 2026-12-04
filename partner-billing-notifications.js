@@ -600,5 +600,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   load({ silent: true });
-  window.setInterval(() => load({ silent: true }), 30000);
+  // Only while the tab is visible (it polled every 30 s in hidden tabs too); a returning tab reads at once.
+  window.setInterval(() => { if (!document.hidden) load({ silent: true }); }, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) load({ silent: true }); });
 });

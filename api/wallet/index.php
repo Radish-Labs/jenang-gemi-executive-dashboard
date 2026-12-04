@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once dirname(__DIR__, 2) . '/schema-check-cache.php';
 require_once __DIR__ . '/../../wallet-reporting-service.php';
 
 require_once dirname(__DIR__, 2) . '/config.php';
@@ -178,6 +179,7 @@ function jg_wallet_json(array $payload, int $status = 200): void
 
 function jg_wallet_ensure_schema(PDO $pdo): void
 {
+    if (jg_schema_checked_recently($pdo, 'wallet', __FILE__)) return;
     jg_orders_ensure_mirror_schema($pdo);
     analyticsTryExec(
         $pdo,
@@ -298,6 +300,7 @@ function jg_wallet_ensure_schema(PDO $pdo): void
             KEY idx_dashboard_wallet_platform_transaction_order (platform, account_key, order_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
     );
+    jg_schema_mark_checked($pdo, 'wallet', __FILE__);
 }
 
 
@@ -891,6 +894,42 @@ function jg_wallet_sync_releases(PDO $pdo, array $payload): array
     ]);
 }
 
+/*
+ * Automatic (background) wallet syncs run on every dashboard page load and every 5 minutes, from
+ * every open tab. One account is fetched from the marketplace at most once per 5 minutes: a
+ * background request that comes sooner returns at once ("skipped": "recent") without calling the
+ * marketplace, building the summary or signalling a change. A sync the owner asks for (Hard refresh)
+ * always runs.
+ */
+const JG_WALLET_BACKGROUND_SYNC_MIN_SECONDS = 300;
+
+function jg_wallet_background_sync_claim(string $kind, string $platform, string $accountKey, array $payload): bool
+{
+    $dir = sys_get_temp_dir() . '/jg-wallet-sync';
+    if (!is_dir($dir)) @mkdir($dir, 0775, true);
+    $marker = $dir . '/' . hash('sha256', $kind . '|' . $platform . '|' . $accountKey);
+    if (!empty($payload['background'])) {
+        clearstatcache(true, $marker);
+        $last = @filemtime($marker);
+        if ($last !== false && $last >= time() - JG_WALLET_BACKGROUND_SYNC_MIN_SECONDS) return false;
+    }
+    @touch($marker);
+    return true;
+}
+
+function jg_wallet_background_sync_skipped(string $responseKey, string $platform, string $accountKey): array
+{
+    return [
+        'ok' => true,
+        'skipped' => 'recent',
+        $responseKey => [
+            'ok' => true,
+            'skipped' => 'recent',
+            'account' => ['platform' => $platform, 'account_key' => $accountKey],
+        ],
+    ];
+}
+
 /**
  * Refresh one Shopee wallet ledger. The client runs these account-bounded calls
  * concurrently so one slow marketplace account cannot hold every wallet stale.
@@ -915,6 +954,9 @@ function jg_wallet_sync_account_transactions(PDO $pdo, array $payload): array
     $startDate = jg_wallet_date((string) ($payload['start_date'] ?? ''), jg_wallet_add_days($endDate, -($days - 1)));
     if ($startDate > $endDate) {
         throw new InvalidArgumentException('wallet_release_sync_range_invalid');
+    }
+    if (!jg_wallet_background_sync_claim('wallet_account', $platform, $accountKey, $payload)) {
+        return jg_wallet_background_sync_skipped('release_sync', $platform, $accountKey);
     }
 
     $result = jg_wallet_import_platform_transactions_from_api(
@@ -969,6 +1011,9 @@ function jg_wallet_sync_tiktok_withdrawals(PDO $pdo, array $payload): array
     $startDate = jg_wallet_date((string) ($payload['start_date'] ?? ''), jg_wallet_add_days($endDate, -($days - 1)));
     if ($startDate > $endDate) {
         throw new InvalidArgumentException('tiktok_withdrawal_sync_range_invalid');
+    }
+    if (!jg_wallet_background_sync_claim('tiktok_withdrawals', $platform, $accountKey, $payload)) {
+        return jg_wallet_background_sync_skipped('tiktok_withdrawal_sync', $platform, $accountKey);
     }
 
     $result = jg_wallet_import_tiktok_withdrawals_from_api(

@@ -11,7 +11,6 @@ if (!jg_admin_is_authenticated()) {
 
 $adminCssVersion = (string) @filemtime(dirname(__DIR__) . '/admin.css');
 $apiHealthJsVersion = (string) @filemtime(dirname(__DIR__) . '/api-health.js');
-$dashboardPrefetchYear = (new DateTimeImmutable('now', new DateTimeZone('Asia/Jakarta')))->format('Y');
 ?>
 <!DOCTYPE html>
 <html lang="id" data-admin-theme="dark">
@@ -23,7 +22,6 @@ $dashboardPrefetchYear = (new DateTimeImmutable('now', new DateTimeZone('Asia/Ja
 <?php render_admin_initial_theme_script(); ?>
 <?php render_admin_favicons('api'); ?>
     <?php ed4_head([], ['ed4/pages-growth.css']); ?>
-    <link rel="prefetch" href="../api/sales/?year=<?php echo urlencode($dashboardPrefetchYear); ?>" as="fetch">
 </head>
 <body class="admin-body is-dashboard ed-growth">
     <div class="admin-app admin-app-suite" data-api-health data-api-health-endpoint="../api/api-health/">
@@ -83,14 +81,6 @@ $dashboardPrefetchYear = (new DateTimeImmutable('now', new DateTimeZone('Asia/Ja
             </div>
         </div>
     </div>
-    <script>
-        window.addEventListener('load', () => {
-            window.fetch('../api/sales/?year=<?php echo urlencode($dashboardPrefetchYear); ?>', {
-                credentials: 'same-origin',
-                headers: { Accept: 'application/json' }
-            }).catch(() => {});
-        }, { once: true });
-    </script>
     <?php render_admin_notification_drawer(); ?>
     <?php render_admin_chrome_script(); ?>
     <script type="module" src="../api-health.js?v=<?php echo urlencode($apiHealthJsVersion ?: '1'); ?>"></script>

@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once dirname(__DIR__, 2) . '/schema-check-cache.php';
 require_once __DIR__ . '/../../order-reporting-primitives.php';
 
 require_once dirname(__DIR__, 2) . '/config.php';
@@ -1157,6 +1158,7 @@ function jg_orders_limit(mixed $value): ?int
 
 function jg_orders_ensure_mirror_schema(PDO $pdo): void
 {
+    if (jg_schema_checked_recently($pdo, 'orders_mirror', __FILE__)) return;
     analyticsTryExec(
         $pdo,
         'CREATE TABLE IF NOT EXISTS dashboard_order_mirror (
@@ -1221,10 +1223,12 @@ function jg_orders_ensure_mirror_schema(PDO $pdo): void
     analyticsEnsureTableColumn($pdo, 'dashboard_order_mirror', 'customer_identity', 'VARCHAR(255) NOT NULL DEFAULT "" AFTER `username`');
     analyticsEnsureTableColumn($pdo, 'dashboard_order_mirror', 'customer_identity_confidence', 'VARCHAR(40) NOT NULL DEFAULT "" AFTER `customer_identity`');
     analyticsEnsureTableColumn($pdo, 'dashboard_order_mirror', 'deleted_at', 'DATETIME(6) NULL DEFAULT NULL AFTER `mirrored_at`');
+    jg_schema_mark_checked($pdo, 'orders_mirror', __FILE__);
 }
 
 function jg_orders_ensure_location_cache_schema(PDO $pdo): void
 {
+    if (jg_schema_checked_recently($pdo, 'orders_location_cache', __FILE__)) return;
     analyticsTryExec(
         $pdo,
         'CREATE TABLE IF NOT EXISTS dashboard_order_location_cache (
@@ -1241,6 +1245,7 @@ function jg_orders_ensure_location_cache_schema(PDO $pdo): void
             UNIQUE KEY uniq_dashboard_order_location_cache (range_key, geocoder_version)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
     );
+    jg_schema_mark_checked($pdo, 'orders_location_cache', __FILE__);
 }
 
 function jg_orders_is_list_array(array $value): bool
@@ -3845,6 +3850,7 @@ function jg_orders_fetch_json_with_timeout(string $url, int $timeout): array
 
 function jg_orders_ensure_schema(PDO $pdo): void
 {
+    if (jg_schema_checked_recently($pdo, 'orders', __FILE__)) return;
     $pdo->exec(
         'CREATE TABLE IF NOT EXISTS sku_stock_lots (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -3883,6 +3889,7 @@ function jg_orders_ensure_schema(PDO $pdo): void
     jg_orders_ensure_column($pdo, 'sku_stock_lots', 'created_at', 'DATETIME NULL AFTER received_at');
     jg_orders_ensure_column($pdo, 'sku_stock_lots', 'updated_at', 'DATETIME NULL AFTER created_at');
     jg_orders_ensure_column($pdo, 'marketplace_order_inventory_allocations', 'created_at', 'DATETIME NULL AFTER consumed_at');
+    jg_schema_mark_checked($pdo, 'orders', __FILE__);
 }
 
 function jg_orders_ensure_column(PDO $pdo, string $tableName, string $columnName, string $definition): void

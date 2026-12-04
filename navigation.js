@@ -1,4 +1,14 @@
 // Navigation only: existing page controllers own data loading and all mutations.
+// One read of the ad credit alert per page every 10 s, shared by navigation.js, admin-chrome.js and
+// admin.js (each page used to read it twice, and again on both focus and visibilitychange).
+const sharedCreditAlertStatus = (read) => {
+  const shared = window.__jgCreditAlertRead;
+  if (shared && Date.now() - shared.at < 10000) return shared.promise;
+  const promise = read();
+  window.__jgCreditAlertRead = { at: Date.now(), promise };
+  promise.catch(() => { if (window.__jgCreditAlertRead?.promise === promise) window.__jgCreditAlertRead = null; });
+  return promise;
+};
 const rail = document.querySelector('[data-ed-current]');
 if (rail) {
   // Fixed navigation must share the app bars' stacking context, outside page shells.
@@ -429,8 +439,8 @@ if (rail) {
     if (budgetDetails) return;
     budgetDetails = 'loading';
     try {
-      const response = await fetch('/api/ads/?action=credit_alert_status', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
-      const payload = await response.json();
+      const payload = await sharedCreditAlertStatus(() => fetch('/api/ads/?action=credit_alert_status', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
+        .then((response) => (response.ok ? response.json() : Promise.reject(new Error(`HTTP ${response.status}`)))));
       const names = { 'jenang-gemi-shopee': 'Jenang Gemi', 'zero-shopee': 'ZERO', 'zfit-shopee': 'ZFIT' };
       const low = (Array.isArray(payload.accounts) ? payload.accounts : []).filter(account => account.credit_alert_active);
       if (!low.length) return;

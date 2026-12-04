@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/schema-check-cache.php';
 
 require_once __DIR__ . '/zero-store-pricing.php';
 
@@ -143,6 +144,7 @@ function jg_hard_set_zero_scope_expansion(mixed $activatedAt, mixed $currentSour
 
 function jg_website_ensure_schema(PDO $pdo): void
 {
+    if (jg_schema_checked_recently($pdo, 'website', __FILE__)) return;
     $statements = [
         'CREATE TABLE IF NOT EXISTS hard_set_state (
             id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
@@ -345,6 +347,7 @@ function jg_website_ensure_schema(PDO $pdo): void
         }
 
     }
+    jg_schema_mark_checked($pdo, 'website', __FILE__);
 }
 
 function jg_hard_set_state(PDO $pdo, bool $forUpdate = false, bool $ensureSchema = true): array

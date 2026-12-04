@@ -38,7 +38,6 @@ $apiDocs = [
     <meta name="robots" content="noindex,nofollow">
 <?php render_admin_initial_theme_script(); ?>
 <?php render_admin_favicons('back-dash'); ?>
-    <link rel="prefetch" href="../api/sales/?year=<?php echo urlencode($dashboardPrefetchYear); ?>" as="fetch">
     <?php ed4_head([], ['ed4/pages-growth.css']); ?>
 </head>
 <body class="admin-body is-dashboard ed-growth">
@@ -163,15 +162,6 @@ Paket yang dipilih: 30 Sachet</textarea></label>
     <?php render_admin_chrome_script(); ?>
     <script>
         (() => {
-            window.addEventListener('load', () => {
-                window.fetch('../api/sales/?year=<?php echo urlencode($dashboardPrefetchYear); ?>', {
-                    credentials: 'same-origin',
-                    headers: { Accept: 'application/json' }
-                }).catch(() => {});
-            }, { once: true });
-        })();
-
-        (() => {
             const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[char]));
             const zone = { timeZone: 'Asia/Jakarta' };
             const clock = (date) => new Intl.DateTimeFormat('en-GB', { ...zone, hour: '2-digit', minute: '2-digit', hour12: false }).format(date).replace(':', '.');
@@ -192,7 +182,7 @@ Paket yang dipilih: 30 Sachet</textarea></label>
                 return `Rp ${Math.round(n).toLocaleString('id-ID')}`;
             };
             if (status && metricsBody && syncStatusNode) {
-                window.fetch('../api/sales/?year=<?php echo urlencode($dashboardPrefetchYear); ?>&refresh=1&audit=1', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+                window.fetch('../api/sales/?year=<?php echo urlencode($dashboardPrefetchYear); ?>&refresh=1&audit=1&lean=1', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
                     .then((response) => response.json())
                     .then((data) => {
                         const calculations = data && typeof data === 'object' ? data.calculations || {} : {};

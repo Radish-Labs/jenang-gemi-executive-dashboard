@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/schema-check-cache.php';
 
 require_once __DIR__ . '/partner-db-bootstrap.php';
 require_once __DIR__ . '/partner-sales-bootstrap.php';
@@ -53,6 +54,7 @@ function jg_admin_partner_billing_ensure_schema(PDO $pdo): void
     if (isset($prepared[$key])) {
         return;
     }
+    if (jg_schema_checked_recently($pdo, 'partner_billing', __FILE__)) return;
     $statements = [
         'CREATE TABLE IF NOT EXISTS partner_orders (
             id VARCHAR(64) NOT NULL PRIMARY KEY,
@@ -252,6 +254,7 @@ function jg_admin_partner_billing_ensure_schema(PDO $pdo): void
         $pdo->exec('ALTER TABLE partner_weekly_bills ADD UNIQUE INDEX uniq_partner_bill_type_period (partner_code, period_type, period_start)');
     }
     $prepared[$key] = true;
+    jg_schema_mark_checked($pdo, 'partner_billing', __FILE__);
 }
 
 function jg_admin_partner_billing_today(): string

@@ -1,8 +1,10 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/schema-check-cache.php';
 
 function jg_executive_context_ensure_schema(PDO $pdo): void
 {
+    if (jg_schema_checked_recently($pdo, 'executive_context', __FILE__)) return;
     $pdo->exec(
         'CREATE TABLE IF NOT EXISTS executive_chart_context (
             period_key VARCHAR(10) NOT NULL PRIMARY KEY,
@@ -20,6 +22,7 @@ function jg_executive_context_ensure_schema(PDO $pdo): void
             applied_at DATETIME(6) NOT NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
     );
+    jg_schema_mark_checked($pdo, 'executive_context', __FILE__);
 }
 
 /**

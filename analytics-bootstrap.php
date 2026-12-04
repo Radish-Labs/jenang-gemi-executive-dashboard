@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/schema-check-cache.php';
 
 function analyticsLoadLocalConfig(): array
 {
@@ -142,6 +143,7 @@ function analyticsEnsureLiveDb(PDO $pdo): PDO
 
 function analyticsEnsureDatabaseSchema(PDO $pdo): void
 {
+    if (jg_schema_checked_recently($pdo, 'analytics', __FILE__)) return;
     analyticsTryExec(
         $pdo,
         'CREATE TABLE IF NOT EXISTS analytics_events (
@@ -272,6 +274,7 @@ function analyticsEnsureDatabaseSchema(PDO $pdo): void
         $stmt->execute();
     } catch (Throwable) {
     }
+    jg_schema_mark_checked($pdo, 'analytics', __FILE__);
 }
 
 function analyticsTryExec(PDO $pdo, string $sql): bool
@@ -346,6 +349,23 @@ function analyticsListTableColumnsReset(?string $tableName = null): void
     unset($GLOBALS['analytics_table_column_cache'][$tableName]);
 }
 
+/*
+ * What a change is about. The dashboard keeps one change counter per topic next to the overall one,
+ * so a visitor on the website or a wallet sync no longer reloads the Overview or the purchase order
+ * screens: each view refreshes only for the topics it shows.
+ */
+const ANALYTICS_LIVE_TOPICS = ['orders', 'wallet', 'analytics', 'settings', 'other'];
+
+function analyticsLiveTopicForReason(string $reason): string
+{
+    $reason = strtolower($reason);
+    if (str_starts_with($reason, 'wallet') || str_contains($reason, 'withdrawal')) return 'wallet';
+    if (str_contains($reason, 'setting') || str_starts_with($reason, 'hard_set')) return 'settings';
+    if (str_starts_with($reason, 'analytics') || str_starts_with($reason, 'affiliate')) return 'analytics';
+    if (str_contains($reason, 'order') || str_contains($reason, 'marketplace') || str_contains($reason, 'sales') || str_starts_with($reason, 'website_')) return 'orders';
+    return 'other';
+}
+
 function analyticsTouchLiveState(string $reason = 'update'): array
 {
     $pdo = analyticsDb();
@@ -366,20 +386,38 @@ function analyticsTouchLiveState(string $reason = 'update'): array
             'updated_at' => gmdate(DATE_ATOM),
         ];
     }
+    try {
+        $topic = $pdo->prepare(
+            'INSERT INTO live_state (state_key, sequence, reason, updated_at)
+             VALUES (:state_key, 1, :reason, UTC_TIMESTAMP(6))
+             ON DUPLICATE KEY UPDATE sequence = sequence + 1, reason = VALUES(reason), updated_at = VALUES(updated_at)'
+        );
+        $topic->execute(['state_key' => 'topic:' . analyticsLiveTopicForReason($normalizedReason), 'reason' => $normalizedReason]);
+    } catch (Throwable) {
+        // Older readers only need the overall counter.
+    }
     return analyticsReadLiveState();
 }
 
 function analyticsReadLiveState(): array
 {
     $pdo = analyticsDb();
+    $state = false;
+    $topics = [];
     try {
         $stmt = $pdo->query(
-            'SELECT sequence, reason, updated_at
+            'SELECT state_key, sequence, reason, updated_at
              FROM live_state
-             WHERE state_key = "analytics"
-             LIMIT 1'
+             WHERE state_key = "analytics" OR state_key LIKE "topic:%"'
         );
-        $state = $stmt->fetch();
+        foreach ($stmt->fetchAll() as $row) {
+            $key = (string) ($row['state_key'] ?? '');
+            if ($key === 'analytics') {
+                $state = $row;
+            } elseif (str_starts_with($key, 'topic:')) {
+                $topics[substr($key, 6)] = max(0, (int) ($row['sequence'] ?? 0));
+            }
+        }
     } catch (Throwable) {
         $state = false;
     }
@@ -390,10 +428,13 @@ function analyticsReadLiveState(): array
             'updated_at' => gmdate(DATE_ATOM),
         ];
     }
+    foreach (ANALYTICS_LIVE_TOPICS as $topic) $topics[$topic] ??= 0;
+    ksort($topics);
     return [
         'sequence' => max(0, (int) ($state['sequence'] ?? 0)),
         'reason' => substr((string) ($state['reason'] ?? 'update'), 0, 80),
         'updated_at' => (new DateTimeImmutable((string) $state['updated_at'], new DateTimeZone('UTC')))->format(DATE_ATOM),
+        'topics' => $topics,
     ];
 }
 

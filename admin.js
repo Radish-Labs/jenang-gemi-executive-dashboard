@@ -608,8 +608,25 @@ const VIEW_CACHE_TTL_MS = {
   website: 2 * 60 * 1000,
   settings: 5 * 60 * 1000
 };
+// One read of the ad credit alert per page every 10 s, shared by navigation.js, admin-chrome.js and
+// admin.js (each page used to read it twice, and again on both focus and visibilitychange).
+const sharedCreditAlertStatus = (read) => {
+  const shared = window.__jgCreditAlertRead;
+  if (shared && Date.now() - shared.at < 10000) return shared.promise;
+  const promise = read();
+  window.__jgCreditAlertRead = { at: Date.now(), promise };
+  promise.catch(() => { if (window.__jgCreditAlertRead?.promise === promise) window.__jgCreditAlertRead = null; });
+  return promise;
+};
+
 const AUTO_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
 const OVERVIEW_SNAPSHOT_REFRESH_INTERVAL_MS = 60 * 1000;
+const WALLET_RELEASE_SYNC_STORAGE_KEY = 'jg-wallet-release-sync-at';
+// Returning to a view within a minute of its last read shows that read without asking again; the live
+// change check still refreshes it when something it shows changes.
+const VIEW_REVISIT_FRESH_MS = 60 * 1000;
+const BACKGROUND_PRELOAD_FRESH_MS = 5 * 60 * 1000;
+const OVERVIEW_REVALIDATE_FOLLOW_UP_MS = 8000;
 const AD_VIEW_AUTO_SYNC_INTERVAL_MS = 5 * 60 * 1000;
 const AD_VIEW_ATTRIBUTION_REFRESH_DAYS = 8;
 const AD_VIEW_PREFERENCES_STORAGE_KEY = 'jg-dashboard-ad-view-preferences-v1';
@@ -3046,7 +3063,15 @@ document.addEventListener('DOMContentLoaded', () => {
 	      balanceEditorKey: '',
 	      backtrackRunning: false,
 	      cancelBacktrackRequested: false,
-	      releaseSyncedAt: 0,
+	      releaseSyncedAt: (() => {
+	        try {
+	          const stored = Number(window.localStorage.getItem(WALLET_RELEASE_SYNC_STORAGE_KEY) || 0);
+	          return stored > 0 && stored <= Date.now() ? stored : 0;
+	        } catch (_error) {
+	          return 0;
+	        }
+	      })(),
+	      ownSyncSettledAt: 0,
 	      releaseSyncPromise: null,
 	      backgroundRefreshAt: 0,
 	      backgroundRefreshPromise: null,
@@ -4125,13 +4150,15 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     renderOverviewLocationHeatmap();
   };
 
-  // Bound database-backed work, including background wallet and page preloads.
+  // Bound database-backed work, including background wallet and page preloads. Two requests run at
+  // a time; the data of the view on screen goes first, and side panels, background preloads and
+  // wallet syncs (priority: 'low') wait behind it instead of holding it up.
   const runDashboardRequest = (() => {
-    const pending = [];
+    const pending = { high: [], low: [] };
     let active = 0;
     const drain = () => {
-      while (active < 2 && pending.length) {
-        const { task, resolve, reject } = pending.shift();
+      while (active < 2 && (pending.high.length || pending.low.length)) {
+        const { task, resolve, reject } = pending.high.length ? pending.high.shift() : pending.low.shift();
         active += 1;
         Promise.resolve().then(task).then(resolve, reject).finally(() => {
           active -= 1;
@@ -4139,14 +4166,41 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
         });
       }
     };
-    return (task) => new Promise((resolve, reject) => {
-      pending.push({ task, resolve, reject });
+    return (task, priority = 'high') => new Promise((resolve, reject) => {
+      pending[priority === 'low' ? 'low' : 'high'].push({ task, resolve, reject });
       drain();
     });
   })();
 
-  const requestJsonAttempt = (url, options = {}) => runDashboardRequest(async () => {
-    const { timeoutMs = 20000, ...fetchOptions } = options;
+  // The same GET asked for while it is still on its way shares that request (a cache-busting _ts
+  // does not make it a different read). Each extra caller gets its own copy of the answer.
+  const inflightJsonReads = new Map();
+  const inflightReadKey = (url, options) => {
+    if (String(options.method || 'GET').toUpperCase() !== 'GET' || options.body || options.signal) return '';
+    try {
+      const parsed = new URL(url, window.location.href);
+      parsed.searchParams.delete('_ts');
+      return parsed.toString();
+    } catch (_error) {
+      return '';
+    }
+  };
+
+  const requestJsonAttempt = (url, options = {}) => {
+    const key = inflightReadKey(url, options);
+    if (key && inflightJsonReads.has(key)) {
+      return inflightJsonReads.get(key).then((payload) => (typeof structuredClone === 'function' ? structuredClone(payload) : JSON.parse(JSON.stringify(payload))));
+    }
+    const request = requestJsonNetwork(url, options);
+    if (!key) return request;
+    inflightJsonReads.set(key, request);
+    const forget = () => { if (inflightJsonReads.get(key) === request) inflightJsonReads.delete(key); };
+    request.then(forget, forget);
+    return request;
+  };
+
+  const requestJsonNetwork = (url, options = {}) => runDashboardRequest(async () => {
+    const { timeoutMs = 20000, priority: _priority, ...fetchOptions } = options;
     const controller = timeoutMs > 0 && !fetchOptions.signal && window.AbortController ? new AbortController() : null;
     const timeoutId = controller ? window.setTimeout(() => controller.abort(), timeoutMs) : null;
     try {
@@ -4168,6 +4222,9 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
         requestError.payload = payload;
         throw requestError;
       }
+      // How the server answered from its cache (e.g. STALE-REVALIDATE: a cached answer, refreshed right after).
+      const cacheState = response.headers?.get?.('X-JG-Cache');
+      if (cacheState && payload && typeof payload === 'object') Object.defineProperty(payload, 'jgCacheState', { value: cacheState, enumerable: false });
       return payload;
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') {
@@ -4177,7 +4234,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     } finally {
       if (timeoutId) window.clearTimeout(timeoutId);
     }
-  });
+  }, options.priority);
 
   const requestJson = async (url, options = {}) => {
     try {
@@ -4399,7 +4456,8 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     if (!notificationToggle) return;
     const data = await requestJson(websiteOrderActionUrl('notifications'), {
       cache: 'no-store',
-      timeoutMs: 10000
+      timeoutMs: 10000,
+      priority: 'low'
     });
     state.notifications.orders = (Array.isArray(data.orders) ? data.orders : [])
       .filter((order) => !isLocallyRemovedNotification(order));
@@ -5906,14 +5964,19 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     return `${endpoint}?${params.toString()}`;
   };
 
+  // The dashboard never reads products.by_month (2.4 MB of the 2.9 MB summary), so it asks for the lean summary.
   const buildSalesUrl = (year, options = {}) => {
     const params = new URLSearchParams({
-      year: String(year)
+      year: String(year),
+      lean: '1'
     });
     if (options.manualRefresh) {
       params.set('action', 'refresh');
     } else if (options.refresh) {
       params.set('refresh', '1');
+    } else if (options.swr) {
+      // An older cached summary may answer at once; the server refreshes it right after answering.
+      params.set('swr', '1');
     }
     if (options.cacheBust || options.refresh || options.manualRefresh) params.set('_ts', String(Date.now()));
     return `${salesEndpoint}?${params.toString()}`;
@@ -5958,7 +6021,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     if (options.repair) params.set('repair', '1');
     return `${ordersEndpoint}?${params.toString()}`;
   };
-  const requestDailySummary = (monthKey, options = {}) => requestJson(buildDailySummaryUrl(monthKey, options));
+  const requestDailySummary = (monthKey, options = {}) => requestJson(buildDailySummaryUrl(monthKey, options), { priority: state.activeView === 'daily' ? 'high' : 'low' });
 	  const buildOrderLocationSummaryUrl = (startDate, endDate, options = {}) => {
     const params = new URLSearchParams({
       action: 'location_summary',
@@ -5969,7 +6032,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     if (options.cacheBust || options.refresh || options.force || options.repair) params.set('_ts', String(Date.now()));
     return `${ordersEndpoint}?${params.toString()}`;
   };
-  const requestOrderLocationSummary = (startDate, endDate, options = {}) => requestJson(buildOrderLocationSummaryUrl(startDate, endDate, options));
+  const requestOrderLocationSummary = (startDate, endDate, options = {}) => requestJson(buildOrderLocationSummaryUrl(startDate, endDate, options), { priority: 'low' });
   const dashboardDateKey = (date = new Date(), timezone = state.timezone) => cachedDateFormat('en-CA', { timeZone: timezone }).format(date);
   const todayDate = () => dashboardDateKey(new Date());
   const offsetDate = (dateValue, offsetDays) => {
@@ -6000,9 +6063,12 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	    try {
 	      const cacheKey = overviewCacheKey(year);
 	      window.localStorage.setItem(cacheKey, JSON.stringify(data));
+      // The year on screen and the year before it (the dotted comparison line) are both kept: writing
+      // one used to delete the other, so last year's summary was downloaded again on every visit.
+      const keep = new Set([cacheKey, overviewCacheKey(Number(state.overview.year)), overviewCacheKey(Number(state.overview.year) - 1)]);
       for (let index = window.localStorage.length - 1; index >= 0; index -= 1) {
         const key = window.localStorage.key(index);
-        if (key && key.startsWith(`${OVERVIEW_CACHE_PREFIX}:`) && key !== cacheKey) {
+        if (key && key.startsWith(`${OVERVIEW_CACHE_PREFIX}:`) && !keep.has(key)) {
           window.localStorage.removeItem(key);
         }
       }
@@ -7149,12 +7215,17 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     }
   };
 
+  // Runs after every Overview draw. The province summary is read once and then only when it is a minute
+  // old or a live order change forces it (it used to be read 5-7 times per Overview load).
   const ensureOverviewLocationHeatmap = (options = {}) => {
     if (!overviewRefs.locationMap) return;
     const range = overviewLocationDateRange();
     applyOverviewLocationCache(range);
     renderOverviewLocationHeatmap();
     loadProvinceMapData().catch(() => {});
+    const current = state.overview.locationSignature === range.signature
+      && (state.overview.locationLoading || isFresh(state.overview.locationLoadedAt, VIEW_REVISIT_FRESH_MS));
+    if (!options.force && current) return;
     loadOverviewLocationRows({ incremental: true, ...options }).catch(() => {});
   };
 
@@ -8404,7 +8475,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     document.querySelectorAll('[data-ed-overview-year]').forEach((node) => { node.textContent = String(state.overview.year); });
     if (!prior && (years || []).map(Number).includes(priorYear) && !overviewPriorYear.loading && overviewPriorYear.year !== priorYear) {
       overviewPriorYear.loading = true;
-      const fetchPrior = () => requestJson(buildSalesUrl(priorYear, {}))
+      const fetchPrior = () => requestJson(buildSalesUrl(priorYear, {}), { priority: 'low' })
         .then((payload) => { overviewPriorYear.year = priorYear; overviewPriorYear.data = payload; try { writeOverviewCache(priorYear, payload); } catch (_error) {} if (state.overview.data && state.activeView === 'overview') renderOverview(state.overview.data); })
         .catch(() => { overviewPriorYear.year = priorYear; })
         .finally(() => { overviewPriorYear.loading = false; });
@@ -8714,8 +8785,22 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
   const overviewTipRow = (label, value) => `<div class="admin-chart-tooltip-row"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`;
   const overviewTipValue = (metric, value) => (OVERVIEW_METRIC_UNITS[metric] === 'idr' ? formatCurrency(value, { compact: true }) : formatRegionalInteger(value));
 
+  // What the Overview draws from a sales answer, without the timestamps that change on every read.
+  // An answer with the same numbers as the one on screen is not drawn again (the minute poll and
+  // returning to the Overview used to rewrite every chart, legend and table).
+  const overviewSignatureCache = new WeakMap();
+  const overviewDataSignature = (data) => {
+    if (!data || typeof data !== 'object') return '';
+    if (overviewSignatureCache.has(data)) return overviewSignatureCache.get(data);
+    const { generated_at: _generatedAt, meta: _meta, sync_status: _syncStatus, manual_refresh: _manualRefresh, ...shown } = data;
+    const signature = JSON.stringify(shown);
+    overviewSignatureCache.set(data, signature);
+    return signature;
+  };
+
   const renderOverview = (data) => {
     state.overview.data = data;
+    state.overview.renderedSignature = overviewDataSignature(data);
     const totals = data.totals || {};
     const months = Array.isArray(data.months) ? data.months : [];
     const platforms = Array.isArray(data.platforms) ? data.platforms : [];
@@ -10112,6 +10197,12 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 
   const renderSkuOrderTree = () => {
     if (!ordersRefs.companyTree) return;
+    // The tree (about 200 KB of HTML) lives in the product filter popover; it is drawn when the popover
+    // opens (opening always redraws it), not on every page load and filter change.
+    if (ordersRefs.productPop?.hidden) {
+      state.orders.skuTreeSignature = '';
+      return;
+    }
     const catalogSource = Array.isArray(state.orders.catalog) ? state.orders.catalog : [];
     const search = normalizeOrderFilterValue(state.orders.catalogSearch);
     const catalog = search
@@ -11686,9 +11777,9 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	    renderPoDetail();
 	    renderPoHistory();
 	    try {
-	      const data = await postPoAction({ action: 'mark_historical_paid', order_id: orderId });
-	      state.inventoryRecap.historicalPaidOrderId = 0;
-	      applyInventoryRecapData(data);
+	      await postPoOrderAction({ action: 'mark_historical_paid', order_id: orderId }, () => {
+	        state.inventoryRecap.historicalPaidOrderId = 0;
+	      });
 	    } catch (error) {
 	      state.inventoryRecap.historicalPaidOrderId = 0;
 	      renderPoDetail();
@@ -11705,9 +11796,9 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	    state.inventoryRecap.noCogsOrderId = orderId;
 	    renderPoDetail();
 	    try {
-	      const data = await postPoAction({ action: 'mark_no_cogs', order_id: orderId });
-	      state.inventoryRecap.noCogsOrderId = 0;
-	      applyInventoryRecapData(data);
+	      await postPoOrderAction({ action: 'mark_no_cogs', order_id: orderId }, () => {
+	        state.inventoryRecap.noCogsOrderId = 0;
+	      });
 	    } catch (error) {
 	      state.inventoryRecap.noCogsOrderId = 0;
 	      renderPoDetail();
@@ -12007,6 +12098,30 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store', timeoutMs: 30000
 	  });
 
+	  // Tag, historical "mark paid" and No COGS change one order: the server answers with that order only
+	  // and it replaces the old copy here. An answer with the whole recap (an older server) is applied as before.
+	  const postPoOrderAction = async (body, settle = () => {}) => {
+	    const data = await postPoAction({ ...body, response: 'order' });
+	    settle();
+	    const order = data?.partial ? data.updated_order : null;
+	    if (!order || !state.inventoryRecap.data) {
+	      applyInventoryRecapData(data);
+	      return data;
+	    }
+	    const orderId = Number(order.id || 0);
+	    const orders = purchaseOrders();
+	    const next = {
+	      ...state.inventoryRecap.data,
+	      purchase_orders: orders.some((candidate) => Number(candidate.id || 0) === orderId)
+	        ? orders.map((candidate) => (Number(candidate.id || 0) === orderId ? order : candidate))
+	        : [order, ...orders]
+	    };
+	    writeViewClientCache('inventory-recap', inventoryRecapClientCacheKey(), next);
+	    state.inventoryRecap.data = next;
+	    renderInventoryRecap(next);
+	    return data;
+	  };
+
 	  const openPoDetail = async (orderId) => {
 	    state.inventoryRecap.selectedOrderId = Number(orderId || 0);
 	    const url = new URL(window.location.href);
@@ -12018,8 +12133,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 
 	  const savePoTag = async (orderId, tag) => {
 	    try {
-	      const data = await postPoAction({ action: 'update_order_tag', order_id: orderId, tag });
-	      applyInventoryRecapData(data);
+	      await postPoOrderAction({ action: 'update_order_tag', order_id: orderId, tag });
 	    } catch (error) {
 	      if (inventoryRecapRefs.poSummary) inventoryRecapRefs.poSummary.textContent = error?.message || 'Could not save tag.';
 	    }
@@ -12883,6 +12997,17 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
 	    if (inventoryRecapRefs.initial) inventoryRecapRefs.initial.textContent = loaded ? formatRegionalInteger(summary.initial_purchase_count ?? initialRows.length) : '—';
 	  };
 
+	  // The recap without the time it was built: two answers with the same signature draw the same screen.
+	  const inventorySignatureCache = new WeakMap();
+	  const inventoryDataSignature = (data) => {
+	    if (!data || typeof data !== 'object') return '';
+	    if (inventorySignatureCache.has(data)) return inventorySignatureCache.get(data);
+	    const { generated_at: _generatedAt, ...meta } = data.meta || {};
+	    const signature = JSON.stringify({ ...data, meta });
+	    inventorySignatureCache.set(data, signature);
+	    return signature;
+	  };
+
 	  const renderInventoryRecap = (data = state.inventoryRecap.data) => {
 	    if (data) state.inventoryRecap.data = data;
 	    syncInventoryRecapAlert();
@@ -12913,11 +13038,20 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
 	      inventoryRecapRefs.globalDaysMessage.classList.toggle('is-error', state.inventoryRecap.globalSettingsMessage.startsWith('Could'));
 	    }
 	    inventoryRecapRefs.globalDaysForm?.classList.toggle('is-busy', Boolean(state.inventoryRecap.globalSettingsSaving));
-	    renderInventoryRecapList(rows);
-	    renderInventoryPurchaseOrders();
-	    renderPurchasePlan();
-	    renderPoHistory();
-	    renderPoDetail();
+	    // Only the screen on view is drawn; the others are drawn when they are opened (opening a screen
+	    // always draws it). Drawing all five on every answer rewrote 330-435 KB of HTML each time.
+	    const view = state.activeView;
+	    if (view === 'inventory-recap') {
+	      renderInventoryRecapList(rows);
+	      renderInventoryPurchaseOrders();
+	    } else if (view === 'purchase-order') {
+	      renderPurchasePlan();
+	    } else if (view === 'po-history') {
+	      renderPoHistory();
+	    } else if (view === 'po-detail') {
+	      renderPoDetail();
+	    }
+	    state.inventoryRecap.renderedSignatures = { ...(state.inventoryRecap.renderedSignatures || {}), [view]: inventoryDataSignature(state.inventoryRecap.data) };
 	  };
 
 	  const inventorySettingItem = (sku) => (state.inventoryRecap.data?.items || [])
@@ -14435,7 +14569,8 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
       const separator = marketplaceAuthEndpoint.includes('?') ? '&' : '?';
       const data = await requestJson(`${marketplaceAuthEndpoint}${separator}_ts=${Date.now()}`, {
         cache: 'no-store',
-        timeoutMs: 22000
+        timeoutMs: 22000,
+        priority: state.activeView === 'settings' ? 'high' : 'low'
       });
       state.marketplaceAuthorization.accounts = Array.isArray(data.accounts) ? data.accounts : [];
       state.marketplaceAuthorization.loadedAt = Date.now();
@@ -14587,6 +14722,11 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
     }
 	    state.overview.loadedAt = options.loadedAt || Date.now();
 	    if (state.activeView === 'overview') {
+	      if (state.overview.data && state.overview.renderedSignature && overviewDataSignature(data) === state.overview.renderedSignature) {
+	        state.overview.data = data;
+	        renderOverviewFreshness();
+	        return true;
+	      }
 	      renderOverview(data);
 	      return true;
 	    }
@@ -14641,9 +14781,17 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
 
 	  const applyInventoryRecapData = (data, options = {}) => {
 	    if (!data || typeof data !== 'object') return;
+	    const wasLoading = state.inventoryRecap.loading;
 	    state.inventoryRecap.loadedAt = options.loadedAt || Date.now();
 	    state.inventoryRecap.loading = false;
 	    if (isInventoryView(state.activeView)) {
+	      // A background refresh that brings the same recap leaves the screen as it is.
+	      if (!wasLoading && state.inventoryRecap.data
+	        && inventoryDataSignature(data) === state.inventoryRecap.renderedSignatures?.[state.activeView]) {
+	        state.inventoryRecap.data = data;
+	        syncInventoryRecapAlert();
+	        return;
+	      }
 	      renderInventoryRecap(data);
 	      return;
 	    }
@@ -14678,7 +14826,7 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
       }
       if (state.overview.customerLifecyclePromise) return state.overview.customerLifecyclePromise;
       state.overview.customerLifecycleLoading = true;
-      const request = requestJson(customerProfilesEndpoint, { cache: 'no-store', timeoutMs: 30000 })
+      const request = requestJson(customerProfilesEndpoint, { cache: 'no-store', timeoutMs: 30000, priority: 'low' })
         .then((data) => {
           if (!data?.ok) throw new Error(data?.message || 'Customer lifecycle is unavailable.');
           state.overview.customerLifecycleData = data;
@@ -14740,8 +14888,9 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
       [data, customData] = await Promise.all([
         requestJson(buildSalesUrl(state.overview.year, {
           refresh: Boolean(options.forceRefresh),
+          swr: !options.forceRefresh,
           cacheBust: Boolean(options.forceRefresh || options.force)
-        })),
+        }), { priority: state.activeView === 'overview' ? 'high' : 'low' }),
         state.overview.customRange.active && state.overview.customRange.startDate && state.overview.customRange.endDate
           ? requestOrderFacts(state.overview.customRange.startDate, state.overview.customRange.endDate)
           : Promise.resolve(null)
@@ -14758,7 +14907,15 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
       throw new Error('The complete sales summary is unavailable. Keeping the last complete update.');
     }
 	    if (applyOverviewData(data, { verified: true })) writeOverviewCache(state.overview.year, data);
+	    // A cached answer the server is refreshing in the background: read it again once that is done.
+	    if (data?.jgCacheState === 'STALE-REVALIDATE' && !overviewRevalidateTimer) {
+	      overviewRevalidateTimer = window.setTimeout(() => {
+	        overviewRevalidateTimer = 0;
+	        loadOverviewSafely({ force: true, preferStale: false, background: true, skipHourly: true }).catch(() => false);
+	      }, OVERVIEW_REVALIDATE_FOLLOW_UP_MS);
+	    }
 	  };
+	  let overviewRevalidateTimer = 0;
 
   const readAutoMarketplaceRefreshAt = () => {
     try {
@@ -15014,7 +15171,7 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
 	      }
 	    }
 	    const requestToken = beginRequest('website', true);
-	    const data = await requestJson(buildSettingsUrl('website_settings', { cacheBust: Boolean(options.force) }));
+	    const data = await requestJson(buildSettingsUrl('website_settings', { cacheBust: Boolean(options.force) }), { priority: state.activeView === 'settings' ? 'high' : 'low' });
 	    if (!isLatestRequest('website', requestToken, true)) return;
 	    state.website.deviceExclusions = Array.isArray(data.excluded_devices) ? data.excluded_devices : [];
 	    state.website.currentDeviceId = ensureAnalyticsDeviceId();
@@ -15112,6 +15269,22 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
       syncOrderLoadedAll();
       return;
     }
+    // More history behind the same recent windows (the year list arriving after the first window, say)
+    // keeps the orders already read; it used to empty them and read the first window again.
+    const nextRangeKeys = new Set(ranges.map(orderRangeKey));
+    const usedRangeKeys = [
+      ...state.orders.loadedRangeKeys,
+      ...Object.keys(state.orders.rangeOffsets || {}),
+      ...(state.orders.loadingRangeKey ? [state.orders.loadingRangeKey] : [])
+    ];
+    if (usedRangeKeys.length && usedRangeKeys.every((key) => nextRangeKeys.has(key))) {
+      state.orders.monthRanges = ranges;
+      state.orders.monthsSignature = signature;
+      state.orders.loadedAll = false;
+      syncOrderLoadedAll();
+      renderOrdersIfActive();
+      return;
+    }
     state.orders.monthRanges = ranges;
     state.orders.monthsSignature = signature;
     state.orders.loadedRangeKeys = new Set();
@@ -15193,6 +15366,7 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
       try {
         const requestToken = beginRequest('orders');
         const rangeKey = orderRangeKey(nextRange);
+        state.orders.loadingRangeKey = rangeKey;
         const requestOffset = Number(state.orders.rangeOffsets[rangeKey] || 0);
         const data = await requestOrderFacts(nextRange.start, nextRange.end, {
           limit: ORDER_LOAD_PAGE_SIZE,
@@ -15232,6 +15406,7 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
         }
         if (state.orders.loadPromise === loadPromise) {
           state.orders.loadPromise = null;
+          state.orders.loadingRangeKey = '';
         }
       }
     })();
@@ -15379,7 +15554,7 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
 		    if (showLoading) state.wallet.loading = true;
 		    if (state.activeView === 'wallet') renderWallet(state.wallet.data);
 		    try {
-		      const data = await requestJson(walletActionUrl('summary'), { timeoutMs: 30000 });
+		      const data = await requestJson(walletActionUrl('summary'), { timeoutMs: 30000, priority: state.activeView === 'wallet' ? 'high' : 'low' });
 		      if (!isLatestRequest('wallet', requestToken)) return;
 		      applyWalletData(data, { usingCache: false });
 		    } catch (error) {
@@ -15431,7 +15606,7 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
 		    if (showLoading) state.inventoryRecap.loading = true;
 		    if (isInventoryView(state.activeView)) renderInventoryRecap(state.inventoryRecap.data);
 		    try {
-		      const data = await requestJson(inventoryRecapUrl({ force: Boolean(options.force || options.cacheBust) }), { timeoutMs: 30000 });
+		      const data = await requestJson(inventoryRecapUrl({ force: Boolean(options.force || options.cacheBust) }), { timeoutMs: 30000, priority: isInventoryView(state.activeView) ? 'high' : 'low' });
 		      if (!isLatestRequest('inventoryRecap', requestToken)) return;
 		      writeViewClientCache('inventory-recap', inventoryRecapClientCacheKey(), data);
 		      applyInventoryRecapData(data);
@@ -15714,8 +15889,12 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	        method: 'POST',
 	        headers: { 'Content-Type': 'application/json' },
 	        body: JSON.stringify(body),
-	        timeoutMs: options.timeoutMs || 30000
+	        timeoutMs: options.timeoutMs || 30000,
+	        priority: interactive ? 'high' : 'low'
 		      });
+		      // An automatic sync the server skipped (this account was fetched less than 5 minutes ago)
+		      // carries no summary: keep the wallets on screen as they are.
+		      if (data?.skipped) return 'skipped';
 		      applyWalletData(data, { usingCache: false });
 		      const responseKey = options.responseKey || 'release_sync';
           if (options.requireSourceVerified) return data?.[responseKey]?.source_verified === true;
@@ -15746,8 +15925,11 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	    }
 
 	    try {
-	      // Fetch the cheap stored summary first so a hard refresh repaints at once.
-	      await loadWalletSafely({ force: true, preferStale: false, background: true });
+	      // Fetch the cheap stored summary first so a hard refresh repaints at once. An automatic sync
+	      // uses the summary already on screen when it is less than a minute old.
+	      if (interactive || !state.wallet.data || !isFresh(state.wallet.loadedAt, 60000)) {
+	        await loadWalletSafely({ force: true, preferStale: false, background: true });
+	      }
 	      if (interactive) {
 	        state.wallet.actionId = '';
 	        renderWallet(state.wallet.data);
@@ -15766,7 +15948,8 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	          account_key: wallet.account_key,
 	          // Routine checks only need recent wallet activity; an explicit Hard
 	          // Refresh keeps the wider repair window.
-	          days: interactive || !options.skipRemote ? 45 : 7
+	          days: interactive || !options.skipRemote ? 45 : 7,
+	          background: !interactive
 	        },
 	        'sync_releases:background',
 	        { timeoutMs: 45000, silent: true, background: true }
@@ -15776,7 +15959,8 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	        {
 	          platform: wallet.platform,
 	          account_key: wallet.account_key,
-	          days: interactive || !options.skipRemote ? 120 : 30
+	          days: interactive || !options.skipRemote ? 120 : 30,
+	          background: !interactive
 	        },
 	        'sync_tiktok_withdrawals:background',
 	        {
@@ -15802,13 +15986,24 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 
 	      const results = await Promise.allSettled(tasks);
 	      const refreshed = results.some((result) => result.status === 'fulfilled' && result.value === true);
-	      await loadWalletSafely({ force: true, preferStale: false, background: true });
-	      if (refreshed) state.wallet.releaseSyncedAt = Date.now();
+	      const fetchedAny = results.some((result) => result.status !== 'fulfilled' || result.value !== 'skipped');
+	      // Each sync answers with the summary after its import; one more read picks up the imports that
+	      // finished alongside it. Nothing to read again when the server skipped every account.
+	      if (interactive || fetchedAny) await loadWalletSafely({ force: true, preferStale: false, background: true });
+	      state.wallet.ownSyncSettledAt = Date.now();
+	      if (refreshed) rememberWalletReleaseSync(Date.now());
 	      return refreshed;
 	    } finally {
 	      if (interactive) state.wallet.actionId = '';
 	      renderWallet(state.wallet.data);
 	    }
+	  };
+
+	  // The last automatic sync is remembered across page loads, so moving between pages does not start
+	  // a new round of marketplace calls each time (the server also skips an account synced < 5 min ago).
+	  const rememberWalletReleaseSync = (timestamp) => {
+	    state.wallet.releaseSyncedAt = timestamp;
+	    try { window.localStorage.setItem(WALLET_RELEASE_SYNC_STORAGE_KEY, String(timestamp)); } catch (_error) { /* optional */ }
 	  };
 
 	  const shouldAutoSyncWalletReleases = (options = {}) => {
@@ -15823,7 +16018,7 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	    // Throttle from start time as well as completion time so a failed remote
 	    // account cannot create a request storm. Focus/online/live events can force
 	    // the next bounded retry.
-	    state.wallet.releaseSyncedAt = Date.now();
+	    rememberWalletReleaseSync(Date.now());
 	    state.wallet.releaseSyncPromise = syncWalletReleases({
 	      background: true,
 	      interactive: Boolean(options.interactive),
@@ -16019,7 +16214,7 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 
   const loadOrderCatalog = async () => {
     try {
-      const data = await requestJson(skuCatalogEndpoint);
+      const data = await requestJson(skuCatalogEndpoint, { priority: state.activeView === 'orders' ? 'high' : 'low' });
       state.orders.catalog = Array.isArray(data.catalog) ? data.catalog : [];
       state.orders.skuCatalogByCode = {};
       (Array.isArray(data.skus) ? data.skus : []).forEach((sku) => {
@@ -16904,7 +17099,9 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
     const now = Date.now();
     if (!options.force && state.adView.creditAlertLoadedAt && now - state.adView.creditAlertLoadedAt < AD_VIEW_AUTO_SYNC_INTERVAL_MS) return false;
     if (state.adView.creditAlertPromise) return state.adView.creditAlertPromise;
-    state.adView.creditAlertPromise = requestJson(`${adsEndpoint}?action=credit_alert_status`, { cache: 'no-store' })
+    // Thresholds just saved need a new read; otherwise a read from the last 10 s (the sidebar's) is reused.
+    if (options.fresh) window.__jgCreditAlertRead = null;
+    state.adView.creditAlertPromise = sharedCreditAlertStatus(() => requestJson(`${adsEndpoint}?action=credit_alert_status`, { cache: 'no-store', priority: 'low' }))
       .then((data) => {
         state.adView.creditAlertLoadedAt = Date.now();
         applyAdCreditAlertState(data);
@@ -17213,7 +17410,8 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
   const loadOverviewSafely = async (options = {}) => {
     try {
       // Customer Profiles is requested alongside the sales summary, not after it.
-      if (!options.skipHourly) loadCustomerLifecycle(options).catch(() => null);
+      // Customer counts change slowly; the card keeps its own 5-minute cache unless a fresh read is asked for.
+      if (!options.skipHourly) loadCustomerLifecycle({ force: Boolean(options.forceRefresh) }).catch(() => null);
       await loadOverview(options);
       return true;
     } catch (error) {
@@ -17386,12 +17584,14 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	    state.wallet.backgroundRefreshAt = now;
 	    state.wallet.backgroundLoading = true;
 	    if (state.activeView === 'wallet') renderWallet(state.wallet.data);
-	    state.wallet.backgroundRefreshPromise = loadWalletSafely({
+	    // A summary read in the last minute (the page's own load, a sync) is not read again.
+	    const summaryFresh = Boolean(state.wallet.data) && !state.wallet.usingCache && isFresh(state.wallet.loadedAt, 60000);
+	    state.wallet.backgroundRefreshPromise = (summaryFresh ? Promise.resolve(true) : loadWalletSafely({
 	      force: true,
 	      preferStale: false,
 	      background: true,
 	      skipReleaseSync: Boolean(options.skipReleaseSync)
-	    }).then((loaded) => {
+	    })).then((loaded) => {
 	      if (loaded && !options.skipReleaseSync) {
 	        startWalletReleaseSync({ skipRemote: true });
 	      }
@@ -17689,7 +17889,7 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
       return {
         rendered,
         refreshPromise: loadOverviewSafely({
-          force: true,
+          force: DASHBOARD_FORCE_FRESH_LOAD || !(state.overview.data && isFresh(state.overview.loadedAt, VIEW_REVISIT_FRESH_MS)),
           forceRefresh: DASHBOARD_FORCE_FRESH_LOAD,
           preferStale: false,
           background: true,
@@ -17776,6 +17976,12 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	          ? 'Loading stock coverage'
 	          : 'Offline · waiting for the last saved stock coverage';
 	      }
+	    }
+	    // Moving between Stock coverage, Purchase planning, History and a PO reuses a recap read in the
+	    // last minute (each move used to read the whole 1 MB recap again, 3-4 s on the server).
+	    const needsSelectedOrder = state.inventoryRecap.selectedOrderId > 0 && !selectedPurchaseOrder();
+	    if (isBrowserOnline() && state.inventoryRecap.data && !needsSelectedOrder && isFresh(state.inventoryRecap.loadedAt, VIEW_REVISIT_FRESH_MS)) {
+	      return { rendered, refreshPromise: Promise.resolve(true) };
 	    }
 	    if (isBrowserOnline()) {
 	      return {
@@ -18011,38 +18217,76 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
     return true;
   };
 
+  // What each live change is about (the server counts orders, wallet, analytics, settings and other
+  // changes separately). The view on screen refreshes only for a topic it shows: a visitor on the
+  // website or a wallet sync no longer reloads the Overview or the purchase order screens.
+  const LIVE_TOPIC_VIEWS = {
+    wallet: ['wallet'],
+    analytics: ['home', 'website'],
+    settings: ['settings', 'website', 'hard-set']
+  };
+  const liveTopicsFromReason = (reasonText) => new Set(String(reasonText || '').toLowerCase().split(/\s+/).filter(Boolean).map((reason) => {
+    if (reason.startsWith('wallet') || reason.includes('withdrawal')) return 'wallet';
+    if (reason.includes('setting') || reason.startsWith('hard_set')) return 'settings';
+    if (reason.startsWith('analytics') || reason.startsWith('affiliate')) return 'analytics';
+    if (reason.includes('order') || reason.includes('marketplace') || reason.includes('sales') || reason.startsWith('website_')) return 'orders';
+    return 'other';
+  }));
+
   const handleLiveChange = (payload = {}) => {
-    const reason = String(payload.reason || '').toLowerCase();
-    const orderRelated = reason.includes('order') || reason.includes('marketplace') || reason.includes('sales');
-    if (orderRelated) {
-      markViewsStale(['overview', 'wallet', 'inventory-recap', 'daily', 'orders'].filter((view) => view !== state.activeView && !(view === 'inventory-recap' && isInventoryView(state.activeView))));
-      if (state.activeView === 'orders') {
+    const topics = payload.topics instanceof Set && payload.topics.size ? payload.topics : liveTopicsFromReason(payload.reason);
+    const view = state.activeView;
+    if (topics.has('orders')) {
+      markViewsStale(['overview', 'wallet', 'inventory-recap', 'daily', 'orders'].filter((candidate) => candidate !== view && !(candidate === 'inventory-recap' && isInventoryView(view))));
+      if (view === 'orders') {
         refreshRecentOrders().catch(showOrderLoadError);
-      } else if (state.activeView === 'daily') {
+      } else if (view === 'daily') {
         queueActiveViewRefresh({ force: true, delay: LIVE_REFRESH_DEBOUNCE_MS * 2 });
-      } else if (state.activeView === 'overview') {
+      } else if (view === 'overview') {
         queueActiveViewRefresh({ force: true, forceRefresh: true });
         refreshOverviewHourlyRows(null, {}).catch(() => {});
         loadOverviewLocationRows({ force: true, incremental: true }).catch(() => {});
-      } else if (state.activeView === 'wallet' || isInventoryView(state.activeView)) {
+      } else if (view === 'wallet' || isInventoryView(view)) {
         queueActiveViewRefresh({ force: true });
-        if (state.activeView === 'wallet') startWalletReleaseSync({ force: true, skipRemote: true });
+        if (view === 'wallet') startWalletReleaseSync({ force: true, skipRemote: true });
       }
     } else {
-      queueActiveViewRefresh({ force: true });
+      // A wallet sync this tab just made has already redrawn the wallets with its own answer.
+      const ownWalletSync = view === 'wallet' && Date.now() - Number(state.wallet.ownSyncSettledAt || 0) < 30000;
+      const shown = (topic) => topics.has(topic) && (LIVE_TOPIC_VIEWS[topic] || []).includes(view) && !(topic === 'wallet' && ownWalletSync);
+      if (topics.has('other') || shown('wallet') || shown('analytics') || shown('settings')) {
+        queueActiveViewRefresh({ force: true });
+      }
+      if (topics.has('wallet') && view !== 'wallet') markViewsStale(['wallet']);
+      if (topics.has('analytics') && view !== 'home') markViewsStale(['home']);
     }
-    loadNotifications().catch(() => {});
+    if (topics.has('orders') || topics.has('other')) loadNotifications().catch(() => {});
   };
 
+  const livePendingTopics = new Set();
   const queueLiveChange = (payload) => {
     livePendingReasons.add(String(payload.reason || ''));
+    (payload.topics instanceof Set ? payload.topics : liveTopicsFromReason(payload.reason)).forEach((topic) => livePendingTopics.add(topic));
     if (liveMergeTimer) window.clearTimeout(liveMergeTimer);
     liveMergeTimer = window.setTimeout(() => {
       liveMergeTimer = 0;
       const reason = Array.from(livePendingReasons).join(' ');
+      const topics = new Set(livePendingTopics);
       livePendingReasons.clear();
-      handleLiveChange({ ...payload, reason });
+      livePendingTopics.clear();
+      handleLiveChange({ ...payload, reason, topics });
     }, LIVE_MERGE_MS);
+  };
+
+  // Topics whose counter moved since the last check; an older server without topics falls back to
+  // the reason of the latest change.
+  const changedLiveTopics = (payload) => {
+    const next = payload?.topics && typeof payload.topics === 'object' ? payload.topics : null;
+    const previous = state.liveTopics || {};
+    state.liveTopics = next ? { ...next } : null;
+    if (!next) return liveTopicsFromReason(payload?.reason);
+    const changed = new Set(Object.keys(next).filter((topic) => Number(next[topic] || 0) > Number(previous[topic] || 0)));
+    return changed.size ? changed : liveTopicsFromReason(payload?.reason);
   };
 
   const pollLiveSequence = async () => {
@@ -18058,10 +18302,11 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
           if (Number.isFinite(sequence)) {
             if (!liveHasBaseline) {
               state.liveSequence = sequence;
+              state.liveTopics = payload?.topics && typeof payload.topics === 'object' ? { ...payload.topics } : null;
               liveHasBaseline = true;
             } else if (sequence > state.liveSequence) {
               state.liveSequence = sequence;
-              queueLiveChange(payload);
+              queueLiveChange({ ...payload, topics: changedLiveTopics(payload) });
             }
           }
         }
@@ -18095,10 +18340,22 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	            state.clientCache.activeBackgroundTasks = Math.max(0, state.clientCache.activeBackgroundTasks - 1);
 	          });
 	      };
+	      // A view whose copy in this browser is under 5 minutes old is taken from that copy instead of
+	      // the network (every page load used to read them all again: ~4.5 MB of JSON). Opening the view
+	      // still refreshes it when its copy is more than a minute old.
+	      const preloadFromFreshCopy = async (cacheKey, apply, load) => {
+	        const cached = await readDashboardClientCache(cacheKey, { maxAgeMs: BACKGROUND_PRELOAD_FRESH_MS, allowStale: false }).catch(() => null);
+	        if (cached?.data && cached.savedAt) {
+	          apply(cached.data, { loadedAt: cached.savedAt });
+	          return true;
+	        }
+	        return load();
+	      };
 	      const tasks = [
 	        () => (
 	          state.activeView !== 'overview' && !state.overview.data
-	            ? loadOverviewSafely({ background: true, preferStale: false, useCache: true, skipHourly: true })
+	            ? preloadFromFreshCopy(overviewClientCacheKey(state.overview.year), applyOverviewData,
+	              () => loadOverviewSafely({ background: true, preferStale: false, useCache: true, skipHourly: true }))
 	            : Promise.resolve(true)
 	        ),
 	        () => (
@@ -18118,12 +18375,14 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	        ),
 	        () => (
 	          !isInventoryView(state.activeView) && !state.inventoryRecap.data
-	            ? loadInventoryRecapSafely({ background: true, preferStale: false, useCache: true })
+	            ? preloadFromFreshCopy(inventoryRecapClientCacheKey(), applyInventoryRecapData,
+	              () => loadInventoryRecapSafely({ background: true, preferStale: false, useCache: true }))
 	            : Promise.resolve(true)
 	        ),
 	        () => (
 	          state.activeView !== 'daily' && !state.daily.data
-	            ? loadDailySafely({ background: true, preferStale: false, useCache: true })
+	            ? preloadFromFreshCopy(dailyClientCacheKey(), applyDailySummary,
+	              () => loadDailySafely({ background: true, preferStale: false, useCache: true }))
 	            : Promise.resolve(true)
 	        ),
 	        () => loadOrderCatalog(),
@@ -20028,7 +20287,7 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
       adViewRefs.creditAlertDialog?.close();
       await Promise.all([
         loadAdViewSafely({ force: true }),
-        refreshAdCreditAlertStatus({ force: true }).catch(() => false)
+        refreshAdCreditAlertStatus({ force: true, fresh: true }).catch(() => false)
       ]);
     } catch (error) {
       if (adViewRefs.creditAlertError) {
