@@ -18243,8 +18243,8 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
       } else if (view === 'daily') {
         queueActiveViewRefresh({ force: true, delay: LIVE_REFRESH_DEBOUNCE_MS * 2 });
       } else if (view === 'overview') {
+        // The view refresh reads "Today by hour" itself; reading it here too made two reads per change.
         queueActiveViewRefresh({ force: true, forceRefresh: true });
-        refreshOverviewHourlyRows(null, {}).catch(() => {});
         loadOverviewLocationRows({ force: true, incremental: true }).catch(() => {});
       } else if (view === 'wallet' || isInventoryView(view)) {
         queueActiveViewRefresh({ force: true });
