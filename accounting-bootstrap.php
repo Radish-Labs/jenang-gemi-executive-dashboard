@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/schema-check-cache.php';
 require_once __DIR__ . '/accounting-overview-service.php';
 require_once __DIR__ . '/accounting-cash-flow-service.php';
 
@@ -200,6 +201,7 @@ function jg_accounting_has_index(PDO $pdo, string $table, string $index): bool
 
 function jg_accounting_ensure_schema(PDO $pdo): void
 {
+    if (jg_schema_checked_recently($pdo, 'accounting', __FILE__)) return;
     $statements = [
         'CREATE TABLE IF NOT EXISTS accounting_migrations (
             version VARCHAR(80) NOT NULL PRIMARY KEY,
@@ -639,6 +641,7 @@ function jg_accounting_ensure_schema(PDO $pdo): void
     jg_accounting_apply_internal_transfer_category($pdo);
     jg_accounting_seed_counterparties($pdo);
     jg_accounting_apply_august_2026_wallet_ads_correction($pdo);
+    jg_schema_mark_checked($pdo, 'accounting', __FILE__);
 }
 
 function jg_accounting_seed_accounts(PDO $pdo): void

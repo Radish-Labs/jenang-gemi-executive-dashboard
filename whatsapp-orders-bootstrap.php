@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/schema-check-cache.php';
 
 require_once __DIR__ . '/analytics-bootstrap.php';
 require_once __DIR__ . '/config.php';
@@ -31,6 +32,7 @@ function jg_whatsapp_ensure_schema(PDO $pdo): void
     // Test and reporting adapters provide their own lightweight schema. The
     // production migration below intentionally uses MySQL-specific DDL.
     if ((string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') return;
+    if (jg_schema_checked_recently($pdo, 'whatsapp', __FILE__)) return;
     $pdo->exec(
         'CREATE TABLE IF NOT EXISTS whatsapp_orders (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -140,6 +142,7 @@ function jg_whatsapp_ensure_schema(PDO $pdo): void
     jg_whatsapp_ensure_column($pdo, 'whatsapp_orders', 'discount_total', 'DECIMAL(16,2) NOT NULL DEFAULT 0 AFTER discount_value');
     jg_whatsapp_ensure_column($pdo, 'whatsapp_order_items', 'discount_rate', 'DECIMAL(7,4) NOT NULL DEFAULT 0 AFTER unit_cogs');
     jg_whatsapp_ensure_column($pdo, 'whatsapp_order_items', 'discount_total', 'DECIMAL(16,2) NOT NULL DEFAULT 0 AFTER discount_rate');
+    jg_schema_mark_checked($pdo, 'whatsapp', __FILE__);
 }
 
 function jg_whatsapp_has_column(PDO $pdo, string $tableName, string $columnName): bool

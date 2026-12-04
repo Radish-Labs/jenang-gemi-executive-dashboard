@@ -1,10 +1,12 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/schema-check-cache.php';
 
 require_once __DIR__ . '/analytics-bootstrap.php';
 
 function jg_profit_loss_ensure_schema(PDO $pdo): void
 {
+    if (jg_schema_checked_recently($pdo, 'profit_loss', __FILE__)) return;
     $statements = [
         'CREATE TABLE IF NOT EXISTS profit_loss_sku_inputs (
             year SMALLINT UNSIGNED NOT NULL,
@@ -105,6 +107,7 @@ function jg_profit_loss_ensure_schema(PDO $pdo): void
 
     jg_profit_loss_seed_syrup_groups($pdo);
     jg_profit_loss_seed_statement_metrics($pdo);
+    jg_schema_mark_checked($pdo, 'profit_loss', __FILE__);
 }
 
 function jg_profit_loss_seed_syrup_groups(PDO $pdo): void

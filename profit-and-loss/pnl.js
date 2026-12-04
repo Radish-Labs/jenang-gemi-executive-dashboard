@@ -76,6 +76,7 @@ export const balanceAllocationRounding = (nodes) => {
 const root = typeof document === 'object' ? document.querySelector('[data-pnl-page]') : null;
 
 if (root) {
+  // P&L reads the monthly totals only, so it asks for the lean summary (without the 2.4 MB of per-SKU month rows).
   const salesEndpoint = root.dataset.salesEndpoint || '../api/sales/';
   const accountingEndpoint = root.dataset.accountingEndpoint || '../api/accounting/';
   const profitLossEndpoint = root.dataset.profitLossEndpoint || '../api/profit-loss/';
@@ -1079,7 +1080,7 @@ if (root) {
     try {
       const suffix = force ? `&_ts=${Date.now()}` : '';
       const [sales, accountingResponse] = await Promise.all([
-        requestJson(`${salesEndpoint}?year=${previousYear}${suffix}`),
+        requestJson(`${salesEndpoint}?year=${previousYear}&lean=1${suffix}`),
         requestJson(`${accountingEndpoint}?action=pnl_summary&year=${previousYear}${suffix}`)
       ]);
       if (state.year !== year) return;
@@ -1146,7 +1147,7 @@ if (root) {
       const suffix = force ? `&_ts=${Date.now()}` : '';
       const month = selectedAllocationMonth();
       const [sales, accountingResponse, profitLossResponse] = await Promise.all([
-        requestJson(`${salesEndpoint}?year=${state.year}${suffix}`),
+        requestJson(`${salesEndpoint}?year=${state.year}&lean=1${suffix}`),
         requestJson(`${accountingEndpoint}?action=pnl_summary&year=${state.year}${suffix}`),
         month === null
           ? Promise.resolve({ settings: { allocation_tree: [] } })

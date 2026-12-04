@@ -129,6 +129,7 @@ if ($setupToken === '') {
 
 $includeAudit = in_array(strtolower(trim((string) ($_GET['audit'] ?? $_GET['include_audit'] ?? ''))), ['1', 'true', 'yes', 'on'], true);
 $cacheKey = 'sales-summary-base-v9-sold-flavor-scope-' . $year . ($includeAudit ? '-audit' : '-core');
+$lean = in_array(strtolower(trim((string) ($_GET['lean'] ?? ''))), ['1', 'true', 'yes'], true);
 $lastKnownResponse = jg_sales_cache_read($cacheKey, 0);
 
 if ($action === 'refresh') {
@@ -171,12 +172,12 @@ if ($action === 'refresh') {
     if ($regressedMonths !== [] && is_string($lastKnownResponse)) {
         error_log('Protected marketplace sales cache from empty month regression: ' . implode(',', $regressedMonths));
         header('X-JG-Cache: STALE-REGRESSION');
-        echo jg_sales_prepare_cached_response($lastKnownResponse, $year, $includeAudit);
+        echo jg_sales_prepare_cached_response($lastKnownResponse, $year, $includeAudit, $lean);
         exit;
     }
 
     jg_sales_cache_write($cacheKey, $baseEncoded);
-    $prepared = json_decode(jg_sales_prepare_cached_response($baseEncoded, $year, $includeAudit), true);
+    $prepared = json_decode(jg_sales_prepare_cached_response($baseEncoded, $year, $includeAudit, $lean), true);
     if (!is_array($prepared)) {
         $prepared = $decoded;
     }
@@ -208,8 +209,26 @@ $cachedResponse = $forceRefresh
     : jg_sales_cache_read($cacheKey, JG_SALES_SUMMARY_CACHE_FRESH_SECONDS);
 if (is_string($cachedResponse)) {
     header('X-JG-Cache: FRESH');
-    echo jg_sales_prepare_cached_response($cachedResponse, $year, $includeAudit);
+    echo jg_sales_prepare_cached_response($cachedResponse, $year, $includeAudit, $lean);
     exit;
+}
+
+// A summary older than a minute is answered at once from the cache and refreshed from the marketplace
+// after the answer has gone out (the refresh took 1.6-7 s, and the page waited for it). Past years
+// (the Overview's comparison line, last year in P&L) are served this way for up to a day; the current
+// year for up to 15 minutes, and only when the caller asks for it (swr=1: the dashboard, which reads
+// again once the refresh is done). Otherwise, or where the server cannot finish a response early, the
+// request waits for the refresh as before.
+$staleWhileRevalidate = $year < (int) gmdate('Y') || (string) ($_GET['swr'] ?? '') === '1';
+if (!$forceRefresh && $staleWhileRevalidate && jg_sales_can_finish_early()) {
+    $staleForRevalidate = jg_sales_cache_read($cacheKey, $year < (int) gmdate('Y') ? 86400 : 900);
+    if (is_string($staleForRevalidate)) {
+        header('X-JG-Cache: STALE-REVALIDATE');
+        echo jg_sales_prepare_cached_response($staleForRevalidate, $year, $includeAudit, $lean);
+        jg_sales_finish_early();
+        jg_sales_revalidate($url, $cacheKey, $year, $lastKnownResponse);
+        exit;
+    }
 }
 
 $context = stream_context_create([
@@ -226,7 +245,7 @@ if (!is_string($response) || $response === '') {
     $staleResponse = jg_sales_cache_read($cacheKey, 0);
     if (is_string($staleResponse)) {
         header('X-JG-Cache: STALE');
-        echo jg_sales_prepare_cached_response($staleResponse, $year, $includeAudit);
+        echo jg_sales_prepare_cached_response($staleResponse, $year, $includeAudit, $lean);
         exit;
     }
     $contextOnly = jg_sales_context_only_summary($year);
@@ -262,12 +281,12 @@ if (is_array($decoded) && ($status < 400 || $status === 200)) {
         if ($regressedMonths !== [] && is_string($lastKnownResponse)) {
             error_log('Protected marketplace sales cache from empty month regression: ' . implode(',', $regressedMonths));
             header('X-JG-Cache: STALE-REGRESSION');
-            echo jg_sales_prepare_cached_response($lastKnownResponse, $year, $includeAudit);
+            echo jg_sales_prepare_cached_response($lastKnownResponse, $year, $includeAudit, $lean);
             exit;
         }
         jg_sales_cache_write($cacheKey, $baseEncoded);
         header('X-JG-Cache: MISS');
-        echo jg_sales_prepare_cached_response($baseEncoded, $year, $includeAudit);
+        echo jg_sales_prepare_cached_response($baseEncoded, $year, $includeAudit, $lean);
     } else {
         echo '{}';
     }
@@ -277,7 +296,7 @@ if (is_array($decoded) && ($status < 400 || $status === 200)) {
 $staleResponse = jg_sales_cache_read($cacheKey, 0);
 if (is_string($staleResponse)) {
     header('X-JG-Cache: STALE');
-    echo jg_sales_prepare_cached_response($staleResponse, $year, $includeAudit);
+    echo jg_sales_prepare_cached_response($staleResponse, $year, $includeAudit, $lean);
     exit;
 }
 
@@ -489,7 +508,11 @@ function jg_sales_merge_partner_summary(array $summary, int $year): array
     return $summary;
 }
 
-function jg_sales_prepare_cached_response(string $baseResponse, int $year, bool $includeAudit): string
+/*
+ * $lean leaves out products.by_month (one row per month, account, platform and SKU: 2.4 MB of the 2.9 MB
+ * summary). The dashboard and P&L never read it; Accounting does and asks without lean.
+ */
+function jg_sales_prepare_cached_response(string $baseResponse, int $year, bool $includeAudit, bool $lean = false): string
 {
     $completeKey = 'sales-summary-complete-v1-' . $year . ($includeAudit ? '-audit' : '-core');
     $snapshotAt = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d\TH:i:s.u\Z');
@@ -515,7 +538,9 @@ function jg_sales_prepare_cached_response(string $baseResponse, int $year, bool 
         unset($decoded['meta']['refresh_error']);
         $encoded = json_encode($decoded, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
         jg_sales_cache_write($completeKey, $encoded);
-        return $encoded;
+        if (!$lean || !isset($decoded['products']['by_month'])) return $encoded;
+        unset($decoded['products']['by_month']);
+        return json_encode($decoded, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
     } catch (Throwable $error) {
         error_log('Unable to assemble complete sales summary: ' . $error->getMessage());
         $previous = jg_sales_cache_read($completeKey, 0);
@@ -524,6 +549,7 @@ function jg_sales_prepare_cached_response(string $baseResponse, int $year, bool 
             // Return the entire verified snapshot, never a mixture of old and missing sources.
             $fallback['meta']['refresh_error'] = 'A sales source is unavailable. Showing the last complete update.';
             $fallback['sync_status']['fresh'] = false;
+            if ($lean) unset($fallback['products']['by_month']);
             header('X-JG-Cache: COMPLETE-STALE');
             return json_encode($fallback, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
         }
@@ -614,6 +640,69 @@ function jg_sales_context_only_summary(int $year): ?array
     $summary['meta']['refresh_error'] = 'Marketplace sales are unavailable. Showing the last complete update.';
     $summary['sync_status']['fresh'] = false;
     return $summary;
+}
+
+function jg_sales_can_finish_early(): bool
+{
+    return function_exists('litespeed_finish_request') || function_exists('fastcgi_finish_request');
+}
+
+function jg_sales_finish_early(): void
+{
+    ignore_user_abort(true);
+    if (function_exists('litespeed_finish_request')) {
+        litespeed_finish_request();
+    } elseif (function_exists('fastcgi_finish_request')) {
+        fastcgi_finish_request();
+    }
+}
+
+/**
+ * Refreshes the cached marketplace summary after the response was sent. One refresh per summary at a
+ * time; the same checks as a waiting refresh (complete answer, no month emptied) guard the cache.
+ */
+function jg_sales_revalidate(string $url, string $cacheKey, int $year, ?string $lastKnownResponse): void
+{
+    $lock = @fopen(jg_sales_cache_path($cacheKey) . '.revalidate', 'c');
+    if (!is_resource($lock)) return;
+    if (!flock($lock, LOCK_EX | LOCK_NB)) {
+        fclose($lock);
+        return;
+    }
+    try {
+        @set_time_limit(60);
+        $context = stream_context_create(['http' => [
+            'method' => 'GET',
+            'timeout' => 12,
+            'header' => "Accept: application/json\r\n",
+            'ignore_errors' => true,
+        ]]);
+        $response = @file_get_contents($url, false, $context);
+        if (!is_string($response) || $response === '') return;
+        $status = 200;
+        foreach (($http_response_header ?? []) as $headerLine) {
+            if (preg_match('#^HTTP/\S+\s+(\d{3})#', (string) $headerLine, $matches)) {
+                $status = (int) ($matches[1] ?? 200);
+                break;
+            }
+        }
+        $decoded = json_decode($response, true);
+        if ($status >= 400 || !is_array($decoded)) return;
+        $decoded = jg_sales_enrich_with_sku_db($decoded, $year);
+        jg_sales_remove_customer_paid_fields($decoded);
+        $encoded = json_encode($decoded, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if (!is_string($encoded)) return;
+        if (jg_sales_regressed_cached_months($decoded, $lastKnownResponse) !== []) {
+            error_log('Protected marketplace sales cache from empty month regression (background refresh).');
+            return;
+        }
+        jg_sales_cache_write($cacheKey, $encoded);
+    } catch (Throwable $error) {
+        error_log('Background sales summary refresh failed: ' . $error->getMessage());
+    } finally {
+        flock($lock, LOCK_UN);
+        fclose($lock);
+    }
 }
 
 function jg_sales_cache_dir(): string

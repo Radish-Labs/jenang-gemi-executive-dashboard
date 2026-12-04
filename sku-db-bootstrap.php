@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/schema-check-cache.php';
 
 require_once __DIR__ . '/sku-auth.php';
 require_once __DIR__ . '/astra-stock-bootstrap.php';
@@ -56,6 +57,7 @@ function jg_sku_db(): PDO
 
 function jg_sku_ensure_schema(PDO $pdo): void
 {
+    if (jg_schema_checked_recently($pdo, 'sku', __FILE__)) return;
     $statements = [
         'CREATE TABLE IF NOT EXISTS sku_meta (
             meta_key VARCHAR(64) NOT NULL PRIMARY KEY,
@@ -240,6 +242,7 @@ function jg_sku_ensure_schema(PDO $pdo): void
     );
     $stmt->execute([':updated_at' => $now]);
     jg_sku_seed_purchase_moq_defaults($pdo);
+    jg_schema_mark_checked($pdo, 'sku', __FILE__);
 }
 
 /**

@@ -287,7 +287,13 @@ if (typeof module === 'object' && module.exports) module.exports = {describeAdMo
     } finally { busy = false; confirm.disabled = false; render(); updatePresentation(); }
   });
   root.querySelector('[data-monitor-refresh]').addEventListener('click', refresh);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
-  setInterval(() => { if (!document.hidden) refresh(); }, 60000);
+  // The monitor sits on the Overview: it is read once when the page opens and then every minute only
+  // while the Overview is on screen (it used to poll from every view, 60 reads an hour unseen).
+  const onScreen = () => {
+    const panel = root.closest('[data-view-panel]');
+    return !document.hidden && (!panel || panel.classList.contains('is-active'));
+  };
+  document.addEventListener('visibilitychange', () => { if (onScreen()) refresh(); });
+  setInterval(() => { if (onScreen()) refresh(); }, 60000);
   refresh();
 })();

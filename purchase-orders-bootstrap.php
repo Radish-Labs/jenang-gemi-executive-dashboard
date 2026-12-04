@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/schema-check-cache.php';
 
 function jg_purchase_orders_driver(PDO $pdo): string
 {
@@ -37,6 +38,7 @@ function jg_purchase_orders_historical_paid_eligible(array $order): bool
 
 function jg_purchase_orders_ensure_schema(PDO $pdo): void
 {
+    if (jg_schema_checked_recently($pdo, 'purchase_orders', __FILE__)) return;
     if (jg_purchase_orders_driver($pdo) === 'sqlite') {
         $pdo->exec(
             'CREATE TABLE IF NOT EXISTS purchase_orders (
@@ -254,6 +256,7 @@ function jg_purchase_orders_ensure_schema(PDO $pdo): void
                 FOREIGN KEY (payment_id) REFERENCES purchase_order_payments(id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
     );
+    jg_schema_mark_checked($pdo, 'purchase_orders', __FILE__);
 }
 
 function jg_purchase_orders_lock_suffix(PDO $pdo): string
@@ -302,24 +305,33 @@ function jg_purchase_orders_fetch(PDO $pdo, int $limit = 20, ?int $orderId = nul
         return [];
     }
 
-    $itemsStmt = $pdo->prepare(
+    // Items, payments and proofs for every order in three queries, instead of two queries per order
+    // and one per payment (the recap reads up to 1,000 orders).
+    $orderIds = array_values(array_unique(array_map(static fn (array $order): int => (int) ($order['id'] ?? 0), $orders)));
+    $itemsByOrder = [];
+    foreach (jg_purchase_orders_rows_for_ids($pdo,
         'SELECT id, purchase_order_id, sku, product_name, moq, ordered_qty,
                 received_qty, unit_cost, line_note, created_at, updated_at
          FROM purchase_order_items
-         WHERE purchase_order_id = :purchase_order_id
-         ORDER BY id'
-    );
-    $paymentsStmt = $pdo->prepare(
-        'SELECT id, accounting_transaction_id, account_id, account_name, amount,
+         WHERE purchase_order_id IN (%s)
+         ORDER BY id', $orderIds) as $item) {
+        $itemsByOrder[(int) $item['purchase_order_id']][] = $item;
+    }
+    $paymentsByOrder = [];
+    foreach (jg_purchase_orders_rows_for_ids($pdo,
+        'SELECT id, purchase_order_id, accounting_transaction_id, account_id, account_name, amount,
                 payment_mode, item_ids_json, proof_original_name, proof_mime_type,
                 proof_size_bytes, paid_by, paid_at
          FROM purchase_order_payments
-         WHERE purchase_order_id = :purchase_order_id
-         ORDER BY paid_at ASC, id ASC'
-    );
+         WHERE purchase_order_id IN (%s)
+         ORDER BY paid_at ASC, id ASC', $orderIds) as $payment) {
+        $paymentsByOrder[(int) $payment['purchase_order_id']][] = $payment;
+    }
+    $proofsByPayment = $includeProofs
+        ? jg_purchase_orders_payment_proofs_by_payment($pdo, array_merge(...array_values($paymentsByOrder)))
+        : [];
 
-    return array_map(static function (array $order) use ($pdo, $itemsStmt, $paymentsStmt, $includeProofs): array {
-        $itemsStmt->execute([':purchase_order_id' => (int) $order['id']]);
+    return array_map(static function (array $order) use ($itemsByOrder, $paymentsByOrder, $proofsByPayment, $includeProofs): array {
         $items = array_map(static function (array $item): array {
             $ordered = max(0, (int) ($item['ordered_qty'] ?? 0));
             $received = max(0, min($ordered, (int) ($item['received_qty'] ?? 0)));
@@ -335,14 +347,13 @@ function jg_purchase_orders_fetch(PDO $pdo, int $limit = 20, ?int $orderId = nul
                 'line_note' => (string) ($item['line_note'] ?? ''),
                 'updated_at' => (string) ($item['updated_at'] ?? ''),
             ];
-        }, $itemsStmt->fetchAll());
+        }, $itemsByOrder[(int) $order['id']] ?? []);
         $ordered = max(0, (int) ($order['ordered_qty'] ?? 0));
         $received = max(0, min($ordered, (int) ($order['received_qty'] ?? 0)));
-        $paymentsStmt->execute([':purchase_order_id' => (int) $order['id']]);
-        $payments = array_map(static function (array $payment) use ($pdo, $includeProofs): array {
+        $payments = array_map(static function (array $payment) use ($proofsByPayment, $includeProofs): array {
             $itemIds = json_decode((string) ($payment['item_ids_json'] ?? '[]'), true);
             $paymentId = (int) ($payment['id'] ?? 0);
-            $proofs = $includeProofs ? jg_purchase_orders_payment_proofs($pdo, $payment) : [];
+            $proofs = $includeProofs ? jg_purchase_orders_payment_proof_list($payment, $proofsByPayment[$paymentId] ?? []) : [];
             return [
                 'id' => $paymentId,
                 'accounting_transaction_id' => (int) ($payment['accounting_transaction_id'] ?? 0),
@@ -356,7 +367,7 @@ function jg_purchase_orders_fetch(PDO $pdo, int $limit = 20, ?int $orderId = nul
                 'paid_by' => (string) ($payment['paid_by'] ?? ''),
                 'paid_at' => (string) ($payment['paid_at'] ?? ''),
             ];
-        }, $paymentsStmt->fetchAll());
+        }, $paymentsByOrder[(int) $order['id']] ?? []);
         $paidTotal = array_sum(array_map(static fn (array $payment): float => (float) $payment['amount'], $payments));
         $estimatedTotal = max(0.0, (float) ($order['estimated_total'] ?? 0));
         $amountDue = max(0, $estimatedTotal - $paidTotal);
@@ -797,6 +808,62 @@ function jg_purchase_orders_payment_proofs(PDO $pdo, array $payment): array
 {
     $paymentId = (int) ($payment['id'] ?? 0);
     if ($paymentId < 1) return [];
+    return jg_purchase_orders_payment_proof_list($payment, jg_purchase_orders_payment_proofs_by_payment($pdo, [$payment])[$paymentId] ?? []);
+}
+
+/**
+ * Rows for a list of ids, read in chunks with one query per chunk. $sql holds one %s where the
+ * placeholders go ("WHERE purchase_order_id IN (%s)").
+ *
+ * @param array<int, int> $ids
+ * @return array<int, array<string, mixed>>
+ */
+function jg_purchase_orders_rows_for_ids(PDO $pdo, string $sql, array $ids): array
+{
+    $ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn (int $id): bool => $id > 0)));
+    $rows = [];
+    foreach (array_chunk($ids, 500) as $chunk) {
+        $stmt = $pdo->prepare(sprintf($sql, implode(',', array_fill(0, count($chunk), '?'))));
+        $stmt->execute($chunk);
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) $rows[] = $row;
+    }
+    return $rows;
+}
+
+/**
+ * The extra proof files of many payments in one query, keyed by payment id.
+ *
+ * @param array<int, array<string, mixed>> $payments
+ * @return array<int, array<int, array<string, mixed>>>
+ */
+function jg_purchase_orders_payment_proofs_by_payment(PDO $pdo, array $payments): array
+{
+    $paymentIds = array_map(static fn (array $payment): int => (int) ($payment['id'] ?? 0), $payments);
+    $byPayment = [];
+    try {
+        foreach (jg_purchase_orders_rows_for_ids($pdo,
+            'SELECT id, payment_id, original_name, mime_type, size_bytes
+             FROM purchase_order_payment_proofs
+             WHERE payment_id IN (%s)
+             ORDER BY payment_id ASC, id ASC', $paymentIds) as $proof) {
+            $byPayment[(int) $proof['payment_id']][] = $proof;
+        }
+    } catch (Throwable) {
+        // Older installations may not have created the child proof table yet.
+    }
+    return $byPayment;
+}
+
+/**
+ * A payment's proofs as the dashboard lists them: the proof stored on the payment row first, then
+ * its extra proof files, at most five.
+ *
+ * @param array<int, array<string, mixed>> $proofRows
+ */
+function jg_purchase_orders_payment_proof_list(array $payment, array $proofRows): array
+{
+    $paymentId = (int) ($payment['id'] ?? 0);
+    if ($paymentId < 1) return [];
     $proofs = [];
     $legacySize = max(0, (int) ($payment['proof_size_bytes'] ?? 0));
     if ($legacySize > 0) {
@@ -807,24 +874,13 @@ function jg_purchase_orders_payment_proofs(PDO $pdo, array $payment): array
             'size_bytes' => $legacySize,
         ];
     }
-    try {
-        $stmt = $pdo->prepare(
-            'SELECT id, original_name, mime_type, size_bytes
-             FROM purchase_order_payment_proofs
-             WHERE payment_id = :payment_id
-             ORDER BY id ASC'
-        );
-        $stmt->execute([':payment_id' => $paymentId]);
-        foreach ($stmt->fetchAll() as $proof) {
-            $proofs[] = [
-                'url' => '/api/inventory-recap/?action=payment_proof&id=' . $paymentId . '&proof_id=' . (int) $proof['id'],
-                'name' => (string) ($proof['original_name'] ?? 'Payment proof'),
-                'mime_type' => (string) ($proof['mime_type'] ?? ''),
-                'size_bytes' => max(0, (int) ($proof['size_bytes'] ?? 0)),
-            ];
-        }
-    } catch (Throwable) {
-        // Older installations may not have created the child proof table yet.
+    foreach ($proofRows as $proof) {
+        $proofs[] = [
+            'url' => '/api/inventory-recap/?action=payment_proof&id=' . $paymentId . '&proof_id=' . (int) $proof['id'],
+            'name' => (string) ($proof['original_name'] ?? 'Payment proof'),
+            'mime_type' => (string) ($proof['mime_type'] ?? ''),
+            'size_bytes' => max(0, (int) ($proof['size_bytes'] ?? 0)),
+        ];
     }
     return array_slice($proofs, 0, 5);
 }

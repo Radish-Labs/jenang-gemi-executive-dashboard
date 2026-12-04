@@ -1,3 +1,13 @@
+// One read of the ad credit alert per page every 10 s, shared by navigation.js, admin-chrome.js and
+// admin.js (each page used to read it twice, and again on both focus and visibilitychange).
+const sharedCreditAlertStatus = (read) => {
+  const shared = window.__jgCreditAlertRead;
+  if (shared && Date.now() - shared.at < 10000) return shared.promise;
+  const promise = read();
+  window.__jgCreditAlertRead = { at: Date.now(), promise };
+  promise.catch(() => { if (window.__jgCreditAlertRead?.promise === promise) window.__jgCreditAlertRead = null; });
+  return promise;
+};
 const JENANG_GEMI_SEARCH_INDEX = [
   {
     title: 'Jenang Gemi Homepage',
@@ -533,13 +543,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const refreshAdCreditAlert = async () => {
     if (!adCreditAlertEndpoint || document.hidden) return;
-    const response = await fetch(adCreditAlertEndpoint, {
+    applyAdCreditAlertState(await sharedCreditAlertStatus(() => fetch(adCreditAlertEndpoint, {
       credentials: 'same-origin',
       headers: { Accept: 'application/json' },
       cache: 'no-store'
-    });
-    if (!response.ok) throw new Error(`Ad credit alert check failed (${response.status})`);
-    applyAdCreditAlertState(await response.json());
+    }).then((response) => {
+      if (!response.ok) throw new Error(`Ad credit alert check failed (${response.status})`);
+      return response.json();
+    })));
   };
 
   refreshAdCreditAlert().catch(() => {});

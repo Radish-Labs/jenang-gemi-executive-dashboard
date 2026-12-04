@@ -95,9 +95,28 @@ function jg_admin_logout(): void
     session_destroy();
 }
 
+/*
+ * Every signed-in API answer says how long PHP worked on it ("app") and how much of that went into
+ * schema checks ("schema"), as a Server-Timing header that DevTools shows per request.
+ */
+function jg_server_timing_start(): void
+{
+    static $registered = false;
+    if ($registered || headers_sent()) return;
+    $registered = true;
+    header_register_callback(static function (): void {
+        $started = (float) ($_SERVER['REQUEST_TIME_FLOAT'] ?? microtime(true));
+        $parts = ['app;dur=' . number_format(max(0.0, microtime(true) - $started) * 1000, 1, '.', '')];
+        $schemaMs = (float) ($GLOBALS['jg_schema_check_ms'] ?? 0);
+        if ($schemaMs > 0) $parts[] = 'schema;dur=' . number_format($schemaMs, 1, '.', '');
+        header('Server-Timing: ' . implode(', ', $parts));
+    });
+}
+
 function jg_admin_require_auth_json(): void
 {
     if (jg_admin_is_authenticated()) {
+        jg_server_timing_start();
         jg_admin_release_session();
         return;
     }
