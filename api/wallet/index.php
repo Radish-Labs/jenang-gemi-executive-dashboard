@@ -29,6 +29,9 @@ const JG_WALLET_RELEASE_BACKFILL_DAYS = 120;
 const JG_WALLET_RELEASE_BACKFILL_IMPORT_ROWS = 1500;
 const JG_WALLET_RELEASE_BACKFILL_REMOTE_TIMEOUT_SECONDS = 70;
 const JG_WALLET_RELEASE_BACKFILL_IMPORT_TIMEOUT_SECONDS = 25;
+// One automatic sync per account per 5 minutes (jg_wallet_background_sync_claim). Every constant must
+// sit above the dispatch below: a top-level const defined after it does not exist during a request.
+const JG_WALLET_BACKGROUND_SYNC_MIN_SECONDS = 300;
 
 if (!defined('JG_WALLET_API_NO_DISPATCH')) {
     jg_wallet_handle_request();
@@ -899,10 +902,10 @@ function jg_wallet_sync_releases(PDO $pdo, array $payload): array
  * every open tab. One account is fetched from the marketplace at most once per 5 minutes: a
  * background request that comes sooner returns at once ("skipped": "recent") without calling the
  * marketplace, building the summary or signalling a change. A sync the owner asks for (Hard refresh)
- * always runs.
+ * always runs. The 5 minutes (JG_WALLET_BACKGROUND_SYNC_MIN_SECONDS) is defined with the other
+ * constants at the top: a top-level const only exists once execution reaches it, and the request is
+ * handled before this point.
  */
-const JG_WALLET_BACKGROUND_SYNC_MIN_SECONDS = 300;
-
 function jg_wallet_background_sync_claim(string $kind, string $platform, string $accountKey, array $payload): bool
 {
     $dir = sys_get_temp_dir() . '/jg-wallet-sync';
