@@ -3135,7 +3135,13 @@ if (root) {
       if (force || !state.flowWeeks || state.flowWeeksError) loadFlowWeeks(force);
     } catch (error) {
       if (renderedCache) {
-        if (refs.status) refs.status.textContent = 'Accounting cached; refresh failed';
+        // The status line is screen-reader only in 4.0, so say it out loud too: the figures on screen
+        // are the last saved ones, not today's.
+        const saved = readCacheEntry(cacheKey);
+        const savedAt = saved?.savedAt ? new Date(saved.savedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+        const message = `Accounting could not refresh${savedAt ? `; showing figures saved ${savedAt}` : '; showing the last saved figures'}`;
+        if (refs.status) refs.status.textContent = message;
+        showToast(message, true);
         return;
       }
       throw error;
