@@ -372,7 +372,7 @@ function admin_current_menu_context(): string
     if (str_contains($path, '/back-dash/')) {
         return 'back-dash';
     }
-    if (str_contains($path, '/api-health/')) {
+    if (str_contains($path, '/api-health/') || str_contains($path, '/god/')) {
         return 'api';
     }
     if (str_contains($path, '/sku-db/')) {

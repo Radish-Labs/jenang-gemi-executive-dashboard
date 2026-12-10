@@ -1,6 +1,10 @@
 <?php
 declare(strict_types=1);
 
+// A request carrying "Bearer god_..." is checked here, like on every other API (see god-key.php).
+require_once dirname(__DIR__, 2) . '/god-key.php';
+jg_god_gate();
+
 require_once dirname(__DIR__, 2) . '/config.php';
 require_once dirname(__DIR__, 2) . '/analytics-bootstrap.php';
 
@@ -15,7 +19,7 @@ if ($method === 'POST') {
 
 $providedToken = trim((string) ($_GET['setup_token'] ?? $_GET['token'] ?? $payload['setup_token'] ?? $payload['token'] ?? ''));
 $expectedToken = jg_dashboard_marketplace_api_setup_token();
-if ($expectedToken === '' || !hash_equals($expectedToken, $providedToken)) {
+if (!jg_god_is_request() && ($expectedToken === '' || !hash_equals($expectedToken, $providedToken))) {
     http_response_code(401);
     echo json_encode([
         'ok' => false,

@@ -23,7 +23,8 @@ try {
     $body = is_array($body) ? $body : [];
 
     if ($method === 'POST' && $action === 'unlock') {
-        $authenticated = jg_sku_attempt_login(
+        // The GOD key is already Branch tier; it has no username or password to send.
+        $authenticated = jg_god_is_request() || jg_sku_attempt_login(
             (string) ($body['username'] ?? ''),
             (string) ($body['password'] ?? '')
         );
