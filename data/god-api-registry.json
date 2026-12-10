@@ -3287,7 +3287,7 @@
      "inputs": [
       "Biteship webhook body"
      ],
-     "description": "Biteship shipment status update; checked by the webhook secret, not GOD."
+     "description": "Biteship shipment update; checked by the webhook secret, not GOD. Updates for Zero Foods hub orders that arrive here are passed on to the hub."
     },
     {
      "method": "GET",
@@ -3304,6 +3304,214 @@
       "order_id"
      ],
      "description": "Retries creating the Biteship shipment for a paid order."
+    }
+   ]
+  },
+  {
+   "file": "api/zerofoods-commerce/index.php",
+   "path": "/api/zerofoods-commerce/",
+   "auth": "public for shoppers (browsers only from zerofoods.id, its subdomains and jenanggemi.com); dashboard for admin_* and label; signed callbacks for Duitku and Biteship",
+   "description": "Zero Foods hub store: one cart and one checkout for ZERO, ZFIT and Jenang Gemi, with one Duitku payment and one Biteship parcel per order. The action goes in ?action=. areas, voucher, rates and checkout answer 409 until zerofoods_commerce_enabled is switched on; everything else works either way.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "catalog",
+     "inputs": [],
+     "description": "The hub's product pages with live prices, stock and discounts from each brand's store, plus checkout_enabled (default action)."
+    },
+    {
+     "method": "GET",
+     "action": "track",
+     "inputs": [
+      "order",
+      "token or phone"
+     ],
+     "description": "Where a shopper's order is: payment, courier, waybill and timeline. Needs the order's token or the phone number used at checkout. Answers 410 from 24 hours after delivery."
+    },
+    {
+     "method": "POST",
+     "action": "reseller",
+     "inputs": [
+      "name",
+      "phone",
+      "city",
+      "type (reseller, dropshipper, cafe, distributor)",
+      "business",
+      "email",
+      "volume",
+      "brands",
+      "channels",
+      "message"
+     ],
+     "description": "Sends a reseller or drop-ship request to the dashboard."
+    },
+    {
+     "method": "GET",
+     "action": "areas",
+     "inputs": [
+      "q"
+     ],
+     "description": "Searches Biteship destination areas for the address form."
+    },
+    {
+     "method": "POST",
+     "action": "voucher",
+     "inputs": [
+      "items (each: store zero or jenanggemi, item_key, quantity)",
+      "voucher_code"
+     ],
+     "description": "Checks a voucher code against a cart and returns the discount. Limited to 20 tries per 15 minutes per address."
+    },
+    {
+     "method": "POST",
+     "action": "rates",
+     "inputs": [
+      "items (each: store zero or jenanggemi, item_key, quantity)",
+      "voucher_code",
+      "destination_area_id",
+      "destination_area_name",
+      "destination_postal_code"
+     ],
+     "description": "Courier prices for a cart, each with a signed quote token that is good for 15 minutes."
+    },
+    {
+     "method": "POST",
+     "action": "checkout",
+     "inputs": [
+      "items (each: store zero or jenanggemi, item_key, quantity)",
+      "voucher_code",
+      "quote_token",
+      "customer (name, phone, email, address, note)",
+      "idempotency_key (or X-Idempotency-Key header)",
+      "public_token"
+     ],
+     "description": "Works out prices, discounts and stock again on the server, creates the order (one per brand store) and returns the Duitku payment link. Sending the same idempotency key again returns the same order."
+    },
+    {
+     "method": "POST",
+     "action": "duitku_callback",
+     "inputs": [
+      "merchantCode",
+      "amount",
+      "merchantOrderId",
+      "resultCode",
+      "reference",
+      "signature (Duitku's form fields)"
+     ],
+     "description": "Duitku payment notification; marks the order paid and books the courier. Checked by Duitku's address and signature, not GOD."
+    },
+    {
+     "method": "POST",
+     "action": "biteship_webhook",
+     "inputs": [
+      "event (order.status, order.price, order.waybill_id)",
+      "order_id",
+      "status",
+      "courier_tracking_id",
+      "courier_waybill_id",
+      "price"
+     ],
+     "description": "Biteship shipment update for hub orders and for older ZERO website orders; checked by the webhook secret header, not GOD."
+    },
+    {
+     "method": "GET",
+     "action": "admin_overview",
+     "inputs": [],
+     "description": "Everything the Websites & storefronts page needs for the hub: the four sites, product pages (hidden ones too), counts of orders to ship and in transit, new reseller requests, and a readiness list of what checkout still needs (setting names only, never a secret)."
+    },
+    {
+     "method": "GET",
+     "action": "admin_checkouts",
+     "inputs": [
+      "filter (unpaid, to_ship, in_transit, delivered)",
+      "limit (50 by default, 200 at most)"
+     ],
+     "description": "Lists hub orders with payment, courier and per-brand order numbers."
+    },
+    {
+     "method": "GET",
+     "action": "admin_vouchers",
+     "inputs": [],
+     "description": "Lists voucher codes (shown by hint only; the codes are stored as hashes) with their rules and use counts."
+    },
+    {
+     "method": "GET",
+     "action": "admin_resellers",
+     "inputs": [
+      "status (new, contacted, approved, declined)"
+     ],
+     "description": "Lists reseller and drop-ship requests."
+    },
+    {
+     "method": "GET",
+     "action": "label",
+     "inputs": [
+      "order"
+     ],
+     "description": "Printable A5 shipping label (HTML) for a hub order whose courier is booked, listing every brand's items in the parcel."
+    },
+    {
+     "method": "POST",
+     "action": "admin_product_save",
+     "inputs": [
+      "product: id",
+      "brand (zero, zfit, jenanggemi)",
+      "store",
+      "product_slug",
+      "name",
+      "kind",
+      "tagline",
+      "description",
+      "visible",
+      "sort_order",
+      "lab",
+      "ingredients",
+      "ingredients_note",
+      "colouring",
+      "facts",
+      "nutrition (head, rows)",
+      "option_label",
+      "size_label",
+      "images (option id to URL)",
+      "gallery"
+     ],
+     "description": "Adds or edits a product page on the hub (text, pictures, ingredients, lab link, visibility). Prices and stock stay with each brand's store."
+    },
+    {
+     "method": "POST",
+     "action": "admin_voucher_save",
+     "inputs": [
+      "id (0 = new)",
+      "code",
+      "label",
+      "discount_percent",
+      "stacking_mode (compound, override)",
+      "store_scope (all, zero, jenanggemi)",
+      "min_subtotal",
+      "max_uses",
+      "starts_at",
+      "ends_at",
+      "is_enabled"
+     ],
+     "description": "Adds or edits a voucher code for the shared cart."
+    },
+    {
+     "method": "POST",
+     "action": "admin_reseller_update",
+     "inputs": [
+      "id",
+      "status (new, contacted, approved, declined)",
+      "staff_note"
+     ],
+     "description": "Sets the status and staff note on a reseller request."
+    },
+    {
+     "method": "POST",
+     "action": "admin_retry_shipment",
+     "inputs": [
+      "order_id"
+     ],
+     "description": "Books the courier again for a paid order whose booking failed. Answers 502 with the courier's reason if it fails again."
     }
    ]
   },

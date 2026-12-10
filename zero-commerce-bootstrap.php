@@ -159,6 +159,10 @@ function jg_zero_commerce_ensure_schema(PDO $pdo): void
 
 function jg_zero_http_json(string $method, string $url, ?array $payload, array $headers = []): array
 {
+    // Tests stand in for Duitku and Biteship here. Only PHP code can set this, never a request.
+    if (($GLOBALS['jg_zero_http_test_handler'] ?? null) instanceof Closure) {
+        return ($GLOBALS['jg_zero_http_test_handler'])(strtoupper($method), $url, $payload, $headers);
+    }
     $curl = curl_init($url);
     if ($curl === false) {
         throw new RuntimeException('Unable to initialize provider request.');

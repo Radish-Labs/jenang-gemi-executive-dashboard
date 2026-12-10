@@ -212,6 +212,10 @@ geometry under Lucide's ISC license.
   read only from the environment or `config.runtime.php`, never from the tracked
   `config.local.php`. When you add an API file or action, add it to
   `data/god-api-registry.json`; `php tests/god-api-registry-test.php` fails otherwise.
+- The Zero Foods hub store (`/api/zerofoods-commerce/`: one cart, one Duitku
+  payment and one Biteship parcel for ZERO, ZFIT and Jenang Gemi) is described
+  in `ZEROFOODS_COMMERCE_SETUP.md`. It takes no orders until
+  `zerofoods_commerce_enabled` is set in `config.runtime.php`.
 - `analytics_base_url` remains available in `config.local.php` only for the
   affiliate proxy endpoint.
 - This repo tracks `config.local.php` directly so Git deployment keeps the

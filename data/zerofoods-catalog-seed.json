@@ -1,0 +1,915 @@
+{
+ "brands": {
+  "zero": {
+   "id": "zero",
+   "name": "ZERO",
+   "url": "https://zero.zerofoods.id",
+   "line": "Sugar-free syrup, drops and maple topping.",
+   "about": "Sweetness for coffee, drinks and breakfast, with no sugar detected in independent lab tests."
+  },
+  "zfit": {
+   "id": "zfit",
+   "name": "ZFIT",
+   "url": "https://zfit.zerofoods.id",
+   "line": "Prebiotic fibre syrup and apple cider vinegar syrup.",
+   "about": "Wellness products that disappear into the drinks you already have."
+  },
+  "jenanggemi": {
+   "id": "jenanggemi",
+   "name": "Jenang Gemi",
+   "url": "https://jenanggemi.com",
+   "line": "Bubur and jamu made from arrowroot starch.",
+   "about": "A Yogyakarta recipe since 2017, built on pati umbi garut."
+  }
+ },
+ "labs": {
+  "syrup": {
+   "product": "ZERO Syrup",
+   "lab": "SIG Laboratory (PT Saraswanti Indo Genetech), Bogor",
+   "tested": "Jul 25 to Aug 6, 2025",
+   "certificate": "SIG.LHP.R1.VIII.2025.061644341",
+   "img": "img/lab-syrup.webp",
+   "pdf": "https://zero.zerofoods.id/m/lab-tests/zero-syrup-sig-lab-result-2025.pdf",
+   "rows": [
+    [
+     "Total sugar",
+     "Not detected"
+    ],
+    [
+     "Calories",
+     "3.48 kcal / 100 g"
+    ],
+    [
+     "Total fat",
+     "< 0.02 %"
+    ],
+    [
+     "Trans fat",
+     "Not detected"
+    ],
+    [
+     "Sodium",
+     "31.92 mg / 100 g"
+    ]
+   ]
+  },
+  "drops": {
+   "product": "ZERO Drops",
+   "lab": "SIG Laboratory (PT Saraswanti Indo Genetech), Bogor",
+   "tested": "Oct 30 to Nov 11, 2026",
+   "certificate": "SIG.LHP.XI.2026.111438362",
+   "img": "img/lab-drops.webp",
+   "pdf": "https://zero.zerofoods.id/m/lab-tests/zero-drops-sig-lab-result-2026.pdf",
+   "rows": [
+    [
+     "Total sugar",
+     "Not detected"
+    ],
+    [
+     "Calories",
+     "32.04 kcal / 100 mL"
+    ],
+    [
+     "Total fat",
+     "0 %"
+    ],
+    [
+     "Colour",
+     "Colourless (tidak berwarna)"
+    ]
+   ]
+  },
+  "maple": {
+   "product": "ZERO Maple Topping",
+   "lab": "SIG Laboratory (PT Saraswanti Indo Genetech), Bogor",
+   "tested": "Jun 12 to 23, 2026",
+   "certificate": "SIG.LHP.VI.2026.231038231",
+   "img": "img/lab-maple.webp",
+   "pdf": "https://zero.zerofoods.id/m/lab-tests/zero-maple-topping-sig-lab-result-2026.pdf",
+   "rows": [
+    [
+     "Total sugar",
+     "Not detected"
+    ],
+    [
+     "Calories",
+     "15.60 kcal / 100 g"
+    ],
+    [
+     "Total fat",
+     "< 0.02 %"
+    ],
+    [
+     "Sodium",
+     "112.79 mg / 100 g"
+    ]
+   ]
+  }
+ },
+ "products": [
+  {
+   "id": "zero-syrup",
+   "brand": "zero",
+   "store": "zero",
+   "product_slug": "syrup",
+   "sort_order": 10,
+   "visible": true,
+   "name": "ZERO Syrup",
+   "kind": "Syrup",
+   "tagline": "Sugar-free syrup for coffee and drinks.",
+   "description": "Indonesia's most popular zero-calorie syrup. Sweetened only with sucralose, so there is no stevia aftertaste. Use 10 to 15 ml for a 150 ml drink.",
+   "lab": "syrup",
+   "ingredients": null,
+   "ingredients_note": "Sweetener: sucralose, and nothing else. The full ingredient list is being copied from the label into the dashboard.",
+   "colouring": "",
+   "facts": [
+    [
+     "Sweetener",
+     "Sucralose only"
+    ],
+    [
+     "Serving",
+     "10–15 ml per 150 ml drink"
+    ],
+    [
+     "Certification",
+     "Halal (on label)"
+    ]
+   ],
+   "nutrition": null,
+   "option_label": "Flavour",
+   "size_label": "Bottle",
+   "images": {
+    "plain": "img/syrup-plain.webp",
+    "hazelnut": "img/syrup-hazelnut.webp",
+    "maple": "img/syrup-maple.webp",
+    "pumpkin-spice": "img/syrup-pumpkin-spice.webp",
+    "caramel": "img/syrup-caramel.webp",
+    "salted-caramel": "img/syrup-salted-caramel.webp",
+    "butterscotch": "img/syrup-butterscotch.webp",
+    "vanilla": "img/syrup-vanilla.webp",
+    "pistachio": "img/syrup-pistachio.webp",
+    "pandan": "img/syrup-pandan.webp",
+    "strawberry": "img/syrup-strawberry.webp",
+    "lychee": "img/syrup-lychee.webp",
+    "mango": "img/syrup-mango.webp",
+    "lemonade": "img/syrup-lemonade.webp",
+    "melon": "img/syrup-melon.webp",
+    "mint": "img/syrup-mint.webp"
+   },
+   "fallback": {
+    "sizes": [
+     {
+      "id": "50ml",
+      "label": "50 ml",
+      "price": 10000
+     },
+     {
+      "id": "250ml",
+      "label": "250 ml",
+      "price": 39000
+     },
+     {
+      "id": "550ml",
+      "label": "550 ml",
+      "price": 69000
+     }
+    ],
+    "options": [
+     {
+      "id": "plain",
+      "name": "Plain",
+      "sizes": [
+       "50ml",
+       "250ml",
+       "550ml"
+      ]
+     },
+     {
+      "id": "hazelnut",
+      "name": "Hazelnut",
+      "sizes": [
+       "50ml",
+       "250ml",
+       "550ml"
+      ]
+     },
+     {
+      "id": "maple",
+      "name": "Maple",
+      "sizes": [
+       "50ml",
+       "250ml",
+       "550ml"
+      ]
+     },
+     {
+      "id": "pumpkin-spice",
+      "name": "Pumpkin Spice",
+      "sizes": [
+       "50ml",
+       "250ml",
+       "550ml"
+      ]
+     },
+     {
+      "id": "caramel",
+      "name": "Caramel",
+      "sizes": [
+       "50ml",
+       "250ml",
+       "550ml"
+      ]
+     },
+     {
+      "id": "salted-caramel",
+      "name": "Salted Caramel",
+      "sizes": [
+       "50ml",
+       "250ml",
+       "550ml"
+      ]
+     },
+     {
+      "id": "butterscotch",
+      "name": "Butterscotch",
+      "sizes": [
+       "50ml",
+       "250ml",
+       "550ml"
+      ]
+     },
+     {
+      "id": "vanilla",
+      "name": "Vanilla",
+      "sizes": [
+       "50ml",
+       "250ml",
+       "550ml"
+      ]
+     },
+     {
+      "id": "pistachio",
+      "name": "Pistachio",
+      "sizes": [
+       "50ml",
+       "250ml",
+       "550ml"
+      ]
+     },
+     {
+      "id": "pandan",
+      "name": "Pandan",
+      "sizes": [
+       "50ml",
+       "250ml",
+       "550ml"
+      ]
+     },
+     {
+      "id": "strawberry",
+      "name": "Strawberry",
+      "sizes": [
+       "50ml",
+       "250ml",
+       "550ml"
+      ]
+     },
+     {
+      "id": "lychee",
+      "name": "Lychee",
+      "sizes": [
+       "50ml",
+       "250ml",
+       "550ml"
+      ]
+     },
+     {
+      "id": "mango",
+      "name": "Mango",
+      "sizes": [
+       "50ml",
+       "250ml",
+       "550ml"
+      ]
+     },
+     {
+      "id": "lemonade",
+      "name": "Lemonade",
+      "sizes": [
+       "50ml",
+       "250ml",
+       "550ml"
+      ]
+     },
+     {
+      "id": "melon",
+      "name": "Melon",
+      "sizes": [
+       "50ml",
+       "250ml",
+       "550ml"
+      ]
+     },
+     {
+      "id": "mint",
+      "name": "Mint",
+      "sizes": [
+       "50ml",
+       "250ml",
+       "550ml"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "zero-drops",
+   "brand": "zero",
+   "store": "zero",
+   "product_slug": "drops",
+   "sort_order": 20,
+   "visible": true,
+   "name": "ZERO Drops",
+   "kind": "Drops",
+   "tagline": "Concentrated sweetness in a glass dropper.",
+   "description": "Seven drops sweeten like a tablespoon of sugar. Small enough for a pocket, so your drink is sweet wherever you are.",
+   "lab": "drops",
+   "ingredients": [
+    "Water",
+    "Flavouring",
+    "Zero-calorie sweetener",
+    "Sodium benzoate (preservative)"
+   ],
+   "ingredients_note": "As printed on the Plain label.",
+   "colouring": "No colouring. The lab describes the liquid as colourless.",
+   "facts": [
+    [
+     "Dose",
+     "7 drops = 1 tbsp sugar"
+    ],
+    [
+     "Format",
+     "Glass dropper"
+    ],
+    [
+     "Colour",
+     "None added"
+    ]
+   ],
+   "nutrition": null,
+   "option_label": "Flavour",
+   "size_label": "Dropper",
+   "images": {
+    "plain": "img/drops-plain.webp",
+    "hazelnut": "img/drops-plain.webp",
+    "pumpkin-spice": "img/drops-plain.webp",
+    "caramel": "img/drops-plain.webp",
+    "butterscotch": "img/drops-plain.webp",
+    "pandan": "img/drops-plain.webp",
+    "pistachio": "img/drops-plain.webp",
+    "vanilla": "img/drops-plain.webp",
+    "strawberry-kiwi": "img/drops-plain.webp",
+    "lychee-bloom": "img/drops-plain.webp",
+    "grapefruit": "img/drops-plain.webp",
+    "peach-mango": "img/drops-plain.webp",
+    "lemonade": "img/drops-plain.webp",
+    "cucumber-mint": "img/drops-plain.webp",
+    "blue-raspberry": "img/drops-plain.webp"
+   },
+   "fallback": {
+    "sizes": [
+     {
+      "id": "5ml",
+      "label": "5 ml",
+      "price": 20000
+     },
+     {
+      "id": "10ml",
+      "label": "10 ml",
+      "price": 30000
+     },
+     {
+      "id": "30ml",
+      "label": "30 ml",
+      "price": 49000
+     }
+    ],
+    "options": [
+     {
+      "id": "plain",
+      "name": "Plain",
+      "sizes": [
+       "5ml",
+       "10ml",
+       "30ml"
+      ]
+     },
+     {
+      "id": "hazelnut",
+      "name": "Hazelnut",
+      "sizes": [
+       "5ml",
+       "30ml"
+      ]
+     },
+     {
+      "id": "pumpkin-spice",
+      "name": "Pumpkin Spice",
+      "sizes": [
+       "5ml",
+       "30ml"
+      ]
+     },
+     {
+      "id": "caramel",
+      "name": "Caramel",
+      "sizes": [
+       "5ml",
+       "30ml"
+      ]
+     },
+     {
+      "id": "butterscotch",
+      "name": "Butterscotch",
+      "sizes": [
+       "5ml",
+       "30ml"
+      ]
+     },
+     {
+      "id": "pandan",
+      "name": "Pandan",
+      "sizes": [
+       "5ml",
+       "30ml"
+      ]
+     },
+     {
+      "id": "pistachio",
+      "name": "Pistachio",
+      "sizes": [
+       "5ml",
+       "30ml"
+      ]
+     },
+     {
+      "id": "vanilla",
+      "name": "Vanilla",
+      "sizes": [
+       "5ml",
+       "30ml"
+      ]
+     },
+     {
+      "id": "strawberry-kiwi",
+      "name": "Strawberry Kiwi",
+      "sizes": [
+       "5ml",
+       "30ml"
+      ]
+     },
+     {
+      "id": "lychee-bloom",
+      "name": "Lychee Bloom",
+      "sizes": [
+       "5ml",
+       "30ml"
+      ]
+     },
+     {
+      "id": "grapefruit",
+      "name": "Grapefruit",
+      "sizes": [
+       "5ml",
+       "30ml"
+      ]
+     },
+     {
+      "id": "peach-mango",
+      "name": "Peach Mango",
+      "sizes": [
+       "5ml",
+       "30ml"
+      ]
+     },
+     {
+      "id": "lemonade",
+      "name": "Lemonade",
+      "sizes": [
+       "5ml",
+       "30ml"
+      ]
+     },
+     {
+      "id": "cucumber-mint",
+      "name": "Cucumber Mint",
+      "sizes": [
+       "5ml",
+       "30ml"
+      ]
+     },
+     {
+      "id": "blue-raspberry",
+      "name": "Blue Raspberry",
+      "sizes": [
+       "5ml",
+       "30ml"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "zero-maple-topping",
+   "brand": "zero",
+   "store": "zero",
+   "product_slug": "maple-topping",
+   "sort_order": 30,
+   "visible": true,
+   "name": "ZERO Maple Topping",
+   "kind": "Topping",
+   "tagline": "A thick maple pour for pancakes and yogurt.",
+   "description": "Made for food, not coffee. It is thicker than ZERO Maple syrup and flavoured with real maple extract.",
+   "lab": "maple",
+   "ingredients": [
+    "Water",
+    "Natural flavouring",
+    "Caramel colouring",
+    "Zero-calorie sweetener",
+    "Sodium benzoate (preservative)",
+    "Carboxymethyl cellulose (thickener)"
+   ],
+   "ingredients_note": "As printed on the label.",
+   "colouring": "Contains caramel colouring, which gives it the maple colour.",
+   "facts": [
+    [
+     "Use",
+     "Pancakes, waffles, yogurt"
+    ],
+    [
+     "Texture",
+     "Thick"
+    ],
+    [
+     "Colour",
+     "Caramel colouring"
+    ]
+   ],
+   "nutrition": null,
+   "option_label": "Flavour",
+   "size_label": "Bottle",
+   "images": {
+    "classic-maple": "img/maple-topping.webp"
+   },
+   "fallback": {
+    "sizes": [
+     {
+      "id": "550ml",
+      "label": "550 ml",
+      "price": 149000
+     }
+    ],
+    "options": [
+     {
+      "id": "classic-maple",
+      "name": "Classic Maple",
+      "sizes": [
+       "550ml"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "zfit-fiber-syrup",
+   "brand": "zfit",
+   "store": "zero",
+   "product_slug": "fiber-syrup",
+   "sort_order": 40,
+   "visible": true,
+   "name": "ZFIT Fiber Syrup",
+   "kind": "Fibre",
+   "tagline": "6 g of prebiotic fibre in every 15 ml.",
+   "description": "Unflavoured disappears into coffee or water. Pomegranate Lemonade turns a glass of water into a sugar-free drink. 16 servings per bottle.",
+   "lab": null,
+   "ingredients": null,
+   "ingredients_note": "Main ingredient: resistant dextrin (prebiotic fibre). The full list is being copied from the label into the dashboard.",
+   "colouring": "",
+   "facts": [
+    [
+     "Fibre",
+     "6 g per 15 ml serving"
+    ],
+    [
+     "Servings",
+     "16 per bottle"
+    ],
+    [
+     "Certification",
+     "Halal, P-IRT (on label)"
+    ]
+   ],
+   "nutrition": null,
+   "option_label": "Flavour",
+   "size_label": "Bottle",
+   "images": {
+    "unflavored": "img/fiber-unflavored.webp",
+    "lemonade-pomegranate": "img/fiber-lemonade-pomegranate.webp"
+   },
+   "fallback": {
+    "sizes": [
+     {
+      "id": "250ml",
+      "label": "250 ml",
+      "price": 129000
+     }
+    ],
+    "options": [
+     {
+      "id": "unflavored",
+      "name": "Unflavoured",
+      "sizes": [
+       "250ml"
+      ]
+     },
+     {
+      "id": "lemonade-pomegranate",
+      "name": "Pomegranate Lemonade",
+      "sizes": [
+       "250ml"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "zfit-acvs",
+   "brand": "zfit",
+   "store": "zero",
+   "product_slug": "acvs",
+   "sort_order": 50,
+   "visible": true,
+   "name": "ZFIT ACVS",
+   "kind": "Vinegar",
+   "tagline": "Apple cider vinegar that tastes good.",
+   "description": "Raw, unfiltered apple cider vinegar with the mother, made into a sugar-free syrup. It is not diluted, so it is easy to add to jamu or water.",
+   "lab": null,
+   "ingredients": [
+    "Apple cider vinegar",
+    "Flavouring",
+    "Zero-calorie sweetener",
+    "CMC (thickener)"
+   ],
+   "ingredients_note": "As printed on the label.",
+   "colouring": "",
+   "facts": [
+    [
+     "Vinegar",
+     "Raw, unfiltered, with the mother"
+    ],
+    [
+     "Label",
+     "0 kcal, 0 g carbs, 0 g sugar per serving"
+    ],
+    [
+     "Certification",
+     "Halal, P-IRT (on label)"
+    ]
+   ],
+   "nutrition": null,
+   "option_label": "Product",
+   "size_label": "Bottle",
+   "images": {
+    "apple-cider-vinegar-syrup": "img/acvs-250.webp"
+   },
+   "fallback": {
+    "sizes": [
+     {
+      "id": "100ml",
+      "label": "100 ml",
+      "price": 29500
+     },
+     {
+      "id": "250ml",
+      "label": "250 ml",
+      "price": 49500
+     }
+    ],
+    "options": [
+     {
+      "id": "apple-cider-vinegar-syrup",
+      "name": "Apple Cider Vinegar Syrup",
+      "sizes": [
+       "100ml",
+       "250ml"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "jg-bubur",
+   "brand": "jenanggemi",
+   "store": "jenanggemi",
+   "product_slug": "bubur",
+   "sort_order": 60,
+   "visible": true,
+   "name": "Jenang Gemi Bubur",
+   "kind": "Bubur",
+   "tagline": "Warm arrowroot porridge, ready in minutes.",
+   "description": "Cooked from pati umbi garut (arrowroot starch). Pour a sachet into a pan with water and stir until it thickens.",
+   "lab": null,
+   "ingredients": [
+    "Arrowroot starch (pati umbi garut)",
+    "Flavour of the variant you choose"
+   ],
+   "ingredients_note": "Original is pure arrowroot starch with no sweetener added.",
+   "colouring": "",
+   "facts": [
+    [
+     "Base",
+     "Arrowroot starch"
+    ],
+    [
+     "Pack",
+     "15, 30 or 60 sachets"
+    ],
+    [
+     "Certification",
+     "Halal"
+    ]
+   ],
+   "nutrition": {
+    "head": [
+     "Flavour",
+     "Serving",
+     "Energy",
+     "Sugar"
+    ],
+    "rows": [
+     [
+      "Original",
+      "15 g",
+      "54 kcal",
+      "0 g"
+     ],
+     [
+      "Gula Aren",
+      "20 g",
+      "73 kcal",
+      "9 g"
+     ],
+     [
+      "Vanilla",
+      "20 g",
+      "75 kcal",
+      "9 g"
+     ],
+     [
+      "Klepon",
+      "20 g",
+      "75 kcal",
+      "9 g"
+     ]
+    ]
+   },
+   "option_label": "Flavour",
+   "size_label": "Pack",
+   "images": {
+    "original": "img/jg-bubur.webp",
+    "gula-aren": "img/jg-bubur.webp",
+    "vanilla": "img/jg-bubur.webp",
+    "klepon": "img/jg-bubur.webp"
+   },
+   "fallback": {
+    "sizes": [
+     {
+      "id": "15",
+      "label": "15 sachets",
+      "price": 120000
+     },
+     {
+      "id": "30",
+      "label": "30 sachets",
+      "price": 199000
+     },
+     {
+      "id": "60",
+      "label": "60 sachets",
+      "price": 398000
+     }
+    ],
+    "options": [
+     {
+      "id": "original",
+      "name": "Original",
+      "sizes": [
+       "15",
+       "30",
+       "60"
+      ]
+     },
+     {
+      "id": "gula-aren",
+      "name": "Gula Aren",
+      "sizes": [
+       "15",
+       "30",
+       "60"
+      ]
+     },
+     {
+      "id": "vanilla",
+      "name": "Vanilla",
+      "sizes": [
+       "15",
+       "30",
+       "60"
+      ]
+     },
+     {
+      "id": "klepon",
+      "name": "Klepon",
+      "sizes": [
+       "15",
+       "30",
+       "60"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "jg-jamu",
+   "brand": "jenanggemi",
+   "store": "jenanggemi",
+   "product_slug": "jamu",
+   "sort_order": 70,
+   "visible": true,
+   "name": "Jenang Gemi Jamu",
+   "kind": "Jamu",
+   "tagline": "Arrowroot jamu you stir into water.",
+   "description": "Arrowroot starch with turmeric and psyllium husk, sweetened with palm sugar. No cooking: pour, stir and drink.",
+   "lab": null,
+   "ingredients": [
+    "Arrowroot starch (pati umbi garut)",
+    "Turmeric (kunyit)",
+    "Psyllium husk",
+    "Palm sugar (gula aren)"
+   ],
+   "ingredients_note": "Main ingredients as described by Jenang Gemi. The box states no artificial sweetener, preservative or synthetic colouring.",
+   "colouring": "No synthetic colouring, as stated on the box.",
+   "facts": [
+    [
+     "Base",
+     "Arrowroot, turmeric, psyllium"
+    ],
+    [
+     "Pack",
+     "15, 30 or 60 sachets"
+    ],
+    [
+     "Certification",
+     "Halal"
+    ]
+   ],
+   "nutrition": null,
+   "option_label": "Flavour",
+   "size_label": "Pack",
+   "images": {
+    "gula-aren": "img/jg-jamu.webp"
+   },
+   "fallback": {
+    "sizes": [
+     {
+      "id": "15",
+      "label": "15 sachets",
+      "price": 120000
+     },
+     {
+      "id": "30",
+      "label": "30 sachets",
+      "price": 199000
+     },
+     {
+      "id": "60",
+      "label": "60 sachets",
+      "price": 398000
+     }
+    ],
+    "options": [
+     {
+      "id": "gula-aren",
+      "name": "Gula Aren",
+      "sizes": [
+       "15",
+       "30",
+       "60"
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}
