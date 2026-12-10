@@ -1530,10 +1530,16 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                 <div class="ed-ws-head" data-website-header>
                     <div class="ed-ws-sites" role="tablist" aria-label="Site" data-website-selector>
                         <span class="ed-ws-sites-thumb" aria-hidden="true"></span>
+                        <button type="button" role="tab" aria-selected="false" data-website-open="zero_foods"><span class="ed-ws-wordmark">Zero Foods</span><small>hub · one cart</small></button>
                         <button type="button" role="tab" aria-selected="true" data-website-open="jenang_gemi"><img class="ed-ws-logo is-jg" src="../assets/launch/jg-logo.png" alt="Jenang Gemi" width="92" height="18"><small>jenanggemi.com</small></button>
                         <button type="button" role="tab" aria-selected="false" data-website-open="zero"><img class="ed-ws-logo is-zero" src="../assets/launch/zero-logo.png" alt="ZERO" width="56" height="16"><small>zerofoods.id</small></button>
                     </div>
                     <div class="ed-ws-tabs" role="tablist" aria-label="Section" data-website-tabs>
+                        <button type="button" role="tab" aria-selected="false" data-website-tab="hub_overview" data-website-tab-site="zero_foods" hidden>Overview</button>
+                        <button type="button" role="tab" aria-selected="false" data-website-tab="hub_products" data-website-tab-site="zero_foods" hidden>Product pages</button>
+                        <button type="button" role="tab" aria-selected="false" data-website-tab="hub_orders" data-website-tab-site="zero_foods" hidden>Orders</button>
+                        <button type="button" role="tab" aria-selected="false" data-website-tab="hub_vouchers" data-website-tab-site="zero_foods" hidden>Voucher codes</button>
+                        <button type="button" role="tab" aria-selected="false" data-website-tab="hub_resellers" data-website-tab-site="zero_foods" hidden>Resellers</button>
                         <button type="button" role="tab" aria-selected="true" data-website-tab="analytics">Analytics</button>
                         <button type="button" role="tab" aria-selected="false" data-website-tab="items" data-website-tab-site="jenang_gemi">Items for sale</button>
                         <button type="button" role="tab" aria-selected="false" data-website-tab="catalog" data-website-tab-site="zero" hidden>Catalog</button>
@@ -1544,6 +1550,144 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                 </div>
 
                 <div class="ed-ws-detail" data-website-detail>
+                <div class="ed-ws-site ed-hub" data-zerofoods-hub data-endpoint="../api/zerofoods-commerce/" data-csrf="<?php echo htmlspecialchars($marketplaceAuthCsrf, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" hidden>
+                <p class="admin-form-error ed-hub-error" data-hub-error role="alert" hidden></p>
+
+                <div class="ed-ws-pane ed-hub-overview" data-website-pane="hub_overview" hidden>
+                    <div class="ed-ws-kpis" aria-label="Zero Foods store, last 7 days">
+                        <div class="ed-ws-kpi"><span>Paid orders</span><strong data-hub-kpi="paid_7d">—</strong><small>Last 7 days</small></div>
+                        <div class="ed-ws-kpi"><span>Product sales</span><strong data-hub-kpi="revenue_7d">—</strong><small>Last 7 days, before shipping</small></div>
+                        <div class="ed-ws-kpi"><span>To ship</span><strong data-hub-kpi="to_ship">—</strong><small>Paid, courier not booked</small></div>
+                        <div class="ed-ws-kpi"><span>In transit</span><strong data-hub-kpi="in_transit">—</strong><small>With the courier</small></div>
+                        <div class="ed-ws-kpi"><span>Reseller requests</span><strong data-hub-kpi="resellers_new">—</strong><small>Not answered yet</small></div>
+                    </div>
+                    <div class="ed-hub-two">
+                        <article class="ed-ws-card ed-ws-tcard">
+                            <div class="ed-ws-tcard-head"><div><h2>Sites</h2><p>One cart and one checkout serve every site</p></div></div>
+                            <div class="ed-ws-tscroll">
+                                <table class="ed-ws-table">
+                                    <thead><tr><th scope="col">Site</th><th scope="col">Address</th><th scope="col">Role</th><th scope="col" class="is-num">Products on sale</th><th scope="col"><span class="ed-hub-sr">Manage</span></th></tr></thead>
+                                    <tbody data-hub-sites><tr><td colspan="5" class="admin-empty">Loading the sites…</td></tr></tbody>
+                                </table>
+                            </div>
+                        </article>
+                        <section class="ed-ws-card ed-hub-ready" aria-labelledby="ed-hub-ready-title" aria-live="polite">
+                            <div><h2 id="ed-hub-ready-title">Checkout</h2><p data-hub-ready-line>Checking…</p></div>
+                            <ul class="ed-hub-steps" data-hub-ready-steps></ul>
+                            <p class="ed-hub-note">Checkout is switched on and off on the server (<code>zerofoods_commerce_enabled</code>), not from this page.</p>
+                        </section>
+                    </div>
+                </div>
+
+                <div class="ed-ws-pane ed-hub-products" data-website-pane="hub_products" hidden>
+                    <article class="ed-ws-card ed-ws-tcard">
+                        <div class="ed-ws-tcard-head">
+                            <div><h2>Product pages</h2><p>Words, pictures and ingredients shown on zerofoods.id · prices and stock stay with each brand's store</p></div>
+                            <button type="button" class="ed-ws-tbtn" data-hub-product-new>Add a product page</button>
+                        </div>
+                        <div class="ed-ws-tscroll">
+                            <table class="ed-ws-table">
+                                <thead><tr><th scope="col">Product</th><th scope="col">Brand</th><th scope="col">Sells</th><th scope="col">Ingredients</th><th scope="col">Status</th><th scope="col"><span class="ed-hub-sr">Edit</span></th></tr></thead>
+                                <tbody data-hub-products><tr><td colspan="6" class="admin-empty">Loading product pages…</td></tr></tbody>
+                            </table>
+                        </div>
+                    </article>
+                    <section class="ed-ws-card ed-hub-form-card" aria-labelledby="ed-hub-product-title" data-hub-product-card hidden>
+                        <form class="ed-hub-form" data-hub-product-form novalidate>
+                            <div><h2 id="ed-hub-product-title" data-hub-product-title>Product page</h2><p data-hub-product-meta></p></div>
+                            <div class="ed-hub-grid">
+                                <label class="ed-ws-field"><span class="ed-ws-lab">Page ID <small>lowercase letters, numbers, dashes</small></span><input name="id" maxlength="79" autocomplete="off" spellcheck="false" required></label>
+                                <label class="ed-ws-field"><span class="ed-ws-lab">Brand</span><select name="brand" required><option value="zero">ZERO</option><option value="zfit">ZFIT</option><option value="jenanggemi">Jenang Gemi</option></select></label>
+                                <label class="ed-ws-field"><span class="ed-ws-lab">Sells this store product</span><select name="product_slug" required data-hub-product-slug></select></label>
+                                <label class="ed-ws-field"><span class="ed-ws-lab">Name</span><input name="name" maxlength="120" required></label>
+                                <label class="ed-ws-field"><span class="ed-ws-lab">Kind <small>e.g. Zero-calorie syrup</small></span><input name="kind" maxlength="60"></label>
+                                <label class="ed-ws-field"><span class="ed-ws-lab">One-line summary</span><input name="tagline" maxlength="160"></label>
+                                <label class="ed-ws-field is-wide"><span class="ed-ws-lab">Description</span><textarea name="description" rows="4" maxlength="1500"></textarea></label>
+                                <label class="ed-ws-field is-wide"><span class="ed-ws-lab">Ingredients <small>one per line, in label order · leave empty if not published yet</small></span><textarea name="ingredients" rows="5"></textarea></label>
+                                <label class="ed-ws-field is-wide"><span class="ed-ws-lab">Ingredients note <small>e.g. "As printed on the label."</small></span><input name="ingredients_note" maxlength="500"></label>
+                                <label class="ed-ws-field is-wide"><span class="ed-ws-lab">Colouring <small>say what is added, or that none is</small></span><input name="colouring" maxlength="300"></label>
+                                <label class="ed-ws-field is-wide"><span class="ed-ws-lab">Facts <small>one per line as "Label: value" · only what a label or lab report shows</small></span><textarea name="facts" rows="4"></textarea></label>
+                                <label class="ed-ws-field"><span class="ed-ws-lab">Lab report</span><select name="lab" data-hub-product-lab><option value="">None published</option></select></label>
+                                <label class="ed-ws-field"><span class="ed-ws-lab">Order on the page <small>lower comes first</small></span><input name="sort_order" type="number" min="0" max="10000" step="1" value="100"></label>
+                                <label class="ed-ws-field"><span class="ed-ws-lab">Word for the options <small>e.g. Flavour</small></span><input name="option_label" maxlength="30"></label>
+                                <label class="ed-ws-field"><span class="ed-ws-lab">Word for the sizes <small>e.g. Size</small></span><input name="size_label" maxlength="30"></label>
+                                <label class="ed-ws-field is-wide"><span class="ed-ws-lab">Pictures per option <small>one per line as "option-id = link" · HTTPS link or a site path such as img/syrup-plain.webp</small></span><textarea name="images" rows="4" spellcheck="false"></textarea></label>
+                                <label class="ed-ws-field is-wide"><span class="ed-ws-lab">More pictures <small>one link per line, up to 12</small></span><textarea name="gallery" rows="3" spellcheck="false"></textarea></label>
+                            </div>
+                            <label class="ed-ws-switch is-field"><input type="checkbox" role="switch" name="visible" checked><span data-hub-product-visible-label>Shown on the site</span></label>
+                            <p class="admin-form-error" data-hub-product-error hidden></p>
+                            <div class="ed-ws-actions"><button type="button" class="ed-ws-btn" data-hub-product-cancel>Cancel</button><button type="submit" class="ed-ws-pbtn">Save product page</button></div>
+                        </form>
+                    </section>
+                </div>
+
+                <div class="ed-ws-pane ed-hub-orders" data-website-pane="hub_orders" hidden>
+                    <article class="ed-ws-card ed-ws-tcard">
+                        <div class="ed-ws-tcard-head">
+                            <div><h2>Orders</h2><p>One payment and one parcel per order, whichever brands are in it</p></div>
+                            <label class="ed-hub-filter"><span class="ed-hub-sr">Show</span><select data-hub-orders-filter aria-label="Show orders"><option value="">All orders</option><option value="unpaid">Waiting for payment</option><option value="to_ship">Paid, to ship</option><option value="in_transit">With the courier</option><option value="delivered">Delivered</option></select></label>
+                        </div>
+                        <div class="ed-ws-tscroll">
+                            <table class="ed-ws-table">
+                                <thead><tr><th scope="col">Order</th><th scope="col">Customer and address</th><th scope="col">Courier</th><th scope="col" class="is-num">Total</th><th scope="col">Payment and parcel</th><th scope="col"><span class="ed-hub-sr">Actions</span></th></tr></thead>
+                                <tbody data-hub-orders><tr><td colspan="6" class="admin-empty">Loading orders…</td></tr></tbody>
+                            </table>
+                        </div>
+                        <div class="ed-table-foot"><span data-hub-orders-foot></span></div>
+                    </article>
+                </div>
+
+                <div class="ed-ws-pane ed-hub-vouchers" data-website-pane="hub_vouchers" hidden>
+                    <article class="ed-ws-card ed-ws-tcard">
+                        <div class="ed-ws-tcard-head">
+                            <div><h2>Voucher codes</h2><p>Codes are saved as one-way hashes, so only a hint is shown here</p></div>
+                            <button type="button" class="ed-ws-tbtn" data-hub-voucher-new>Add a voucher code</button>
+                        </div>
+                        <div class="ed-ws-tscroll">
+                            <table class="ed-ws-table">
+                                <thead><tr><th scope="col">Code</th><th scope="col">Name</th><th scope="col" class="is-num">Discount</th><th scope="col">Covers</th><th scope="col" class="is-num">Minimum spend</th><th scope="col" class="is-num">Used</th><th scope="col">Runs</th><th scope="col">Status</th><th scope="col"><span class="ed-hub-sr">Edit</span></th></tr></thead>
+                                <tbody data-hub-vouchers><tr><td colspan="9" class="admin-empty">Loading voucher codes…</td></tr></tbody>
+                            </table>
+                        </div>
+                        <div class="ed-table-foot ed-hub-foot"><span>Product discounts are run on each brand's own store and apply in the shared cart too.</span><span class="ed-hub-actions"><button type="button" class="ed-ws-tbtn" data-hub-go="zero:discounts">ZERO and ZFIT discounts</button><button type="button" class="ed-ws-tbtn" data-hub-go="jenang_gemi:discounts">Jenang Gemi discounts</button></span></div>
+                    </article>
+                    <section class="ed-ws-card ed-hub-form-card" aria-labelledby="ed-hub-voucher-title" data-hub-voucher-card hidden>
+                        <form class="ed-hub-form" data-hub-voucher-form novalidate>
+                            <div><h2 id="ed-hub-voucher-title" data-hub-voucher-title>Voucher code</h2><p data-hub-voucher-meta></p></div>
+                            <div class="ed-hub-grid">
+                                <label class="ed-ws-field"><span class="ed-ws-lab">Code <small data-hub-voucher-code-hint>3 to 40 letters, numbers, dashes</small></span><input name="code" maxlength="40" autocomplete="off" spellcheck="false"></label>
+                                <label class="ed-ws-field"><span class="ed-ws-lab">Name <small>shown to the shopper when it applies</small></span><input name="label" maxlength="160"></label>
+                                <label class="ed-ws-field"><span class="ed-ws-lab">Discount</span><span class="ed-ws-fld"><input name="discount_percent" type="number" min="0.01" max="90" step="0.01" value="10" required class="is-money"><span>%</span></span></label>
+                                <label class="ed-ws-field"><span class="ed-ws-lab">Covers</span><select name="store_scope"><option value="all">Every brand</option><option value="zero">ZERO and ZFIT only</option><option value="jenanggemi">Jenang Gemi only</option></select></label>
+                                <label class="ed-ws-field"><span class="ed-ws-lab">Minimum spend <small>on the products it covers · 0 for none</small></span><span class="ed-ws-fld"><span>Rp</span><input name="min_subtotal" inputmode="numeric" value="0" class="is-money"></span></label>
+                                <label class="ed-ws-field"><span class="ed-ws-lab">Number of uses <small>0 for no limit</small></span><input name="max_uses" type="number" min="0" max="1000000" step="1" value="0"></label>
+                                <label class="ed-ws-field"><span class="ed-ws-lab">Starts · WIB</span><input name="starts_at" type="datetime-local" required></label>
+                                <label class="ed-ws-field"><span class="ed-ws-lab">Ends · WIB</span><input name="ends_at" type="datetime-local" required></label>
+                            </div>
+                            <fieldset class="ed-ws-field"><legend class="ed-ws-lab">With running discounts</legend>
+                                <div class="ed-ws-choice">
+                                    <label><input type="radio" name="stacking_mode" value="compound" checked><span><strong>Add on top</strong><small>The voucher applies after other discounts</small></span></label>
+                                    <label><input type="radio" name="stacking_mode" value="override"><span><strong>Replace others</strong><small>Only the voucher applies</small></span></label>
+                                </div>
+                            </fieldset>
+                            <label class="ed-ws-switch is-field"><input type="checkbox" role="switch" name="is_enabled" checked><span data-hub-voucher-enabled-label>Voucher on</span></label>
+                            <p class="admin-form-error" data-hub-voucher-error hidden></p>
+                            <div class="ed-ws-actions"><button type="button" class="ed-ws-btn" data-hub-voucher-cancel>Cancel</button><button type="submit" class="ed-ws-pbtn">Save voucher code</button></div>
+                        </form>
+                    </section>
+                </div>
+
+                <div class="ed-ws-pane ed-hub-resellers" data-website-pane="hub_resellers" hidden>
+                    <article class="ed-ws-card ed-ws-tcard">
+                        <div class="ed-ws-tcard-head">
+                            <div><h2>Reseller and drop-ship requests</h2><p>Sent from the form on zerofoods.id</p></div>
+                            <label class="ed-hub-filter"><span class="ed-hub-sr">Show</span><select data-hub-resellers-filter aria-label="Show requests"><option value="">All requests</option><option value="new">New</option><option value="contacted">Contacted</option><option value="approved">Approved</option><option value="declined">Declined</option></select></label>
+                        </div>
+                        <div class="ed-hub-requests" data-hub-resellers><p class="admin-empty">Loading requests…</p></div>
+                    </article>
+                </div>
+                </div>
+
                 <div class="ed-ws-pane" data-website-pane="analytics">
                     <div class="ed-ws-toolbar">
                         <div class="ed-ws-seg is-time admin-sliding-chart-toggle" data-website-timeframe-controls data-sliding-chart-toggle role="radiogroup" aria-label="Timeframe">
@@ -1951,6 +2095,7 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
     <script src="../ad-monitor.js?v=<?php echo urlencode((string) @filemtime(dirname(__DIR__) . '/ad-monitor.js')); ?>" defer></script>
     <script type="module" src="../admin.js?v=<?php echo urlencode($adminJsVersion ?: '1'); ?>"></script>
     <script type="module" src="../partner-billing-notifications.js?v=<?php echo urlencode((string) @filemtime(dirname(__DIR__) . '/partner-billing-notifications.js')); ?>"></script>
+    <script type="module" src="../zerofoods-hub.js?v=<?php echo urlencode((string) @filemtime(dirname(__DIR__) . '/zerofoods-hub.js')); ?>"></script>
     <script src="../store-ops.js?v=<?php echo urlencode($storeOpsJsVersion ?: '1'); ?>" defer></script>
     <script src="../shipment-schedule.js?v=<?php echo urlencode($shipmentScheduleJsVersion ?: '1'); ?>" defer></script>
     <script src="../shipment-arrangement.js?v=<?php echo urlencode($shipmentArrangementJsVersion ?: '1'); ?>" defer></script>

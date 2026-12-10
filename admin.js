@@ -323,6 +323,13 @@ const AD_VIEW_COUNT_METRICS = new Set([
 ]);
 
 const WEBSITE_SITE_LABELS = {
+  // The Zero Foods hub (one cart for every brand). Its panes are drawn by zerofoods-hub.js.
+  zero_foods: {
+    title: 'zerofoods.id hub',
+    chip: 'Zero Foods Hub Store',
+    copy: 'Product pages, orders, voucher codes and reseller requests for the shared Zero Foods store.',
+    scope: 'The shared cart and checkout for ZERO, ZFIT and Jenang Gemi.'
+  },
   jenang_gemi: {
     title: 'jenanggemi.com',
     chip: 'Jenang Gemi Website Dashboard',
@@ -7433,7 +7440,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	    if (view === 'daily') return Boolean(state.daily.data) && isFresh(state.daily.loadedAt, VIEW_CACHE_TTL_MS.daily);
     if (view === 'home') return Boolean(state.home.data) && isFresh(state.home.loadedAt, VIEW_CACHE_TTL_MS.home);
     if (view === 'website') {
-      if (state.website.screen !== 'detail' || !state.website.site) return true;
+      if (state.website.screen !== 'detail' || !state.website.site || !websiteSiteHasAnalytics()) return true;
       return Boolean(state.website.data) && isFresh(state.website.loadedAt, VIEW_CACHE_TTL_MS.website);
     }
     if (view === 'settings') return isFresh(state.website.settingsLoadedAt, VIEW_CACHE_TTL_MS.settings);
@@ -13879,13 +13886,19 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
   };
 
   // Which section tabs a site has, as on the board: Jenang Gemi sells items; ZERO has a catalog and a voucher.
-  const WEBSITE_SITE_TABS = { jenang_gemi: ['analytics', 'items', 'discounts'], zero: ['analytics', 'catalog', 'voucher', 'discounts'] };
-  const WEBSITE_SITE_URLS = { jenang_gemi: 'https://jenanggemi.com/', zero: 'https://zerofoods.id/' };
+  const WEBSITE_SITE_TABS = {
+    zero_foods: ['hub_overview', 'hub_products', 'hub_orders', 'hub_vouchers', 'hub_resellers'],
+    jenang_gemi: ['analytics', 'items', 'discounts'],
+    zero: ['analytics', 'catalog', 'voucher', 'discounts']
+  };
+  const WEBSITE_SITE_URLS = { zero_foods: 'https://zerofoods.id/', jenang_gemi: 'https://jenanggemi.com/', zero: 'https://zerofoods.id/' };
+  // The hub has no traffic analytics of its own yet; its first tab is its overview.
+  const websiteSiteHasAnalytics = (site = state.website.site) => (WEBSITE_SITE_TABS[site] || []).includes('analytics');
 
   const renderWebsiteShell = () => {
     const site = WEBSITE_SITE_LABELS[state.website.site] ? state.website.site : 'jenang_gemi';
     const tabs = WEBSITE_SITE_TABS[site];
-    if (!tabs.includes(state.website.tab)) state.website.tab = 'analytics';
+    if (!tabs.includes(state.website.tab)) state.website.tab = tabs[0];
     const tab = state.website.tab;
     if (websiteRefs.selector) {
       websiteRefs.selector.hidden = false;
@@ -13907,9 +13920,17 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
     });
     if (jenangGemiStoreRefs.panel) jenangGemiStoreRefs.panel.hidden = site !== 'jenang_gemi' || tab === 'analytics';
     if (zeroStoreRefs.panel) zeroStoreRefs.panel.hidden = site !== 'zero' || tab === 'analytics';
+    const hubPanel = document.querySelector('[data-zerofoods-hub]');
+    if (hubPanel) hubPanel.hidden = site !== 'zero_foods';
     document.querySelectorAll('[data-website-pane]').forEach((pane) => {
       pane.hidden = pane.dataset.websitePane !== tab;
     });
+    // The analytics status line ("Live · updated 12.04") belongs to sites that have analytics.
+    const statusLine = websiteRefs.lastUpdated?.closest('.ed-ws-status');
+    if (statusLine) statusLine.hidden = site === 'zero_foods';
+    if (site === 'zero_foods') {
+      window.dispatchEvent(new CustomEvent('jg:zerofoods-hub', { detail: { tab, goTo: (nextSite, nextTab) => { state.website.tab = nextTab; openWebsiteSite(nextSite).catch(() => {}); } } }));
+    }
     const visit = document.querySelector('[data-website-visit]');
     if (visit) visit.href = WEBSITE_SITE_URLS[site];
     renderWebsitePaidMetrics();
@@ -14004,6 +14025,7 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
 	    state.website.lastSite = site;
 	    state.website.screen = 'detail';
 	    renderWebsiteShell();
+	    if (!websiteSiteHasAnalytics(site)) return;
 	    const hasMatchingSiteData = state.website.data?.meta?.site === site;
 	    if (hasMatchingSiteData) {
 	      renderWebsite(state.website.data);
@@ -15122,6 +15144,7 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
 	  };
 
 	  const loadWebsite = async (options = {}) => {
+	    if (!websiteSiteHasAnalytics()) return;
 	    if (!options.force && state.website.data) {
 	      if (isFresh(state.website.loadedAt, VIEW_CACHE_TTL_MS.website)) {
 	        applyWebsiteData(state.website.data, { loadedAt: state.website.loadedAt });
@@ -19032,12 +19055,12 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
   // Picking a site opens its Analytics, as on the board.
   websiteRefs.openButtons.forEach((button) => {
     button.addEventListener('click', async () => {
-      if (button.dataset.websiteOpen !== state.website.site) state.website.tab = 'analytics';
+      if (button.dataset.websiteOpen !== state.website.site) state.website.tab = '';
       await openWebsiteSite(button.dataset.websiteOpen || '');
     });
   });
   document.querySelectorAll('[data-website-tab]').forEach((button) => {
-    button.addEventListener('click', () => setWebsiteTab(button.dataset.websiteTab || 'analytics'));
+    button.addEventListener('click', () => setWebsiteTab(button.dataset.websiteTab || WEBSITE_SITE_TABS[state.website.site]?.[0] || 'analytics'));
   });
   // arrow keys move along a tab row (site tabs and section tabs)
   [websiteRefs.selector, document.querySelector('[data-website-tabs]')].forEach((list) => {

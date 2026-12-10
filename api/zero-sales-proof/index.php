@@ -19,7 +19,9 @@ function jg_zero_sales_proof_send_cors_headers(): void
         'http://127.0.0.1:4173',
     ];
 
-    if (in_array($origin, $allowedOrigins, true)) {
+    // The hub is zerofoods.id and the brand sites are its subdomains (zero.zerofoods.id, zfit.zerofoods.id).
+    $isZeroFoodsSite = preg_match('~^https://([a-z0-9-]+\.)*zerofoods\.id$~i', $origin) === 1;
+    if ($isZeroFoodsSite || in_array($origin, $allowedOrigins, true)) {
         header('Access-Control-Allow-Origin: ' . $origin);
         header('Vary: Origin');
     }
