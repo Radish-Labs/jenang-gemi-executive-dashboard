@@ -1956,6 +1956,12 @@ function jg_zf_admin_overview(PDO $pdo, PDO $skuPdo): array
             return array_map(static fn ($slug, $name): array => ['slug' => (string) $slug, 'name' => $name], array_keys($slugs), $slugs);
         }, jg_zf_store_rows($skuPdo)),
         'labs' => array_keys((array) (jg_zf_seed_data()['labs'] ?? [])),
+        // The same reports with words a person can pick from.
+        'lab_reports' => array_map(static fn ($id, $lab): array => [
+            'id' => (string) $id,
+            'product' => (string) (is_array($lab) ? ($lab['product'] ?? '') : ''),
+            'tested' => (string) (is_array($lab) ? ($lab['tested'] ?? '') : ''),
+        ], array_keys((array) (jg_zf_seed_data()['labs'] ?? [])), array_values((array) (jg_zf_seed_data()['labs'] ?? []))),
     ];
 }
 

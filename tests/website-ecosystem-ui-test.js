@@ -49,7 +49,11 @@ expect(campaignPanel.includes('data-view-switch="website"'), 'Campaigns must pro
 expect(affiliateProgram.includes('<h1>Affiliate performance</h1>') && !affiliateProgram.includes('g-crumb'), 'Affiliates must show the 4.0 board title without its own back caption (the shell provides Back).');
 expect(affiliateProgram.includes('href="../affiliate-profiles/"'), 'Affiliates must link to the affiliate directory.');
 expect(/@media \(max-width: 767px\) \{[^@]*\.ed-ws-sites/.test(edPages), 'Websites must include a compact phone layout for the site tabs.');
-expect(script.includes("if (button.dataset.websiteOpen !== state.website.site) state.website.tab = 'analytics';"), 'Picking another site must open its Analytics, as on the board.');
+// Picking another site clears the tab, and an unknown tab falls back to the site's first one:
+// Analytics for the two brand sites, Overview for the Zero Foods hub.
+expect(script.includes("if (button.dataset.websiteOpen !== state.website.site) state.website.tab = '';") && script.includes('if (!tabs.includes(state.website.tab)) state.website.tab = tabs[0];'), 'Picking another site must open its first tab.');
+expect(/jenang_gemi: \['analytics',/.test(script) && /\n\s+zero: \['analytics',/.test(script), 'Picking a brand site must open its Analytics, as on the board.');
+expect(/zero_foods: \['hub_overview',/.test(script) && websitePanel.includes('data-website-open="zero_foods"'), 'The Zero Foods hub must be a site of its own and open on its overview.');
 expect(edPages.includes(":root:not([data-admin-theme='light']) .ed-ws-logo.is-zero"), 'The black ZERO logo must be inverted on the dark theme only, so it stays readable in both.');
 
 console.log('Website ecosystem UI checks passed.');
