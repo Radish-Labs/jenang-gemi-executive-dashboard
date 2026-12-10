@@ -207,6 +207,11 @@ geometry under Lucide's ISC license.
   `/public_html/whatsapp-config.local.php` to match common Hostinger setups.
 - Deployment-only secrets can override tracked settings through the ignored
   `config.runtime.php` or `/public_html/config.runtime.php`.
+- The GOD key (one full-access machine key locked to an IP allowlist) and the
+  list of every API route are described in `GOD_KEY_SETUP.md`. Its settings are
+  read only from the environment or `config.runtime.php`, never from the tracked
+  `config.local.php`. When you add an API file or action, add it to
+  `data/god-api-registry.json`; `php tests/god-api-registry-test.php` fails otherwise.
 - `analytics_base_url` remains available in `config.local.php` only for the
   affiliate proxy endpoint.
 - This repo tracks `config.local.php` directly so Git deployment keeps the

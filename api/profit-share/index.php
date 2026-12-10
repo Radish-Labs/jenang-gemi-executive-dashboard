@@ -1,8 +1,12 @@
 <?php
 declare(strict_types=1);
 
+// A request carrying "Bearer god_..." is checked here, like on every other API (see god-key.php).
+require_once dirname(__DIR__, 2) . '/god-key.php';
+jg_god_gate();
+
 // GET /api/profit-share/?recipient=Branch[&year=YYYY]
-// Bearer JG_ARUS_PROFIT_SHARE_TOKEN only; the admin session is neither required nor accepted.
+// Bearer JG_ARUS_PROFIT_SHARE_TOKEN (or the GOD key); the admin session is neither required nor accepted.
 
 require_once dirname(__DIR__, 2) . '/profit-share-bootstrap.php';
 
@@ -17,7 +21,9 @@ function jg_profit_share_api_json(array $payload, int $status = 200): never
     exit;
 }
 
-$rejection = jg_profit_share_authorize(jg_profit_share_token(), jg_profit_share_authorization_header());
+$rejection = jg_god_is_request()
+    ? null
+    : jg_profit_share_authorize(jg_profit_share_token(), jg_profit_share_authorization_header());
 if ($rejection !== null) {
     if ($rejection[0] === 401) header('WWW-Authenticate: Bearer');
     jg_profit_share_api_json($rejection[1], $rejection[0]);

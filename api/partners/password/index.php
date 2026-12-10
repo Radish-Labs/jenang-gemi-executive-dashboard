@@ -1,6 +1,10 @@
 <?php
 declare(strict_types=1);
 
+// A request carrying "Bearer god_..." is checked here, like on every other API (see god-key.php).
+require_once dirname(__DIR__, 3) . '/god-key.php';
+jg_god_gate();
+
 require_once dirname(__DIR__, 3) . '/partner-db-bootstrap.php';
 
 header('Content-Type: application/json; charset=utf-8');

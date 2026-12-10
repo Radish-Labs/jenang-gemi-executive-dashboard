@@ -47,6 +47,10 @@ function jg_partner_request_body(): array
 
 function jg_partner_consume_password_unlock_token(mixed $value): bool
 {
+    if (jg_god_is_request()) {
+        // GOD calls carry no session, so there is no unlock token to consume.
+        return true;
+    }
     $token = is_string($value) ? trim($value) : '';
     jg_admin_start_session();
     $storedHash = is_string($_SESSION['jg_partner_password_unlock_hash'] ?? null)
