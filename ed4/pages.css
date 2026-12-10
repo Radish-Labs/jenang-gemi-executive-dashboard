@@ -2555,6 +2555,10 @@ dialog.ed-act-confirm { width: min(470px, calc(100vw - 24px)); padding: 0; }
   .ed-ws-sites-thumb { width: calc((100% - 12px) / 3); }
   .ed-ws-sites[data-site='jenang_gemi'] .ed-ws-sites-thumb { transform: translateX(calc(100% + 2px)); }
   .ed-ws-sites[data-site='zero'] .ed-ws-sites-thumb { transform: translateX(calc(200% + 4px)); }
+  .ed-ws-sites > [role='tab'] { padding: 0 8px; overflow: hidden; }
+  .ed-ws-sites > [role='tab'] small { max-width: 100%; overflow: hidden; font-size: 0.625rem; letter-spacing: -0.02em; text-overflow: ellipsis; white-space: nowrap; }
+  .ed-ws-logo.is-jg { width: 82px; height: 16px; }
+  .ed-ws-wordmark { font-size: 0.8125rem; white-space: nowrap; }
   .ed-ws-tabs { width: 100%; overflow-x: auto; scrollbar-width: none; }
   .ed-ws-toolbar > .ed-ws-seg { width: 100%; box-sizing: border-box; }
   .ed-ws-seg > .admin-toggle-pill, .ed-ws-seg.is-time > .admin-toggle-pill, .ed-ws-seg.is-metric > .admin-toggle-pill { flex: 1 1 0; width: auto; min-width: 0; padding: 0 2px; }
