@@ -467,7 +467,7 @@ function jg_website_catalog_item(PDO $skuPdo, string $platform, array $requested
     ]);
     $discount = $discountStmt->fetch();
     $net = zero_store_discount_price($gross, is_array($discount) ? $discount : null);
-    if ($platform === 'zero_website' && is_array($voucher)) {
+    if (is_array($voucher)) {
         $net = zero_voucher_unit_price($gross, max(0, $net), $voucher);
     }
     return [
@@ -488,7 +488,11 @@ function jg_website_customer_address_has_content(string $address): bool
     return preg_match('/[\p{L}\p{N}]/u', $address) === 1;
 }
 
-function jg_website_create_order(PDO $pdo, PDO $skuPdo, array $payload): array
+/**
+ * $resolvedVoucher is for trusted server callers only (the Zero Foods hub checkout), which have
+ * already matched and scoped the voucher. Public request bodies can never supply it.
+ */
+function jg_website_create_order(PDO $pdo, PDO $skuPdo, array $payload, ?array $resolvedVoucher = null): array
 {
     jg_website_ensure_schema($pdo);
     $platform = jg_website_platform($payload['platform'] ?? '');
@@ -514,9 +518,9 @@ function jg_website_create_order(PDO $pdo, PDO $skuPdo, array $payload): array
     if ($requestedItems === [] || count($requestedItems) > 50) {
         throw new InvalidArgumentException('An order must contain between 1 and 50 items.');
     }
-    $voucher = null;
+    $voucher = $resolvedVoucher;
     $voucherCode = zero_voucher_normalize_code($payload['voucher_code'] ?? '');
-    if ($voucherCode !== '') {
+    if ($voucher === null && $voucherCode !== '') {
         if ($platform !== 'zero_website') {
             throw new InvalidArgumentException('Vouchers are only supported for ZERO website orders.');
         }

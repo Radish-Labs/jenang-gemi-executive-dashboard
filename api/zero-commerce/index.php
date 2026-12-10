@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__, 2) . '/auth.php';
-require_once dirname(__DIR__, 2) . '/zero-commerce-bootstrap.php';
+require_once dirname(__DIR__, 2) . '/zerofoods-commerce-bootstrap.php';
 
 $origin = trim((string) ($_SERVER['HTTP_ORIGIN'] ?? ''));
 $allowedOrigins = ['https://zerofoods.id', 'https://www.zerofoods.id'];
@@ -83,7 +83,8 @@ try {
         if (!jg_zero_biteship_webhook_authorized($_SERVER)) {
             jg_zero_commerce_json(['ok' => false, 'error' => 'Biteship webhook authentication failed.'], 403);
         }
-        jg_zero_commerce_json(['ok' => true] + jg_zero_biteship_webhook($pdo, jg_zero_commerce_body()));
+        // Shipments booked by the Zero Foods hub checkout arrive on the same webhook.
+        jg_zero_commerce_json(['ok' => true] + jg_zf_biteship_webhook_any($pdo, jg_zero_commerce_body()));
     }
 
     if ($method === 'GET' && $action === 'label') {
