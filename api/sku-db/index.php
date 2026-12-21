@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__, 2) . '/sku-db-bootstrap.php';
 require_once dirname(__DIR__, 2) . '/astra-stock-bootstrap.php';
 require_once dirname(__DIR__, 2) . '/product-costs-bootstrap.php';
+require_once dirname(__DIR__, 2) . '/sku-hidden.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -623,6 +624,9 @@ function jg_sku_create_mapping(PDO $pdo, string $type, ?string $brandId, string 
 
 function jg_sku_restore_hidden_sku(PDO $pdo, string $sku): bool
 {
+    if (!jg_sku_hidden_supported($pdo)) {
+        return false;
+    }
     $ownsTransaction = !$pdo->inTransaction();
     if ($ownsTransaction) {
         $pdo->beginTransaction();
@@ -645,9 +649,11 @@ function jg_sku_restore_hidden_sku(PDO $pdo, string $sku): bool
 
 function jg_sku_assert_unique_sku_and_tag(PDO $pdo, string $sku, string $tag): void
 {
-    $hiddenStmt = $pdo->prepare('SELECT tag FROM sku_skus WHERE sku <> :sku AND tag = :tag AND hidden_at IS NOT NULL LIMIT 1');
-    $hiddenStmt->execute([':sku' => $sku, ':tag' => $tag]);
-    if ($hiddenStmt->fetchColumn() !== false) {
+    $hiddenStmt = jg_sku_hidden_supported($pdo)
+        ? $pdo->prepare('SELECT tag FROM sku_skus WHERE sku <> :sku AND tag = :tag AND hidden_at IS NOT NULL LIMIT 1')
+        : null;
+    $hiddenStmt?->execute([':sku' => $sku, ':tag' => $tag]);
+    if ($hiddenStmt !== null && $hiddenStmt->fetchColumn() !== false) {
         jg_sku_fail('That TAG belongs to a hidden SKU. Restore it from Hidden SKUs instead.');
     }
 
@@ -890,8 +896,7 @@ function jg_sku_fetch_database(PDO $pdo): array
             s.sale_price,
             s.created_at,
             s.updated_at,
-            s.hidden_at,
-            s.hidden_by
+            ' . (jg_sku_hidden_supported($pdo) ? 's.hidden_at, s.hidden_by' : 'NULL AS hidden_at, NULL AS hidden_by') . '
         FROM sku_skus s
         INNER JOIN sku_brands b ON b.id = s.brand_id
         INNER JOIN sku_units u ON u.id = s.unit_id
@@ -1046,9 +1051,11 @@ function jg_sku_create_sku(PDO $pdo, array $payload, ?int $approvalRequestId = n
     $product = jg_sku_get_product($pdo, $brandId, $productId);
     // Recreating a hidden SKU brings the original row back, with its stock,
     // COGS history and order links intact, instead of starting a new one.
-    $hiddenStmt = $pdo->prepare('SELECT sku FROM sku_skus WHERE sku = :sku AND hidden_at IS NOT NULL LIMIT 1');
-    $hiddenStmt->execute([':sku' => $parts['sku']]);
-    if ($hiddenStmt->fetchColumn() !== false) {
+    $hiddenStmt = jg_sku_hidden_supported($pdo)
+        ? $pdo->prepare('SELECT sku FROM sku_skus WHERE sku = :sku AND hidden_at IS NOT NULL LIMIT 1')
+        : null;
+    $hiddenStmt?->execute([':sku' => $parts['sku']]);
+    if ($hiddenStmt !== null && $hiddenStmt->fetchColumn() !== false) {
         jg_sku_restore_hidden_sku($pdo, $parts['sku']);
         return;
     }
@@ -1168,6 +1175,9 @@ jg_sku_require_auth_json();
 
 try {
     $pdo = jg_sku_db();
+    // Settle the hidden columns now: ALTER TABLE would commit any open
+    // transaction if it first ran inside one of the actions below.
+    jg_sku_hidden_supported($pdo);
 } catch (Throwable $throwable) {
     jg_sku_fail('Unable to connect to the SKU database.', 500);
 }
@@ -1811,6 +1821,9 @@ try {
         // Never delete the row: orders, purchases, stock lots and COGS history
         // all reference the SKU code. Hiding takes it out of every picker and
         // the catalog while keeping that history attached for a later restore.
+        if (!jg_sku_hidden_supported($pdo)) {
+            jg_sku_fail('Hiding SKUs is not available right now. Nothing was changed.', 503);
+        }
         $pdo->beginTransaction();
         $hideStmt = $pdo->prepare('UPDATE sku_skus SET hidden_at = :hidden_at, hidden_by = :hidden_by WHERE sku = :sku AND hidden_at IS NULL');
         $hideStmt->execute([

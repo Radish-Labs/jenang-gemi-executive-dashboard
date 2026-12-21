@@ -4,6 +4,7 @@ require_once dirname(__DIR__, 2) . '/storefront-catalog-read.php';
 
 require_once dirname(__DIR__, 2) . '/auth.php';
 require_once dirname(__DIR__, 2) . '/sku-db-bootstrap.php';
+require_once dirname(__DIR__, 2) . '/sku-hidden.php';
 require_once dirname(__DIR__, 2) . '/astra-stock-bootstrap.php';
 
 header('Content-Type: application/json; charset=utf-8');
@@ -123,7 +124,7 @@ function jg_store_seed(PDO $pdo): void
          INNER JOIN sku_products p ON p.id = s.product_id
          INNER JOIN sku_flavors f ON f.id = s.flavor_id
          INNER JOIN sku_units u ON u.id = s.unit_id
-         WHERE s.hidden_at IS NULL
+         WHERE ' . jg_sku_visible_condition($pdo) . '
          ORDER BY b.name, p.name, f.name, s.volume'
     )->fetchAll();
     $stmt = $pdo->prepare(
