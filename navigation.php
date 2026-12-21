@@ -56,7 +56,7 @@ function ed_navigation_current(): string
 function ed_navigation_build_version(): string
 {
     if (preg_match("/\\\$dashboardBuildVersion\\s*=\\s*'([^']+)'/", (string) @file_get_contents(__DIR__ . '/dashboard/index.php'), $m) === 1) return $m[1];
-    return 'exec4.0.1';
+    return 'exec4.0.2';
 }
 function ed_navigation_group(array $area, array $map, array $root, bool $open): void
 {

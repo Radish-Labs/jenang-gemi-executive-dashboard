@@ -5,6 +5,7 @@ require_once __DIR__ . '/schema-check-cache.php';
 require_once __DIR__ . '/analytics-bootstrap.php';
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/sku-db-bootstrap.php';
+require_once __DIR__ . '/sku-hidden.php';
 require_once __DIR__ . '/website-commerce-bootstrap.php';
 require_once __DIR__ . '/direct-order-history.php';
 require_once __DIR__ . '/customer-profiles-bootstrap.php';
@@ -319,7 +320,8 @@ function jg_whatsapp_text(mixed $value, string $label, int $maxLength, bool $req
 
 function jg_whatsapp_catalog(): array
 {
-    $stmt = jg_sku_db()->query(
+    $skuPdo = jg_sku_db();
+    $stmt = $skuPdo->query(
         'SELECT s.sku, s.tag, s.current_stock, s.sale_price, s.skip_scan,
                 b.name AS brand_name, p.name AS product_name, f.name AS flavor_name,
                 u.name AS unit_name, s.volume
@@ -328,7 +330,7 @@ function jg_whatsapp_catalog(): array
          INNER JOIN sku_products p ON p.id = s.product_id
          INNER JOIN sku_flavors f ON f.id = s.flavor_id
          INNER JOIN sku_units u ON u.id = s.unit_id
-         WHERE s.hidden_at IS NULL
+         WHERE ' . jg_sku_visible_condition($skuPdo) . '
          ORDER BY b.name, p.name, f.name, s.volume, s.sku'
     );
     return array_map(static function (array $row): array {
