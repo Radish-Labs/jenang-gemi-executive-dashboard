@@ -328,6 +328,7 @@ function jg_whatsapp_catalog(): array
          INNER JOIN sku_products p ON p.id = s.product_id
          INNER JOIN sku_flavors f ON f.id = s.flavor_id
          INNER JOIN sku_units u ON u.id = s.unit_id
+         WHERE s.hidden_at IS NULL
          ORDER BY b.name, p.name, f.name, s.volume, s.sku'
     );
     return array_map(static function (array $row): array {

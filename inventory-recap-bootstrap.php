@@ -519,6 +519,10 @@ function jg_inventory_recap_sku_rows(PDO $pdo, bool $strict = false): array
     $createdAtSelect = $strict || jg_inventory_recap_table_has_column($pdo, 'sku_skus', 'created_at')
         ? 's.created_at'
         : 'NULL AS created_at';
+    // Hidden (removed) SKUs keep their history but should not ask for restocks.
+    $hiddenFilter = jg_inventory_recap_table_has_column($pdo, 'sku_skus', 'hidden_at')
+        ? ' WHERE s.hidden_at IS NULL'
+        : '';
     $stmt = $pdo->query(
         'SELECT
             s.sku,
@@ -546,7 +550,8 @@ function jg_inventory_recap_sku_rows(PDO $pdo, bool $strict = false): array
          INNER JOIN sku_brands b ON b.id = s.brand_id
          INNER JOIN sku_units u ON u.id = s.unit_id
          INNER JOIN sku_products p ON p.id = s.product_id
-         INNER JOIN sku_flavors f ON f.id = s.flavor_id
+         INNER JOIN sku_flavors f ON f.id = s.flavor_id'
+        . $hiddenFilter . '
          ORDER BY b.name, p.name, f.name, s.sku'
     );
 

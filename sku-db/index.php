@@ -164,6 +164,7 @@ $iconClose = $icon('<path d="M6 6l12 12M18 6 6 18"/>');
                                     <button type="button" role="tab" id="sku-tab-catalog" aria-controls="sku-panel-catalog" aria-selected="true" data-sku-tab="catalog">Catalog <span class="pp-count" data-sku-tab-count="catalog">0</span></button>
                                     <button type="button" role="tab" id="sku-tab-requests" aria-controls="sku-panel-requests" aria-selected="false" tabindex="-1" data-sku-tab="requests"><?php echo $isBranch ? 'Approvals' : '<span><span class="pp-tab-long">Mapping r</span><span class="pp-tab-short">R</span>equests</span>'; ?> <span class="pp-count" data-sku-tab-count="requests">0</span></button>
                                     <button type="button" role="tab" id="sku-tab-mappings" aria-controls="sku-panel-mappings" aria-selected="false" tabindex="-1" data-sku-tab="mappings">Mappings <span class="pp-count" data-sku-tab-count="mappings">0</span></button>
+                                    <button type="button" role="tab" id="sku-tab-hidden" aria-controls="sku-panel-hidden" aria-selected="false" tabindex="-1" data-sku-tab="hidden">Hidden <span class="pp-count" data-sku-tab-count="hidden">0</span></button>
                                 </div>
                                 <div class="pp-toolbar admin-sku-filter-strip" data-sku-catalog-tools>
                                     <label class="pp-search">
@@ -218,6 +219,14 @@ $iconClose = $icon('<path d="M6 6l12 12M18 6 6 18"/>');
                                     <p class="admin-empty"><?php echo $isBranch ? 'No requests yet.' : 'You have not submitted any mapping requests yet.'; ?></p>
                                 </div>
                                 <p class="admin-form-error pp-panel-error" data-request-error hidden></p>
+                            </div>
+
+                            <div class="pp-tabpanel" id="sku-panel-hidden" role="tabpanel" aria-labelledby="sku-tab-hidden" data-sku-panel="hidden" hidden>
+                                <p class="pp-panel-note admin-muted-copy">Hidden SKUs are out of the catalog and every order or purchase picker, but their orders, purchases, stock and COGS history are kept.<?php echo $isBranch ? ' Restore one to bring it back exactly as it was.' : ''; ?></p>
+                                <div class="admin-request-stack pp-requests" data-hidden-sku-list>
+                                    <p class="admin-empty">No hidden SKUs.</p>
+                                </div>
+                                <p class="admin-form-error pp-panel-error" data-hidden-sku-error hidden></p>
                             </div>
 
                             <div class="pp-tabpanel" id="sku-panel-mappings" role="tabpanel" aria-labelledby="sku-tab-mappings" data-sku-panel="mappings" hidden>
@@ -346,7 +355,7 @@ $iconClose = $icon('<path d="M6 6l12 12M18 6 6 18"/>');
                 <div class="admin-modal-head">
                     <div>
                         <h3 id="sku-tier-title">Unlock Branch tier</h3>
-                        <p>Branch can approve mappings, delete SKUs and change locked fields.</p>
+                        <p>Branch can approve mappings, hide or restore SKUs and change locked fields.</p>
                     </div>
                     <span class="pp-tier-switch" aria-hidden="true"><span>Admin</span><span class="is-on">Branch</span></span>
                 </div>
