@@ -3102,6 +3102,11 @@ document.addEventListener('DOMContentLoaded', () => {
 	      planSearch: '',
 	      planNote: '',
 	      planNoCogs: false,
+	      planSupplierId: '',
+	      supplierAdderOpen: false,
+	      supplierSaving: false,
+	      supplierMessage: '',
+	      supplierInvalid: false,
 	      noCogsOrderId: 0,
 purchaseMode: new URLSearchParams(window.location.search).get('purchase') === 'overflow' ? 'overflow' : 'reorder',
 	      overflowProductSearch: '',
@@ -3544,6 +3549,14 @@ purchaseMode: new URLSearchParams(window.location.search).get('purchase') === 'o
 	    note: document.querySelector('[data-purchase-plan-note]'),
 	    advanced: document.querySelector('[data-purchase-plan-advanced]'),
 	    noCogs: document.querySelector('[data-purchase-plan-no-cogs]'),
+	    supplierField: document.querySelector('[data-purchase-plan-supplier-field]'),
+	    supplier: document.querySelector('[data-purchase-plan-supplier]'),
+	    supplierAddToggle: document.querySelector('[data-purchase-plan-supplier-add-toggle]'),
+	    supplierAdder: document.querySelector('[data-purchase-plan-supplier-adder]'),
+	    supplierName: document.querySelector('[data-purchase-plan-supplier-name]'),
+	    supplierSave: document.querySelector('[data-purchase-plan-supplier-save]'),
+	    supplierCancel: document.querySelector('[data-purchase-plan-supplier-cancel]'),
+	    supplierMessage: document.querySelector('[data-purchase-plan-supplier-message]'),
 lines: document.querySelector('[data-purchase-plan-lines]'),
 	    units: document.querySelector('[data-purchase-plan-units]'),
 	    poTitle: document.querySelector('[data-purchase-plan-po-title]'),
@@ -11524,10 +11537,33 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	  const selectedPurchaseOrder = () => purchaseOrders().find((order) => Number(order.id || 0) === Number(state.inventoryRecap.selectedOrderId || 0));
 
 	  const orderSearchText = (order) => [
-	    order.po_number, order.tag, order.note, order.status, order.order_type, purchaseOrderTypeLabel(order),
+	    order.po_number, order.supplier_name, order.tag, order.note, order.status, order.order_type, purchaseOrderTypeLabel(order),
 	    ...(Array.isArray(order.items) ? order.items.flatMap((item) => [item.sku, item.product_name, item.line_note]) : []),
 	    ...(Array.isArray(order.payments) ? order.payments.flatMap((payment) => [payment.account_name, ...(payment.proofs || []).map((proof) => proof.name)]) : [])
 	  ].join(' ').toLowerCase();
+
+	  // Suppliers a PO can be placed with (the server seeds Royal Production, the first one).
+	  const purchaseSuppliers = () => Array.isArray(state.inventoryRecap.data?.suppliers)
+	    ? state.inventoryRecap.data.suppliers.filter((supplier) => Number(supplier?.id || 0) > 0)
+	    : [];
+	  const purchasePlanSupplier = () => purchaseSuppliers()
+	    .find((supplier) => String(supplier.id) === String(state.inventoryRecap.planSupplierId || '')) || null;
+	  // The supplier of the newest confirmed PO that bought each SKU: what Stock coverage shows.
+	  const supplierBySku = () => {
+	    const orders = purchaseOrders();
+	    if (state.inventoryRecap.supplierBySkuSource === orders) return state.inventoryRecap.supplierBySkuCache || {};
+	    const map = {};
+	    [...orders]
+	      .filter((order) => !['draft', 'cancelled'].includes(String(order.status || '')) && String(order.supplier_name || '').trim())
+	      .sort((left, right) => String(right.confirmed_at || right.placed_at || '').localeCompare(String(left.confirmed_at || left.placed_at || '')))
+	      .forEach((order) => (order.items || []).forEach((item) => {
+	        const sku = String(item.sku || '').toUpperCase();
+	        if (sku && !map[sku]) map[sku] = String(order.supplier_name);
+	      }));
+	    state.inventoryRecap.supplierBySkuSource = orders;
+	    state.inventoryRecap.supplierBySkuCache = map;
+	    return map;
+	  };
 
 	  // Purchase history (PurchaseHistory board): KPI cards, then one table card with All / Open /
 	  // Drafts tabs, search, CSV export, sortable columns and pages of nine, as the board pages them.
@@ -11588,17 +11624,18 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	  };
 	  const poDateValue = (value) => String(value || '').slice(0, 10);
 	  const poHistoryColumns = [
-	    { label: 'PO' }, { label: 'Confirmed' }, { label: 'Tag' }, { label: 'Items' }, { label: 'Units', num: true },
+	    { label: 'PO' }, { label: 'Supplier' }, { label: 'Confirmed' }, { label: 'Tag' }, { label: 'Items' }, { label: 'Units', num: true },
 	    { label: 'Value', num: true }, { label: 'Received', cls: 'ed-po-col-received' }, { label: 'Payment', cls: 'ed-po-col-payment' }
 	  ];
 	  const poHistorySortValue = (order, column) => {
 	    if (column === 0) return String(order.po_number || '');
-	    if (column === 1) return poDateValue(order.confirmed_at || order.placed_at);
-	    if (column === 2) return String(order.tag || '').toLowerCase();
-	    if (column === 3) return poItemsText(order).toLowerCase();
-	    if (column === 4) return Number(order.ordered_qty || 0);
-	    if (column === 5) return Number(order.estimated_total || 0);
-	    if (column === 6) return ['draft', 'cancelled'].includes(String(order.status || '')) ? -1 : Number(order.progress_percent || 0);
+	    if (column === 1) return String(order.supplier_name || '').toLowerCase();
+	    if (column === 2) return poDateValue(order.confirmed_at || order.placed_at);
+	    if (column === 3) return String(order.tag || '').toLowerCase();
+	    if (column === 4) return poItemsText(order).toLowerCase();
+	    if (column === 5) return Number(order.ordered_qty || 0);
+	    if (column === 6) return Number(order.estimated_total || 0);
+	    if (column === 7) return ['draft', 'cancelled'].includes(String(order.status || '')) ? -1 : Number(order.progress_percent || 0);
 	    if (['draft', 'cancelled'].includes(String(order.status || ''))) return -1;
 	    return order.no_cogs ? 0 : Number(order.amount_due || 0);
 	  };
@@ -11711,7 +11748,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	    if (!orders.length) {
 	      const query = String(state.inventoryRecap.historySearch || '').trim();
 	      poRefs.historyList.innerHTML = query
-	        ? inventoryTableMessage(`Nothing matches “${query}”`, 'Try a PO number, tag, product or SKU.')
+	        ? inventoryTableMessage(`Nothing matches “${query}”`, 'Try a PO number, supplier, tag, product or SKU.')
 	        : inventoryTableMessage(tab === 'draft' ? 'No drafts' : (tab === 'open' ? 'Nothing is waiting to arrive' : 'No purchase orders yet'), tab === 'all' ? 'Confirmed and draft purchase orders appear here.' : '');
 	      return;
 	    }
@@ -11731,6 +11768,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	      const poName = order.po_number || 'Purchase order';
 	      return `<tr class="ed-stock-row ed-po-row${cancelled ? ' is-cancelled' : ''}${animate ? ' is-entering' : ''}" style="--ed-stock-delay:${(Math.min(index, 20) * 0.02).toFixed(2)}s" data-po-open="${id}" ${draft ? `data-po-draft-context="${id}"` : ''}>
 	        <td><span class="ed-po-number"><a class="ed-po-link" href="../dashboard/?view=po-detail&amp;po=${id}" data-po-open="${id}">${escapeHtml(poName)}</a>${poHistoryFlag(order)}</span></td>
+	        <td class="ed-po-supplier">${order.supplier_name ? escapeHtml(order.supplier_name) : '<span class="ed-stock-muted">—</span>'}</td>
 	        <td class="ed-po-mono">${confirmed ? escapeHtml(confirmed) : '<span class="ed-stock-muted">—</span>'}</td>
 	        <td class="ed-po-tag-cell"><textarea class="ed-po-tag-field" rows="1" maxlength="120" spellcheck="false" data-po-tag="${id}" placeholder="Add tag" aria-label="Tag for ${escapeHtml(poName)}">${escapeHtml(order.tag || '')}</textarea></td>
 	        <td class="ed-po-wrap ed-stock-muted">${escapeHtml(poItemsText(order))}</td>
@@ -11751,9 +11789,9 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	      return /[",\n;]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 	    };
 	    const lines = [
-	      ['PO number', 'Status', 'Type', 'Confirmed', 'Created', 'Tag', 'Items', 'Units ordered', 'Units received', 'Value', 'Paid', 'Left to pay', 'Note'],
+	      ['PO number', 'Supplier', 'Status', 'Type', 'Confirmed', 'Created', 'Tag', 'Items', 'Units ordered', 'Units received', 'Value', 'Paid', 'Left to pay', 'Note'],
 	      ...orders.map((order) => [
-	        order.po_number, poStatusText(order), purchaseOrderTypeLabel(order), poDateValue(order.confirmed_at), poDateValue(order.placed_at), order.tag,
+	        order.po_number, order.supplier_name, poStatusText(order), purchaseOrderTypeLabel(order), poDateValue(order.confirmed_at), poDateValue(order.placed_at), order.tag,
 	        (order.items || []).map((item) => `${item.product_name || item.sku} × ${item.ordered_qty}`).join('; '),
 	        Number(order.ordered_qty || 0), Number(order.received_qty || 0), Math.round(Number(order.estimated_total || 0)),
 	        Math.round(Number(order.paid_total || 0)), Math.round(Number(order.amount_due || 0)), order.note
@@ -11855,7 +11893,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	    }
 	    const id = Number(order.id || 0);
 	    if (poRefs.detailNumber) poRefs.detailNumber.textContent = order.po_number || 'Purchase order';
-	    if (poRefs.detailStatus) poRefs.detailStatus.textContent = `${purchaseOrderTypeLabel(order)}${order.no_cogs ? ' · No COGS' : ''} · ${purchaseOrderStatusLabel(order.status)} · created ${String(order.placed_at || '').slice(0, 10)}`;
+	    if (poRefs.detailStatus) poRefs.detailStatus.textContent = `${order.supplier_name ? `${order.supplier_name} · ` : ''}${purchaseOrderTypeLabel(order)}${order.no_cogs ? ' · No COGS' : ''} · ${purchaseOrderStatusLabel(order.status)} · created ${String(order.placed_at || '').slice(0, 10)}`;
 	    const paid = Math.max(0, Number(order.paid_total || 0));
 	    const due = Math.max(0, Number(order.amount_due || 0));
 	    const status = String(order.status || '');
@@ -12167,6 +12205,8 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	    });
 	    state.inventoryRecap.planNote = String(order.note || '');
 	    state.inventoryRecap.planNoCogs = Boolean(order.no_cogs);
+	    state.inventoryRecap.planSupplierId = Number(order.supplier_id || 0) > 0 ? String(order.supplier_id) : '';
+	    state.inventoryRecap.supplierInvalid = false;
 	    await switchView('purchase-order');
 	    setPurchasePlanMode(state.inventoryRecap.purchaseMode, { focus: false });
 	  };
@@ -12578,6 +12618,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	          ${urgency ? `<span class="ed-pill ${urgency.tone}">${escapeHtml(urgency.text)}</span>` : ''}
 	          <h3>${escapeHtml(name)}</h3>
 	          <small>${escapeHtml(sku)} · ${escapeHtml(inventoryRecapStockUnitText(item))}</small>
+	          ${supplierBySku()[sku.toUpperCase()] ? `<small class="ed-stock-supplier">Supplier · ${escapeHtml(supplierBySku()[sku.toUpperCase()])}</small>` : ''}
 	        </div>
 	        <section class="ed-stock-balance admin-inventory-predicted-stock" aria-label="Stock for ${escapeHtml(name)}">
 	          <dl class="ed-stock-figures">
@@ -12909,6 +12950,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
 	      purchasePlanRefs.noCogs.disabled = draftLocked;
 	    }
 	    if (purchasePlanRefs.advanced instanceof HTMLDetailsElement && state.inventoryRecap.planNoCogs) purchasePlanRefs.advanced.open = true;
+	    renderPurchasePlanSupplier(draftLocked);
 if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElement !== purchasePlanRefs.search) purchasePlanRefs.search.value = state.inventoryRecap.planSearch;
 	    if (purchasePlanRefs.copy) {
 	      purchasePlanRefs.copy.disabled = state.inventoryRecap.loading || !rows.length;
@@ -12925,6 +12967,77 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
 	    }
 	  };
 
+	  const renderPurchasePlanSupplier = (draftLocked = Boolean(state.inventoryRecap.activeDraftOrderId)) => {
+	    const select = purchasePlanRefs.supplier;
+	    if (!(select instanceof HTMLSelectElement)) return;
+	    const suppliers = purchaseSuppliers();
+	    const selected = String(state.inventoryRecap.planSupplierId || '');
+	    const markup = `<option value="">${suppliers.length ? 'Select a supplier' : 'Loading suppliers…'}</option>${suppliers
+	      .map((supplier) => `<option value="${Number(supplier.id)}">${escapeHtml(supplier.name || '')}</option>`).join('')}`;
+	    if (select.dataset.optionsKey !== markup) {
+	      select.innerHTML = markup;
+	      select.dataset.optionsKey = markup;
+	    }
+	    select.value = suppliers.some((supplier) => String(supplier.id) === selected) ? selected : '';
+	    select.disabled = draftLocked;
+	    select.setAttribute('aria-invalid', state.inventoryRecap.supplierInvalid ? 'true' : 'false');
+	    purchasePlanRefs.supplierField?.classList.toggle('is-invalid', Boolean(state.inventoryRecap.supplierInvalid));
+	    if (purchasePlanRefs.supplierAddToggle instanceof HTMLButtonElement) {
+	      purchasePlanRefs.supplierAddToggle.disabled = draftLocked;
+	      purchasePlanRefs.supplierAddToggle.hidden = Boolean(state.inventoryRecap.supplierAdderOpen);
+	    }
+	    if (purchasePlanRefs.supplierAdder) purchasePlanRefs.supplierAdder.hidden = !state.inventoryRecap.supplierAdderOpen || draftLocked;
+	    if (purchasePlanRefs.supplierName instanceof HTMLInputElement) purchasePlanRefs.supplierName.disabled = state.inventoryRecap.supplierSaving;
+	    if (purchasePlanRefs.supplierSave instanceof HTMLButtonElement) {
+	      purchasePlanRefs.supplierSave.disabled = state.inventoryRecap.supplierSaving;
+	      purchasePlanRefs.supplierSave.textContent = state.inventoryRecap.supplierSaving ? 'Saving…' : 'Save';
+	    }
+	    if (purchasePlanRefs.supplierMessage) {
+	      purchasePlanRefs.supplierMessage.textContent = state.inventoryRecap.supplierMessage
+	        || (state.inventoryRecap.supplierInvalid ? 'Choose a supplier for this purchase order.' : '');
+	    }
+	  };
+
+	  // Every purchase order needs a supplier: flag the empty field instead of sending the order.
+	  const requirePurchasePlanSupplier = () => {
+	    if (purchasePlanSupplier()) return true;
+	    state.inventoryRecap.supplierInvalid = true;
+	    state.inventoryRecap.supplierMessage = '';
+	    renderPurchasePlanSupplier();
+	    purchasePlanRefs.supplier?.focus();
+	    return false;
+	  };
+
+	  const addPurchaseSupplier = async () => {
+	    if (state.inventoryRecap.supplierSaving || !(purchasePlanRefs.supplierName instanceof HTMLInputElement)) return;
+	    const name = purchasePlanRefs.supplierName.value.trim().replace(/\s+/g, ' ');
+	    if (!name) {
+	      state.inventoryRecap.supplierMessage = 'Enter the supplier name.';
+	      renderPurchasePlanSupplier();
+	      purchasePlanRefs.supplierName.focus();
+	      return;
+	    }
+	    state.inventoryRecap.supplierSaving = true;
+	    state.inventoryRecap.supplierMessage = '';
+	    renderPurchasePlanSupplier();
+	    try {
+	      const data = await postPoAction({ action: 'add_supplier', name });
+	      if (state.inventoryRecap.data && Array.isArray(data?.suppliers)) {
+	        state.inventoryRecap.data = { ...state.inventoryRecap.data, suppliers: data.suppliers };
+	      }
+	      state.inventoryRecap.planSupplierId = data?.supplier?.id ? String(data.supplier.id) : state.inventoryRecap.planSupplierId;
+	      state.inventoryRecap.supplierInvalid = false;
+	      state.inventoryRecap.supplierAdderOpen = false;
+	      state.inventoryRecap.supplierMessage = data?.message || '';
+	      purchasePlanRefs.supplierName.value = '';
+	    } catch (error) {
+	      state.inventoryRecap.supplierMessage = error?.message || 'Could not add the supplier.';
+	    } finally {
+	      state.inventoryRecap.supplierSaving = false;
+	      renderPurchasePlanSupplier();
+	    }
+	  };
+
 	  const purchasePlanText = () => {
 	    const { rows, total } = purchasePlanSummary();
 	    const date = state.inventoryRecap.data?.meta?.end_date || activeLocalDate;
@@ -12937,6 +13050,7 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
 	    });
 	    return [
 	      overflowMode ? 'JENANG GEMI - OVERFLOW STOCK PURCHASE' : 'JENANG GEMI - RECOMMENDED STOCK PURCHASE',
+	      purchasePlanSupplier() ? `Supplier: ${purchasePlanSupplier().name}` : '',
 	      overflowMode ? `Created: ${date}` : `Demand through: ${date}`,
 	      overflowMode ? 'Purchase rule: exact production overflow quantities; MOQ rounding is not applied' : 'Trigger model: time-based demand + high-order allowance + slow-mover allowance + price allowance + tapering small-data allowance counted from first sale (10, 8, 6, then 5 until sales day 90); MOQ does not affect the trigger',
 	      overflowMode ? '' : 'Purchase rule: one shared order-days setting for every product, then round up to MOQ',
@@ -15651,7 +15765,7 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
 	    .replace(/[^\x20-\x7E]/g, '')
 	    .slice(0, maximum);
 
-	  const buildPurchaseOrderPdf = ({ rows, total, date, poNumber, note, orderType = 'reorder' }) => {
+	  const buildPurchaseOrderPdf = ({ rows, total, date, poNumber, note, orderType = 'reorder', supplierName = '' }) => {
 	    const pageWidth = 595;
 	    const pageHeight = 842;
 	    const margin = 36;
@@ -15678,6 +15792,7 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
 	      page.push(textCommand('PURCHASE ORDER', margin, 770, 20, true, '#111111'));
 	      page.push(textCommand(poNumber || 'DRAFT', 405, 780, 10, true, '#111111'));
 	      page.push(textCommand(`Issued ${date}`, 405, 763, 7.5, false, '#4b5563'));
+	      if (supplierName) page.push(textCommand(`Supplier: ${supplierName}`, margin, 752, 8, true, '#111111'));
 	      page.push(line(margin, 744, pageWidth - margin, 744, '#111111'));
 	      page.push(textCommand(orderType === 'overflow'
 	        ? 'Production overflow / exact quantities / MOQ not enforced'
@@ -15779,7 +15894,8 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
 	    const poNumber = isPlacedOrder ? String(placedOrder.po_number || '') : '';
 	    const note = isPlacedOrder ? String(placedOrder.note || '') : state.inventoryRecap.planNote;
 	    const orderType = isPlacedOrder ? String(placedOrder.order_type || 'reorder') : state.inventoryRecap.purchaseMode;
-	    const pdf = buildPurchaseOrderPdf({ rows, total, date, poNumber, note, orderType });
+	    const supplierName = isPlacedOrder ? String(placedOrder.supplier_name || '') : String(purchasePlanSupplier()?.name || '');
+	    const pdf = buildPurchaseOrderPdf({ rows, total, date, poNumber, note, orderType, supplierName });
 	    const blob = new Blob([pdf], { type: 'application/pdf' });
 	    if (options.open) {
 	      // Print: the PDF opens in the browser's viewer, which prints it.
@@ -15807,7 +15923,7 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
 	      return;
 	    }
 	    const { rows } = purchasePlanSummary();
-	    if (!rows.length) return;
+	    if (!rows.length || !requirePurchasePlanSupplier()) return;
 	    state.inventoryRecap.placingOrder = true;
 	    renderPurchasePlan();
 	    try {
@@ -15816,7 +15932,8 @@ if (purchasePlanRefs.search instanceof HTMLInputElement && document.activeElemen
 	        action: 'create_draft', request_key: requestKey, note: state.inventoryRecap.planNote,
 	        order_type: state.inventoryRecap.purchaseMode,
 	        no_cogs: Boolean(state.inventoryRecap.planNoCogs),
-items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: item.note }))
+	        supplier_id: Number(state.inventoryRecap.planSupplierId || 0),
+	        items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: item.note }))
 	      });
 	      const draft = data.draft_order;
 	      state.inventoryRecap.activeDraftOrderId = Number(draft?.id || 0);
@@ -15835,6 +15952,7 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	    const { rows } = purchasePlanSummary();
 	    if (!rows.length || state.inventoryRecap.placingOrder) return;
 	    const draftOrderId = Number(state.inventoryRecap.activeDraftOrderId || 0);
+	    if (!draftOrderId && !requirePurchasePlanSupplier()) return;
 	    if (!draftOrderId && !state.inventoryRecap.placeRequestKey) {
 	      state.inventoryRecap.placeRequestKey = window.crypto?.randomUUID?.()
 	        || `po-${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -15850,6 +15968,7 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	            note: state.inventoryRecap.planNote,
 	            order_type: state.inventoryRecap.purchaseMode,
 	            no_cogs: Boolean(state.inventoryRecap.planNoCogs),
+	            supplier_id: Number(state.inventoryRecap.planSupplierId || 0),
 	            items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: item.note }))
 	          });
 	      state.inventoryRecap.placedOrder = data.updated_order || data.placed_order || null;
@@ -15857,6 +15976,9 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	      state.inventoryRecap.activeDraftOrderId = 0;
 	      state.inventoryRecap.resumedDraftItems = [];
 	      state.inventoryRecap.planNoCogs = false;
+	      state.inventoryRecap.planSupplierId = '';
+	      state.inventoryRecap.supplierInvalid = false;
+	      state.inventoryRecap.supplierMessage = '';
 	      state.inventoryRecap.planEdited = {};
 	      state.inventoryRecap.planQuantities = {};
 	      state.inventoryRecap.planSelected = {};
@@ -19590,6 +19712,40 @@ items: rows.map((item) => ({ sku: item.sku, quantity: item.quantity, line_note: 
 	    state.inventoryRecap.planNoCogs = purchasePlanRefs.noCogs.checked;
 	    state.inventoryRecap.placeRequestKey = '';
 	    renderPurchasePlan();
+	  });
+
+	  purchasePlanRefs.supplier?.addEventListener('change', () => {
+	    if (!(purchasePlanRefs.supplier instanceof HTMLSelectElement) || state.inventoryRecap.activeDraftOrderId) return;
+	    state.inventoryRecap.planSupplierId = purchasePlanRefs.supplier.value;
+	    state.inventoryRecap.supplierInvalid = false;
+	    state.inventoryRecap.supplierMessage = '';
+	    state.inventoryRecap.placeRequestKey = '';
+	    renderPurchasePlanSupplier();
+	  });
+	  purchasePlanRefs.supplierAddToggle?.addEventListener('click', () => {
+	    state.inventoryRecap.supplierAdderOpen = true;
+	    state.inventoryRecap.supplierMessage = '';
+	    renderPurchasePlanSupplier();
+	    purchasePlanRefs.supplierName?.focus();
+	  });
+	  purchasePlanRefs.supplierCancel?.addEventListener('click', () => {
+	    state.inventoryRecap.supplierAdderOpen = false;
+	    state.inventoryRecap.supplierMessage = '';
+	    if (purchasePlanRefs.supplierName instanceof HTMLInputElement) purchasePlanRefs.supplierName.value = '';
+	    renderPurchasePlanSupplier();
+	    purchasePlanRefs.supplierAddToggle?.focus();
+	  });
+	  purchasePlanRefs.supplierSave?.addEventListener('click', () => {
+	    addPurchaseSupplier().catch(() => {});
+	  });
+	  purchasePlanRefs.supplierName?.addEventListener('keydown', (event) => {
+	    if (event.key === 'Enter') {
+	      event.preventDefault();
+	      addPurchaseSupplier().catch(() => {});
+	    } else if (event.key === 'Escape') {
+	      event.preventDefault();
+	      purchasePlanRefs.supplierCancel?.click();
+	    }
 	  });
 
 	  purchasePlanRefs.copy?.addEventListener('click', () => {

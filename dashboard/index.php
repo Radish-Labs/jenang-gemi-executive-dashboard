@@ -58,7 +58,7 @@ $sidebarSection = match (true) {
     in_array($requestedView ?? '', ['website', 'site', 'home', 'campaign', 'campaigns', 'landing', 'landing-pages'], true) => 'website',
     default => 'home',
 };
-$dashboardBuildVersion = 'exec4.0.2';
+$dashboardBuildVersion = 'exec4.0.3';
 $adminCssVersion = $dashboardBuildVersion . '-' . (string) @filemtime(dirname(__DIR__) . '/admin.css');
 $adminJsVersion = $dashboardBuildVersion . '-' . (string) @filemtime(dirname(__DIR__) . '/admin.js');
 $storeOpsJsVersion = $dashboardBuildVersion . '-' . (string) @filemtime(dirname(__DIR__) . '/store-ops.js');
@@ -917,6 +917,21 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
 	                                    <span class="ed-sr admin-sr-only">Purchase total <strong data-inventory-recap-cost>Rp 0</strong></span>
 	                                    <span data-inventory-recap-funding>Waiting for inventory</span>
 	                                </div>
+	                                <div class="ed-plan-supplier" data-purchase-plan-supplier-field>
+	                                    <div class="ed-plan-supplier-head">
+	                                        <label for="ed-plan-supplier">Supplier <em>Required</em></label>
+	                                        <button type="button" class="ed-plan-supplier-link" data-purchase-plan-supplier-add-toggle>+ Add supplier</button>
+	                                    </div>
+	                                    <select id="ed-plan-supplier" data-purchase-plan-supplier required aria-required="true" aria-describedby="ed-plan-supplier-message">
+	                                        <option value="">Select a supplier</option>
+	                                    </select>
+	                                    <div class="ed-plan-supplier-adder" data-purchase-plan-supplier-adder hidden>
+	                                        <input type="text" maxlength="160" autocomplete="off" data-purchase-plan-supplier-name placeholder="New supplier name" aria-label="New supplier name">
+	                                        <button type="button" class="is-primary" data-purchase-plan-supplier-save>Save</button>
+	                                        <button type="button" data-purchase-plan-supplier-cancel>Cancel</button>
+	                                    </div>
+	                                    <small id="ed-plan-supplier-message" class="ed-plan-supplier-message" data-purchase-plan-supplier-message aria-live="polite"></small>
+	                                </div>
 	                                <label class="admin-purchase-order-note">
 	                                    <span>Purchase note</span>
 	                                    <textarea rows="3" data-purchase-plan-note placeholder="Shown on the PO PDF"></textarea>
@@ -967,7 +982,7 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
 	                                <label class="ed-stock-search">
 	                                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
 	                                    <span class="ed-sr">Search purchase orders</span>
-	                                    <input type="search" data-po-history-search placeholder="PO number, tag, product or SKU" autocomplete="off">
+	                                    <input type="search" data-po-history-search placeholder="PO number, supplier, tag, product or SKU" autocomplete="off">
 	                                </label>
 	                                <button type="button" class="ed-po-export" data-po-history-export><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg>Export CSV</button>
 	                            </div>

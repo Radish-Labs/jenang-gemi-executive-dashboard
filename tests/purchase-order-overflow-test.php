@@ -34,6 +34,8 @@ $pdo->exec("INSERT INTO sku_flavors VALUES (1, 'Original')");
 $pdo->exec("INSERT INTO sku_units VALUES (1, 'g')");
 $pdo->exec("INSERT INTO sku_skus VALUES ('JG-OVERFLOW', 10, 12500, 250, 250, 1, 1, 1, 1)");
 
+jg_purchase_orders_ensure_schema($pdo);
+$supplierId = (int) (jg_purchase_suppliers_list($pdo)[0]['id'] ?? 0);
 $reorder = jg_purchase_orders_place(
     $pdo,
     [['sku' => 'JG-OVERFLOW', 'quantity' => 7]],
@@ -41,7 +43,9 @@ $reorder = jg_purchase_orders_place(
     'reorder-request',
     'Executive',
     'pending',
-    'reorder'
+    'reorder',
+    false,
+    $supplierId
 );
 overflow_po_expect('reorder', $reorder['order_type'], 'Normal POs must retain the reorder type.');
 overflow_po_expect(10, $reorder['items'][0]['ordered_qty'], 'Normal POs must still round quantities to MOQ.');
@@ -53,7 +57,9 @@ $overflow = jg_purchase_orders_place(
     'overflow-request',
     'Executive',
     'pending',
-    'overflow'
+    'overflow',
+    false,
+    $supplierId
 );
 overflow_po_expect('overflow', $overflow['order_type'], 'Overflow POs must be identifiable throughout the lifecycle.');
 overflow_po_expect(7, $overflow['items'][0]['ordered_qty'], 'Overflow POs must preserve the exact quantity instead of rounding to MOQ.');
@@ -64,7 +70,9 @@ $draft = jg_purchase_orders_create_draft(
     [['sku' => 'JG-OVERFLOW', 'quantity' => 3]],
     '',
     'overflow-draft-request',
-    'overflow'
+    'overflow',
+    false,
+    $supplierId
 );
 overflow_po_expect('draft', $draft['status'], 'Overflow orders must support the existing draft lifecycle.');
 overflow_po_expect('overflow', $draft['order_type'], 'Overflow drafts must retain their type for resume.');

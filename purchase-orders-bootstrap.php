@@ -38,7 +38,10 @@ function jg_purchase_orders_historical_paid_eligible(array $order): bool
 
 function jg_purchase_orders_ensure_schema(PDO $pdo): void
 {
-    if (jg_schema_checked_recently($pdo, 'purchase_orders', __FILE__)) return;
+    if (jg_schema_checked_recently($pdo, 'purchase_orders', __FILE__)) {
+        jg_purchase_suppliers_ready($pdo);
+        return;
+    }
     if (jg_purchase_orders_driver($pdo) === 'sqlite') {
         $pdo->exec(
             'CREATE TABLE IF NOT EXISTS purchase_orders (
@@ -134,6 +137,7 @@ function jg_purchase_orders_ensure_schema(PDO $pdo): void
             )'
         );
         $pdo->exec('CREATE INDEX IF NOT EXISTS idx_purchase_order_payment_proofs_payment ON purchase_order_payment_proofs (payment_id, id)');
+        jg_purchase_suppliers_ready($pdo);
         return;
     }
 
@@ -256,12 +260,155 @@ function jg_purchase_orders_ensure_schema(PDO $pdo): void
                 FOREIGN KEY (payment_id) REFERENCES purchase_order_payments(id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
     );
+    jg_purchase_suppliers_ready($pdo);
     jg_schema_mark_checked($pdo, 'purchase_orders', __FILE__);
+}
+
+/*
+ * Suppliers: the purchase_suppliers table and purchase_orders.supplier_id / supplier_name.
+ * These are added here, outside the cached schema check (a cached check once skipped a new
+ * column on the live database and broke every query that read it), once per connection per
+ * request. With $migrate false it only reports whether they exist, so a read never writes.
+ */
+function jg_purchase_suppliers_ready(PDO $pdo, bool $migrate = true): bool
+{
+    static $ready = null;
+    $ready ??= new WeakMap();
+    if (!empty($ready[$pdo])) return true;
+    $sqlite = jg_purchase_orders_driver($pdo) === 'sqlite';
+    $hasColumn = static function (string $table, string $column) use ($pdo, $sqlite): bool {
+        try {
+            if ($sqlite) {
+                foreach ($pdo->query('PRAGMA table_info("' . $table . '")')->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                    if (strcasecmp((string) ($row['name'] ?? ''), $column) === 0) return true;
+                }
+                return false;
+            }
+            $stmt = $pdo->prepare(
+                'SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :table_name AND COLUMN_NAME = :column_name'
+            );
+            $stmt->execute([':table_name' => $table, ':column_name' => $column]);
+            return (int) $stmt->fetchColumn() > 0;
+        } catch (Throwable) {
+            return false;
+        }
+    };
+    $present = static fn (): bool => $hasColumn('purchase_orders', 'supplier_id')
+        && $hasColumn('purchase_orders', 'supplier_name')
+        && $hasColumn('purchase_suppliers', 'name');
+    if (!$migrate) return $ready[$pdo] = $present();
+    try {
+        if ($sqlite) {
+            $pdo->exec(
+                'CREATE TABLE IF NOT EXISTS purchase_suppliers (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                    created_by TEXT NOT NULL DEFAULT "Executive",
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )'
+            );
+            if (!$hasColumn('purchase_orders', 'supplier_id')) $pdo->exec('ALTER TABLE purchase_orders ADD COLUMN supplier_id INTEGER NULL');
+            if (!$hasColumn('purchase_orders', 'supplier_name')) $pdo->exec('ALTER TABLE purchase_orders ADD COLUMN supplier_name TEXT NOT NULL DEFAULT ""');
+        } else {
+            $pdo->exec(
+                'CREATE TABLE IF NOT EXISTS purchase_suppliers (
+                    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                    name VARCHAR(160) NOT NULL,
+                    created_by VARCHAR(80) NOT NULL DEFAULT "Executive",
+                    created_at DATETIME NOT NULL,
+                    updated_at DATETIME NOT NULL,
+                    UNIQUE KEY uq_purchase_suppliers_name (name)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+            );
+            if (!$hasColumn('purchase_orders', 'supplier_id')) $pdo->exec('ALTER TABLE purchase_orders ADD COLUMN supplier_id BIGINT UNSIGNED NULL AFTER no_cogs');
+            if (!$hasColumn('purchase_orders', 'supplier_name')) $pdo->exec('ALTER TABLE purchase_orders ADD COLUMN supplier_name VARCHAR(160) NOT NULL DEFAULT "" AFTER supplier_id');
+        }
+        if (!$present()) return false;
+        jg_purchase_suppliers_seed($pdo);
+    } catch (Throwable $throwable) {
+        error_log('Purchase suppliers unavailable: ' . $throwable->getMessage());
+        return false;
+    }
+    return $ready[$pdo] = true;
 }
 
 function jg_purchase_orders_lock_suffix(PDO $pdo): string
 {
     return jg_purchase_orders_driver($pdo) === 'mysql' ? ' FOR UPDATE' : '';
+}
+
+/** Every PO before suppliers existed came from Royal Production, the first supplier. */
+function jg_purchase_suppliers_default_name(): string
+{
+    return 'Royal Production';
+}
+
+/**
+ * Seeds the first supplier when the list is empty, then gives every PO that has no supplier
+ * (all POs placed before suppliers existed) that first supplier.
+ */
+function jg_purchase_suppliers_seed(PDO $pdo): void
+{
+    $count = (int) $pdo->query('SELECT COUNT(*) FROM purchase_suppliers')->fetchColumn();
+    if ($count === 0) {
+        $now = jg_purchase_orders_now();
+        $pdo->prepare('INSERT INTO purchase_suppliers (name, created_by, created_at, updated_at) VALUES (:name, "System", :now, :now2)')
+            ->execute([':name' => jg_purchase_suppliers_default_name(), ':now' => $now, ':now2' => $now]);
+    }
+    $default = $pdo->prepare('SELECT id, name FROM purchase_suppliers WHERE name = :name LIMIT 1');
+    $default->execute([':name' => jg_purchase_suppliers_default_name()]);
+    $row = $default->fetch();
+    if (!is_array($row)) return;
+    $pdo->prepare('UPDATE purchase_orders SET supplier_id = :id, supplier_name = :name WHERE supplier_id IS NULL OR supplier_id = 0')
+        ->execute([':id' => (int) $row['id'], ':name' => (string) $row['name']]);
+}
+
+/** @return list<array{id:int,name:string}> */
+function jg_purchase_suppliers_list(PDO $pdo, bool $ensureSchema = true): array
+{
+    if ($ensureSchema) jg_purchase_orders_ensure_schema($pdo);
+    if (!jg_purchase_suppliers_ready($pdo, $ensureSchema)) return [];
+    $rows = $pdo->query('SELECT id, name FROM purchase_suppliers ORDER BY name ASC, id ASC')->fetchAll();
+    return array_map(static fn (array $row): array => [
+        'id' => (int) ($row['id'] ?? 0),
+        'name' => (string) ($row['name'] ?? ''),
+    ], is_array($rows) ? $rows : []);
+}
+
+function jg_purchase_suppliers_normalize_name(string $name): string
+{
+    return trim((string) preg_replace('/\s+/u', ' ', $name));
+}
+
+/** Adds a supplier, or returns the existing one with the same name (case ignored). */
+function jg_purchase_suppliers_add(PDO $pdo, string $name, string $createdBy = 'Executive'): array
+{
+    jg_purchase_orders_ensure_schema($pdo);
+    $name = jg_purchase_suppliers_normalize_name($name);
+    if ($name === '') throw new InvalidArgumentException('Enter the supplier name.');
+    if (mb_strlen($name) > 160) throw new InvalidArgumentException('Supplier names can be at most 160 characters.');
+    $find = $pdo->prepare('SELECT id, name FROM purchase_suppliers WHERE LOWER(name) = LOWER(:name) LIMIT 1');
+    $find->execute([':name' => $name]);
+    $existing = $find->fetch();
+    if (is_array($existing)) return ['id' => (int) $existing['id'], 'name' => (string) $existing['name']];
+    $now = jg_purchase_orders_now();
+    $pdo->prepare('INSERT INTO purchase_suppliers (name, created_by, created_at, updated_at) VALUES (:name, :created_by, :now, :now2)')
+        ->execute([':name' => $name, ':created_by' => mb_substr(trim($createdBy) ?: 'Executive', 0, 80), ':now' => $now, ':now2' => $now]);
+    return ['id' => (int) $pdo->lastInsertId(), 'name' => $name];
+}
+
+/** @return array{id:int,name:string} */
+function jg_purchase_suppliers_require(PDO $pdo, int $supplierId): array
+{
+    if ($supplierId < 1) throw new InvalidArgumentException('Choose a supplier before saving the purchase order.');
+    if (!jg_purchase_suppliers_ready($pdo)) throw new RuntimeException('The supplier list is unavailable right now. Please try again.');
+    $stmt = $pdo->prepare('SELECT id, name FROM purchase_suppliers WHERE id = :id LIMIT 1');
+    $stmt->execute([':id' => $supplierId]);
+    $row = $stmt->fetch();
+    if (!is_array($row)) throw new InvalidArgumentException('That supplier is no longer on the supplier list.');
+    return ['id' => (int) $row['id'], 'name' => (string) $row['name']];
 }
 
 function jg_purchase_orders_number(): string
@@ -292,8 +439,9 @@ function jg_purchase_orders_fetch(PDO $pdo, int $limit = 20, ?int $orderId = nul
 {
     if ($prepareSchema) jg_purchase_orders_ensure_schema($pdo);
     $limit = max(1, min(1000, $limit));
+    $supplierColumns = jg_purchase_suppliers_ready($pdo, false) ? 'supplier_id, supplier_name' : '0 AS supplier_id, "" AS supplier_name';
     $ordersStmt = $pdo->prepare(
-        'SELECT id, po_number, status, order_type, no_cogs, tag, note, line_count, ordered_qty, received_qty,
+        'SELECT id, po_number, status, order_type, no_cogs, ' . $supplierColumns . ', tag, note, line_count, ordered_qty, received_qty,
                 estimated_total, placed_by, placed_at, confirmed_at, updated_at, completed_at
          FROM purchase_orders' . ($orderId !== null ? ' WHERE id = :order_id' : '') . '
          ORDER BY placed_at DESC, id DESC
@@ -380,6 +528,8 @@ function jg_purchase_orders_fetch(PDO $pdo, int $limit = 20, ?int $orderId = nul
             'status' => (string) ($order['status'] ?? 'pending'),
             'order_type' => (string) ($order['order_type'] ?? 'reorder'),
             'no_cogs' => $noCogs,
+            'supplier_id' => (int) ($order['supplier_id'] ?? 0),
+            'supplier_name' => (string) ($order['supplier_name'] ?? ''),
             'tag' => (string) ($order['tag'] ?? ''),
             'note' => (string) ($order['note'] ?? ''),
             'line_count' => (int) ($order['line_count'] ?? count($items)),
@@ -511,7 +661,8 @@ function jg_purchase_orders_place(
     string $placedBy = 'Executive',
     string $initialStatus = 'pending',
     string $orderType = 'reorder',
-    bool $noCogs = false
+    bool $noCogs = false,
+    int $supplierId = 0
 ): array {
     jg_purchase_orders_ensure_schema($pdo);
     $requestKey = trim($requestKey);
@@ -528,6 +679,7 @@ function jg_purchase_orders_place(
         }
     }
 
+    $supplier = jg_purchase_suppliers_require($pdo, $supplierId);
     if (!in_array($initialStatus, ['draft', 'pending'], true)) {
         throw new InvalidArgumentException('Invalid purchase order status.');
     }
@@ -582,10 +734,10 @@ function jg_purchase_orders_place(
     try {
         $insertOrder = $pdo->prepare(
             'INSERT INTO purchase_orders (
-                po_number, request_key, status, order_type, no_cogs, note, line_count, ordered_qty,
+                po_number, request_key, status, order_type, no_cogs, supplier_id, supplier_name, note, line_count, ordered_qty,
                 received_qty, estimated_total, placed_by, placed_at, confirmed_at, updated_at
              ) VALUES (
-                :po_number, :request_key, :status, :order_type, :no_cogs, :note, :line_count, :ordered_qty,
+                :po_number, :request_key, :status, :order_type, :no_cogs, :supplier_id, :supplier_name, :note, :line_count, :ordered_qty,
                 0, :estimated_total, :placed_by, :placed_at, :confirmed_at, :updated_at
              )'
         );
@@ -599,6 +751,8 @@ function jg_purchase_orders_place(
                     ':status' => $initialStatus,
                     ':order_type' => $orderType,
                     ':no_cogs' => $noCogs ? 1 : 0,
+                    ':supplier_id' => $supplier['id'],
+                    ':supplier_name' => $supplier['name'],
                     ':note' => mb_substr(trim($note), 0, 5000),
                     ':line_count' => count($lines),
                     ':ordered_qty' => $orderedQty,
@@ -652,9 +806,9 @@ function jg_purchase_orders_place(
     throw new RuntimeException('The purchase order was saved but could not be reloaded.');
 }
 
-function jg_purchase_orders_create_draft(PDO $pdo, array $items, string $note, string $requestKey, string $orderType = 'reorder', bool $noCogs = false): array
+function jg_purchase_orders_create_draft(PDO $pdo, array $items, string $note, string $requestKey, string $orderType = 'reorder', bool $noCogs = false, int $supplierId = 0): array
 {
-    return jg_purchase_orders_place($pdo, $items, $note, $requestKey, 'Executive', 'draft', $orderType, $noCogs);
+    return jg_purchase_orders_place($pdo, $items, $note, $requestKey, 'Executive', 'draft', $orderType, $noCogs, $supplierId);
 }
 
 /**
