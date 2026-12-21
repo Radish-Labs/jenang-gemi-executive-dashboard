@@ -1417,7 +1417,7 @@ document.addEventListener('DOMContentLoaded', () => {
               <button type="button" role="menuitem" class="admin-menu-item" data-change-shipping="${escapeHtml(row.sku || '')}">Shipping profile</button>
               <button type="button" role="menuitem" class="admin-menu-item" data-change-inventory="${escapeHtml(row.sku || '')}">Inventory</button>
               <button type="button" role="menuitem" class="admin-menu-item" data-change-sale-price="${escapeHtml(row.sku || '')}">Sale price</button>
-              ${role === 'branch' ? `<i class="pp-menu-sep" role="separator"></i><button type="button" role="menuitem" class="admin-menu-item admin-menu-item-danger" data-delete-sku="${escapeHtml(row.sku || '')}"><span>Delete SKU</span><kbd>Branch</kbd></button>` : ''}
+              ${role === 'branch' ? `<i class="pp-menu-sep" role="separator"></i><button type="button" role="menuitem" class="admin-menu-item admin-menu-item-danger" data-delete-sku="${escapeHtml(row.sku || '')}"><span>Hide SKU</span><kbd>Branch</kbd></button>` : ''}
               <i class="pp-menu-sep" role="separator"></i>
               <label class="pp-switch pp-menu-switch" title="${role === 'branch' ? 'Store Ops packs it without scanning' : 'Only the Branch tier can change Skip scan'}">
                 <span>Skip scan</span>
@@ -1503,8 +1503,45 @@ document.addEventListener('DOMContentLoaded', () => {
     requestList.innerHTML = mappingCards + legacySkuCards;
   };
 
+  const hiddenSkuList = document.querySelector('[data-hidden-sku-list]');
+  const hiddenSkuError = document.querySelector('[data-hidden-sku-error]');
+  const renderHiddenSkus = () => {
+    const hidden = state.database.hidden_skus || [];
+    setText('[data-sku-tab-count="hidden"]', hidden.length.toLocaleString('id-ID'));
+    if (!hiddenSkuList) return;
+    if (!hidden.length) {
+      hiddenSkuList.innerHTML = '<p class="admin-empty">No hidden SKUs.</p>';
+      return;
+    }
+    hiddenSkuList.innerHTML = hidden.map((row) => `
+      <article class="admin-request-card pp-request">
+        <div class="pp-request-head">
+          <strong>${escapeHtml(row.tag || row.sku)}</strong>
+          <span class="pp-request-state">Hidden</span>
+        </div>
+        <span class="pp-request-meta">${escapeHtml(`${row.brand_name || ''} · ${skuDisplayName(row)} · SKU ${row.sku}`)}</span>
+        <span class="pp-request-meta">${escapeHtml(`Hidden ${requestDate(row.hidden_at)}${row.hidden_by ? ` by ${row.hidden_by}` : ''} · ${Number(row.current_stock || 0).toLocaleString('id-ID')} in stock`)}</span>
+        ${role === 'branch' ? `<div class="pp-request-actions"><button type="button" class="admin-primary-btn admin-sku-action-btn" data-restore-sku="${escapeHtml(row.sku)}"><span>Restore</span></button></div>` : ''}
+      </article>
+    `).join('');
+  };
+
+  hiddenSkuList?.addEventListener('click', async (event) => {
+    const button = event.target instanceof Element ? event.target.closest('[data-restore-sku]') : null;
+    if (!(button instanceof HTMLButtonElement) || button.disabled) return;
+    setError(hiddenSkuError, '');
+    button.disabled = true;
+    try {
+      await postAction({ action: 'restore_sku', sku: button.dataset.restoreSku || '' });
+    } catch (error) {
+      button.disabled = false;
+      setError(hiddenSkuError, error instanceof Error ? error.message : 'Could not restore this SKU.');
+    }
+  });
+
   const renderAll = () => {
     renderCounts();
+    renderHiddenSkus();
     refreshBrandSelects();
     refreshUnitSelect();
     refreshBrandBoundSelects();
@@ -1841,8 +1878,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (deleteSummary) deleteSummary.textContent = pendingDelete.summary || 'Confirm removal';
     const isSku = pendingDelete.action === 'delete_sku';
     const skuRow = isSku ? state.database.skus.find((item) => item.sku === pendingDelete.sku) : null;
-    setText('[data-delete-title]', isSku ? `Delete ${skuRow?.tag || pendingDelete.sku}?` : 'Remove this mapping?');
-    setText('[data-delete-submit]', isSku ? 'Delete SKU' : 'Remove');
+    setText('[data-delete-title]', isSku ? `Hide ${skuRow?.tag || pendingDelete.sku}?` : 'Remove this mapping?');
+    setText('[data-delete-submit]', isSku ? 'Hide SKU' : 'Remove');
     setError(deleteError, '');
     deleteModal.hidden = false;
     deleteForm.elements.password?.focus();
@@ -2170,7 +2207,7 @@ document.addEventListener('DOMContentLoaded', () => {
     openDeleteModal({
       action: 'delete_sku',
       sku,
-      summary: `${row ? `${skuDisplayName(row)} (SKU ${row.sku})` : label} leaves the live SKU database. Its COGS history is deleted too.`
+      summary: `${row ? `${skuDisplayName(row)} (SKU ${row.sku})` : label} leaves the catalog and every picker. Its orders, purchases, stock and COGS history are kept, and you can restore it from Hidden.`
     });
   });
 
@@ -2427,12 +2464,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
     try {
       const formData = new window.FormData(deleteForm);
+      const wasSkuHide = state.pendingDelete.action === 'delete_sku';
       await postAction({
         ...state.pendingDelete,
         password: formData.get('password')
       });
       closeDeleteModal();
-      showCopyMessage('Removed from the SKU database.', false, 'center');
+      showCopyMessage(wasSkuHide ? 'SKU hidden. Restore it from Hidden.' : 'Removed from the SKU database.', false, 'center');
     } catch (error) {
       setError(deleteError, error instanceof Error ? error.message : 'Unable to remove item.');
     }

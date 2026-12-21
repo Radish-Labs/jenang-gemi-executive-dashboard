@@ -227,6 +227,10 @@ function jg_sku_ensure_schema(PDO $pdo): void
     // 1 = this SKU's packing price was set by hand; 0 = it follows the monthly packing price.
     jg_sku_ensure_column($pdo, 'sku_packing_costs', 'is_custom', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER packing_per_item');
     jg_sku_ensure_column($pdo, 'sku_skus', 'sale_price', 'DECIMAL(12,2) NOT NULL DEFAULT 0.00 AFTER cogs');
+    // Removing a SKU hides it instead of deleting the row, so its orders,
+    // purchases and stock history keep resolving and it can be restored.
+    jg_sku_ensure_column($pdo, 'sku_skus', 'hidden_at', 'DATETIME NULL DEFAULT NULL AFTER updated_at');
+    jg_sku_ensure_column($pdo, 'sku_skus', 'hidden_by', 'VARCHAR(160) NULL DEFAULT NULL AFTER hidden_at');
     jg_sku_ensure_column($pdo, 'sku_cogs_history', 'change_mode', 'VARCHAR(24) NOT NULL DEFAULT "legacy" AFTER takes_place');
     jg_sku_ensure_column($pdo, 'sku_cogs_history', 'effective_at', 'DATETIME NULL DEFAULT NULL AFTER change_mode');
     jg_sku_ensure_column($pdo, 'sku_cogs_history', 'effective_until', 'DATETIME NULL DEFAULT NULL AFTER effective_at');
