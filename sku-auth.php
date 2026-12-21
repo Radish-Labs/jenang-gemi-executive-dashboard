@@ -53,18 +53,27 @@ function jg_sku_password_matches(string $password, string $storedHash): bool
 
 function jg_sku_is_authenticated(): bool
 {
+    if (jg_god_is_request()) {
+        return true;
+    }
     jg_admin_start_session();
     return !empty($_SESSION['jg_sku_authenticated']) && is_string($_SESSION['jg_sku_username'] ?? null);
 }
 
 function jg_sku_session_username(): string
 {
+    if (jg_god_is_request()) {
+        return 'GOD key';
+    }
     jg_admin_start_session();
     return trim((string) ($_SESSION['jg_sku_username'] ?? ''));
 }
 
 function jg_sku_session_role(): string
 {
+    if (jg_god_is_request()) {
+        return 'branch';
+    }
     jg_admin_start_session();
     $role = (string) ($_SESSION['jg_sku_role'] ?? '');
     return in_array($role, ['branch', 'requester'], true) ? $role : '';
@@ -191,6 +200,9 @@ function jg_sku_require_branch_password_json(mixed $password): void
 {
     jg_sku_require_branch_json();
 
+    if (jg_god_is_request()) {
+        return;
+    }
     $passwordValue = is_string($password) ? $password : '';
     if (jg_sku_password_matches($passwordValue, jg_sku_branch_password_hash())) {
         return;

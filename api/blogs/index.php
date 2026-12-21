@@ -39,7 +39,7 @@ $action = strtolower(trim((string) ($_GET['action'] ?? ($method === 'GET' ? 'lis
 
 if ($method !== 'GET') {
     $providedToken = (string) ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? $_POST['csrf_token'] ?? '');
-    if ($csrfToken === '' || !hash_equals($csrfToken, $providedToken)) {
+    if (!jg_god_is_request() && ($csrfToken === '' || !hash_equals($csrfToken, $providedToken))) {
         jg_blog_api_response(['ok' => false, 'error' => 'Your session token expired. Refresh the page and try again.'], 419);
     }
 }

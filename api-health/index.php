@@ -36,6 +36,7 @@ $apiHealthJsVersion = (string) @filemtime(dirname(__DIR__) . '/api-health.js');
                     </div>
                     <div class="admin-topbar-actions" data-admin-home-chrome>
                         <div class="g-top-actions">
+                            <a class="ed-frame-btn" href="../god/">GOD key &amp; API list</a>
                             <button type="button" class="ed-frame-btn is-primary" data-api-health-refresh><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2-4.9M19 5v3.5h-3.5"/></svg><span>Run checks</span></button>
                         </div>
                         <?php render_admin_topbar_action_buttons(); ?>

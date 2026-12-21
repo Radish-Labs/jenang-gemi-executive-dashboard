@@ -541,6 +541,17 @@
       "icon": "workflow"
     },
     {
+      "id": "god",
+      "title": "GOD key & API list",
+      "source": "/god/",
+      "description": "The one full-access machine key and every dashboard API route.",
+      "area": "settings",
+      "section": "CONNECTIONS & OPERATIONS",
+      "href": "/god/",
+      "view": null,
+      "icon": "workflow"
+    },
+    {
       "id": "activation",
       "title": "Website order activation",
       "source": "/dashboard/?view=hard-set",

@@ -1076,6 +1076,9 @@ function jg_orders_supplied_webhook_token(): string
 
 function jg_orders_require_webhook_token(): void
 {
+    if (function_exists('jg_god_is_request') && jg_god_is_request()) {
+        return;
+    }
     $expected = jg_orders_webhook_token();
     if ($expected === '') {
         throw new DomainException('Orders webhook token is not configured.');

@@ -24,7 +24,7 @@ checkout is untouched, and no dead production link is added for it.
 | Finance | Accounting, wallets, cash flow, P&L, expense settings, accounting guide |
 | Growth | Ads, campaigns, websites, blog studio, affiliate performance/directory |
 | Partners | Program overview, directory; existing sales, balance and profile pages under the selected partner |
-| Settings | Existing preferences and authorization, integration workspace, API health, website activation |
+| Settings | Existing preferences and authorization, integration workspace, API health, GOD key & API list, website activation |
 
 Existing labels remain searchable through aliases. Global page search uses
 Cmd/Ctrl+/ so it does not replace existing record/content search. Record-dependent

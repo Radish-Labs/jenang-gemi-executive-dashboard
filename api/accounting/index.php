@@ -32,7 +32,7 @@ function jg_accounting_require_removal_intent(array $body, string $kind): array
         jg_accounting_error(ucfirst($kind) . ' is required.', 422, $idField);
     }
     $adminKey = trim((string) ($body['admin_key'] ?? ''));
-    if ($adminKey === '' || !jg_admin_code_matches($adminKey)) {
+    if (!jg_god_is_request() && ($adminKey === '' || !jg_admin_code_matches($adminKey))) {
         jg_accounting_error('The admin login key is incorrect.', 403, 'admin_key');
     }
     $expected = 'REMOVE ' . strtoupper($kind) . ' ' . $id;
@@ -56,7 +56,7 @@ function jg_accounting_require_receipt_admin_key(array $body): array
         jg_accounting_error('Receipt is required.', 422, 'receipt_id');
     }
     $adminKey = trim((string) ($body['admin_key'] ?? ''));
-    if ($adminKey === '' || !jg_admin_code_matches($adminKey)) {
+    if (!jg_god_is_request() && ($adminKey === '' || !jg_admin_code_matches($adminKey))) {
         jg_accounting_error('The admin login key is incorrect.', 403, 'admin_key');
     }
     return ['receipt_id' => $receiptId, 'transaction_id' => $transactionId];

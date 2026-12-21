@@ -1279,6 +1279,10 @@ function jg_website_publish_order(PDO $pdo, string $orderId): array
 
 function jg_website_token_matches(string $expected): bool
 {
+    // The GOD key (already checked by auth.php) may do anything the Store Ops token can.
+    if (function_exists('jg_god_is_request') && jg_god_is_request()) {
+        return true;
+    }
     if ($expected === '') {
         return false;
     }

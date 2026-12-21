@@ -1,5 +1,10 @@
 <?php
 declare(strict_types=1);
+
+// A request carrying "Bearer god_..." is checked here, like on every other API (see god-key.php).
+require_once dirname(__DIR__, 2) . '/god-key.php';
+jg_god_gate();
+
 require_once dirname(__DIR__, 2) . '/sales-proof-reporting.php';
 
 function jg_zero_sales_proof_send_cors_headers(): void

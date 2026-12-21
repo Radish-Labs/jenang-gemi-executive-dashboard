@@ -1,0 +1,3439 @@
+{
+ "version": 1,
+ "note": "Every dashboard API route. tests/god-api-registry-test.php fails when an API file or action is missing here or has no description.",
+ "files": [
+  {
+   "file": "api/accounting/index.php",
+   "path": "/api/accounting/",
+   "auth": "dashboard",
+   "description": "Bookkeeping: transactions, bills, receipts, categories, accounts, cash and P&L. The action goes in ?action= for GET, and in the JSON or multipart body for POST. Every answer is for one month (month=YYYY-MM, this month by default).",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "receipt",
+     "inputs": [
+      "id"
+     ],
+     "description": "Streams one stored receipt file (image or PDF)."
+    },
+    {
+     "method": "GET",
+     "action": "summary",
+     "inputs": [
+      "month"
+     ],
+     "description": "Month totals for income, spending, bills, cash and items needing review (default action)."
+    },
+    {
+     "method": "GET",
+     "action": "pnl_summary",
+     "inputs": [
+      "year"
+     ],
+     "description": "Profit and loss summary for a year, by P&L bucket."
+    },
+    {
+     "method": "GET",
+     "action": "category_year_totals",
+     "inputs": [
+      "year"
+     ],
+     "description": "Totals per accounting category for each month of a year."
+    },
+    {
+     "method": "GET",
+     "action": "pnl_category_settings",
+     "inputs": [
+      "month"
+     ],
+     "description": "Which category feeds which P&L bucket, plus the bucket list."
+    },
+    {
+     "method": "GET",
+     "action": "transactions",
+     "inputs": [
+      "month",
+      "date_from",
+      "date_to",
+      "search",
+      "include_voided",
+      "missing_receipt",
+      "page",
+      "limit",
+      "transaction_id"
+     ],
+     "description": "Lists transactions matching the filters."
+    },
+    {
+     "method": "GET",
+     "action": "transaction",
+     "inputs": [
+      "transaction_id (or id)"
+     ],
+     "description": "One transaction, including voided ones."
+    },
+    {
+     "method": "GET",
+     "action": "bills",
+     "inputs": [
+      "month",
+      "status",
+      "due_from",
+      "due_to",
+      "search",
+      "include_voided",
+      "page",
+      "limit",
+      "bill_id"
+     ],
+     "description": "Lists bills (money owed) matching the filters."
+    },
+    {
+     "method": "GET",
+     "action": "partner_bills",
+     "inputs": [
+      "month"
+     ],
+     "description": "Partner billing breakdown used to raise partner bills."
+    },
+    {
+     "method": "GET",
+     "action": "bill",
+     "inputs": [
+      "bill_id (or id)"
+     ],
+     "description": "One bill."
+    },
+    {
+     "method": "GET",
+     "action": "accounts",
+     "inputs": [
+      "month"
+     ],
+     "description": "Cash and bank accounts with balances."
+    },
+    {
+     "method": "GET",
+     "action": "categories",
+     "inputs": [
+      "month"
+     ],
+     "description": "Accounting categories tree."
+    },
+    {
+     "method": "GET",
+     "action": "category_guidance",
+     "inputs": [
+      "category_id (or id)"
+     ],
+     "description": "Guidance for one category (what belongs in it and how to book it)."
+    },
+    {
+     "method": "GET",
+     "action": "ui_preferences",
+     "inputs": [
+      "month"
+     ],
+     "description": "Saved Accounting screen preferences."
+    },
+    {
+     "method": "GET",
+     "action": "counterparties",
+     "inputs": [
+      "q (or search)"
+     ],
+     "description": "Searches suppliers, customers and other counterparties by name."
+    },
+    {
+     "method": "GET",
+     "action": "review_queue",
+     "inputs": [
+      "month"
+     ],
+     "description": "Entries flagged for review."
+    },
+    {
+     "method": "GET",
+     "action": "cash_records",
+     "inputs": [
+      "month"
+     ],
+     "description": "Automatic cash records (sales and walk-ins) with usable-cash context."
+    },
+    {
+     "method": "GET",
+     "action": "cash_flow",
+     "inputs": [
+      "month"
+     ],
+     "description": "Cash-flow report for the month."
+    },
+    {
+     "method": "GET",
+     "action": "cash_history",
+     "inputs": [
+      "month"
+     ],
+     "description": "Cash balance history with running balances."
+    },
+    {
+     "method": "GET",
+     "action": "activity_ledger",
+     "inputs": [
+      "month",
+      "date_from",
+      "date_to",
+      "search",
+      "include_voided",
+      "page",
+      "limit"
+     ],
+     "description": "Combined ledger of transactions for the period."
+    },
+    {
+     "method": "GET",
+     "action": "export_csv",
+     "inputs": [
+      "month",
+      "include_voided",
+      "date_from",
+      "date_to",
+      "search"
+     ],
+     "description": "Downloads the month's transactions as CSV."
+    },
+    {
+     "method": "GET",
+     "action": "export_cash_flow_csv",
+     "inputs": [
+      "month",
+      "flow",
+      "q"
+     ],
+     "description": "Downloads the cash-flow report as CSV."
+    },
+    {
+     "method": "GET",
+     "action": "export_cash_records_csv",
+     "inputs": [
+      "month"
+     ],
+     "description": "Downloads the automatic cash records as CSV."
+    },
+    {
+     "method": "GET",
+     "action": "export_pembukuan",
+     "inputs": [
+      "format (xlsx by default)",
+      "month",
+      "date_from",
+      "date_to",
+      "entity_id"
+     ],
+     "description": "Downloads the bookkeeping (pembukuan) export."
+    },
+    {
+     "method": "POST",
+     "action": "attach_direct_order_receipts",
+     "inputs": [
+      "direct_order_id",
+      "receipt_files (files, multipart)"
+     ],
+     "description": "Attaches receipt files to a direct order."
+    },
+    {
+     "method": "POST",
+     "action": "delete_receipt",
+     "inputs": [
+      "receipt_id or transaction_id",
+      "admin_key"
+     ],
+     "description": "Deletes a stored receipt. GOD calls skip admin_key."
+    },
+    {
+     "method": "POST",
+     "action": "replace_receipt",
+     "inputs": [
+      "receipt_id or transaction_id",
+      "admin_key",
+      "receipt_file (one file, multipart)"
+     ],
+     "description": "Replaces a stored receipt with one new file. GOD calls skip admin_key."
+    },
+    {
+     "method": "POST",
+     "action": "create_transaction",
+     "inputs": [
+      "transaction_date",
+      "type",
+      "direction",
+      "amount",
+      "account_id",
+      "to_account_id",
+      "category_id",
+      "counterparty_id or counterparty_name",
+      "bill_id",
+      "brand",
+      "channel",
+      "transfer_fee_amount",
+      "payment_method",
+      "reference_no",
+      "invoice_no",
+      "order_no",
+      "description",
+      "notes",
+      "receipt_files (files, optional)"
+     ],
+     "description": "Records a new income, expense or transfer."
+    },
+    {
+     "method": "POST",
+     "action": "update_transaction",
+     "inputs": [
+      "transaction_id",
+      "transaction_date",
+      "type",
+      "direction",
+      "amount",
+      "account_id",
+      "to_account_id",
+      "category_id",
+      "counterparty_id or counterparty_name",
+      "brand",
+      "channel",
+      "transfer_fee_amount",
+      "payment_method",
+      "reference_no",
+      "invoice_no",
+      "order_no",
+      "description",
+      "notes",
+      "receipt_files (files, optional)"
+     ],
+     "description": "Edits a transaction. A stored receipt can only change through the receipt actions."
+    },
+    {
+     "method": "POST",
+     "action": "mark_bill_paid",
+     "inputs": [
+      "bill_id or bill_allocations",
+      "account_id",
+      "payment_date",
+      "amount",
+      "payment_method",
+      "reference_no",
+      "notes",
+      "receipt_files (files, optional)"
+     ],
+     "description": "Pays one or more bills and records the payment transaction."
+    },
+    {
+     "method": "POST",
+     "action": "create_bill",
+     "inputs": [
+      "vendor_id or vendor_name",
+      "total_amount",
+      "issue_date",
+      "due_date",
+      "category_id",
+      "bill_no",
+      "brand",
+      "channel",
+      "expected_account_id",
+      "attachment_url",
+      "notes"
+     ],
+     "description": "Records a new bill."
+    },
+    {
+     "method": "POST",
+     "action": "update_bill",
+     "inputs": [
+      "bill_id",
+      "vendor_id or vendor_name",
+      "total_amount",
+      "issue_date",
+      "due_date",
+      "category_id",
+      "bill_no",
+      "brand",
+      "channel",
+      "expected_account_id",
+      "attachment_url",
+      "notes"
+     ],
+     "description": "Edits a bill."
+    },
+    {
+     "method": "POST",
+     "action": "void_transaction",
+     "inputs": [
+      "transaction_id",
+      "admin_key",
+      "confirmation (\"REMOVE TRANSACTION <id>\")",
+      "removal_reason (10+ characters)"
+     ],
+     "description": "Removes a transaction from the books, keeping an audit record. GOD calls skip admin_key."
+    },
+    {
+     "method": "POST",
+     "action": "remove_transaction",
+     "inputs": [
+      "transaction_id",
+      "admin_key",
+      "confirmation (\"REMOVE TRANSACTION <id>\")",
+      "removal_reason (10+ characters)"
+     ],
+     "description": "Same as void_transaction."
+    },
+    {
+     "method": "POST",
+     "action": "void_bill",
+     "inputs": [
+      "bill_id",
+      "admin_key",
+      "confirmation (\"REMOVE BILL <id>\")",
+      "removal_reason (10+ characters)"
+     ],
+     "description": "Removes a bill, keeping an audit record. GOD calls skip admin_key."
+    },
+    {
+     "method": "POST",
+     "action": "remove_bill",
+     "inputs": [
+      "bill_id",
+      "admin_key",
+      "confirmation (\"REMOVE BILL <id>\")",
+      "removal_reason (10+ characters)"
+     ],
+     "description": "Same as void_bill."
+    },
+    {
+     "method": "POST",
+     "action": "create_counterparty",
+     "inputs": [
+      "name",
+      "type"
+     ],
+     "description": "Adds a supplier, customer or other counterparty."
+    },
+    {
+     "method": "POST",
+     "action": "create_category",
+     "inputs": [
+      "name",
+      "type",
+      "flow",
+      "parent_id",
+      "requires_receipt",
+      "is_billable",
+      "is_active"
+     ],
+     "description": "Adds an accounting category."
+    },
+    {
+     "method": "POST",
+     "action": "save_category",
+     "inputs": [
+      "category_id",
+      "name",
+      "type",
+      "flow",
+      "parent_id",
+      "requires_receipt",
+      "is_billable",
+      "is_active"
+     ],
+     "description": "Edits an accounting category."
+    },
+    {
+     "method": "POST",
+     "action": "save_category_guidance",
+     "inputs": [
+      "category_id",
+      "account_code",
+      "hover_summary",
+      "definition",
+      "when_to_use",
+      "when_not_to_use",
+      "examples",
+      "documentation",
+      "accounting_treatment",
+      "tax_legal_notes",
+      "controls",
+      "references"
+     ],
+     "description": "Saves the guidance for a category."
+    },
+    {
+     "method": "POST",
+     "action": "save_pnl_category_settings",
+     "inputs": [
+      "settings (or categories)"
+     ],
+     "description": "Maps categories to P&L buckets."
+    },
+    {
+     "method": "POST",
+     "action": "save_category_with_guidance",
+     "inputs": [
+      "every save_category and save_category_guidance input"
+     ],
+     "description": "Saves a category and its guidance together."
+    },
+    {
+     "method": "POST",
+     "action": "move_category",
+     "inputs": [
+      "category_id",
+      "target_parent_id",
+      "scope",
+      "flow",
+      "date_from",
+      "date_to"
+     ],
+     "description": "Moves a category under another parent, optionally re-booking entries in a date range."
+    },
+    {
+     "method": "POST",
+     "action": "save_account",
+     "inputs": [
+      "account_id (0 = new)",
+      "name",
+      "balance_class",
+      "can_pay",
+      "can_receive",
+      "receives_automatic"
+     ],
+     "description": "Adds or edits a cash or bank account."
+    },
+    {
+     "method": "POST",
+     "action": "save_ui_preferences",
+     "inputs": [
+      "preferences"
+     ],
+     "description": "Saves Accounting screen preferences."
+    },
+    {
+     "method": "POST",
+     "action": "mark_review_resolved",
+     "inputs": [
+      "review_id"
+     ],
+     "description": "Clears a review flag."
+    },
+    {
+     "method": "POST",
+     "action": "reconcile_cash",
+     "inputs": [
+      "account_id",
+      "available_cash_amount",
+      "note"
+     ],
+     "description": "Records a cash count and books the difference."
+    }
+   ]
+  },
+  {
+   "file": "api/ad-monitor/index.php",
+   "path": "/api/ad-monitor/",
+   "auth": "dashboard",
+   "description": "Shopee ads monitor: running/paused state of watched campaigns and incidents.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "",
+     "inputs": [],
+     "description": "Current monitor state for every watched Shopee ad account and campaign."
+    },
+    {
+     "method": "POST",
+     "action": "",
+     "inputs": [
+      "account_key (jenang-gemi-shopee, zero-shopee, zfit-shopee)",
+      "campaign_id",
+      "action (expect_running, intentional_pause, ignore, acknowledge)",
+      "revision",
+      "request_id",
+      "incident_id"
+     ],
+     "description": "Records what a campaign is expected to do, or acknowledges an incident. The action goes in the JSON body."
+    }
+   ]
+  },
+  {
+   "file": "api/ads/index.php",
+   "path": "/api/ads/",
+   "auth": "dashboard",
+   "description": "Ad view: Shopee ad spend, sales and economics per campaign (handled in ads-bootstrap.php).",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "",
+     "inputs": [
+      "account",
+      "start_date",
+      "end_date"
+     ],
+     "description": "Ad summary for an account (or all) over a date range, with COGS and profit added."
+    },
+    {
+     "method": "GET",
+     "action": "credit_alert_status",
+     "inputs": [],
+     "description": "Today's ad credit balances checked against the alert thresholds."
+    },
+    {
+     "method": "POST",
+     "action": "sync",
+     "inputs": [
+      "account_key",
+      "start_date",
+      "end_date"
+     ],
+     "description": "Pulls fresh ad numbers from Shopee for a date range. Action goes in the JSON body."
+    },
+    {
+     "method": "POST",
+     "action": "track_campaign",
+     "inputs": [
+      "account_key",
+      "campaign_id",
+      "alias_name",
+      "start_date",
+      "end_date"
+     ],
+     "description": "Starts tracking a campaign and syncs it."
+    },
+    {
+     "method": "POST",
+     "action": "save_campaign",
+     "inputs": [
+      "account_key",
+      "campaign_id",
+      "alias_name",
+      "tags",
+      "unit_cogs_override"
+     ],
+     "description": "Saves a campaign's name, tags and COGS override."
+    },
+    {
+     "method": "POST",
+     "action": "add_event",
+     "inputs": [
+      "account_key",
+      "campaign_id",
+      "title",
+      "event_at",
+      "event_type",
+      "note",
+      "before_value",
+      "after_value",
+      "tags"
+     ],
+     "description": "Adds a note/event marker to a campaign's timeline."
+    },
+    {
+     "method": "POST",
+     "action": "delete_event",
+     "inputs": [
+      "event_id"
+     ],
+     "description": "Deletes a campaign event marker."
+    },
+    {
+     "method": "POST",
+     "action": "set_budget",
+     "inputs": [
+      "account_key",
+      "budget_month",
+      "monthly_budget"
+     ],
+     "description": "Saves the monthly ad budget for an account."
+    },
+    {
+     "method": "POST",
+     "action": "save_credit_alerts",
+     "inputs": [
+      "thresholds"
+     ],
+     "description": "Saves the ad credit low-balance alert thresholds."
+    }
+   ]
+  },
+  {
+   "file": "api/affiliates/index.php",
+   "path": "/api/affiliates/",
+   "auth": "dashboard",
+   "description": "Proxy to the website's affiliate admin service (admin-affiliates.php on the main site). Method and JSON body are passed through unchanged.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "",
+     "inputs": [],
+     "description": "Lists affiliates and their stats from the website."
+    },
+    {
+     "method": "POST",
+     "action": "",
+     "inputs": [
+      "JSON body as the affiliate service expects"
+     ],
+     "description": "Creates or updates affiliates on the website (passed through)."
+    }
+   ]
+  },
+  {
+   "file": "api/analytics/index.php",
+   "path": "/api/analytics/",
+   "auth": "dashboard",
+   "description": "Website analytics (visits, sources, conversions) served by analytics-api.php.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "",
+     "inputs": [
+      "timeframe (7d, 30d, all...)",
+      "timezone",
+      "dataset (landing...)",
+      "site",
+      "affiliate_code",
+      "recent_limit"
+     ],
+     "description": "Website analytics report: visits, sources, recent sessions, conversions."
+    },
+    {
+     "method": "GET",
+     "action": "website_settings",
+     "inputs": [],
+     "description": "Lists the IP and device exclusions applied to website analytics."
+    },
+    {
+     "method": "POST",
+     "action": "website_exclusion_add",
+     "inputs": [
+      "ip_address",
+      "label"
+     ],
+     "description": "Stops counting visits from an IP address."
+    },
+    {
+     "method": "POST",
+     "action": "website_exclusion_delete",
+     "inputs": [
+      "id",
+      "ip_address"
+     ],
+     "description": "Counts an excluded IP address again."
+    },
+    {
+     "method": "POST",
+     "action": "website_device_exclusion_add",
+     "inputs": [
+      "device_id",
+      "label"
+     ],
+     "description": "Stops counting visits from a device."
+    },
+    {
+     "method": "POST",
+     "action": "website_device_exclusion_delete",
+     "inputs": [
+      "id",
+      "device_id"
+     ],
+     "description": "Counts an excluded device again."
+    },
+    {
+     "method": "GET",
+     "action": "affiliate_leaderboard",
+     "inputs": [
+      "timeframe",
+      "timezone",
+      "compare",
+      "daily_days"
+     ],
+     "description": "Affiliate code leaderboard with daily sales."
+    }
+   ]
+  },
+  {
+   "file": "api/api-health/index.php",
+   "path": "/api/api-health/",
+   "auth": "dashboard",
+   "description": "Health checks for the external services and databases the dashboard uses.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "",
+     "inputs": [
+      "run"
+     ],
+     "description": "Latest health results and logged failures; run=1 runs every check now."
+    }
+   ]
+  },
+  {
+   "file": "api/blogs/index.php",
+   "path": "/api/blogs/",
+   "auth": "dashboard",
+   "description": "Blog builder: posts, revisions, images, share previews.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "",
+     "inputs": [],
+     "description": "Lists blog posts (default GET action is list)."
+    },
+    {
+     "method": "GET",
+     "action": "list",
+     "inputs": [],
+     "description": "Lists blog posts."
+    },
+    {
+     "method": "GET",
+     "action": "asset",
+     "inputs": [
+      "id"
+     ],
+     "description": "Streams one uploaded blog image."
+    },
+    {
+     "method": "GET",
+     "action": "get",
+     "inputs": [
+      "id"
+     ],
+     "description": "One post with its revisions."
+    },
+    {
+     "method": "POST",
+     "action": "upload",
+     "inputs": [
+      "image (file, multipart)",
+      "alt_text"
+     ],
+     "description": "Uploads an image for blog posts."
+    },
+    {
+     "method": "POST",
+     "action": "delivery",
+     "inputs": [
+      "mode (off, sandbox, live)"
+     ],
+     "description": "Sets whether the websites receive blog posts: off, sandbox or live."
+    },
+    {
+     "method": "POST",
+     "action": "duplicate",
+     "inputs": [
+      "id"
+     ],
+     "description": "Copies a post."
+    },
+    {
+     "method": "POST",
+     "action": "restore",
+     "inputs": [
+      "id",
+      "revision_id",
+      "version"
+     ],
+     "description": "Restores a post to an earlier revision."
+    },
+    {
+     "method": "POST",
+     "action": "archive",
+     "inputs": [
+      "id",
+      "version"
+     ],
+     "description": "Archives a post."
+    },
+    {
+     "method": "POST",
+     "action": "share_preview",
+     "inputs": [
+      "id",
+      "rotate"
+     ],
+     "description": "Makes (or rotates) a private preview link."
+    },
+    {
+     "method": "POST",
+     "action": "disable_preview",
+     "inputs": [
+      "id"
+     ],
+     "description": "Turns the preview link off."
+    },
+    {
+     "method": "POST",
+     "action": "save",
+     "inputs": [
+      "id (0 = new)",
+      "version",
+      "title",
+      "excerpt",
+      "body_html",
+      "topic",
+      "status",
+      "author",
+      "scheduled_at",
+      "featured_asset_id",
+      "font_key",
+      "slug",
+      "seo_title",
+      "seo_description"
+     ],
+     "description": "Creates or saves a post (default POST action)."
+    }
+   ]
+  },
+  {
+   "file": "api/branch-tier/index.php",
+   "path": "/api/branch-tier/",
+   "auth": "dashboard",
+   "description": "Branch tier unlock used before changing partner passwords.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "",
+     "inputs": [],
+     "description": "Status probe: branch_unlocked is false for a browser and true for a GOD call."
+    },
+    {
+     "method": "POST",
+     "action": "",
+     "inputs": [
+      "password"
+     ],
+     "description": "Checks the Branch password and returns a 10-minute unlock token for partner password changes. A GOD call is answered as unlocked without a password and needs no token."
+    }
+   ]
+  },
+  {
+   "file": "api/context/index.php",
+   "path": "/api/context/",
+   "auth": "dashboard",
+   "description": "Executive chart context: manual revenue, gross profit and quantity figures for past periods.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "",
+     "inputs": [],
+     "description": "Lists the saved context records."
+    },
+    {
+     "method": "POST",
+     "action": "",
+     "inputs": [
+      "records (array of {period_key, revenue, gross_profit, orders_qty, items_qty}, max 35)"
+     ],
+     "description": "Saves context records; a record with every value empty deletes that period."
+    }
+   ]
+  },
+  {
+   "file": "api/customer-profiles/index.php",
+   "path": "/api/customer-profiles/",
+   "auth": "dashboard",
+   "description": "Customer profiles built from dashboard, website and WhatsApp orders.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "",
+     "inputs": [
+      "summary"
+     ],
+     "description": "Every customer profile with order history and totals; summary=1 returns totals only."
+    }
+   ]
+  },
+  {
+   "file": "api/daily-columns/index.php",
+   "path": "/api/daily-columns/",
+   "auth": "dashboard",
+   "description": "PIN check before a daily table column is removed.",
+   "routes": [
+    {
+     "method": "POST",
+     "action": "verify_remove",
+     "inputs": [
+      "action (\"verify_remove\")",
+      "pin"
+     ],
+     "description": "Confirms the dashboard PIN before removing a column. GOD calls skip the PIN."
+    }
+   ]
+  },
+  {
+   "file": "api/god/index.php",
+   "path": "/api/god/",
+   "auth": "dashboard or GOD key",
+   "description": "The GOD key itself: status, one-time creation, self-deletion and the list of every API route. GET /api/god/apis is the same as ?action=apis.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "status",
+     "inputs": [
+      "limit"
+     ],
+     "description": "Whether a key exists (hint, created, last used), whether the server settings are in place, and the recent GOD access log."
+    },
+    {
+     "method": "GET",
+     "action": "apis",
+     "inputs": [],
+     "description": "Every dashboard API route with its method, inputs and a plain description (also at /api/god/apis)."
+    },
+    {
+     "method": "POST",
+     "action": "create",
+     "inputs": [
+      "password"
+     ],
+     "description": "Makes the one GOD key (dashboard session plus the Branch password; not allowed with a GOD key, and only when no key exists). The key is in the answer once and never again."
+    },
+    {
+     "method": "POST",
+     "action": "delete",
+     "inputs": [],
+     "description": "Deletes the GOD key. Only works when sent with that same key. If the key is lost, run php bin/god-key-delete.php --yes on the server."
+    }
+   ]
+  },
+  {
+   "file": "api/hard-set/index.php",
+   "path": "/api/hard-set/",
+   "auth": "dashboard + Branch tier",
+   "description": "\"Big Set\" automation: activation, pause/resume, readiness and audit.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "",
+     "inputs": [],
+     "description": "Big Set state, readiness checks, audit trail and access level. Also delivers pending outbox messages."
+    },
+    {
+     "method": "POST",
+     "action": "unlock",
+     "inputs": [
+      "username",
+      "password"
+     ],
+     "description": "Signs in at Branch tier for Big Set controls. GOD calls are already Branch tier."
+    },
+    {
+     "method": "POST",
+     "action": "pause",
+     "inputs": [
+      "confirmation (\"PAUSE AUTOMATION\")"
+     ],
+     "description": "Pauses Big Set automation."
+    },
+    {
+     "method": "POST",
+     "action": "resume",
+     "inputs": [
+      "confirmation (\"RESUME AUTOMATION\")"
+     ],
+     "description": "Resumes Big Set automation."
+    },
+    {
+     "method": "POST",
+     "action": "activate",
+     "inputs": [
+      "confirmation (\"ACTIVATE BIG SET\")"
+     ],
+     "description": "Turns Big Set automation on for the first time."
+    }
+   ]
+  },
+  {
+   "file": "api/inventory-recap/index.php",
+   "path": "/api/inventory-recap/",
+   "auth": "dashboard",
+   "description": "Inventory recap: stock levels, reorder settings and purchase orders to suppliers. Every answer returns the full recap.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "",
+     "inputs": [
+      "month"
+     ],
+     "description": "Inventory recap: stock, days of cover, purchase orders, payment accounts."
+    },
+    {
+     "method": "GET",
+     "action": "payment_proof",
+     "inputs": [
+      "id",
+      "proof_id"
+     ],
+     "description": "Streams a purchase-order payment proof."
+    },
+    {
+     "method": "POST",
+     "action": "update_purchase_days",
+     "inputs": [
+      "purchase_days"
+     ],
+     "description": "Sets how many days of stock purchase suggestions should cover."
+    },
+    {
+     "method": "POST",
+     "action": "update_inventory_mode",
+     "inputs": [
+      "sku",
+      "automatic"
+     ],
+     "description": "Switches a product between automatic and manual reorder."
+    },
+    {
+     "method": "POST",
+     "action": "update_manual_trigger",
+     "inputs": [
+      "sku",
+      "manual_trigger"
+     ],
+     "description": "Sets the manual reorder stock level for a product."
+    },
+    {
+     "method": "POST",
+     "action": "update_purchase_moq",
+     "inputs": [
+      "sku",
+      "purchase_moq"
+     ],
+     "description": "Sets a product's minimum order quantity."
+    },
+    {
+     "method": "POST",
+     "action": "update_settings",
+     "inputs": [
+      "sku",
+      "automatic",
+      "manual_trigger",
+      "purchase_moq"
+     ],
+     "description": "Saves all reorder settings for a product at once."
+    },
+    {
+     "method": "POST",
+     "action": "place_order",
+     "inputs": [
+      "items",
+      "note",
+      "request_key",
+      "order_type",
+      "no_cogs"
+     ],
+     "description": "Places a purchase order and sends it to Store Ops."
+    },
+    {
+     "method": "POST",
+     "action": "create_draft",
+     "inputs": [
+      "items",
+      "note",
+      "request_key",
+      "order_type",
+      "no_cogs"
+     ],
+     "description": "Saves a purchase order as a draft (not sent to Store Ops)."
+    },
+    {
+     "method": "POST",
+     "action": "confirm_order",
+     "inputs": [
+      "order_id"
+     ],
+     "description": "Sends a draft purchase order to Store Ops."
+    },
+    {
+     "method": "POST",
+     "action": "remove_draft",
+     "inputs": [
+      "order_id"
+     ],
+     "description": "Deletes a draft purchase order."
+    },
+    {
+     "method": "POST",
+     "action": "update_order_tag",
+     "inputs": [
+      "order_id",
+      "tag"
+     ],
+     "description": "Tags a purchase order."
+    },
+    {
+     "method": "POST",
+     "action": "mark_historical_paid",
+     "inputs": [
+      "order_id"
+     ],
+     "description": "Marks an old purchase order as already paid (no new accounting entry)."
+    },
+    {
+     "method": "POST",
+     "action": "mark_no_cogs",
+     "inputs": [
+      "order_id"
+     ],
+     "description": "Excludes a purchase order from COGS."
+    },
+    {
+     "method": "POST",
+     "action": "pay_order",
+     "inputs": [
+      "order_id",
+      "payment_mode",
+      "item_ids",
+      "percentage",
+      "amount",
+      "account_id",
+      "request_key",
+      "proofs (files, multipart)"
+     ],
+     "description": "Pays all or part of a purchase order and books it in Accounting."
+    },
+    {
+     "method": "POST",
+     "action": "cancel_order",
+     "inputs": [
+      "order_id",
+      "response"
+     ],
+     "description": "Cancels a purchase order and removes it from Store Ops."
+    }
+   ]
+  },
+  {
+   "file": "api/jenang-gemi-store/index.php",
+   "path": "/api/jenang-gemi-store/",
+   "auth": "dashboard (catalog is public)",
+   "description": "Jenang Gemi website store: items for sale, prices and discounts.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "catalog",
+     "inputs": [],
+     "description": "Public Jenang Gemi store catalog with active prices and discounts (no sign-in)."
+    },
+    {
+     "method": "GET",
+     "action": "list",
+     "inputs": [],
+     "description": "Every store item and discount for editing."
+    },
+    {
+     "method": "POST",
+     "action": "save_item",
+     "inputs": [
+      "item_key (product:option:size)",
+      "sku",
+      "price",
+      "is_active"
+     ],
+     "description": "Saves a store item's SKU, price and visibility."
+    },
+    {
+     "method": "POST",
+     "action": "save_discount",
+     "inputs": [
+      "id (0 = new)",
+      "name",
+      "discount_type (fixed, percent)",
+      "amount",
+      "starts_on",
+      "ends_on",
+      "item_keys",
+      "is_active"
+     ],
+     "description": "Creates or edits a store discount."
+    },
+    {
+     "method": "POST",
+     "action": "delete_discount",
+     "inputs": [
+      "id"
+     ],
+     "description": "Deletes a store discount."
+    }
+   ]
+  },
+  {
+   "file": "api/jenang-gemi-website-orders/index.php",
+   "path": "/api/jenang-gemi-website-orders/",
+   "auth": "same as website-orders",
+   "description": "Jenang Gemi website orders: same handler as /api/website-orders/ with platform fixed to jenang_gemi_website.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "notifications",
+     "inputs": [],
+     "description": "Same as /api/website-orders/ for Jenang Gemi website orders. Every action of /api/website-orders/ works here."
+    }
+   ]
+  },
+  {
+   "file": "api/library-signal/index.php",
+   "path": "/api/library-signal/",
+   "auth": "marketplace setup token or GOD key",
+   "description": "Signal from the marketplace library service that data changed, so open dashboards refresh. Uses the marketplace setup token, not the dashboard sign-in.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "",
+     "inputs": [
+      "setup_token",
+      "reason"
+     ],
+     "description": "Bumps the live-update state."
+    },
+    {
+     "method": "POST",
+     "action": "",
+     "inputs": [
+      "setup_token",
+      "reason"
+     ],
+     "description": "Bumps the live-update state."
+    }
+   ]
+  },
+  {
+   "file": "api/live/index.php",
+   "path": "/api/live/",
+   "auth": "dashboard",
+   "description": "Live updates: tells open dashboards when data changed.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "",
+     "inputs": [
+      "check",
+      "last_sequence"
+     ],
+     "description": "check=1 answers at once with the current change sequence; otherwise an event stream from last_sequence."
+    }
+   ]
+  },
+  {
+   "file": "api/marketplace-auth/index.php",
+   "path": "/api/marketplace-auth/",
+   "auth": "dashboard",
+   "description": "Shopee shop authorization (connect or reconnect a Shopee account).",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "",
+     "inputs": [],
+     "description": "Authorization status for each Shopee account."
+    },
+    {
+     "method": "POST",
+     "action": "",
+     "inputs": [
+      "account_key"
+     ],
+     "description": "Starts Shopee authorization and returns the Shopee authorization URL."
+    }
+   ]
+  },
+  {
+   "file": "api/orders/index.php",
+   "path": "/api/orders/",
+   "auth": "dashboard; orders webhook token for webhook/mirror",
+   "description": "Central order view: every marketplace, website, WhatsApp and partner order, plus product analytics.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "list",
+     "inputs": [
+      "start_date",
+      "end_date",
+      "limit",
+      "offset",
+      "mirrored_after",
+      "repair",
+      "allocate"
+     ],
+     "description": "Orders between two dates from every channel (default action)."
+    },
+    {
+     "method": "POST",
+     "action": "list",
+     "inputs": [
+      "start_date",
+      "end_date",
+      "allocate"
+     ],
+     "description": "Same as GET list with dates in the body; allocate=true also writes stock allocations."
+    },
+    {
+     "method": "POST",
+     "action": "webhook",
+     "inputs": [
+      "orders (rows)"
+     ],
+     "description": "Order mirror webhook from the marketplace service (orders webhook token or GOD)."
+    },
+    {
+     "method": "POST",
+     "action": "mirror",
+     "inputs": [
+      "orders (rows)"
+     ],
+     "description": "Alias of webhook."
+    },
+    {
+     "method": "GET",
+     "action": "shipping_label",
+     "inputs": [
+      "platform",
+      "account_key (or account)",
+      "order_id (or order)",
+      "package_id (or package)"
+     ],
+     "description": "Streams a marketplace shipping label."
+    },
+    {
+     "method": "GET",
+     "action": "status",
+     "inputs": [],
+     "description": "Order mirror status (last sync, counts)."
+    },
+    {
+     "method": "GET",
+     "action": "product_breakdown_catalog",
+     "inputs": [],
+     "description": "Product catalog used for breakdowns."
+    },
+    {
+     "method": "GET",
+     "action": "breakdown_catalog",
+     "inputs": [],
+     "description": "Alias of product_breakdown_catalog."
+    },
+    {
+     "method": "GET",
+     "action": "order_detail",
+     "inputs": [
+      "order_id (or order)"
+     ],
+     "description": "Full detail of one order."
+    },
+    {
+     "method": "GET",
+     "action": "detail",
+     "inputs": [
+      "order_id (or order)"
+     ],
+     "description": "Alias of order_detail."
+    },
+    {
+     "method": "GET",
+     "action": "daily_summary",
+     "inputs": [
+      "start_date",
+      "end_date",
+      "repair"
+     ],
+     "description": "Orders and revenue per day."
+    },
+    {
+     "method": "GET",
+     "action": "daily",
+     "inputs": [
+      "start_date",
+      "end_date",
+      "repair"
+     ],
+     "description": "Alias of daily_summary."
+    },
+    {
+     "method": "GET",
+     "action": "location_summary",
+     "inputs": [
+      "start_date",
+      "end_date",
+      "refresh (or force)"
+     ],
+     "description": "Orders grouped by customer location."
+    },
+    {
+     "method": "GET",
+     "action": "location_aggregate",
+     "inputs": [
+      "start_date",
+      "end_date",
+      "refresh (or force)"
+     ],
+     "description": "Alias of location_summary."
+    },
+    {
+     "method": "GET",
+     "action": "product_flavor_breakdown",
+     "inputs": [
+      "start_date",
+      "end_date",
+      "product",
+      "grain"
+     ],
+     "description": "Sales of one product by flavour over time."
+    },
+    {
+     "method": "GET",
+     "action": "flavor_breakdown",
+     "inputs": [
+      "start_date",
+      "end_date",
+      "product",
+      "grain"
+     ],
+     "description": "Alias of product_flavor_breakdown."
+    },
+    {
+     "method": "GET",
+     "action": "product_analytics",
+     "inputs": [
+      "start_date",
+      "end_date",
+      "product",
+      "grain",
+      "dimension",
+      "flavor",
+      "volume"
+     ],
+     "description": "Drill-down sales analytics for a product."
+    },
+    {
+     "method": "GET",
+     "action": "product_drilldown",
+     "inputs": [
+      "start_date",
+      "end_date",
+      "product",
+      "grain",
+      "dimension",
+      "flavor",
+      "volume"
+     ],
+     "description": "Alias of product_analytics."
+    },
+    {
+     "method": "GET",
+     "action": "product_performance",
+     "inputs": [
+      "start_date",
+      "end_date",
+      "grain",
+      "previous_start_date",
+      "previous_end_date"
+     ],
+     "description": "Every product and flavour's performance for a period, optionally against an earlier period."
+    }
+   ]
+  },
+  {
+   "file": "api/partner-billing/index.php",
+   "path": "/api/partner-billing/",
+   "auth": "dashboard",
+   "description": "Partner billing: payment confirmations, disputes and billing files.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "notifications",
+     "inputs": [
+      "history"
+     ],
+     "description": "Pending partner payment and dispute notifications; history=1 includes resolved ones."
+    },
+    {
+     "method": "GET",
+     "action": "file",
+     "inputs": [
+      "id"
+     ],
+     "description": "Streams a partner billing file (proof of payment)."
+    },
+    {
+     "method": "GET",
+     "action": "favicon",
+     "inputs": [
+      "partner_code"
+     ],
+     "description": "Streams a partner's icon."
+    },
+    {
+     "method": "GET",
+     "action": "dispute_history",
+     "inputs": [
+      "partner_code",
+      "period_start"
+     ],
+     "description": "Dispute history for a partner and billing period."
+    },
+    {
+     "method": "POST",
+     "action": "confirm_payment",
+     "inputs": [
+      "payment_id"
+     ],
+     "description": "Confirms a partner payment and books it in Accounting."
+    },
+    {
+     "method": "POST",
+     "action": "accept_dispute",
+     "inputs": [
+      "dispute_id"
+     ],
+     "description": "Accepts a partner's billing dispute."
+    },
+    {
+     "method": "POST",
+     "action": "adjust_dispute",
+     "inputs": [
+      "dispute_id",
+      "adjustments"
+     ],
+     "description": "Resolves a dispute with line adjustments."
+    },
+    {
+     "method": "POST",
+     "action": "reject_dispute",
+     "inputs": [
+      "dispute_id",
+      "reason",
+      "evidence (file, optional)"
+     ],
+     "description": "Rejects a dispute with a reason."
+    }
+   ]
+  },
+  {
+   "file": "api/partner-db-status/index.php",
+   "path": "/api/partner-db-status/",
+   "auth": "dashboard or setup token",
+   "description": "Partner database health: table present, partner count, billing readiness.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "",
+     "inputs": [],
+     "description": "Partner database status."
+    }
+   ]
+  },
+  {
+   "file": "api/partner-sales/index.php",
+   "path": "/api/partner-sales/",
+   "auth": "dashboard",
+   "description": "Partner sales: partner orders, prices and payments.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "",
+     "inputs": [
+      "code",
+      "from",
+      "to"
+     ],
+     "description": "One partner's orders and payments between two dates (code is the partner code)."
+    },
+    {
+     "method": "GET",
+     "action": "program_summary",
+     "inputs": [
+      "year"
+     ],
+     "description": "Totals across every partner for the Partner program page."
+    },
+    {
+     "method": "POST",
+     "action": "update_order_prices",
+     "inputs": [
+      "partner_code (or ?code=)",
+      "order_id",
+      "prices"
+     ],
+     "description": "Changes the unit prices on a partner order."
+    },
+    {
+     "method": "POST",
+     "action": "record_payment",
+     "inputs": [
+      "partner_code (or ?code=)",
+      "order_id",
+      "amount",
+      "payment_date",
+      "payment_method",
+      "reference_no",
+      "notes"
+     ],
+     "description": "Records a payment against a partner order (not more than its outstanding balance)."
+    },
+    {
+     "method": "POST",
+     "action": "void_payment",
+     "inputs": [
+      "partner_code (or ?code=)",
+      "payment_id",
+      "void_reason"
+     ],
+     "description": "Voids a manually recorded partner payment."
+    }
+   ]
+  },
+  {
+   "file": "api/partner-stock/index.php",
+   "path": "/api/partner-stock/",
+   "auth": "dashboard",
+   "description": "Partner stock deposits and stock orders.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "overview",
+     "inputs": [
+      "partner"
+     ],
+     "description": "Partner stock overview (deposits, stock orders), optionally for one partner code."
+    },
+    {
+     "method": "GET",
+     "action": "proof",
+     "inputs": [
+      "id"
+     ],
+     "description": "Streams a deposit proof file."
+    },
+    {
+     "method": "GET",
+     "action": "label",
+     "inputs": [
+      "id"
+     ],
+     "description": "Streams a shipping label file."
+    },
+    {
+     "method": "POST",
+     "action": "investigate_deposit",
+     "inputs": [
+      "deposit_id",
+      "note",
+      "partner_code"
+     ],
+     "description": "Marks a partner deposit as under investigation."
+    },
+    {
+     "method": "POST",
+     "action": "approve_deposit",
+     "inputs": [
+      "deposit_id",
+      "amount",
+      "note",
+      "partner_code"
+     ],
+     "description": "Approves a partner deposit."
+    },
+    {
+     "method": "POST",
+     "action": "reject_deposit",
+     "inputs": [
+      "deposit_id",
+      "note",
+      "partner_code"
+     ],
+     "description": "Rejects a partner deposit."
+    },
+    {
+     "method": "POST",
+     "action": "arrange_shipment",
+     "inputs": [
+      "order_id",
+      "label (file)",
+      "partner_code"
+     ],
+     "description": "Attaches a shipping label and arranges a partner stock order shipment."
+    }
+   ]
+  },
+  {
+   "file": "api/partners/auth/index.php",
+   "path": "/api/partners/auth/",
+   "auth": "public (partner credentials)",
+   "description": "Partner portal sign-in.",
+   "routes": [
+    {
+     "method": "POST",
+     "action": "",
+     "inputs": [
+      "code",
+      "password"
+     ],
+     "description": "Signs a partner in and returns their profile and approved SKUs (rate limited). A reset key login also returns a password reset token."
+    }
+   ]
+  },
+  {
+   "file": "api/partners/index.php",
+   "path": "/api/partners/",
+   "auth": "dashboard",
+   "description": "Partner profiles admin: create, edit, reset and delete partners. Action goes in the JSON body.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "",
+     "inputs": [],
+     "description": "Every partner profile with its settings."
+    },
+    {
+     "method": "POST",
+     "action": "create",
+     "inputs": [
+      "code",
+      "name",
+      "partner_slug",
+      "partner_class",
+      "contact_email",
+      "contact_phone",
+      "contact_address",
+      "selected_skus",
+      "pricing",
+      "billing_period_type",
+      "discount_enabled",
+      "discount_percent",
+      "notes",
+      "portal_password"
+     ],
+     "description": "Creates a partner."
+    },
+    {
+     "method": "POST",
+     "action": "update",
+     "inputs": [
+      "current_code",
+      "code",
+      "name",
+      "partner_slug",
+      "partner_class",
+      "contact_email",
+      "contact_phone",
+      "contact_address",
+      "selected_skus",
+      "pricing",
+      "billing_period_type",
+      "discount_enabled",
+      "discount_percent",
+      "notes",
+      "portal_password",
+      "partner_password_unlock_token"
+     ],
+     "description": "Edits a partner. Changing the portal password needs a Branch-tier unlock token; GOD calls skip it."
+    },
+    {
+     "method": "POST",
+     "action": "create_password_reset_key",
+     "inputs": [
+      "code",
+      "partner_password_unlock_token"
+     ],
+     "description": "Makes a one-time password reset key for a partner (GOD calls skip the unlock token)."
+    },
+    {
+     "method": "POST",
+     "action": "delete",
+     "inputs": [
+      "code"
+     ],
+     "description": "Deletes a partner."
+    }
+   ]
+  },
+  {
+   "file": "api/partners/password/index.php",
+   "path": "/api/partners/password/",
+   "auth": "public (partner credentials)",
+   "description": "Partner portal password change.",
+   "routes": [
+    {
+     "method": "POST",
+     "action": "",
+     "inputs": [
+      "code",
+      "current_password or reset_token",
+      "new_password"
+     ],
+     "description": "Changes a partner's password."
+    }
+   ]
+  },
+  {
+   "file": "api/partners/public/index.php",
+   "path": "/api/partners/public/",
+   "auth": "public",
+   "description": "Partner directory for the partner portal: profiles, approved SKUs and pricing, without password fields.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "",
+     "inputs": [],
+     "description": "Every partner's public profile with product access and pricing."
+    }
+   ]
+  },
+  {
+   "file": "api/product-costs/index.php",
+   "path": "/api/product-costs/",
+   "auth": "dashboard",
+   "description": "Product costs: COGS per SKU and packing costs per month. Action goes in the JSON body.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "",
+     "inputs": [
+      "year",
+      "month"
+     ],
+     "description": "Product costs and packing costs for a month."
+    },
+    {
+     "method": "POST",
+     "action": "save_packing_default",
+     "inputs": [
+      "year",
+      "month",
+      "packing_per_item"
+     ],
+     "description": "Saves the default packing cost per item for a month."
+    },
+    {
+     "method": "POST",
+     "action": "save_packing",
+     "inputs": [
+      "source_sku",
+      "year",
+      "month",
+      "packing_required",
+      "custom_price",
+      "packing_per_item",
+      "change_mode (monthly, period, retroactive)",
+      "start_month",
+      "end_month"
+     ],
+     "description": "Saves the packing cost for a product group: one month, a range of months, or retroactively."
+    },
+    {
+     "method": "POST",
+     "action": "save_cogs",
+     "inputs": [
+      "source_sku",
+      "selected_skus",
+      "new_price",
+      "change_mode (quarterly, period, retroactive)",
+      "start_date",
+      "end_date"
+     ],
+     "description": "Saves COGS for the SKUs of a product group: from this quarter, for a date range, or retroactively."
+    }
+   ]
+  },
+  {
+   "file": "api/product-purchases/index.php",
+   "path": "/api/product-purchases/",
+   "auth": "dashboard",
+   "description": "Product purchase history report from the SKU database.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "",
+     "inputs": [
+      "sku",
+      "start_date",
+      "end_date"
+     ],
+     "description": "Purchase history, optionally for one SKU and date range."
+    },
+    {
+     "method": "GET",
+     "action": "monthly",
+     "inputs": [
+      "sku",
+      "start_date",
+      "end_date"
+     ],
+     "description": "Purchases totalled by month."
+    }
+   ]
+  },
+  {
+   "file": "api/profit-loss/index.php",
+   "path": "/api/profit-loss/",
+   "auth": "dashboard",
+   "description": "Profit and loss: per-SKU inputs, manual entries, allocation and product cards. Action goes in the JSON body. Every call is for one year (year, this year by default).",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "",
+     "inputs": [
+      "year",
+      "scope",
+      "month"
+     ],
+     "description": "P&L statement for a year; scope=allocation_settings returns allocation settings for a month."
+    },
+    {
+     "method": "POST",
+     "action": "save_sku_input",
+     "inputs": [
+      "year",
+      "sku",
+      "month",
+      "cogs_override",
+      "packaging_per_unit",
+      "labor_per_unit",
+      "other_per_unit",
+      "notes"
+     ],
+     "description": "Saves per-unit cost inputs for a SKU and month."
+    },
+    {
+     "method": "POST",
+     "action": "save_entry",
+     "inputs": [
+      "year",
+      "id (0 = new)",
+      "month",
+      "section",
+      "label",
+      "amount",
+      "notes"
+     ],
+     "description": "Adds or edits a manual P&L entry."
+    },
+    {
+     "method": "POST",
+     "action": "delete_entry",
+     "inputs": [
+      "id"
+     ],
+     "description": "Deletes a manual P&L entry."
+    },
+    {
+     "method": "POST",
+     "action": "save_settings",
+     "inputs": [
+      "year",
+      "reinvest_pct",
+      "offering_pct",
+      "ownership_pct",
+      "director_pct",
+      "bng_loan_pct",
+      "commissioner_pct",
+      "advisor_pct"
+     ],
+     "description": "Saves the year's profit split percentages."
+    },
+    {
+     "method": "POST",
+     "action": "save_allocation_tree",
+     "inputs": [
+      "year",
+      "month",
+      "allocation_tree"
+     ],
+     "description": "Saves how shared costs are allocated across products."
+    },
+    {
+     "method": "POST",
+     "action": "save_syrup_groups",
+     "inputs": [
+      "groups"
+     ],
+     "description": "Saves syrup product groupings used in P&L."
+    },
+    {
+     "method": "POST",
+     "action": "save_product_cards",
+     "inputs": [
+      "cards",
+      "deleted_cards"
+     ],
+     "description": "Saves the P&L product cards."
+    },
+    {
+     "method": "POST",
+     "action": "save_statement_metrics",
+     "inputs": [
+      "metrics"
+     ],
+     "description": "Saves which metrics show on the P&L statement."
+    }
+   ]
+  },
+  {
+   "file": "api/profit-share/index.php",
+   "path": "/api/profit-share/",
+   "auth": "profit-share token or GOD key",
+   "description": "Profit share figures for a recipient. Bearer JG_ARUS_PROFIT_SHARE_TOKEN; the dashboard sign-in is neither required nor accepted.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "",
+     "inputs": [
+      "recipient",
+      "year"
+     ],
+     "description": "Profit share for one recipient and year (2025 onwards)."
+    }
+   ]
+  },
+  {
+   "file": "api/public-blog/index.php",
+   "path": "/api/public-blog/",
+   "auth": "public",
+   "description": "Published blog articles for the brand websites.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "list",
+     "inputs": [
+      "sandbox"
+     ],
+     "description": "Published articles."
+    },
+    {
+     "method": "GET",
+     "action": "config",
+     "inputs": [
+      "sandbox"
+     ],
+     "description": "Blog delivery settings for the websites."
+    },
+    {
+     "method": "GET",
+     "action": "asset",
+     "inputs": [
+      "slug",
+      "id"
+     ],
+     "description": "Streams an image used in a published article."
+    },
+    {
+     "method": "GET",
+     "action": "article",
+     "inputs": [
+      "slug",
+      "sandbox"
+     ],
+     "description": "One published article."
+    }
+   ]
+  },
+  {
+   "file": "api/sales/index.php",
+   "path": "/api/sales/",
+   "auth": "dashboard",
+   "description": "Sales summary across marketplaces, website and WhatsApp, cached and refreshed from the marketplace service.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "summary",
+     "inputs": [
+      "year",
+      "audit",
+      "lean",
+      "swr",
+      "refresh"
+     ],
+     "description": "Sales summary for a year (default action)."
+    },
+    {
+     "method": "GET",
+     "action": "sku_catalog",
+     "inputs": [],
+     "description": "SKU catalog used to label sales by product and flavour."
+    },
+    {
+     "method": "POST",
+     "action": "refresh",
+     "inputs": [
+      "year",
+      "audit"
+     ],
+     "description": "Pulls fresh marketplace sales now and rebuilds the summary."
+    }
+   ]
+  },
+  {
+   "file": "api/settings/index.php",
+   "path": "/api/settings/",
+   "auth": "dashboard",
+   "description": "Analytics settings, served by analytics-api.php (same handler as /api/analytics/).",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "",
+     "inputs": [
+      "timeframe (7d, 30d, all...)",
+      "timezone",
+      "dataset (landing...)",
+      "site",
+      "affiliate_code",
+      "recent_limit"
+     ],
+     "description": "Same as /api/analytics/: website analytics report: visits, sources, recent sessions, conversions."
+    },
+    {
+     "method": "GET",
+     "action": "website_settings",
+     "inputs": [],
+     "description": "Lists the IP and device exclusions applied to website analytics."
+    },
+    {
+     "method": "POST",
+     "action": "website_exclusion_add",
+     "inputs": [
+      "ip_address",
+      "label"
+     ],
+     "description": "Stops counting visits from an IP address."
+    },
+    {
+     "method": "POST",
+     "action": "website_exclusion_delete",
+     "inputs": [
+      "id",
+      "ip_address"
+     ],
+     "description": "Counts an excluded IP address again."
+    },
+    {
+     "method": "POST",
+     "action": "website_device_exclusion_add",
+     "inputs": [
+      "device_id",
+      "label"
+     ],
+     "description": "Stops counting visits from a device."
+    },
+    {
+     "method": "POST",
+     "action": "website_device_exclusion_delete",
+     "inputs": [
+      "id",
+      "device_id"
+     ],
+     "description": "Counts an excluded device again."
+    },
+    {
+     "method": "GET",
+     "action": "affiliate_leaderboard",
+     "inputs": [
+      "timeframe",
+      "timezone",
+      "compare",
+      "daily_days"
+     ],
+     "description": "Affiliate code leaderboard with daily sales."
+    }
+   ]
+  },
+  {
+   "file": "api/shipment-arrangement/index.php",
+   "path": "/api/shipment-arrangement/",
+   "auth": "dashboard (changes need Branch tier)",
+   "description": "Marketplace shipment arrangement: pickup options, order detail and arrangement rules (proxied to the fulfillment service).",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "",
+     "inputs": [
+      "limit",
+      "after_id",
+      "through_id"
+     ],
+     "description": "Arrangement map of orders waiting to be arranged."
+    },
+    {
+     "method": "GET",
+     "action": "pickup-options",
+     "inputs": [
+      "platform",
+      "account_key",
+      "order_id",
+      "package_id"
+     ],
+     "description": "Pickup times available for a package."
+    },
+    {
+     "method": "GET",
+     "action": "order-detail",
+     "inputs": [
+      "platform",
+      "account_key",
+      "order_id",
+      "package_id"
+     ],
+     "description": "Fulfillment detail for one marketplace order."
+    },
+    {
+     "method": "POST",
+     "action": "pickup-reschedule",
+     "inputs": [
+      "platform",
+      "account_key",
+      "order_id",
+      "package_id",
+      "address_id",
+      "pickup_time_id"
+     ],
+     "description": "Reschedules a marketplace pickup. Action goes in the JSON body."
+    },
+    {
+     "method": "POST",
+     "action": "",
+     "inputs": [
+      "policy",
+      "expected_revision"
+     ],
+     "description": "Saves the arrangement policy (rules)."
+    }
+   ]
+  },
+  {
+   "file": "api/sku-db/index.php",
+   "path": "/api/sku-db/",
+   "auth": "SKU sign-in (requester or Branch tier)",
+   "description": "SKU database: brands, units, flavours, products, SKUs, prices, COGS, stock and change requests. Action goes in the JSON body. GOD calls act as Branch tier and skip Branch password prompts.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "",
+     "inputs": [],
+     "description": "The whole SKU database (brands, mappings, SKUs, requests) with its version."
+    },
+    {
+     "method": "POST",
+     "action": "add_brand",
+     "inputs": [
+      "name"
+     ],
+     "description": "Adds a brand (Branch tier)."
+    },
+    {
+     "method": "POST",
+     "action": "add_unit",
+     "inputs": [
+      "name"
+     ],
+     "description": "Adds a unit of measure (Branch tier)."
+    },
+    {
+     "method": "POST",
+     "action": "add_flavor",
+     "inputs": [
+      "brand_id",
+      "name"
+     ],
+     "description": "Adds a flavour under a brand (Branch tier)."
+    },
+    {
+     "method": "POST",
+     "action": "add_product",
+     "inputs": [
+      "brand_id",
+      "name"
+     ],
+     "description": "Adds a product under a brand (Branch tier)."
+    },
+    {
+     "method": "POST",
+     "action": "delete_flavor",
+     "inputs": [
+      "brand_id",
+      "item_id",
+      "password"
+     ],
+     "description": "Deletes an unused flavour (Branch password; GOD skips it)."
+    },
+    {
+     "method": "POST",
+     "action": "delete_product",
+     "inputs": [
+      "brand_id",
+      "item_id",
+      "password"
+     ],
+     "description": "Deletes an unused product (Branch password; GOD skips it)."
+    },
+    {
+     "method": "POST",
+     "action": "create_sku",
+     "inputs": [
+      "brand_id",
+      "product_id",
+      "flavor_id",
+      "unit_id",
+      "volume",
+      "cogs",
+      "sale_price",
+      "starting_stock",
+      "stock_trigger",
+      "tag",
+      "astra",
+      "astra_weight_grams",
+      "package_length_cm",
+      "package_width_cm",
+      "package_height_cm",
+      "approval_request_id"
+     ],
+     "description": "Creates a SKU."
+    },
+    {
+     "method": "POST",
+     "action": "submit_mapping_request",
+     "inputs": [
+      "mapping_type",
+      "brand_id",
+      "name"
+     ],
+     "description": "Asks Branch to add a brand, unit, flavour or product."
+    },
+    {
+     "method": "POST",
+     "action": "approve_mapping_request",
+     "inputs": [
+      "request_id",
+      "decision_notes"
+     ],
+     "description": "Approves a mapping request (Branch tier)."
+    },
+    {
+     "method": "POST",
+     "action": "deny_mapping_request",
+     "inputs": [
+      "request_id",
+      "decision_notes"
+     ],
+     "description": "Denies a mapping request (Branch tier)."
+    },
+    {
+     "method": "POST",
+     "action": "submit_request",
+     "inputs": [],
+     "description": "Retired: always answers 410, because SKUs are now created directly with create_sku."
+    },
+    {
+     "method": "POST",
+     "action": "approve_request",
+     "inputs": [
+      "request_id",
+      "decision_notes",
+      "cogs",
+      "sale_price",
+      "starting_stock",
+      "stock_trigger",
+      "tag",
+      "astra_weight_grams",
+      "package_length_cm",
+      "package_width_cm",
+      "package_height_cm"
+     ],
+     "description": "Approves a SKU request and creates the SKU (Branch tier)."
+    },
+    {
+     "method": "POST",
+     "action": "deny_request",
+     "inputs": [
+      "request_id",
+      "decision_notes"
+     ],
+     "description": "Denies a SKU request (Branch tier)."
+    },
+    {
+     "method": "POST",
+     "action": "change_cogs",
+     "inputs": [
+      "sku or skus",
+      "new_price",
+      "change_mode (quarterly by default)"
+     ],
+     "description": "Changes COGS for one or more SKUs."
+    },
+    {
+     "method": "POST",
+     "action": "change_sale_price",
+     "inputs": [
+      "sku",
+      "sale_price"
+     ],
+     "description": "Changes a SKU's sale price."
+    },
+    {
+     "method": "POST",
+     "action": "change_product_name",
+     "inputs": [
+      "sku",
+      "product_name"
+     ],
+     "description": "Changes a SKU's display name."
+    },
+    {
+     "method": "POST",
+     "action": "change_astra",
+     "inputs": [
+      "sku",
+      "astra"
+     ],
+     "description": "Changes a SKU's Astra (warehouse) settings."
+    },
+    {
+     "method": "POST",
+     "action": "change_shipping_profile",
+     "inputs": [
+      "sku",
+      "astra_weight_grams",
+      "package_length_cm",
+      "package_width_cm",
+      "package_height_cm"
+     ],
+     "description": "Changes a SKU's shipping weight and package size."
+    },
+    {
+     "method": "POST",
+     "action": "change_skip_scan",
+     "inputs": [
+      "sku",
+      "skip_scan"
+     ],
+     "description": "Lets a SKU skip barcode scanning when packing (Branch tier)."
+    },
+    {
+     "method": "POST",
+     "action": "change_inventory",
+     "inputs": [
+      "sku",
+      "inventory_action (set_total, add_stock, subtract_stock)",
+      "new_stock",
+      "quantity_to_add",
+      "quantity_to_subtract",
+      "po_number"
+     ],
+     "description": "Adjusts a SKU's stock."
+    },
+    {
+     "method": "POST",
+     "action": "delete_sku",
+     "inputs": [
+      "sku",
+      "password"
+     ],
+     "description": "Deletes a SKU (Branch password; GOD skips it)."
+    }
+   ]
+  },
+  {
+   "file": "api/store-ops/index.php",
+   "path": "/api/store-ops/",
+   "auth": "dashboard",
+   "description": "Store operations report: orders, metrics, employees and events.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "",
+     "inputs": [
+      "date_from",
+      "date_to",
+      "detail_order_id",
+      "detail_source_platform",
+      "detail_source_account"
+     ],
+     "description": "Store operations report for the date range; detail_order_id adds that order's event trail."
+    }
+   ]
+  },
+  {
+   "file": "api/wallet/index.php",
+   "path": "/api/wallet/",
+   "auth": "dashboard (sync_tiktok_withdrawals also accepts the marketplace setup token)",
+   "description": "Marketplace wallets: balances, releases (withdrawals), sync runs and audit.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "summary",
+     "inputs": [],
+     "description": "Wallet balances for every marketplace account, with backtrack status (default action)."
+    },
+    {
+     "method": "GET",
+     "action": "list",
+     "inputs": [],
+     "description": "Alias of summary."
+    },
+    {
+     "method": "GET",
+     "action": "release_history",
+     "inputs": [
+      "weeks"
+     ],
+     "description": "Released (withdrawn) money per week."
+    },
+    {
+     "method": "GET",
+     "action": "account",
+     "inputs": [
+      "platform",
+      "account_key (or account)",
+      "q"
+     ],
+     "description": "One wallet account's transactions."
+    },
+    {
+     "method": "GET",
+     "action": "diagnostics",
+     "inputs": [
+      "platform",
+      "account_key (or account)",
+      "limit"
+     ],
+     "description": "Wallet sync diagnostics for an account."
+    },
+    {
+     "method": "GET",
+     "action": "audit",
+     "inputs": [
+      "platform",
+      "account_key (or account)",
+      "limit"
+     ],
+     "description": "Alias of diagnostics."
+    },
+    {
+     "method": "GET",
+     "action": "sync_logs",
+     "inputs": [
+      "limit"
+     ],
+     "description": "Recent release sync runs."
+    },
+    {
+     "method": "GET",
+     "action": "release_sync_logs",
+     "inputs": [
+      "limit"
+     ],
+     "description": "Alias of sync_logs."
+    },
+    {
+     "method": "GET",
+     "action": "sample",
+     "inputs": [],
+     "description": "Sample of the marketplace wallet API payload."
+    },
+    {
+     "method": "GET",
+     "action": "api_sample",
+     "inputs": [],
+     "description": "Alias of sample."
+    },
+    {
+     "method": "GET",
+     "action": "schema",
+     "inputs": [],
+     "description": "Alias of sample."
+    },
+    {
+     "method": "GET",
+     "action": "terminal",
+     "inputs": [
+      "q (or query)",
+      "platform",
+      "account_key"
+     ],
+     "description": "Read-only wallet query terminal."
+    },
+    {
+     "method": "GET",
+     "action": "query",
+     "inputs": [
+      "q (or query)",
+      "platform",
+      "account_key"
+     ],
+     "description": "Alias of terminal."
+    },
+    {
+     "method": "POST",
+     "action": "terminal",
+     "inputs": [
+      "q (or query)",
+      "platform",
+      "account_key"
+     ],
+     "description": "Read-only wallet query terminal (query in the body)."
+    },
+    {
+     "method": "POST",
+     "action": "query",
+     "inputs": [
+      "q (or query)",
+      "platform",
+      "account_key"
+     ],
+     "description": "Alias of POST terminal."
+    },
+    {
+     "method": "POST",
+     "action": "release",
+     "inputs": [
+      "platform",
+      "account_key",
+      "amount",
+      "released_at (or withdrawn_at)",
+      "observed_at",
+      "note"
+     ],
+     "description": "Records money released (withdrawn) from a marketplace wallet."
+    },
+    {
+     "method": "POST",
+     "action": "withdraw",
+     "inputs": [
+      "platform",
+      "account_key",
+      "amount",
+      "withdrawn_at (or released_at)",
+      "observed_at",
+      "note"
+     ],
+     "description": "Alias of release."
+    },
+    {
+     "method": "POST",
+     "action": "set_balance",
+     "inputs": [
+      "platform",
+      "account_key",
+      "balance (or amount)",
+      "observed_at",
+      "cleared_at",
+      "note"
+     ],
+     "description": "Anchors a wallet's balance to a value seen in the marketplace."
+    },
+    {
+     "method": "POST",
+     "action": "balance_anchor",
+     "inputs": [
+      "platform",
+      "account_key",
+      "balance (or amount)",
+      "observed_at",
+      "cleared_at",
+      "note"
+     ],
+     "description": "Alias of set_balance."
+    },
+    {
+     "method": "POST",
+     "action": "snapshot",
+     "inputs": [
+      "platform",
+      "account_key",
+      "balance (or amount)",
+      "observed_at",
+      "cleared_at",
+      "note"
+     ],
+     "description": "Alias of set_balance."
+    },
+    {
+     "method": "POST",
+     "action": "backtrack",
+     "inputs": [
+      "start_date",
+      "end_date",
+      "chunk_days",
+      "import_rows_per_step"
+     ],
+     "description": "Starts a backtrack run that re-reads wallet history for a date range."
+    },
+    {
+     "method": "POST",
+     "action": "sync_backtrack",
+     "inputs": [
+      "start_date",
+      "end_date",
+      "chunk_days",
+      "import_rows_per_step"
+     ],
+     "description": "Alias of backtrack."
+    },
+    {
+     "method": "POST",
+     "action": "cancel_backtrack",
+     "inputs": [
+      "run_key"
+     ],
+     "description": "Cancels a backtrack run."
+    },
+    {
+     "method": "POST",
+     "action": "backtrack_cancel",
+     "inputs": [
+      "run_key"
+     ],
+     "description": "Alias of cancel_backtrack."
+    },
+    {
+     "method": "POST",
+     "action": "backtrack_step",
+     "inputs": [
+      "run_key"
+     ],
+     "description": "Runs the next step of a backtrack run."
+    },
+    {
+     "method": "POST",
+     "action": "sync_backtrack_step",
+     "inputs": [
+      "run_key"
+     ],
+     "description": "Alias of backtrack_step."
+    },
+    {
+     "method": "POST",
+     "action": "sync_releases",
+     "inputs": [
+      "phase",
+      "platform",
+      "account_key",
+      "days",
+      "start_date",
+      "end_date",
+      "background",
+      "import_rows",
+      "max_rows",
+      "skip_remote"
+     ],
+     "description": "Syncs wallet releases from the marketplaces."
+    },
+    {
+     "method": "POST",
+     "action": "refresh_releases",
+     "inputs": [
+      "phase",
+      "platform",
+      "account_key",
+      "days",
+      "start_date",
+      "end_date",
+      "background",
+      "import_rows",
+      "max_rows",
+      "skip_remote"
+     ],
+     "description": "Alias of sync_releases."
+    },
+    {
+     "method": "POST",
+     "action": "sync_tiktok_withdrawals",
+     "inputs": [
+      "platform",
+      "account_key",
+      "start_date",
+      "end_date",
+      "days",
+      "background"
+     ],
+     "description": "Syncs TikTok Shop withdrawals."
+    },
+    {
+     "method": "POST",
+     "action": "refresh_tiktok_withdrawals",
+     "inputs": [
+      "platform",
+      "account_key",
+      "start_date",
+      "end_date",
+      "days",
+      "background"
+     ],
+     "description": "Alias of sync_tiktok_withdrawals."
+    },
+    {
+     "method": "POST",
+     "action": "backfill_releases",
+     "inputs": [
+      "start_date",
+      "end_date",
+      "days",
+      "import_rows",
+      "max_rows",
+      "skip_remote"
+     ],
+     "description": "Backfills historical releases."
+    },
+    {
+     "method": "POST",
+     "action": "release_backfill",
+     "inputs": [
+      "start_date",
+      "end_date",
+      "days",
+      "import_rows",
+      "max_rows",
+      "skip_remote"
+     ],
+     "description": "Alias of backfill_releases."
+    },
+    {
+     "method": "POST",
+     "action": "undo",
+     "inputs": [
+      "release_id (or id)",
+      "note"
+     ],
+     "description": "Undoes a recorded release."
+    },
+    {
+     "method": "POST",
+     "action": "undo_release",
+     "inputs": [
+      "release_id (or id)",
+      "note"
+     ],
+     "description": "Alias of undo."
+    }
+   ],
+   "not_routes": {
+    "backfill": "Internal flag inside the release sync code (backfill_releases), not a route of its own."
+   }
+  },
+  {
+   "file": "api/website-orders/index.php",
+   "path": "/api/website-orders/",
+   "auth": "dashboard; Store Ops token for feed, store_ops_label and status_callback",
+   "description": "Website orders from the brand sites: checkout, notifications, labels and status.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "notifications",
+     "inputs": [],
+     "description": "Website order notifications for the dashboard."
+    },
+    {
+     "method": "GET",
+     "action": "recent",
+     "inputs": [
+      "platform",
+      "limit"
+     ],
+     "description": "Most recent website orders."
+    },
+    {
+     "method": "GET",
+     "action": "metrics",
+     "inputs": [
+      "platform",
+      "year"
+     ],
+     "description": "Website order totals for a year."
+    },
+    {
+     "method": "GET",
+     "action": "feed",
+     "inputs": [],
+     "description": "Store Ops feed of orders to pack (Store Ops token or GOD)."
+    },
+    {
+     "method": "GET",
+     "action": "label",
+     "inputs": [
+      "order"
+     ],
+     "description": "Shipping label PDF for an order."
+    },
+    {
+     "method": "GET",
+     "action": "store_ops_label",
+     "inputs": [
+      "order"
+     ],
+     "description": "Shipping label PDF for Store Ops (Store Ops token or GOD)."
+    },
+    {
+     "method": "POST",
+     "action": "checkout",
+     "inputs": [
+      "items (item_key, quantity)",
+      "customer (or customer_name, customer_phone, customer_address)",
+      "voucher_code",
+      "platform",
+      "idempotency_key (or X-Idempotency-Key header)"
+     ],
+     "description": "Creates a website order from a brand site (allowed origins only)."
+    },
+    {
+     "method": "POST",
+     "action": "status_callback",
+     "inputs": [
+      "order_id (or order)",
+      "status"
+     ],
+     "description": "Store Ops reports a packing/shipping status change (Store Ops token or GOD)."
+    },
+    {
+     "method": "POST",
+     "action": "paid",
+     "inputs": [
+      "order_id"
+     ],
+     "description": "Marks a website order as paid."
+    },
+    {
+     "method": "POST",
+     "action": "remove",
+     "inputs": [
+      "order_id"
+     ],
+     "description": "Removes a website order."
+    },
+    {
+     "method": "POST",
+     "action": "upload_label",
+     "inputs": [
+      "order_id",
+      "label (PDF file)"
+     ],
+     "description": "Uploads a shipping label for a website order."
+    },
+    {
+     "method": "POST",
+     "action": "deadline",
+     "inputs": [
+      "order_id",
+      "deadline_hours"
+     ],
+     "description": "Sets the payment deadline for a website order."
+    },
+    {
+     "method": "POST",
+     "action": "publish",
+     "inputs": [
+      "order_id"
+     ],
+     "description": "Sends a website order to Store Ops for packing."
+    },
+    {
+     "method": "POST",
+     "action": "retry_publish",
+     "inputs": [
+      "order_id"
+     ],
+     "description": "Retries sending a website order to Store Ops."
+    }
+   ]
+  },
+  {
+   "file": "api/whatsapp-orders/index.php",
+   "path": "/api/whatsapp-orders/",
+   "auth": "dashboard; Store Ops token for feed, store_ops_label, store_ops_order and status_callback",
+   "description": "WhatsApp and walk-in orders: create, pay, label, send to Store Ops.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "list",
+     "inputs": [
+      "sync_lifecycle"
+     ],
+     "description": "Open WhatsApp orders."
+    },
+    {
+     "method": "GET",
+     "action": "catalog",
+     "inputs": [],
+     "description": "Products and prices for building a WhatsApp order."
+    },
+    {
+     "method": "GET",
+     "action": "unpaid_summary",
+     "inputs": [],
+     "description": "Totals of unpaid WhatsApp orders."
+    },
+    {
+     "method": "GET",
+     "action": "history",
+     "inputs": [
+      "page",
+      "per_page",
+      "query",
+      "status",
+      "sync_lifecycle",
+      "archive",
+      "include_walk_ins",
+      "channel"
+     ],
+     "description": "Searchable order history."
+    },
+    {
+     "method": "GET",
+     "action": "walk_in_invoice",
+     "inputs": [
+      "invoice"
+     ],
+     "description": "One walk-in (direct) invoice."
+    },
+    {
+     "method": "GET",
+     "action": "order",
+     "inputs": [
+      "order (or order_id)"
+     ],
+     "description": "One WhatsApp order."
+    },
+    {
+     "method": "GET",
+     "action": "feed",
+     "inputs": [],
+     "description": "Store Ops feed of WhatsApp orders to pack (Store Ops token or GOD)."
+    },
+    {
+     "method": "GET",
+     "action": "label",
+     "inputs": [
+      "order"
+     ],
+     "description": "Shipping label for an order."
+    },
+    {
+     "method": "GET",
+     "action": "store_ops_label",
+     "inputs": [
+      "order"
+     ],
+     "description": "Shipping label for Store Ops (Store Ops token or GOD)."
+    },
+    {
+     "method": "GET",
+     "action": "store_ops_order",
+     "inputs": [
+      "order (or order_id)"
+     ],
+     "description": "One order as Store Ops sees it (Store Ops token or GOD)."
+    },
+    {
+     "method": "POST",
+     "action": "status_callback",
+     "inputs": [
+      "order_id (or order)",
+      "status"
+     ],
+     "description": "Store Ops reports a status change (Store Ops token or GOD)."
+    },
+    {
+     "method": "POST",
+     "action": "update_quantities",
+     "inputs": [
+      "order_id",
+      "updated_at (the order's current value, to catch conflicting edits)",
+      "items (sku, quantity)"
+     ],
+     "description": "Changes item quantities on an order."
+    },
+    {
+     "method": "POST",
+     "action": "cancel",
+     "inputs": [
+      "order_id"
+     ],
+     "description": "Cancels an order."
+    },
+    {
+     "method": "POST",
+     "action": "confirm_payment",
+     "inputs": [
+      "order_id",
+      "payment_method"
+     ],
+     "description": "Confirms payment for an order."
+    },
+    {
+     "method": "POST",
+     "action": "archive",
+     "inputs": [
+      "order_id",
+      "restore_stock",
+      "hide_charts",
+      "hide_financials"
+     ],
+     "description": "Archives an order, optionally putting stock back and hiding it from charts or financials."
+    },
+    {
+     "method": "POST",
+     "action": "create",
+     "inputs": [
+      "payload (multipart field holding JSON: sales_channel, items, customer_name, customer_address, customer_phone, queue, pay_later, payment_method, notes, shipping_cost, deadline_hours, discount)",
+      "label (PDF file; required for WhatsApp orders, not for walk-ins)"
+     ],
+     "description": "Creates a WhatsApp or walk-in order and sends it to Store Ops unless queued."
+    },
+    {
+     "method": "POST",
+     "action": "attach_label",
+     "inputs": [
+      "order_id",
+      "label (PDF file)",
+      "shipping_cost"
+     ],
+     "description": "Attaches a shipping label to an order."
+    },
+    {
+     "method": "POST",
+     "action": "queue",
+     "inputs": [
+      "order_id"
+     ],
+     "description": "Queues an order for Store Ops."
+    },
+    {
+     "method": "POST",
+     "action": "send",
+     "inputs": [
+      "order_id"
+     ],
+     "description": "Sends an order to Store Ops now."
+    },
+    {
+     "method": "POST",
+     "action": "retry",
+     "inputs": [
+      "order_id"
+     ],
+     "description": "Retries sending an order to Store Ops."
+    }
+   ]
+  },
+  {
+   "file": "api/zero-commerce/index.php",
+   "path": "/api/zero-commerce/",
+   "auth": "public for shoppers; dashboard for label and retry_shipment; signed callbacks for Duitku and Biteship",
+   "description": "ZERO website checkout: shipping rates, Duitku payment, Biteship shipment and order status.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "status",
+     "inputs": [
+      "order",
+      "token"
+     ],
+     "description": "A shopper's order status (needs the order's public token)."
+    },
+    {
+     "method": "GET",
+     "action": "areas",
+     "inputs": [
+      "q"
+     ],
+     "description": "Searches Biteship destination areas."
+    },
+    {
+     "method": "POST",
+     "action": "rates",
+     "inputs": [
+      "items (item_key, quantity)",
+      "voucher_code",
+      "destination_area_id",
+      "destination_area_name",
+      "destination_postal_code"
+     ],
+     "description": "Shipping rates for a cart, each with a signed quote token."
+    },
+    {
+     "method": "POST",
+     "action": "checkout",
+     "inputs": [
+      "items (item_key, quantity)",
+      "voucher_code",
+      "quote_token",
+      "customer (name, phone, email, address, note)",
+      "idempotency_key (or X-Idempotency-Key header)",
+      "public_token"
+     ],
+     "description": "Creates a ZERO order and its Duitku payment link."
+    },
+    {
+     "method": "POST",
+     "action": "duitku_callback",
+     "inputs": [
+      "merchantCode",
+      "amount",
+      "merchantOrderId",
+      "resultCode",
+      "reference",
+      "signature (Duitku's form fields)"
+     ],
+     "description": "Duitku payment notification; checked by Duitku's signature, not GOD."
+    },
+    {
+     "method": "POST",
+     "action": "biteship_webhook",
+     "inputs": [
+      "Biteship webhook body"
+     ],
+     "description": "Biteship shipment status update; checked by the webhook secret, not GOD."
+    },
+    {
+     "method": "GET",
+     "action": "label",
+     "inputs": [
+      "order"
+     ],
+     "description": "Printable A5 shipping label for a ZERO order."
+    },
+    {
+     "method": "POST",
+     "action": "retry_shipment",
+     "inputs": [
+      "order_id"
+     ],
+     "description": "Retries creating the Biteship shipment for a paid order."
+    }
+   ]
+  },
+  {
+   "file": "api/zero-sales-proof/index.php",
+   "path": "/api/zero-sales-proof/",
+   "auth": "public",
+   "description": "Public ZERO sales proof (units sold) shown on the ZERO website, cached for a day.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "",
+     "inputs": [
+      "year"
+     ],
+     "description": "Units sold for a year."
+    }
+   ]
+  },
+  {
+   "file": "api/zero-store/index.php",
+   "path": "/api/zero-store/",
+   "auth": "dashboard (catalog and validate_voucher are public)",
+   "description": "ZERO website store: catalog, items for sale, variants, discounts and the event voucher.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "catalog",
+     "inputs": [],
+     "description": "Public ZERO store catalog with prices, discounts and gallery (no sign-in)."
+    },
+    {
+     "method": "POST",
+     "action": "validate_voucher",
+     "inputs": [
+      "code",
+      "items (item_key, quantity)"
+     ],
+     "description": "Public check of a voucher code against a cart (no sign-in)."
+    },
+    {
+     "method": "GET",
+     "action": "list",
+     "inputs": [],
+     "description": "Every ZERO store item, variant, discount and the voucher, for editing."
+    },
+    {
+     "method": "POST",
+     "action": "save_voucher",
+     "inputs": [
+      "code",
+      "discount_percent",
+      "starts_at",
+      "ends_at",
+      "stacking_mode (compound...)",
+      "is_enabled"
+     ],
+     "description": "Saves the ZERO event voucher."
+    },
+    {
+     "method": "POST",
+     "action": "add_skus",
+     "inputs": [
+      "skus"
+     ],
+     "description": "Adds SKUs from the SKU database to the ZERO store."
+    },
+    {
+     "method": "POST",
+     "action": "save_variant",
+     "inputs": [
+      "product_slug",
+      "option_id",
+      "option_name",
+      "option_group",
+      "image_url",
+      "items"
+     ],
+     "description": "Creates or edits a product option (flavour/variant) and its sizes."
+    },
+    {
+     "method": "POST",
+     "action": "save_item",
+     "inputs": [
+      "item_key",
+      "sku",
+      "price",
+      "is_active"
+     ],
+     "description": "Saves a store item's SKU, price and visibility."
+    },
+    {
+     "method": "POST",
+     "action": "save_discount",
+     "inputs": [
+      "id (0 = new)",
+      "name",
+      "discount_type",
+      "amount",
+      "starts_on",
+      "ends_on",
+      "item_keys",
+      "skus",
+      "is_active"
+     ],
+     "description": "Creates or edits a ZERO store discount."
+    },
+    {
+     "method": "POST",
+     "action": "delete_discount",
+     "inputs": [
+      "id"
+     ],
+     "description": "Deletes a ZERO store discount."
+    }
+   ]
+  },
+  {
+   "file": "api/zero-website-orders/index.php",
+   "path": "/api/zero-website-orders/",
+   "auth": "same as website-orders",
+   "description": "ZERO website orders: same handler as /api/website-orders/ with platform fixed to zero_website.",
+   "routes": [
+    {
+     "method": "GET",
+     "action": "notifications",
+     "inputs": [],
+     "description": "Same as /api/website-orders/ for ZERO website orders. Every action of /api/website-orders/ works here."
+    }
+   ]
+  }
+ ]
+}

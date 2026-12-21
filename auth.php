@@ -3,9 +3,20 @@ declare(strict_types=1);
 
 const JG_ADMIN_CODE_HASH = 'ba7e42d060466c149e331452cc58339e64b62a3b61ed953e90f3ec274495f59d';
 
+require_once __DIR__ . '/god-key.php';
+// A request carrying "Bearer god_..." is accepted or refused here, before any session or output.
+jg_god_gate();
+
 function jg_admin_start_session(): void
 {
     if (session_status() === PHP_SESSION_ACTIVE) {
+        return;
+    }
+    if (jg_god_is_request()) {
+        // GOD calls never read or set the dashboard cookie.
+        if (!isset($_SESSION) || !is_array($_SESSION)) {
+            $_SESSION = [];
+        }
         return;
     }
 
@@ -23,6 +34,9 @@ function jg_admin_start_session(): void
 
 function jg_admin_is_authenticated(): bool
 {
+    if (jg_god_is_request()) {
+        return true;
+    }
     jg_admin_start_session();
     return !empty($_SESSION['jg_admin_authenticated']);
 }
@@ -60,6 +74,10 @@ function jg_admin_csrf_token(): string
 
 function jg_admin_require_csrf_json(): void
 {
+    if (jg_god_is_request()) {
+        // A bearer key cannot be sent by another site's page, so CSRF does not apply.
+        return;
+    }
     jg_admin_start_session();
     $expected = trim((string) ($_SESSION['jg_admin_csrf_token'] ?? ''));
     $provided = trim((string) ($_SERVER['HTTP_X_JG_CSRF_TOKEN'] ?? ''));
@@ -84,6 +102,9 @@ function jg_admin_release_session(): void
 
 function jg_admin_logout(): void
 {
+    if (jg_god_is_request()) {
+        return;
+    }
     jg_admin_start_session();
     $_SESSION = [];
 

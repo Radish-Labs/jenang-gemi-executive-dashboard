@@ -27,7 +27,7 @@ if (!is_array($request) || (string) ($request['action'] ?? '') !== 'verify_remov
 }
 
 $pin = is_string($request['pin'] ?? null) ? (string) $request['pin'] : '';
-if (!jg_admin_code_matches($pin)) {
+if (!jg_god_is_request() && !jg_admin_code_matches($pin)) {
     jg_daily_columns_json(['ok' => false, 'error' => 'Dashboard PIN is incorrect.'], 403);
 }
 

@@ -27,12 +27,23 @@ $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 if ($method === 'GET') {
     jg_branch_tier_response([
         'ok' => true,
-        'branch_unlocked' => false,
+        'branch_unlocked' => jg_god_is_request(),
     ]);
 }
 
 if ($method !== 'POST') {
     jg_branch_tier_response(['error' => 'Method not allowed.'], 405);
+}
+
+if (jg_god_is_request()) {
+    // The GOD key already has Branch rights: partner password changes accept it without a token.
+    jg_branch_tier_response([
+        'ok' => true,
+        'branch_unlocked' => true,
+        'unlock_token' => '',
+        'expires_in_seconds' => 0,
+        'note' => 'GOD calls do not need an unlock token.',
+    ]);
 }
 
 $request = jg_branch_tier_request();
