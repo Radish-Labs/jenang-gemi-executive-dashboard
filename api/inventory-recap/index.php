@@ -164,7 +164,8 @@ try {
                 'Executive',
                 'pending',
                 (string) ($body['order_type'] ?? 'reorder'),
-                !empty($body['no_cogs'])
+                !empty($body['no_cogs']),
+                (int) ($body['supplier_id'] ?? 0)
             );
         } elseif ($action === 'create_draft') {
             $draftOrder = jg_purchase_orders_create_draft(
@@ -173,8 +174,18 @@ try {
                 (string) ($body['note'] ?? ''),
                 (string) ($body['request_key'] ?? ''),
                 (string) ($body['order_type'] ?? 'reorder'),
-                !empty($body['no_cogs'])
+                !empty($body['no_cogs']),
+                (int) ($body['supplier_id'] ?? 0)
             );
+        } elseif ($action === 'add_supplier') {
+            $supplier = jg_purchase_suppliers_add($skuPdo, (string) ($body['name'] ?? ''));
+            echo json_encode([
+                'ok' => true,
+                'supplier' => $supplier,
+                'suppliers' => jg_purchase_suppliers_list($skuPdo, false),
+                'message' => sprintf('%s was added to the supplier list.', $supplier['name']),
+            ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            return;
         } elseif ($action === 'confirm_order') {
             $updatedOrder = jg_purchase_orders_confirm($skuPdo, (int) ($body['order_id'] ?? 0));
         } elseif ($action === 'remove_draft') {
@@ -274,7 +285,7 @@ try {
                     'amount' => $amount,
                     'account_id' => $accountId,
                     'category_id' => $categoryId,
-                    'counterparty_name' => 'Production supplier',
+                    'counterparty_name' => trim((string) ($order['supplier_name'] ?? '')) ?: 'Production supplier',
                     'payment_method' => (string) ($account['name'] ?? ''),
                     'reference_no' => (string) ($order['po_number'] ?? ''),
                     'order_no' => (string) ($order['po_number'] ?? ''),
@@ -325,6 +336,7 @@ try {
     $month = function_exists('jg_accounting_month') ? jg_accounting_month($_GET['month'] ?? null) : gmdate('Y-m');
     $cashContext = jg_inventory_recap_accounting_cash_context($analyticsPdo, $month);
     $payload = jg_inventory_recap_payload($skuPdo, $analyticsPdo, $cashContext, $_GET);
+    $payload['suppliers'] = jg_purchase_suppliers_list($skuPdo, false);
     jg_accounting_ensure_schema($analyticsPdo);
     $balances = jg_accounting_cash_account_balances($analyticsPdo);
     $payload['payment_accounts'] = array_values(array_map(

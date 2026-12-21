@@ -1334,6 +1334,24 @@ dialog.daily-column-remove-dialog { width: min(442px, calc(100vw - 24px)); max-w
 .admin-purchase-ledger-meta .is-short { color: var(--ed-amber); }
 .admin-purchase-order-note { display: flex; flex-direction: column; gap: 6px; color: var(--ed-ink2); font-size: 0.7813rem; }
 .admin-purchase-order-note textarea { min-height: 64px; }
+/* Supplier: required on every PO; starts empty, with a small inline form to add a new one. */
+.ed-plan-supplier { display: flex; flex-direction: column; gap: 6px; color: var(--ed-ink2); font-size: 0.7813rem; }
+.ed-plan-supplier-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ed-plan-supplier-head label em { margin-left: 4px; color: var(--ed-ink3); font-size: 0.6875rem; font-style: normal; }
+.ed-plan-supplier-link { min-height: 0; padding: 0; border: 0; background: none; color: var(--ed-ink); font-size: 0.7188rem; font-weight: 500; text-decoration: underline; text-decoration-color: var(--ed-line2); text-underline-offset: 3px; cursor: pointer; }
+.ed-plan-supplier-link:disabled { opacity: 0.4; cursor: default; }
+.ed-plan-supplier select, .ed-plan-supplier-adder input { box-sizing: border-box; width: 100%; min-height: 40px; padding: 0 11px; border: 1px solid var(--ed-line2); border-radius: 11px; background: transparent; color: var(--ed-ink); font: inherit; font-size: 0.8125rem; }
+.ed-plan-supplier select:focus, .ed-plan-supplier-adder input:focus { outline: 0; border-color: var(--ed-ink2); }
+.ed-plan-supplier select option { color: initial; }
+.ed-plan-supplier.is-invalid select { border-color: var(--ed-red); }
+.ed-plan-supplier-adder { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; }
+.ed-plan-supplier-adder[hidden] { display: none; }
+.ed-plan-supplier-adder button { min-height: 40px; padding: 0 12px; border-radius: 11px; font-size: 0.7813rem; font-weight: 500; }
+.ed-plan-supplier-adder button.is-primary { background: var(--ed-ink); color: var(--ed-card); }
+.ed-plan-supplier-message { min-height: 0; color: var(--ed-ink3); font-size: 0.7188rem; }
+.ed-plan-supplier-message:empty { display: none; }
+.ed-plan-supplier.is-invalid .ed-plan-supplier-message { color: var(--ed-red); }
+.ed-stock-supplier { display: block; margin-top: 2px; color: var(--ed-ink3); }
 .ed-purchase-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .ed-purchase-actions button { min-height: 40px; padding: 0 10px; border-radius: 11px; font-size: 0.7813rem; font-weight: 500; }
 .ed-purchase-actions button.is-primary { grid-column: 1 / -1; min-height: 46px; border-radius: 13px; background: var(--ed-ink); color: var(--ed-card); font-size: 0.875rem; font-weight: 600; }
@@ -1362,7 +1380,8 @@ dialog.daily-column-remove-dialog { width: min(442px, calc(100vw - 24px)); max-w
 .admin-po-history-view.is-active > *, .admin-po-detail-view.is-active > * { margin: 0; }
 .ed-po-export { display: inline-flex; align-items: center; gap: 7px; height: 36px; min-height: 36px; padding: 0 12px; border-radius: 11px; font-size: 0.7813rem; font-weight: 500; white-space: nowrap; }
 .ed-po-export svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.ed-po-grid { min-width: 1000px; }
+.ed-po-grid { min-width: 1120px; }
+.ed-po-supplier { white-space: nowrap; }
 .ed-po-row > td { font-size: 0.8125rem; }
 .ed-po-link { color: var(--ed-ink); font: 400 0.75rem var(--ed-mono); white-space: nowrap; text-decoration: underline; text-decoration-color: var(--ed-line2); text-underline-offset: 3px; }
 .ed-po-link:hover { color: var(--ed-ink); text-decoration-color: var(--ed-ink3); }
@@ -1372,10 +1391,12 @@ dialog.daily-column-remove-dialog { width: min(442px, calc(100vw - 24px)); max-w
 .ed-po-grid th.ed-po-col-payment, .ed-po-payment { width: 190px; }
 /* Room for the number and a Draft or Cancelled word, so columns hold still from page to page. */
 .ed-po-grid th:first-child { width: 250px; }
-.ed-po-grid th:nth-child(2) { width: 96px; }
+.ed-po-grid th:nth-child(2) { width: 140px; }
+.ed-po-grid th:nth-child(3) { width: 96px; }
 @media (max-width: 1299px) {
   .ed-po-grid th:first-child { width: 196px; }
-  .ed-po-grid th:nth-child(2) { width: 80px; }
+  .ed-po-grid th:nth-child(2) { width: 120px; }
+  .ed-po-grid th:nth-child(3) { width: 80px; }
   .ed-po-number { flex-wrap: wrap; gap: 4px 8px; }
   .ed-po-tag-cell { width: 130px; }
   .ed-po-grid th.ed-po-col-received, .ed-po-received { width: 128px; }
@@ -1391,7 +1412,7 @@ dialog.daily-column-remove-dialog { width: min(442px, calc(100vw - 24px)); max-w
 .ed-po-number { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .ed-po-flag { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border: 1px dashed var(--ed-line2); border-radius: 999px; color: var(--ed-ink2); font-size: 0.6875rem; font-weight: 500; line-height: 1; white-space: nowrap; }
 .ed-po-flag.is-cancelled { border-style: solid; border-color: var(--ed-redl); color: var(--ed-red); }
-.ed-po-row.is-cancelled > td:nth-child(n+4) { color: var(--ed-ink3); }
+.ed-po-row.is-cancelled > td:nth-child(n+5) { color: var(--ed-ink3); }
 .ed-po-row.is-cancelled .ed-po-link { color: var(--ed-ink2); text-decoration-line: line-through; }
 /* Received and Payment carry the state colour, as text and a dot; a bar only while part way. */
 .ed-po-mark { display: inline-flex; align-items: center; gap: 7px; color: var(--po-mark, var(--ed-ink2)); font-size: 0.7813rem; font-weight: 500; white-space: nowrap; }

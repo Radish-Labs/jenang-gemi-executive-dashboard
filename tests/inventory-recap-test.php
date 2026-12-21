@@ -390,9 +390,11 @@ inventory_recap_expect('triggered', $atTriggerItem['risk'] ?? '', 'Being exactly
 inventory_recap_expect(5, $atTriggerItem['recommended_order_qty'] ?? 0, 'An exact-trigger alert must recommend at least one MOQ.');
 $skuPdo->exec("UPDATE sku_skus SET inventory_mode = 'auto', stock_trigger = 0, purchase_moq = 1 WHERE sku = 'SKU-SAFE'");
 
+jg_purchase_orders_ensure_schema($skuPdo);
+$royalSupplierId = (int) (jg_purchase_suppliers_list($skuPdo)[0]['id'] ?? 0);
 $draftOrder = jg_purchase_orders_create_draft($skuPdo, [
     ['sku' => 'SKU-FLAT', 'quantity' => 19, 'line_note' => 'Send for confirmation'],
-], 'Draft PO', 'inventory-recap-draft-request');
+], 'Draft PO', 'inventory-recap-draft-request', 'reorder', false, $royalSupplierId);
 inventory_recap_expect('draft', $draftOrder['status'] ?? '', 'Downloading a PDF must create a resumable draft.');
 inventory_recap_expect(0, array_sum(jg_purchase_orders_incoming_by_sku($skuPdo)), 'A draft must not count as incoming stock.');
 $taggedDraft = jg_purchase_orders_update_tag($skuPdo, (int) $draftOrder['id'], 'Supplier Alpha');
@@ -405,7 +407,7 @@ jg_purchase_orders_cancel($skuPdo, (int) $draftOrder['id']);
 $placedOrder = jg_purchase_orders_place($skuPdo, [
     ['sku' => 'SKU-FLAT', 'quantity' => 19, 'line_note' => 'Production batch A'],
     ['sku' => 'SKU-MANUAL', 'quantity' => 5],
-], 'Test PO', 'inventory-recap-test-request', 'Executive test');
+], 'Test PO', 'inventory-recap-test-request', 'Executive test', 'pending', 'reorder', false, $royalSupplierId);
 inventory_recap_expect('pending', $placedOrder['status'] ?? '', 'A placed order must remain pending until Store Ops receives it.');
 inventory_recap_expect(33, $placedOrder['ordered_qty'] ?? 0, 'Every server-side PO quantity must round up to the live MOQ.');
 inventory_recap_expect(22, $placedOrder['items'][0]['ordered_qty'] ?? 0, 'The flat SKU quantity must round from 19 to MOQ 22.');
@@ -413,7 +415,7 @@ inventory_recap_expect(
     (int) ($placedOrder['id'] ?? 0),
     (int) (jg_purchase_orders_place($skuPdo, [
         ['sku' => 'SKU-FLAT', 'quantity' => 19],
-    ], '', 'inventory-recap-test-request')['id'] ?? 0),
+    ], '', 'inventory-recap-test-request', 'Executive', 'pending', 'reorder', false, $royalSupplierId)['id'] ?? 0),
     'Retrying the same request key must return the original PO instead of creating a duplicate.'
 );
 
