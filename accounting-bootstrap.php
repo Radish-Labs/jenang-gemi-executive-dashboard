@@ -10,6 +10,7 @@ require_once __DIR__ . '/sku-db-bootstrap.php';
 require_once __DIR__ . '/purchase-orders-bootstrap.php';
 require_once __DIR__ . '/whatsapp-orders-bootstrap.php';
 require_once __DIR__ . '/accounting-category-guidance.php';
+require_once __DIR__ . '/marketing-bootstrap.php';
 
 function jg_accounting_now(): DateTimeImmutable
 {
@@ -5164,6 +5165,27 @@ function jg_accounting_review_queue(PDO $pdo): array
     ], $rows);
 }
 
+/**
+ * Writes an entry and its campaigns in one database transaction, so there is never one without the other.
+ * @param array{links:array<string,int>,exempt:?string}|null $campaigns from jg_marketing_entry_links(); null writes the entry only
+ * @param callable():int $write writes the entry with its audit row and returns its id
+ */
+function jg_accounting_write_with_campaigns(PDO $pdo, string $entityType, ?array $campaigns, callable $write): int
+{
+    if ($campaigns === null) return $write();
+    $own = !$pdo->inTransaction();
+    if ($own) $pdo->beginTransaction();
+    try {
+        $id = $write();
+        jg_marketing_store_links($pdo, $entityType, $id, $campaigns);
+        if ($own) $pdo->commit();
+        return $id;
+    } catch (Throwable $error) {
+        if ($own && $pdo->inTransaction()) $pdo->rollBack();
+        throw $error;
+    }
+}
+
 function jg_accounting_create_transaction(PDO $pdo, array $body): array
 {
     $date = jg_accounting_date($body['transaction_date'] ?? $body['date'] ?? null, 'transaction_date', jg_accounting_now()->format('Y-m-d'));
@@ -5207,6 +5229,14 @@ function jg_accounting_create_transaction(PDO $pdo, array $body): array
     if (!in_array($type, ['transfer', 'bill_payment'], true) && $categoryId <= 0) {
         jg_accounting_error('Choose a category so reports stay clean.', 422, 'category_id');
     }
+    $campaigns = jg_marketing_entry_links($pdo, $body, [
+        'entity_type' => 'transaction',
+        'entity_id' => 0,
+        'is_cost' => jg_marketing_is_cost($type, $direction),
+        'category_id' => (int) $categoryId,
+        'brand' => (string) ($body['brand'] ?? ''),
+        'amount' => $amount,
+    ]);
 
     $counterpartyType = $direction === 'money_in' ? 'customer' : 'supplier';
     if ($type === 'owner_injection' || $type === 'owner_draw') {
@@ -5271,9 +5301,12 @@ function jg_accounting_create_transaction(PDO $pdo, array $body): array
              :counterparty_id, :category_id, :bill_id, :brand, :channel, :amount, :transfer_fee_amount, "IDR", :payment_method,
              :reference_no, :invoice_no, :order_no, :receipt_url, :receipt_status, :description, :notes, "clean", NULL, UTC_TIMESTAMP())'
     );
-    $stmt->execute($payload);
-    $id = (int) $pdo->lastInsertId();
-    jg_accounting_insert_audit($pdo, 'transaction', $id, 'create', null, $payload);
+    $id = jg_accounting_write_with_campaigns($pdo, 'transaction', $campaigns, static function () use ($pdo, $stmt, $payload): int {
+        $stmt->execute($payload);
+        $id = (int) $pdo->lastInsertId();
+        jg_accounting_insert_audit($pdo, 'transaction', $id, 'create', null, $payload);
+        return $id;
+    });
     jg_accounting_review_transaction($pdo, $id);
 
     return ['id' => $id, 'transaction_key' => $payload[':transaction_key']];
@@ -5298,6 +5331,14 @@ function jg_accounting_create_bill(PDO $pdo, array $body): array
     if ($categoryId <= 0) {
         jg_accounting_error('Choose a category so reports stay clean.', 422, 'category_id');
     }
+    $campaigns = jg_marketing_entry_links($pdo, $body, [
+        'entity_type' => 'bill',
+        'entity_id' => 0,
+        'is_cost' => true,
+        'category_id' => $categoryId,
+        'brand' => (string) ($body['brand'] ?? ''),
+        'amount' => $amount,
+    ]);
 
     $attachmentUrl = jg_accounting_long_text($body['attachment_url'] ?? $body['receipt_url'] ?? '', 1000);
     $receiptStatus = 'not_required';
@@ -5332,9 +5373,12 @@ function jg_accounting_create_bill(PDO $pdo, array $body): array
              :total_amount, :paid_amount, :outstanding_amount, :status, :expected_account_id, :attachment_url, :receipt_status,
              :notes, NULL, UTC_TIMESTAMP())'
     );
-    $stmt->execute($payload);
-    $id = (int) $pdo->lastInsertId();
-    jg_accounting_insert_audit($pdo, 'bill', $id, 'create', null, $payload);
+    $id = jg_accounting_write_with_campaigns($pdo, 'bill', $campaigns, static function () use ($pdo, $stmt, $payload): int {
+        $stmt->execute($payload);
+        $id = (int) $pdo->lastInsertId();
+        jg_accounting_insert_audit($pdo, 'bill', $id, 'create', null, $payload);
+        return $id;
+    });
     jg_accounting_review_bill($pdo, $id);
 
     return ['id' => $id, 'bill_key' => $payload[':bill_key']];
@@ -5731,8 +5775,20 @@ function jg_accounting_update_transaction(PDO $pdo, array $body): array
              review_reason = NULL
          WHERE id = :id'
     );
-    $update->execute($new);
-    jg_accounting_insert_audit($pdo, 'transaction', $id, 'update', $old, $new);
+    $campaigns = jg_marketing_entry_links($pdo, $body, [
+        'entity_type' => 'transaction',
+        'entity_id' => $id,
+        'is_cost' => jg_marketing_is_cost($type, $direction),
+        'category_id' => (int) $categoryId,
+        'brand' => $new[':brand'],
+        'amount' => $amount,
+        'old_amount' => (int) $old['amount'],
+    ]);
+    jg_accounting_write_with_campaigns($pdo, 'transaction', $campaigns, static function () use ($pdo, $update, $old, $new, $id): int {
+        $update->execute($new);
+        jg_accounting_insert_audit($pdo, 'transaction', $id, 'update', $old, $new);
+        return $id;
+    });
     jg_accounting_review_transaction($pdo, $id);
     return ['transaction_id' => $id, 'status' => 'updated'];
 }
@@ -5813,8 +5869,20 @@ function jg_accounting_update_bill(PDO $pdo, array $body): array
              notes = :notes
          WHERE id = :id'
     );
-    $update->execute($new);
-    jg_accounting_insert_audit($pdo, 'bill', $id, 'update', $old, $new);
+    $campaigns = jg_marketing_entry_links($pdo, $body, [
+        'entity_type' => 'bill',
+        'entity_id' => $id,
+        'is_cost' => true,
+        'category_id' => (int) $new[':category_id'],
+        'brand' => $new[':brand'],
+        'amount' => $total,
+        'old_amount' => (int) $old['total_amount'],
+    ]);
+    jg_accounting_write_with_campaigns($pdo, 'bill', $campaigns, static function () use ($pdo, $update, $old, $new, $id): int {
+        $update->execute($new);
+        jg_accounting_insert_audit($pdo, 'bill', $id, 'update', $old, $new);
+        return $id;
+    });
     jg_accounting_review_bill($pdo, $id);
     return ['bill_id' => $id, 'status' => $status];
 }

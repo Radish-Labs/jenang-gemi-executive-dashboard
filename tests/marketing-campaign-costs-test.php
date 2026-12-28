@@ -1,0 +1,258 @@
+<?php
+declare(strict_types=1);
+
+// Campaigns of ad costs in Accounting, through the real API on a private database.
+
+require __DIR__ . '/fixtures/marketing-lab.php';
+$lab = MarketingLab::start('marketing-campaign-costs-test');
+require $lab->root . '/marketing-bootstrap.php';
+
+// ---- Pure arithmetic: the parts of a bill always add up ----
+lab_same([[7 => ['A' => 1, 'B' => 1], 8 => ['A' => 1, 'B' => 1], 9 => ['A' => 1]], []], jg_marketing_split_over_payments(['A' => 3, 'B' => 2], 5, [7 => 2, 8 => 2, 9 => 1]), 'Odd rupiah stay inside the payment.');
+lab_same([[1 => ['A' => 500]], ['A' => 500]], jg_marketing_split_over_payments(['A' => 1000], 2000, [1 => 1000]), 'A half payment carries half of the campaign.');
+lab_same([1333333333333333333, 1000000000000000000], jg_marketing_muldiv(2000000000000000000, 2000000000000000000, 3000000000000000000), 'Large products must not overflow.');
+mt_srand(20261228);
+for ($round = 0; $round < 3000; $round++) {
+    $total = mt_rand(1, 10 ** mt_rand(1, 12));
+    $links = [];
+    for ($left = $total, $i = mt_rand(1, 4); $i > 0; $i--) {
+        $amount = mt_rand(0, $left);
+        if ($amount > 0) $links['C' . $i] = $amount;
+        $left -= $amount;
+    }
+    $payments = [];
+    for ($left = $total; count($payments) < 4; $left -= end($payments)) $payments[] = mt_rand(0, $left);
+    $payments[] = $total - array_sum($payments);
+    [$parts, $open] = jg_marketing_split_over_payments($links, $total, $payments);
+    $sum = [];
+    foreach ($parts as $id => $part) {
+        lab_check(array_sum($part) <= $payments[$id] && ($part === [] || min($part) > 0), 'A payment cannot carry more than it is worth.');
+        foreach ($part as $code => $amount) $sum[$code] = ($sum[$code] ?? 0) + $amount;
+    }
+    ksort($sum);
+    ksort($links);
+    lab_check($sum === $links && $open === [], 'A paid bill gives every campaign exactly its amount.');
+    [$half, $rest] = jg_marketing_split_over_payments($links, $total, array_slice($payments, 0, 2));
+    foreach ($links as $code => $amount) lab_same($amount, ($half[0][$code] ?? 0) + ($half[1][$code] ?? 0) + ($rest[$code] ?? 0), 'Paid and unpaid parts add up.');
+}
+foreach (['ZERO' => 'zero', 'Jenang Gemi' => 'jenang-gemi', 'JG' => 'jenang-gemi', 'ZFIT' => 'zfit', 'General / Shared' => '', '' => '', 'Superfoods' => '', 'Other' => ''] as $name => $key) {
+    lab_same($key, jg_marketing_brand_key($name), 'Brand of "' . $name . '"');
+}
+
+// ---- The API ----
+$lab->serve();
+$lab->signIn();
+$db = $lab->db;
+$get = static function (string $action, string $query = '') use ($lab): array {
+    $answer = $lab->request('GET', '/api/accounting/?action=' . $action . $query);
+    lab_check($answer['status'] === 200, $action . ' answered ' . $answer['status'] . ': ' . substr($answer['text'], 0, 300));
+    return $answer['json']['data'];
+};
+$post = static function (int $status, array $body) use ($lab): array {
+    $answer = $lab->request('POST', '/api/accounting/', $body);
+    lab_check($answer['status'] === $status, $body['action'] . ' answered ' . $answer['status'] . ' instead of ' . $status . ': ' . substr($answer['text'], 0, 400));
+    return $status < 300 ? $answer['json']['data']['result'] : $answer['json'];
+};
+$refused = static function (array $body, string $words, string $field = 'campaign_allocations') use ($post): void {
+    $answer = $post(422, $body);
+    lab_same($field, $answer['errors'][0]['field'] ?? null, 'The refusal must name the field: ' . json_encode($answer));
+    lab_check(str_contains((string) json_encode($answer, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $words), 'The refusal must say "' . $words . '": ' . json_encode($answer, JSON_UNESCAPED_UNICODE));
+};
+$count = static fn (string $sql): int => (int) $db->query('SELECT COUNT(*) FROM ' . $sql)->fetchColumn();
+
+$accounts = array_column($get('accounts')['accounts'], 'id', 'account_key');
+$categories = array_column($get('categories')['categories'], 'id', 'category_key');
+$bank = (int) $accounts['bca-main'];
+$jakarta = new DateTimeZone('Asia/Jakarta');
+$month = (new DateTimeImmutable('first day of last month', $jakarta))->format('Y-m'); // over, so nothing here is in the future
+$nextMonth = (new DateTimeImmutable($month . '-01'))->modify('+1 month')->format('Y-m');
+$expense = static fn (array $more = []): array => $more + ['action' => 'create_transaction', 'type' => 'expense', 'transaction_date' => $month . '-10', 'amount' => 1000000,
+    'account_id' => $bank, 'category_id' => $categories['meta-ads'], 'counterparty_name' => 'Meta', 'brand' => 'ZERO', 'receipt_status' => 'not_required'];
+$bill = static fn (array $more = []): array => $more + ['action' => 'create_bill', 'issue_date' => $month . '-05', 'due_date' => $month . '-20', 'total_amount' => 1000000,
+    'category_id' => $categories['meta-ads'], 'vendor_name' => 'Agency', 'brand' => 'ZERO'];
+$row = static function (string $kind, int $id) use ($get): array {
+    foreach ($kind === 'bill' ? $get('bill', '&id=' . $id) : $get('transaction', '&id=' . $id) as $value) {
+        if (is_array($value) && (int) ($value['id'] ?? 0) === $id) return $value;
+        if (is_array($value) && is_array($value[0] ?? null) && (int) $value[0]['id'] === $id) return $value[0];
+    }
+    throw new RuntimeException('The ' . $kind . ' is missing.');
+};
+$links = static fn (array $row): array => array_column($row['campaign_allocations'], 'amount', 'campaign_code');
+
+// Without a campaign list everything works as before.
+$before = (int) $post(201, $expense())['id'];
+$oldBill = (int) $post(201, $bill())['id'];
+$post(201, ['action' => 'update_transaction', 'transaction_id' => $before, 'amount' => 1100000]);
+lab_same([], $get('marketing_campaigns')['campaigns'], 'No campaigns yet.');
+$refused($expense(['campaign_allocations' => [['campaign_code' => 'ZERO-0001', 'amount' => 5]]]), 'does not know campaign ZERO-0001');
+lab_same(['none', []], [$row('transaction', $before)['campaign_state'], $row('transaction', $before)['campaign_allocations']], 'An ad cost without a campaign.');
+
+$campaign = $db->prepare('INSERT INTO marketing_campaigns (code, brand_key, name, status, starts_on, ends_on, version, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, UTC_TIMESTAMP(6))');
+foreach ([
+    ['ZERO-0001', 'zero', 'Kopi Tanpa Gula', 'active', $month . '-01', $month . '-28'],
+    ['ZERO-0002', 'zero', 'Old launch', 'ended', '2025-01-01', '2025-02-01'],
+    ['ZERO-0003', 'zero', 'An idea', 'draft', null, null],
+    ['JG-0001', 'jenang-gemi', 'Diet week', 'active', $month . '-01', null],
+    ['ZFIT-0001', 'zfit', 'Gym', 'paused', $month . '-01', null],
+] as $values) $campaign->execute($values);
+
+$list = $get('marketing_campaigns');
+lab_same(['ZERO-0001', 'JG-0001', 'ZFIT-0001', 'ZERO-0003', 'ZERO-0002'], array_column($list['campaigns'], 'code'), 'Active first, then paused, drafts and old ones last.');
+lab_same(['code' => 'JG-0001', 'brand_key' => 'jenang-gemi', 'brand_name' => 'Jenang Gemi', 'name' => 'Diet week', 'status' => 'active', 'starts_on' => $month . '-01', 'ends_on' => null], $list['campaigns'][1], 'The fields of a campaign.');
+$bucket = array_column($get('pnl_category_settings')['category_settings'], 'pnl_bucket', 'category_id');
+lab_check($list['ad_category_ids'] !== [] && in_array((int) $categories['meta-ads'], $list['ad_category_ids'], true), 'Meta Ads is an ad category.');
+foreach ($bucket as $id => $value) {
+    lab_same($value === 'ad_cost', in_array((int) $id, $list['ad_category_ids'], true), 'Ad categories follow the Profit and Loss settings.');
+    lab_same($value === 'marketing', in_array((int) $id, $list['marketing_category_ids'], true), 'Marketing categories follow the Profit and Loss settings.');
+}
+
+// A new ad cost needs a campaign, or somebody who says that it has none.
+$rows = $count('accounting_transactions');
+$refused($expense(), 'Choose a campaign for this ad spend, or mark it as not for a campaign.');
+$refused($bill(), 'Choose a campaign for this ad spend, or mark it as not for a campaign.');
+$refused($expense(['campaign_allocations' => []]), 'Choose a campaign for this ad spend');
+$refused($expense(['campaign_allocations' => [['campaign_code' => 'ZERO-0001', 'amount' => 600000], ['campaign_code' => 'ZERO-0002', 'amount' => 400001]]]), 'Rp 1.000.001');
+$refused($expense(['campaign_allocations' => [['campaign_code' => 'ZERO-0001', 'amount' => 1], ['campaign_code' => 'ZERO-0001', 'amount' => 1]]]), 'twice');
+$refused($expense(['campaign_allocations' => [['campaign_code' => 'ZERO-0001', 'amount' => 0]]]), 'whole rupiah');
+$refused($expense(['campaign_allocations' => [['campaign_code' => 'ZERO-0001', 'amount' => -5]]]), 'whole rupiah');
+$refused($expense(['campaign_allocations' => [['campaign_code' => 'ZERO-0001', 'amount' => '12,5']]]), 'whole rupiah');
+$refused($expense(['campaign_allocations' => [['campaign_code' => 'ZERO-0001'], ['campaign_code' => 'ZERO-0002']]]), 'Enter an amount for every campaign.');
+$refused($expense(['campaign_allocations' => [['campaign_code' => 'ZERO-9999', 'amount' => 5]]]), 'does not know campaign ZERO-9999');
+$refused($expense(['campaign_allocations' => [['campaign_code' => 'ZERO-0001', 'amount' => 5]], 'campaign_exempt' => ['note' => 'no']]), 'Not both');
+$refused($expense(['campaign_allocations' => '{broken']), 'could not be read');
+$refused($expense(['brand' => 'Jenang Gemi', 'campaign_allocations' => [['campaign_code' => 'ZERO-0001', 'amount' => 5]]]), 'This entry is for Jenang Gemi, but');
+$refused($expense(['category_id' => $categories['internet'] ?? $categories['shipping-cost'] ?? $categories['bank-fees'], 'campaign_allocations' => [['campaign_code' => 'ZERO-0001', 'amount' => 5]]]), 'Only costs in an ad or marketing category');
+lab_same($rows, $count('accounting_transactions'), 'A refused entry is not saved at all.');
+
+$whole = (int) $post(201, $expense(['campaign_allocations' => [['campaign_code' => 'zero-0001']]]))['id'];
+$part = (int) $post(201, $expense(['amount' => 900000, 'campaign_allocations' => json_encode([['campaign_code' => 'ZERO-0001', 'amount' => '300.000']])]))['id'];
+$none = (int) $post(201, $expense(['amount' => 50000, 'campaign_allocations' => '', 'campaign_exempt' => '{"note":"Account  verification"}']))['id'];
+$shared = (int) $post(201, $expense(['amount' => 700000, 'brand' => 'General / Shared', 'campaign_allocations' => [
+    ['campaign_code' => 'ZERO-0001', 'amount' => 400000], ['campaign_code' => 'JG-0001', 'amount' => 300000]]]))['id'];
+lab_same(['assigned', ['ZERO-0001' => 1000000]], [$row('transaction', $whole)['campaign_state'], $links($row('transaction', $whole))], 'One campaign without an amount has the whole entry.');
+lab_same(['part', ['ZERO-0001' => 300000]], [$row('transaction', $part)['campaign_state'], $links($row('transaction', $part))], 'A part of the entry.');
+lab_same(['exempt', 'Account verification', []], [$row('transaction', $none)['campaign_state'], $row('transaction', $none)['campaign_note'], $row('transaction', $none)['campaign_allocations']], 'Marked as not for a campaign.');
+lab_same(['assigned', ['ZERO-0001' => 400000, 'JG-0001' => 300000]], [$row('transaction', $shared)['campaign_state'], $links($row('transaction', $shared))], 'A shared entry over two brands.');
+lab_same(['campaign_code' => 'JG-0001', 'campaign_name' => 'Diet week', 'brand_key' => 'jenang-gemi', 'amount' => 300000], $row('transaction', $shared)['campaign_allocations'][1], 'The fields of one link.');
+
+// Other marketing may have a campaign, but does not need one.
+$marketing = (int) array_search('marketing', $bucket, true);
+$content = (int) $post(201, $expense(['category_id' => $marketing, 'amount' => 200000]))['id'];
+lab_same('not_ads', $row('transaction', $content)['campaign_state'], 'Other marketing is not asked for a campaign.');
+$post(201, ['action' => 'save_campaign_allocations', 'entity_type' => 'transaction', 'entity_id' => $content, 'allocations' => [['campaign_code' => 'ZERO-0001', 'amount' => 200000]]]);
+lab_same('assigned', $row('transaction', $content)['campaign_state'], 'Other marketing with a campaign.');
+
+// Edits.
+$post(201, ['action' => 'update_transaction', 'transaction_id' => $whole, 'amount' => 1250000]);
+lab_same(['ZERO-0001' => 1250000], $links($row('transaction', $whole)), 'One campaign with the whole entry follows a corrected amount.');
+$refused(['action' => 'update_transaction', 'transaction_id' => $shared, 'amount' => 600000], 'Change the campaign amounts too.');
+$refused(['action' => 'update_transaction', 'transaction_id' => $shared, 'brand' => 'ZERO'], 'This entry is for ZERO, but');
+lab_same([700000, 'General / Shared'], [$row('transaction', $shared)['amount'], $row('transaction', $shared)['brand']], 'A refused edit changes nothing.');
+$post(201, ['action' => 'update_transaction', 'transaction_id' => $shared, 'amount' => 800000]);
+lab_same('part', $row('transaction', $shared)['campaign_state'], 'More money than campaigns leaves a part open.');
+$post(201, ['action' => 'update_transaction', 'transaction_id' => $none, 'amount' => 60000]);
+lab_same('exempt', $row('transaction', $none)['campaign_state'], 'The mark stays when the entry is corrected.');
+$refused(['action' => 'update_transaction', 'transaction_id' => $before, 'amount' => 1200000], 'Choose a campaign for this ad spend');
+$post(201, ['action' => 'update_transaction', 'transaction_id' => $before, 'amount' => 1200000, 'campaign_exempt' => ['note' => 'Before campaigns']]);
+$other = (int) ($categories['internet'] ?? $categories['shipping-cost'] ?? $categories['bank-fees']);
+$post(201, ['action' => 'update_transaction', 'transaction_id' => $content, 'category_id' => $other]);
+lab_same([0, 'not_ads'], [$count('accounting_campaign_allocations WHERE entity_type = "transaction" AND entity_id = ' . $content), $row('transaction', $content)['campaign_state']], 'A cost that is no longer marketing loses its campaign.');
+
+// A bill in two payments, over two months. The campaign counts once, in the parts that were paid.
+$agency = (int) $post(201, $bill(['total_amount' => 1000001, 'brand' => '', 'campaign_allocations' => [
+    ['campaign_code' => 'ZERO-0001', 'amount' => 600000], ['campaign_code' => 'JG-0001', 'amount' => 300001]]]))['id'];
+lab_same('part', $row('bill', $agency)['campaign_state'], 'A bill with a part of it on campaigns.');
+$pay = static fn (int $id, int $amount, string $day): array => $post(201, ['action' => 'mark_bill_paid', 'bill_id' => $id, 'amount' => $amount, 'account_id' => $bank, 'payment_date' => $day, 'receipt_status' => 'not_required']);
+$pay($agency, 333334, $month . '-12');
+$pay($agency, 666667, $nextMonth . '-01');
+$costs = static fn (string $from, string $to): array => jg_marketing_cost_rows($db, $from, $to);
+require_once $lab->root . '/accounting-bootstrap.php';
+$paid = array_values(array_filter($costs($month, $nextMonth), static fn (array $row): bool => $row['entity_type'] === 'bill' && $row['entity_id'] === $agency));
+lab_same([333334, 666667], array_column($paid, 'amount'), 'Two payments, and no third row for the bill itself.');
+lab_same([600000, 300001], [$paid[0]['links']['ZERO-0001'] + $paid[1]['links']['ZERO-0001'], $paid[0]['links']['JG-0001'] + $paid[1]['links']['JG-0001']], 'The payments share the campaigns without losing a rupiah.');
+lab_same($paid[1], array_values(array_filter($costs($nextMonth, $nextMonth), static fn (array $row): bool => $row['entity_id'] === $agency && $row['entity_type'] === 'bill'))[0], 'A month on its own gives the same parts as both months together.');
+lab_same(0, count(array_filter($costs($month, $nextMonth), static fn (array $cost): bool => $cost['entity_type'] === 'transaction' && $row('transaction', $cost['entity_id'])['type'] === 'bill_payment')), 'The payment entry itself never appears.');
+
+// A paid bill cannot change its total, but its campaigns can change.
+$refused(['action' => 'save_campaign_allocations', 'entity_type' => 'bill', 'entity_id' => $agency, 'allocations' => [['campaign_code' => 'ZERO-0001', 'amount' => 1000002]]], 'Rp 1.000.002');
+$post(201, ['action' => 'save_campaign_allocations', 'entity_type' => 'bill', 'entity_id' => $agency, 'allocations' => [['campaign_code' => 'JG-0001', 'amount' => 1000001]]]);
+lab_same(['assigned', ['JG-0001' => 1000001]], [$row('bill', $agency)['campaign_state'], $links($row('bill', $agency))], 'A paid bill gets other campaigns.');
+$payment = (int) $db->query('SELECT transaction_id FROM accounting_bill_payments WHERE bill_id = ' . $agency . ' ORDER BY id DESC LIMIT 1')->fetchColumn();
+$refused(['action' => 'save_campaign_allocations', 'entity_type' => 'transaction', 'entity_id' => $payment, 'allocations' => [['campaign_code' => 'JG-0001', 'amount' => 5]]], 'Choose the campaign on the bill', 'entity_id');
+
+// One item per open entry, and totals that equal the ads in Profit and Loss.
+$adsInProfitAndLoss = static function (string $month) use ($get): int {
+    $row = $get('pnl_summary', '&year=' . substr($month, 0, 4))['months'][(int) substr($month, 5) - 1];
+    lab_same((int) substr($month, 5), (int) $row['month'], 'The month in Profit and Loss.');
+    return (int) $row['ad_cost'];
+};
+foreach ([$month, $nextMonth] as $each) {
+    $open = $get('marketing_unmatched', '&month=' . $each);
+    lab_same($adsInProfitAndLoss($each), $open['totals']['spend'], 'The spend of ' . $each . ' equals the ads in Profit and Loss.');
+    lab_same($open['totals']['spend'], $open['totals']['allocated'] + $open['totals']['exempt'] + $open['totals']['unassigned'], 'Nothing is missing from the totals.');
+    lab_same($open['totals']['unassigned'], array_sum(array_column($open['items'], 'unassigned')), 'Every open rupiah is in the list.');
+}
+$open = $get('marketing_unmatched', '&month=' . $month);
+lab_same([[$shared, 400000 + 300000, 100000], [$part, 300000, 600000]], array_map(static fn (array $item): array => [$item['entity_id'], $item['allocated'], $item['unassigned']], $open['items']), 'Only entries that still need a campaign, the newest first.');
+lab_same('Only a part of it has a campaign.', $open['items'][0]['reason'], 'The reason in plain words.');
+lab_same('ZERO-0001', $open['items'][1]['suggested'], 'The only ZERO campaign of that day is suggested.');
+$pay($oldBill, 1000000, $month . '-21');
+$items = array_column($get('marketing_unmatched')['items'], null, 'entity_id');
+lab_same(['bill', 1000000, 'No campaign was chosen.', 'ZERO-0001'], [$items[$oldBill]['entity_type'], $items[$oldBill]['unassigned'], $items[$oldBill]['reason'], $items[$oldBill]['suggested']], 'A bill from before the campaigns is listed once it is paid.');
+
+// Remove: the campaigns stay on the entry, but no longer count.
+$remove = static fn (string $kind, int $id): array => $post(201, ['action' => 'void_' . $kind, $kind . '_id' => $id, 'admin_key' => MarketingLab::CODE,
+    'confirmation' => 'REMOVE ' . strtoupper($kind) . ' ' . $id, 'removal_reason' => 'Entered twice by mistake']);
+$spend = $adsInProfitAndLoss($month);
+$remove('transaction', $whole);
+lab_same($spend - 1250000, $adsInProfitAndLoss($month), 'Profit and Loss drops the removed entry.');
+lab_same($spend - 1250000, $get('marketing_unmatched', '&month=' . $month)['totals']['spend'], 'So does the campaign list.');
+lab_same(1, $count('accounting_campaign_allocations WHERE entity_type = "transaction" AND entity_id = ' . $whole), 'The link of a removed entry is kept.');
+$gone = array_values(array_filter($costs($month, $month), static fn (array $cost): bool => $cost['id'] === 'txn:' . $whole))[0];
+lab_same(['void', false, ['ZERO-0001' => 1250000]], [$gone['status'], $gone['counted'], $gone['links']], 'A removed entry stays visible and does not count.');
+$refused(['action' => 'save_campaign_allocations', 'entity_type' => 'transaction', 'entity_id' => $whole, 'allocations' => []], 'was removed', 'entity_id');
+$remove('transaction', $payment);
+lab_same([333334], array_column(array_filter($costs($month, $nextMonth), static fn (array $cost): bool => $cost['counted'] && $cost['entity_type'] === 'bill' && $cost['entity_id'] === $agency), 'amount'), 'A removed payment stops counting.');
+lab_same(0, $get('marketing_unmatched', '&month=' . $nextMonth)['totals']['spend'], 'Nothing is left in the next month.');
+$emptyBill = (int) $post(201, $bill(['campaign_allocations' => [['campaign_code' => 'ZERO-0001']]]))['id'];
+$remove('bill', $emptyBill);
+$refused(['action' => 'save_campaign_allocations', 'entity_type' => 'bill', 'entity_id' => $emptyBill, 'no_campaign' => true], 'was removed', 'entity_id');
+
+// Clearing and marking from the list, the audit log, and the campaign fields in the ledger.
+$post(201, ['action' => 'save_campaign_allocations', 'entity_type' => 'transaction', 'entity_id' => $part, 'no_campaign' => true, 'note' => 'Test']);
+lab_same(['exempt', 'Test'], [$row('transaction', $part)['campaign_state'], $row('transaction', $part)['campaign_note']], 'Marked from the list.');
+$post(201, ['action' => 'save_campaign_allocations', 'entity_type' => 'transaction', 'entity_id' => $part, 'allocations' => []]);
+lab_same('none', $row('transaction', $part)['campaign_state'], 'The mark is gone again.');
+$refused(['action' => 'save_campaign_allocations', 'entity_type' => 'transaction', 'entity_id' => 999999, 'allocations' => []], 'does not exist', 'entity_id');
+lab_same(3, $count('accounting_audit_log WHERE entity_type = "transaction" AND action = "link_campaign" AND entity_id = ' . $part), 'Every change of campaigns is in the audit log.');
+$ledger = $get('activity_ledger', '&month=' . $month)['ledger'];
+lab_check($ledger !== [] && count(array_filter($ledger, static fn (array $row): bool => !isset($row['campaign_state']) && in_array($row['kind'], ['transaction', 'bill'], true))) === 0, 'The ledger shows the campaign state.');
+
+// An entry with a receipt file is sent as a form. Lists arrive as JSON text there.
+$form = static function (array $fields, int $status = 201) use ($lab): ?array {
+    $fields += ['receipt_status' => 'attached'];
+    $parts = '';
+    foreach ($fields as $name => $value) $parts .= "--lab\r\nContent-Disposition: form-data; name=\"{$name}\"\r\n\r\n" . (is_array($value) ? json_encode($value) : $value) . "\r\n";
+    $parts .= "--lab\r\nContent-Disposition: form-data; name=\"receipt_files[]\"; filename=\"receipt.png\"\r\nContent-Type: image/png\r\n\r\n"
+        . base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==') . "\r\n--lab--\r\n";
+    $answer = $lab->request('POST', '/api/accounting/', $parts, ['Content-Type: multipart/form-data; boundary=lab']);
+    lab_same($status, $answer['status'], 'An entry as a form: ' . substr($answer['text'], 0, 300));
+    return $answer['json']['data']['result'] ?? $answer['json'];
+};
+$fields = array_diff_key($expense(['amount' => 800000]), ['receipt_status' => 1, 'campaign_exempt' => 1]);
+$withReceipt = (int) $form($fields + ['campaign_allocations' => [['campaign_code' => 'ZERO-0001', 'amount' => 500000]]])['id'];
+lab_same(['part', 500000, 1], [$row('transaction', $withReceipt)['campaign_state'], $row('transaction', $withReceipt)['campaign_allocations'][0]['amount'], $count('accounting_receipt_files WHERE entity_type = "transaction" AND entity_id = ' . $withReceipt)], 'A receipt and a campaign in one step.');
+$form(['action' => 'update_transaction', 'transaction_id' => $withReceipt, 'campaign_exempt' => ['note' => 'Form']] + $fields);
+lab_same(['exempt', 'Form'], [$row('transaction', $withReceipt)['campaign_state'], $row('transaction', $withReceipt)['campaign_note']], 'The mark arrives as text too.');
+$before = $count('accounting_transactions');
+lab_same('campaign_allocations', $form($fields, 422)['errors'][0]['field'], 'A form without a campaign is refused like any other entry.');
+lab_same($before, $count('accounting_transactions'), 'And nothing of it is saved.');
+
+// The tables can disappear without breaking Accounting (for example before the first request after an update).
+$db->exec('RENAME TABLE accounting_campaign_allocations TO parked_allocations, marketing_campaigns TO parked_campaigns, marketing_spend_marks TO parked_marks');
+$post(201, $expense(['amount' => 10000]));
+lab_check(count($get('transactions', '&month=' . $month)['transactions']) > 3, 'Accounting works without the campaign tables.');
+$errors = $lab->phpErrors();
+lab_check(str_contains($errors, 'Campaigns of accounting entries are unavailable') && !preg_match('/PHP (Warning|Notice|Fatal|Deprecated)/', $errors), "Unexpected PHP messages:\n" . $errors);
+
+echo "marketing-campaign-costs-test: ok\n";

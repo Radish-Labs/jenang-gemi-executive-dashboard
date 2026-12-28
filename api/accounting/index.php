@@ -202,6 +202,11 @@ function jg_accounting_export_cash_records_csv(PDO $pdo): void
 try {
     $pdo = analyticsDb();
     jg_accounting_ensure_schema($pdo);
+    try {
+        jg_marketing_ensure_schema($pdo);
+    } catch (Throwable $error) {
+        error_log('Campaign tables could not be prepared: ' . $error->getMessage()); // Accounting works without them.
+    }
     $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
     $multipart = $method === 'POST'
         && str_contains(strtolower((string) ($_SERVER['CONTENT_TYPE'] ?? '')), 'multipart/form-data');
@@ -234,25 +239,35 @@ try {
                 'pnl_buckets' => jg_accounting_pnl_buckets(),
             ], $month));
         }
+        if ($action === 'marketing_campaigns') {
+            jg_accounting_json(jg_accounting_endpoint_payload([
+                'campaigns' => jg_marketing_campaigns($pdo),
+                ...jg_marketing_category_ids($pdo),
+            ], $month));
+        }
+        if ($action === 'marketing_unmatched') {
+            $everyMonth = trim((string) ($_GET['month'] ?? '')) === '';
+            jg_accounting_json(jg_accounting_endpoint_payload(jg_marketing_unmatched($pdo, $everyMonth ? null : $month), $everyMonth ? '' : $month));
+        }
         if ($action === 'transactions') {
             jg_accounting_json(jg_accounting_endpoint_payload([
-                'transactions' => jg_accounting_transactions($pdo, $_GET),
+                'transactions' => jg_marketing_with_campaigns($pdo, 'transaction', jg_accounting_transactions($pdo, $_GET)),
             ], $month));
         }
         if ($action === 'transaction') {
-            $rows = jg_accounting_transactions($pdo, [...$_GET, 'include_voided' => true]);
+            $rows = jg_marketing_with_campaigns($pdo, 'transaction', jg_accounting_transactions($pdo, [...$_GET, 'include_voided' => true]));
             jg_accounting_json(jg_accounting_endpoint_payload(['transaction' => $rows[0] ?? null], $month));
         }
         if ($action === 'bills') {
             jg_accounting_json(jg_accounting_endpoint_payload([
-                'bills' => jg_accounting_bills($pdo, $_GET),
+                'bills' => jg_marketing_with_campaigns($pdo, 'bill', jg_accounting_bills($pdo, $_GET)),
             ], $month));
         }
         if ($action === 'partner_bills') {
             jg_accounting_json(jg_accounting_endpoint_payload(jg_admin_partner_billing_breakdown(), $month));
         }
         if ($action === 'bill') {
-            $rows = jg_accounting_bills($pdo, $_GET);
+            $rows = jg_marketing_with_campaigns($pdo, 'bill', jg_accounting_bills($pdo, $_GET));
             jg_accounting_json(jg_accounting_endpoint_payload(['bill' => $rows[0] ?? null], $month));
         }
         if ($action === 'accounts') {
@@ -305,8 +320,9 @@ try {
             jg_accounting_json(jg_accounting_endpoint_payload(jg_accounting_cash_history($pdo), $month));
         }
         if ($action === 'activity_ledger') {
+            $ledger = jg_marketing_with_campaigns($pdo, 'transaction', jg_accounting_activity_ledger($pdo, $_GET), 'source_id', 'transaction');
             jg_accounting_json(jg_accounting_endpoint_payload([
-                'ledger' => jg_accounting_activity_ledger($pdo, $_GET),
+                'ledger' => jg_marketing_with_campaigns($pdo, 'bill', $ledger, 'source_id', 'bill'),
             ], $month));
         }
         if ($action === 'export_csv') {
@@ -477,6 +493,7 @@ try {
             'save_ui_preferences' => jg_accounting_save_ui_preferences($pdo, $body),
             'mark_review_resolved' => jg_accounting_mark_review_resolved($pdo, $body),
             'reconcile_cash' => jg_accounting_create_cash_reconciliation($pdo, $body),
+            'save_campaign_allocations' => jg_marketing_save_campaign_allocations($pdo, $body),
             default => null,
         };
     }
@@ -492,6 +509,8 @@ try {
         'error' => $error->getMessage(),
         'errors' => $error->details,
     ], 422);
+} catch (JgMarketingInputError $error) {
+    jg_accounting_error($error->getMessage(), 422, $error->field);
 } catch (InvalidArgumentException $error) {
     jg_accounting_json([
         'ok' => false,
