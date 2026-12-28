@@ -728,10 +728,13 @@ function jg_zero_payments_attention(PDO $pdo): array
             'is_test' => in_array('sandbox', [(string) ($event['mode'] ?? ''), (string) ($event['payment_mode'] ?? '')], true),
         ] + jg_zero_payments_event_words($event);
     }
+    // While "Hard Set" is off, every paid order keeps the status PAID_MANUAL_ERA and staff send it themselves. Orders paid online are the
+    // exception: Executive books their courier, so a booking that did not work has to be seen here.
     $couriers = $pdo->query(
         'SELECT o.order_id, o.customer_name, o.paid_at, z.payment_total, z.payment_mode, z.courier_name, z.courier_service_name, z.shipment_error
          FROM zero_commerce_orders z INNER JOIN website_orders o ON o.id = z.website_order_id
-         WHERE o.paid_at IS NOT NULL AND z.biteship_order_id = "" AND o.status = "AWAITING_FULFILLMENT_SETUP"
+         WHERE o.paid_at IS NOT NULL AND z.biteship_order_id = "" AND z.biteship_status <> "sent_another_way"
+           AND (o.status = "AWAITING_FULFILLMENT_SETUP" OR (o.status = "PAID_MANUAL_ERA" AND z.payment_provider = "doku" AND z.payment_status = "PAID"))
          ORDER BY o.paid_at ASC, o.id ASC'
     )->fetchAll();
     // The courier is booked just after the payment. Give that a moment before calling it a problem.
@@ -750,7 +753,7 @@ function jg_zero_payments_attention(PDO $pdo): array
             'title' => 'No courier booked',
             'happened' => 'This order is paid, but ' . ($courier !== '' ? $courier : 'the courier') . ' is not booked yet.'
                 . ($error !== '' ? ' The booking failed: ' . rtrim($error, '.') . '.' : ''),
-            'to_do' => 'Try again here. If it fails again, check the address and the balance at Biteship.',
+            'to_do' => 'Try again here. If it fails again, check the address and the balance at Biteship. If you send it another way, say so here.',
         ];
     }
     return array_values($items);
@@ -820,6 +823,23 @@ function jg_zero_payments_resolve(PDO $pdo, int $eventId, string $note): void
         ':resolved_at' => jg_website_now(), ':note' => $note, ':provider' => $event['provider'],
         ':invoice_number' => $event['invoice_number'], ':outcome' => $event['outcome'],
     ]);
+}
+
+/** Staff sent a paid order without the courier booking of Executive. From then on nothing here books a courier for it. */
+function jg_zero_payments_sent_another_way(PDO $pdo, string $orderId, string $note): void
+{
+    $note = jg_accounting_text($note, 300);
+    if ($note === '') throw new JGZeroPaymentsRefused('Write in a few words how it was sent.', 'note');
+    $find = $pdo->prepare('SELECT id FROM website_orders WHERE order_id = :order_id AND paid_at IS NOT NULL');
+    $find->execute([':order_id' => $orderId]);
+    $save = $pdo->prepare(
+        'UPDATE zero_commerce_orders SET biteship_status = "sent_another_way", shipment_error = :note, updated_at = :updated_at
+         WHERE website_order_id = :id AND biteship_order_id = ""'
+    );
+    $save->execute([':note' => 'Sent another way: ' . $note, ':updated_at' => jg_website_now(), ':id' => (int) $find->fetchColumn()]);
+    if ($save->rowCount() !== 1) {
+        throw new JGZeroPaymentsRefused('This order is not waiting for a courier any more. Reload the page.');
+    }
 }
 
 /** Payment pages that may still bring money. a = zero_payment_attempts, o = website_orders, d = website_order_dismissals. */

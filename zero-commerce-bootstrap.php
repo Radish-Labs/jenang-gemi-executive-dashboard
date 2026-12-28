@@ -803,6 +803,9 @@ function jg_zero_book_courier(PDO $pdo, string $orderId): array
     if ((string) $commerce['biteship_order_id'] !== '') {
         return $commerce;
     }
+    if ((string) $commerce['biteship_status'] === 'sent_another_way') {
+        throw new RuntimeException('Somebody already sent this order another way.');
+    }
     if (($commerce['payment_provider'] ?? '') === 'doku') {
         if (empty($commerce['website_paid_at'])) {
             throw new RuntimeException('This order is not paid yet, so no courier can be booked.');

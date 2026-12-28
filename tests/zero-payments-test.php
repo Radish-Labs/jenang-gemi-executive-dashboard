@@ -68,13 +68,14 @@ foreach ([
         created_by INTEGER NULL, created_at TEXT, voided_at TEXT NULL, void_reason TEXT NULL)',
     'accounting_audit_log (id INTEGER PRIMARY KEY, entity_type TEXT, entity_id INTEGER, action TEXT, old_value_json TEXT, new_value_json TEXT, created_by INTEGER, created_at TEXT)',
     'accounting_review_queue (id INTEGER PRIMARY KEY, entity_type TEXT, entity_id INTEGER, status TEXT, resolved_at TEXT NULL)',
-    'website_orders (id INTEGER PRIMARY KEY, platform TEXT, order_id TEXT, status TEXT, customer_name TEXT, gross_revenue REAL, net_revenue REAL, paid_at TEXT NULL, created_at TEXT)',
+    'website_orders (id INTEGER PRIMARY KEY, platform TEXT, order_id TEXT, status TEXT, customer_name TEXT, customer_address TEXT, customer_phone TEXT, gross_revenue REAL, net_revenue REAL,
+        paid_at TEXT NULL, created_at TEXT)',
     'website_order_dismissals (id INTEGER PRIMARY KEY, order_id TEXT)',
     'store_ops_walkin_invoices (invoice_number TEXT, invoice_type TEXT, customer_name TEXT, payment_method TEXT, total REAL, analytics_visible INTEGER, created_by TEXT, created_at TEXT)',
     'zero_commerce_orders (id INTEGER PRIMARY KEY, website_order_id INTEGER, courier_name TEXT DEFAULT "", courier_service_name TEXT DEFAULT "",
         payment_total REAL, payment_status TEXT DEFAULT "PENDING", payment_provider TEXT DEFAULT "", payment_mode TEXT DEFAULT "", payment_held_by TEXT DEFAULT "",
         payment_channel TEXT DEFAULT "", payment_fee REAL NULL, payment_transfer_id INTEGER NULL, paid_at TEXT NULL, biteship_order_id TEXT DEFAULT "",
-        shipment_error TEXT DEFAULT "", updated_at TEXT)',
+        biteship_status TEXT DEFAULT "", shipment_error TEXT DEFAULT "", updated_at TEXT)',
     'zero_payment_attempts (id INTEGER PRIMARY KEY, order_id TEXT, provider TEXT, mode TEXT, invoice_number TEXT, amount REAL, held_by TEXT, state TEXT,
         channel TEXT DEFAULT "", expires_at TEXT NULL, created_at TEXT)',
     'zero_payment_events (id INTEGER PRIMARY KEY, provider TEXT, invoice_number TEXT, order_id TEXT, status TEXT, amount REAL, outcome TEXT,
@@ -311,6 +312,25 @@ $pdo->exec("UPDATE website_orders SET status = 'AWAITING_FULFILLMENT_SETUP' WHER
 $attention = jg_zero_payments_attention($pdo);
 same(['Different amount paid', 'Paid, but the order is gone', 'No courier booked'], array_column($attention, 'title'), 'A repeated message must be one item, and a paid order without a courier must be listed.');
 same(true, str_contains($attention[0]['happened'], 'Rp 140.000 for an order of Rp 150.000'), 'A different amount must show both amounts.');
+$courierItems = static fn (): array => array_column(array_filter(jg_zero_payments_attention($pdo), static fn (array $item): bool => $item['kind'] === 'courier'), 'order_id');
+$pdo->exec("UPDATE website_orders SET status = 'PAID_MANUAL_ERA' WHERE order_id = 'ZEROWEB-20260320-CCC'");
+same(['ZEROWEB-20260320-CCC'], $courierItems(), 'While staff send orders themselves, an order that was paid online must still show that its courier is missing.');
+$pdo->exec("UPDATE zero_commerce_orders SET payment_status = 'PENDING' WHERE shipment_error = 'No answer'");
+same([], $courierItems(), 'An order that was paid another way is sent by staff, so its courier is not missing.');
+$pdo->exec("UPDATE zero_commerce_orders SET payment_status = 'PAID' WHERE shipment_error = 'No answer'");
+refused(static fn () => jg_zero_payments_sent_another_way($pdo, 'ZEROWEB-20260320-CCC', ' '), 'note', 'Sent another way needs a note.');
+refused(static fn () => jg_zero_payments_sent_another_way($pdo, 'ZEROWEB-20260312-BBB', 'By motorbike'), '', 'An order with a courier cannot be sent another way.');
+refused(static fn () => jg_zero_payments_sent_another_way($pdo, 'ZEROWEB-20260324-DDD', 'By motorbike'), '', 'An unpaid order cannot be sent another way.');
+jg_zero_payments_sent_another_way($pdo, 'ZEROWEB-20260320-CCC', 'By motorbike');
+same([], $courierItems(), 'An order that staff sent another way must leave the list.');
+try {
+    jg_zero_book_courier($pdo, 'ZEROWEB-20260320-CCC');
+    same('refused', 'booked', 'An order that was sent another way must not get a courier as well.');
+} catch (RuntimeException $error) {
+    same('Somebody already sent this order another way.', $error->getMessage(), 'Booking must say why it is refused.');
+}
+$pdo->exec("UPDATE zero_commerce_orders SET biteship_status = '', shipment_error = 'No answer' WHERE biteship_status = 'sent_another_way'");
+$pdo->exec("UPDATE website_orders SET status = 'AWAITING_FULFILLMENT_SETUP' WHERE order_id = 'ZEROWEB-20260320-CCC'");
 same(
     'Rp 150.000 arrived at EZkart, but Executive could not mark the order as paid.',
     jg_zero_payments_event_words(['outcome' => 'paid', 'amount' => 150000, 'held_by' => 'EZkart', 'invoice_number' => 'A', 'order_id' => 'A', 'status' => 'SUCCESS'])['happened'],

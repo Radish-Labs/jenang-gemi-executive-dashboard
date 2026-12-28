@@ -102,7 +102,10 @@ if (root) {
         <p>${keepAmounts(escapeHtml(item.happened))}</p>
         <p class="fin-online-attention-do">${keepAmounts(escapeHtml(item.to_do))}</p>
       </div>
-      <button type="button" class="ed-btn is-small" data-online-attention-do="${index}">${item.kind === 'courier' ? 'Book the courier' : 'Done'}</button>
+      <div class="fin-online-attention-buttons">
+        ${item.kind === 'courier' ? `<button type="button" class="ed-btn is-small is-quiet" data-online-sent="${index}">Sent another way</button>` : ''}
+        <button type="button" class="ed-btn is-small" data-online-attention-do="${index}">${item.kind === 'courier' ? 'Book the courier' : 'Done'}</button>
+      </div>
     </li>`).join('');
   };
 
@@ -406,6 +409,16 @@ if (root) {
       say('Marked as done');
     }
   });
+  const askSent = (item) => openAsk({
+    title: 'Sent another way?',
+    text: `${item.order_id} leaves this list, and Executive does not book a courier for it any more.`,
+    label: 'How was it sent?',
+    save: 'Save',
+    work: async (note) => {
+      await ask('sent_another_way', { body: { order_id: item.order_id, note } });
+      say('Marked as sent');
+    }
+  });
   const bookCourier = async (item) => {
     try {
       const answer = await ask('book_courier', { body: { order_id: item.order_id } });
@@ -445,6 +458,7 @@ if (root) {
       const item = state.overview.attention[Number(button.dataset.onlineAttentionDo)];
       if (item.kind === 'courier') await busy(button, () => bookCourier(item)); else askDone(item);
     }
+    if (is('sent')) askSent(state.overview.attention[Number(button.dataset.onlineSent)]);
     if (is('show')) {
       state.show = button.dataset.onlineShow;
       state.page = 1;

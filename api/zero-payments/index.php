@@ -76,6 +76,10 @@ try {
             }
             jg_zero_payments_answer(['ok' => true, 'data' => ['message' => trim($order['courier_name'] . ' ' . $order['courier_service_name']) . ' picks up ' . $body['order_id'] . '.']]);
         }
+        if ($action === 'sent_another_way') {
+            jg_zero_payments_sent_another_way($pdo, jg_accounting_text($body['order_id'] ?? '', 80), (string) ($body['note'] ?? ''));
+            jg_zero_payments_answer(['ok' => true]);
+        }
         if ($action === 'check') {
             $answer = jg_zero_doku_check($pdo, (string) ($body['invoice_number'] ?? ''));
             jg_zero_payments_answer(['ok' => true, 'data' => ['message' => $answer['message'], 'state' => $answer['state'], 'needs_attention' => $answer['needs_attention']]]);
