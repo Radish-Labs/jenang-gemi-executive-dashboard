@@ -20,6 +20,27 @@ final class JGZeroProviderException extends RuntimeException
     }
 }
 
+/** A setting is missing or wrong. The text is for the person who set it, not for a customer. */
+final class JGZeroSettingException extends RuntimeException
+{
+}
+
+/**
+ * A refusal that the customer is told about. $reason is a short fixed word, so that the website can use its own text.
+ * $startAgain = this order cannot be continued; the website has to begin a new one with a new checkout key.
+ */
+final class JGZeroCheckoutException extends RuntimeException
+{
+    public function __construct(
+        public readonly string $reason,
+        string $message,
+        public readonly bool $startAgain = false,
+        public readonly string $detail = ''
+    ) {
+        parent::__construct($message);
+    }
+}
+
 function jg_zero_commerce_config(string $envKey, string $configKey, string $default = ''): string
 {
     return jg_website_config($envKey, $configKey, $default);
@@ -39,6 +60,61 @@ function jg_zero_commerce_enabled(): bool
         ['1', 'true', 'yes', 'on'],
         true
     );
+}
+
+/** Who takes the payment: "duitku" (as before) or "doku". A typing mistake is refused, because the money would go another way than intended. */
+function jg_zero_payment_provider(): string
+{
+    $provider = strtolower(jg_zero_commerce_config('JG_ZERO_PAYMENT_PROVIDER', 'zero_payment_provider', 'duitku'));
+    if (!in_array($provider, ['duitku', 'doku'], true)) {
+        throw new JGZeroSettingException('The payment provider must be duitku or doku.');
+    }
+    return $provider;
+}
+
+/**
+ * The address of a stand-in for a payment or courier company, for tests without the internet. It comes from the environment only, works
+ * in sandbox mode only and must be on this computer: a wrong value may never send a customer or an order anywhere else.
+ */
+function jg_zero_stand_in_url(string $envKey): string
+{
+    $url = jg_dashboard_env_value($envKey);
+    if ($url === '') {
+        return '';
+    }
+    if (jg_zero_commerce_mode() !== 'sandbox') {
+        throw new JGZeroSettingException($envKey . ' is only allowed in sandbox mode.');
+    }
+    if (preg_match('~^http://(?:127\.0\.0\.1|localhost):([1-9]\d{1,4})$~D', $url, $match) !== 1 || (int) $match[1] > 65535) {
+        throw new JGZeroSettingException($envKey . ' must be an address on this computer, such as http://127.0.0.1:4900.');
+    }
+    return $url;
+}
+
+/**
+ * Runs $work while nobody else does the same thing. The lock belongs to the database connection, so it also ends when the server stops
+ * in the middle, and no transaction stays open while we wait for another company.
+ */
+function jg_zero_with_lock(PDO $pdo, string $name, callable $work, int $waitSeconds = 30): mixed
+{
+    if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') {
+        return $work();
+    }
+    $lock = 'jg-zero-' . substr(hash('sha256', $name), 0, 48);
+    $stmt = $pdo->prepare('SELECT GET_LOCK(:lock_name, :wait_seconds)');
+    $stmt->execute([':lock_name' => $lock, ':wait_seconds' => $waitSeconds]);
+    if ((int) $stmt->fetchColumn() !== 1) {
+        throw new JGZeroCheckoutException('busy', 'We are still working on this order. Please try again in a few seconds.');
+    }
+    try {
+        return $work();
+    } finally {
+        try {
+            $pdo->prepare('SELECT RELEASE_LOCK(:lock_name)')->execute([':lock_name' => $lock]);
+        } catch (Throwable) {
+            // The connection is gone, and the lock with it.
+        }
+    }
 }
 
 function jg_zero_commerce_secret(): string
@@ -171,6 +247,10 @@ function jg_zero_http_json(string $method, string $url, ?array $payload, array $
         CURLOPT_TIMEOUT => 25,
         CURLOPT_HTTPHEADER => $requestHeaders,
     ]);
+    if (str_starts_with($url, 'http://')) {
+        // Only a stand-in on this computer has such an address.
+        curl_setopt($curl, CURLOPT_NOPROXY, '*');
+    }
     if ($payload !== null) {
         $body = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         curl_setopt($curl, CURLOPT_POSTFIELDS, $body);
@@ -198,7 +278,7 @@ function jg_zero_biteship_request(string $method, string $path, ?array $payload 
     $basicAuth = base64_encode(jg_zero_biteship_token() . ':');
     return jg_zero_http_json(
         $method,
-        JG_ZERO_BITESHIP_BASE_URL . '/' . ltrim($path, '/'),
+        (jg_zero_stand_in_url('JG_BITESHIP_TEST_URL') ?: JG_ZERO_BITESHIP_BASE_URL) . '/' . ltrim($path, '/'),
         $payload,
         ['Authorization: Basic ' . $basicAuth, 'Content-Type: application/json']
     );
@@ -485,6 +565,29 @@ function jg_zero_duitku_invoice(array $order, array $commerce): array
 
 function jg_zero_commerce_checkout(PDO $pdo, PDO $skuPdo, array $payload): array
 {
+    try {
+        $provider = jg_zero_payment_provider();
+        require_once __DIR__ . '/zero-doku-bootstrap.php';
+        if ($provider === 'doku') {
+            // A wrong setting is found here, before there is an order that cannot be paid.
+            jg_zero_doku_settings();
+        }
+    } catch (JGZeroSettingException $error) {
+        throw jg_zero_doku_unavailable($error->getMessage());
+    }
+    if ($provider !== 'doku') {
+        return jg_zero_commerce_make_checkout($pdo, $skuPdo, $payload, $provider);
+    }
+    // A double click sends the same request twice. The second one waits here and then gets the order and the page of the first.
+    return jg_zero_with_lock(
+        $pdo,
+        'checkout ' . trim((string) ($payload['idempotency_key'] ?? '')),
+        static fn (): array => jg_zero_commerce_make_checkout($pdo, $skuPdo, $payload, $provider)
+    );
+}
+
+function jg_zero_commerce_make_checkout(PDO $pdo, PDO $skuPdo, array $payload, string $provider): array
+{
     $quote = jg_zero_verify_quote((string) ($payload['quote_token'] ?? ''));
     $items = jg_zero_cart_items($skuPdo, $payload);
     if (!hash_equals((string) $quote['cart_fingerprint'], jg_zero_cart_fingerprint($items))) {
@@ -519,7 +622,11 @@ function jg_zero_commerce_checkout(PDO $pdo, PDO $skuPdo, array $payload): array
     ], $items);
     $orderPayload['idempotency_key'] = $idempotencyKey;
     $order = jg_website_create_order($pdo, $skuPdo, $orderPayload);
-    jg_zero_commerce_ensure_schema($pdo);
+    if ($provider === 'doku') {
+        jg_zero_payments_ensure_schema($pdo);
+    } else {
+        jg_zero_commerce_ensure_schema($pdo);
+    }
 
     $existing = $pdo->prepare('SELECT * FROM zero_commerce_orders WHERE website_order_id = :website_order_id LIMIT 1');
     $existing->execute([':website_order_id' => $order['id']]);
@@ -570,6 +677,22 @@ function jg_zero_commerce_checkout(PDO $pdo, PDO $skuPdo, array $payload): array
     if ($publicToken === '' || !hash_equals((string) $commerceRow['public_token_hash'], jg_zero_public_token_hash($publicToken))) {
         throw new RuntimeException('This checkout attempt already exists. Start a new checkout if payment was not opened.');
     }
+    // An order stays with the company that opened its first payment page, also when the setting changed in between: with one page at each
+    // company it could be paid twice.
+    $startedAtDoku = (string) ($commerceRow['payment_provider'] ?? '') === 'doku';
+    if ($startedAtDoku || ($provider === 'doku' && (string) $commerceRow['duitku_payment_url'] === '')) {
+        return jg_zero_doku_checkout($pdo, $order, $commerceRow, $publicToken, [
+            'cart' => (string) $quote['cart_fingerprint'],
+            'total' => (int) $quote['payment_total'],
+            'courier' => $quote['courier_company'] . ' ' . $quote['courier_type'],
+            'area' => (string) $quote['destination_area_id'],
+            'email' => mb_substr($email, 0, 160),
+            'note' => mb_substr(trim((string) ($customer['note'] ?? '')), 0, 500),
+            'name' => trim(preg_replace('/\s+/', ' ', $orderPayload['customer']['name']) ?? ''),
+            'address' => trim($orderPayload['customer']['address']),
+            'phone' => mb_substr($phone, 0, 50),
+        ], $provider);
+    }
     if ((string) $commerceRow['duitku_payment_url'] === '') {
         $invoice = jg_zero_duitku_invoice($order, array_merge($commerceRow, ['public_token' => $publicToken]));
         if ((string) ($invoice['statusCode'] ?? '') !== '00' || trim((string) ($invoice['paymentUrl'] ?? '')) === '') {
@@ -603,7 +726,8 @@ function jg_zero_commerce_checkout(PDO $pdo, PDO $skuPdo, array $payload): array
 function jg_zero_commerce_row(PDO $pdo, string $orderId): array
 {
     $stmt = $pdo->prepare(
-        'SELECT c.*, o.order_id, o.status AS website_status, o.customer_name, o.customer_address, o.customer_phone
+        'SELECT c.*, o.order_id, o.status AS website_status, o.customer_name, o.customer_address, o.customer_phone,
+                o.paid_at AS website_paid_at, o.created_at AS website_created_at
          FROM zero_commerce_orders c INNER JOIN website_orders o ON o.id = c.website_order_id
          WHERE o.order_id = :order_id LIMIT 1'
     );
@@ -615,13 +739,28 @@ function jg_zero_commerce_row(PDO $pdo, string $orderId): array
     return $row;
 }
 
-function jg_zero_commerce_status(PDO $pdo, string $orderId, string $publicToken): array
+/** The order for somebody who has its secret token, which only the customer got. */
+function jg_zero_commerce_row_for_customer(PDO $pdo, string $orderId, string $publicToken): array
 {
     $row = jg_zero_commerce_row($pdo, $orderId);
     if (!hash_equals((string) $row['public_token_hash'], jg_zero_public_token_hash($publicToken))) {
         throw new InvalidArgumentException('Order status token is invalid.');
     }
-    return [
+    return $row;
+}
+
+function jg_zero_commerce_status(PDO $pdo, string $orderId, string $publicToken): array
+{
+    $row = jg_zero_commerce_row_for_customer($pdo, $orderId, $publicToken);
+    if ((string) ($row['payment_provider'] ?? '') === 'doku') {
+        require_once __DIR__ . '/zero-doku-bootstrap.php';
+        $payment = jg_zero_doku_status_fields($pdo, $row);
+        // Asking DOKU may just have changed the order.
+        $row = jg_zero_commerce_row($pdo, $orderId);
+    } else {
+        $payment = jg_zero_duitku_status_fields($row, time());
+    }
+    return array_merge([
         'order_id' => (string) $row['order_id'],
         'payment_status' => (string) $row['payment_status'],
         'shipment_status' => (string) $row['biteship_status'],
@@ -630,14 +769,47 @@ function jg_zero_commerce_status(PDO $pdo, string $orderId, string $publicToken)
         'waybill_id' => (string) $row['biteship_waybill_id'],
         'payment_total' => (int) round((float) $row['payment_total']),
         'mode' => jg_zero_commerce_mode(),
+    ], $payment);
+}
+
+/** The same fields for an order that Duitku takes the payment of. Its page is open for 15 minutes and cannot be opened again. */
+function jg_zero_duitku_status_fields(array $row, int $now): array
+{
+    $isPaid = (string) $row['payment_status'] === 'PAID' || !empty($row['website_paid_at']);
+    $created = (new DateTimeImmutable((string) $row['created_at'], new DateTimeZone('UTC')))->getTimestamp();
+    $isOpen = !$isPaid && $created + 900 > $now;
+    $paidAt = (string) ($row['paid_at'] ?: ($row['website_paid_at'] ?? ''));
+    return [
+        'state' => $isPaid ? 'paid' : ((string) $row['payment_status'] === 'FAILED' ? 'failed' : ($isOpen ? 'waiting' : 'expired')),
+        'payment_url' => $isOpen ? (string) $row['duitku_payment_url'] : '',
+        'expires_at' => $isPaid ? null : gmdate('Y-m-d\TH:i:s\Z', $created + 900),
+        'can_pay_again' => false,
+        'needs_help' => false,
+        'paid_through' => '',
+        'provider' => 'duitku',
+        'paid_at' => $isPaid && $paidAt !== '' ? (new DateTimeImmutable($paidAt, new DateTimeZone('UTC')))->format('Y-m-d\TH:i:s\Z') : null,
     ];
 }
 
+/** Books the courier once, also when two messages about the same payment, or a message and a click on "retry", arrive at the same moment. */
 function jg_zero_create_biteship_shipment(PDO $pdo, string $orderId): array
+{
+    return jg_zero_with_lock($pdo, 'courier ' . trim($orderId), static fn (): array => jg_zero_book_courier($pdo, $orderId), 40);
+}
+
+function jg_zero_book_courier(PDO $pdo, string $orderId): array
 {
     $commerce = jg_zero_commerce_row($pdo, $orderId);
     if ((string) $commerce['biteship_order_id'] !== '') {
         return $commerce;
+    }
+    if (($commerce['payment_provider'] ?? '') === 'doku') {
+        if (empty($commerce['website_paid_at'])) {
+            throw new RuntimeException('This order is not paid yet, so no courier can be booked.');
+        }
+        if ($commerce['payment_mode'] !== jg_zero_commerce_mode()) {
+            throw new RuntimeException('This order was paid in the other mode, so no courier can be booked now.');
+        }
     }
     $order = jg_website_order_by_id($pdo, (int) $commerce['website_order_id']);
     $originName = jg_zero_commerce_config('JG_BITESHIP_ORIGIN_CONTACT_NAME', 'biteship_origin_contact_name');
@@ -666,7 +838,7 @@ function jg_zero_create_biteship_shipment(PDO $pdo, string $orderId): array
         'courier_type' => (string) $commerce['courier_type'],
         'delivery_type' => 'now',
         'reference_id' => (string) $order['order_id'],
-        'metadata' => ['website_order_id' => $order['order_id'], 'payment_provider' => 'duitku'],
+        'metadata' => ['website_order_id' => $order['order_id'], 'payment_provider' => (string) ($commerce['payment_provider'] ?? '') ?: 'duitku'],
         'tags' => ['zero-website', jg_zero_commerce_mode()],
         'items' => jg_zero_biteship_items($order['items']),
     ];

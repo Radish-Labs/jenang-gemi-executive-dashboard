@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__, 2) . '/auth.php';
 require_once dirname(__DIR__, 2) . '/zero-commerce-bootstrap.php';
+require_once dirname(__DIR__, 2) . '/zero-doku-bootstrap.php';
 
 $origin = trim((string) ($_SERVER['HTTP_ORIGIN'] ?? ''));
 $allowedOrigins = ['https://zerofoods.id', 'https://www.zerofoods.id'];
@@ -24,6 +25,15 @@ if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'OPTIONS') {
 
 function jg_zero_commerce_json(array $payload, int $status = 200): never
 {
+    $toShip = jg_zero_courier_queue();
+    if ($toShip !== []) {
+        // Our question to DOKU found a payment. The customer gets the answer first, then the courier is booked.
+        jg_zero_answer_and_continue($payload, $status);
+        foreach ($toShip as $orderId) {
+            jg_zero_ship_paid_order(analyticsDb(), $orderId);
+        }
+        exit;
+    }
     header('Content-Type: application/json; charset=utf-8');
     http_response_code($status);
     echo json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
@@ -67,9 +77,22 @@ try {
         jg_zero_commerce_json(['ok' => true, 'validation' => true]);
     }
 
-    jg_zero_commerce_require_enabled();
+    if ($method === 'GET' && $action === 'options') {
+        jg_zero_commerce_check_origin($origin, $allowedOrigins);
+        jg_zero_commerce_json(['ok' => true] + jg_zero_payment_options());
+    }
+
+    // Switching the checkout off stops new orders. Orders that DOKU already has a payment page for can still be paid, followed and sent.
+    $isAfterCheckout = in_array($action, ['status', 'biteship_webhook', 'label', 'retry_shipment'], true);
+    if (!$isAfterCheckout || !jg_zero_doku_configured()) {
+        jg_zero_commerce_require_enabled();
+    }
     $pdo = analyticsDb();
-    jg_zero_commerce_ensure_schema($pdo);
+    if (jg_zero_doku_configured()) {
+        jg_zero_payments_ensure_schema($pdo);
+    } else {
+        jg_zero_commerce_ensure_schema($pdo);
+    }
 
     if ($method === 'POST' && $action === 'duitku_callback') {
         if (!jg_zero_duitku_callback_ip_allowed((string) ($_SERVER['REMOTE_ADDR'] ?? ''))) {
@@ -126,9 +149,28 @@ try {
         }
         jg_zero_commerce_json(['ok' => true, 'checkout' => jg_zero_commerce_checkout($pdo, jg_sku_db(), $body)], 201);
     }
+    if ($method === 'POST' && $action === 'pay_again') {
+        $body = jg_zero_commerce_body();
+        jg_zero_commerce_json([
+            'ok' => true,
+            'checkout' => jg_zero_doku_pay_again($pdo, (string) ($body['order'] ?? ''), (string) ($body['token'] ?? '')),
+        ]);
+    }
     jg_zero_commerce_json(['ok' => false, 'error' => 'Unknown ZERO commerce action.'], 404);
+} catch (JGZeroCheckoutException $error) {
+    jg_zero_commerce_json(array_filter([
+        'ok' => false,
+        'error' => $error->getMessage(),
+        'code' => $error->reason,
+        'start_again' => $error->startAgain,
+        'detail' => $error->detail,
+    ], static fn (mixed $value): bool => $value !== ''), $error->reason === 'payment_unavailable' ? 503 : 409);
 } catch (InvalidArgumentException $error) {
     jg_zero_commerce_json(['ok' => false, 'error' => $error->getMessage()], 422);
+} catch (PDOException $error) {
+    // A database error is a RuntimeException for PHP, but its text is not for customers.
+    error_log('ZERO commerce API failed: ' . $error->getMessage());
+    jg_zero_commerce_json(['ok' => false, 'error' => 'ZERO commerce service is unavailable.'], 500);
 } catch (RuntimeException $error) {
     jg_zero_commerce_json(['ok' => false, 'error' => $error->getMessage()], 409);
 } catch (Throwable $error) {
