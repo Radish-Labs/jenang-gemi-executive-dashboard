@@ -259,6 +259,36 @@ foreach (['A first look', 'A second look'] as $note) {
 $remove('transaction', $large);
 lab_same(['resolved'], $warnings('transaction', $large), 'A large ad cost that was checked twice can still be removed.');
 
+// Data from before has such a warning twice, resolved and open. Everything that resolves it works, and what is still open stays.
+$alsoResolved = static fn (string $kind, int $id): int => (int) $db->exec('INSERT INTO accounting_review_queue (entity_type, entity_id, severity, issue_key, issue_message, status, resolved_at)
+    SELECT entity_type, entity_id, severity, issue_key, issue_message, "resolved", "2026-01-01 00:00:00" FROM accounting_review_queue WHERE status = "open" AND entity_type = "' . $kind . '" AND entity_id = ' . $id);
+$issues = static fn (string $kind, int $id): array => $db->query('SELECT CONCAT(issue_key, " ", status, IF(resolved_at < "2026-01-02", " before", "")) FROM accounting_review_queue
+    WHERE entity_type = "' . $kind . '" AND entity_id = ' . $id . ' ORDER BY issue_key, status')->fetchAll(PDO::FETCH_COLUMN);
+$resolve = static fn (string $kind, int $id, string $issue, string $status = 'open'): array => $post(201, ['action' => 'mark_review_resolved', 'review_id' => (int) $db->query('SELECT id FROM accounting_review_queue
+    WHERE entity_type = "' . $kind . '" AND entity_id = ' . $id . ' AND issue_key = "' . $issue . '" AND status = "' . $status . '"')->fetchColumn()]);
+$late = (int) $post(201, $bill(['campaign_allocations' => [['campaign_code' => 'ZERO-0001']]]))['id'];
+$alsoResolved('bill', $late);
+lab_same(['overdue_bill open', 'overdue_bill resolved before'], $issues('bill', $late), 'A late bill with both.');
+$pay($late, 1000000, $month . '-25');
+lab_same(['paid', ['overdue_bill resolved']], [$row('bill', $late)['status'], $issues('bill', $late)], 'It can be paid.');
+$remove('transaction', (int) $db->query('SELECT MAX(transaction_id) FROM accounting_bill_payments WHERE bill_id = ' . $late)->fetchColumn());
+$db->exec('INSERT INTO accounting_review_queue (entity_type, entity_id, issue_key, issue_message) VALUES ("bill", ' . $late . ', "missing_attachment", "Older versions asked for a receipt of a bill")');
+$alsoResolved('bill', $late);
+$post(201, ['action' => 'update_bill', 'bill_id' => $late, 'notes' => 'Corrected']);
+lab_same(['missing_attachment resolved', 'overdue_bill open'], array_values(array_diff($issues('bill', $late), ['overdue_bill resolved'])), 'A correction brings the warning back, and resolves the one that is not asked any more.');
+$db->exec('DELETE FROM accounting_review_queue WHERE status = "resolved" AND issue_key = "overdue_bill" AND entity_type = "bill" AND entity_id = ' . $late);
+$alsoResolved('bill', $late);
+$resolve('bill', $late, 'overdue_bill', 'resolved');
+lab_check(in_array('overdue_bill open', $issues('bill', $late), true), 'Whoever still sees the older one does not resolve the new one.');
+$resolve('bill', $late, 'overdue_bill');
+lab_same(['missing_attachment resolved', 'overdue_bill resolved'], $issues('bill', $late), 'The button Resolve works.');
+$large = (int) $post(201, $expense(['amount' => 12000000, 'counterparty_name' => '', 'campaign_allocations' => [['campaign_code' => 'ZERO-0001']]]))['id'];
+$alsoResolved('transaction', $large);
+$resolve('transaction', $large, 'high_amount');
+lab_same(['high_amount resolved', 'missing_vendor open', 'missing_vendor resolved before'], $issues('transaction', $large), 'The other warning of the entry stays.');
+$remove('transaction', $large);
+lab_same(['high_amount resolved', 'missing_vendor resolved'], $issues('transaction', $large), 'It can be removed.');
+
 // An open bill that is corrected.
 $open = (int) $post(201, $bill(['campaign_allocations' => [['campaign_code' => 'ZERO-0001']]]))['id'];
 $post(201, ['action' => 'update_bill', 'bill_id' => $open, 'total_amount' => 1300000] + $bill());
@@ -326,6 +356,11 @@ lab_same(['exempt', 'Form'], [$row('transaction', $withReceipt)['campaign_state'
 $before = $count('accounting_transactions');
 lab_same('campaign_allocations', $form($fields, 422)['errors'][0]['field'], 'A form without a campaign is refused like any other entry.');
 lab_same($before, $count('accounting_transactions'), 'And nothing of it is saved.');
+
+$missing = (int) $post(201, $expense(['receipt_status' => 'missing', 'campaign_exempt' => ['note' => 'Form']]))['id'];
+$alsoResolved('transaction', $missing);
+$form(['action' => 'update_transaction', 'transaction_id' => $missing, 'campaign_exempt' => ['note' => 'Form']] + $fields);
+lab_check(!in_array('missing_receipt open', $issues('transaction', $missing), true), 'A receipt that arrives ends the warning about it, also when there is one from before.');
 
 // Several people save at the same moment. Nobody is refused by the database, and nothing is undone.
 $ads = static fn (int $amount): array => ['amount' => $amount, 'total_amount' => $amount, 'campaign_allocations' => [['campaign_code' => 'ZERO-0001']]];

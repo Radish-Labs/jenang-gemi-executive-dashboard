@@ -67,7 +67,8 @@ foreach ([
         invoice_no TEXT, order_no TEXT, receipt_url TEXT, receipt_status TEXT, description TEXT, notes TEXT, review_status TEXT, review_reason TEXT,
         created_by INTEGER NULL, created_at TEXT, voided_at TEXT NULL, void_reason TEXT NULL)',
     'accounting_audit_log (id INTEGER PRIMARY KEY, entity_type TEXT, entity_id INTEGER, action TEXT, old_value_json TEXT, new_value_json TEXT, created_by INTEGER, created_at TEXT)',
-    'accounting_review_queue (id INTEGER PRIMARY KEY, entity_type TEXT, entity_id INTEGER, status TEXT, resolved_at TEXT NULL)',
+    'accounting_review_queue (id INTEGER PRIMARY KEY, entity_type TEXT, entity_id INTEGER, issue_key TEXT, status TEXT, resolved_at TEXT NULL,
+        UNIQUE (entity_type, entity_id, issue_key, status))',
     'website_orders (id INTEGER PRIMARY KEY, platform TEXT, order_id TEXT, status TEXT, customer_name TEXT, customer_address TEXT, customer_phone TEXT, gross_revenue REAL, net_revenue REAL,
         paid_at TEXT NULL, created_at TEXT)',
     'website_order_dismissals (id INTEGER PRIMARY KEY, order_id TEXT)',
@@ -219,11 +220,13 @@ same(true, str_contains($twice->getMessage(), 'already in another transfer (numb
 // ---------------------------------------------------------------------------------------------------------------- void
 
 refused(static fn () => jg_zero_payments_void_transfer($pdo, $first['id'], '  '), 'reason', 'A transfer cannot be voided without a reason.');
+foreach (['resolved', 'open'] as $status) $pdo->exec('INSERT INTO accounting_review_queue (entity_type, entity_id, issue_key, status) SELECT "transaction", id, "missing_vendor", "' . $status . '" FROM accounting_transactions');
 $void = jg_zero_payments_void_transfer($pdo, $first['id'], 'Wrong amount typed');
 same(['void', 'Wrong amount typed', 2], [$void['state'], $void['void_reason'], count($void['payments'])], 'A voided transfer must stay readable, with its reason.');
 same($before, $books(), 'Voiding must put every number back.');
 same(0, (int) $pdo->query('SELECT COUNT(*) FROM zero_commerce_orders WHERE payment_fee IS NOT NULL OR payment_transfer_id IS NOT NULL')->fetchColumn(), 'After voiding, the fee of a payment is unknown again.');
 same(['void', 'Transfer ' . $first['id'] . ' of online payments was voided: Wrong amount typed'], array_values($pdo->query('SELECT status, void_reason FROM accounting_transactions')->fetch()), 'The booked cost must be voided, not deleted.');
+same(['resolved'], array_column($pdo->query('SELECT status FROM accounting_review_queue')->fetchAll(), 'status'), 'A warning about the booked cost must end with it, also when it came back after it was resolved.');
 same(['create', 'void'], array_column($pdo->query('SELECT action FROM accounting_audit_log ORDER BY id')->fetchAll(), 'action'), 'Both steps must be in the change history of Accounting.');
 same('Wrong amount typed', jg_zero_payments_void_transfer($pdo, $first['id'], 'Once more')['void_reason'], 'Voiding twice must change nothing.');
 refused(static fn () => jg_zero_payments_record_transfer($pdo, $transfer()), '', 'A form whose transfer was voided in the meantime must not seem saved.');

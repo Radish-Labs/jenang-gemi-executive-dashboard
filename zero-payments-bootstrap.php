@@ -604,10 +604,7 @@ function jg_zero_payments_void_fee(PDO $pdo, int $transactionId, string $reason)
     $now = gmdate('Y-m-d H:i:s');
     $pdo->prepare('UPDATE accounting_transactions SET status = "void", voided_at = :voided_at, void_reason = :reason WHERE id = :id')
         ->execute([':voided_at' => $now, ':reason' => $reason, ':id' => $transactionId]);
-    $pdo->prepare(
-        'UPDATE accounting_review_queue SET status = "resolved", resolved_at = :resolved_at
-         WHERE entity_type = "transaction" AND entity_id = :id AND status = "open"'
-    )->execute([':resolved_at' => $now, ':id' => $transactionId]);
+    jg_accounting_resolve_reviews($pdo, 'entity_type = "transaction" AND entity_id = :id AND status = "open"', [':id' => $transactionId]);
     jg_accounting_insert_audit($pdo, 'transaction', $transactionId, 'void', $transaction, ['void_reason' => $reason]);
 }
 

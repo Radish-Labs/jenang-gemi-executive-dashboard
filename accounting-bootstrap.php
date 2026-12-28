@@ -604,12 +604,7 @@ function jg_accounting_ensure_schema(PDO $pdo): void
                      WHERE id = :id'
                 );
                 $voidMistakenExpense->execute([':reason' => $reason, ':id' => (int) $mistakenExpense['id']]);
-                $resolveMistakenExpenseReviews = $pdo->prepare(
-                    'UPDATE accounting_review_queue
-                     SET status = "resolved", resolved_at = UTC_TIMESTAMP()
-                     WHERE entity_type = "transaction" AND entity_id = :id AND status = "open"'
-                );
-                $resolveMistakenExpenseReviews->execute([':id' => (int) $mistakenExpense['id']]);
+                jg_accounting_resolve_reviews($pdo, 'entity_type = "transaction" AND entity_id = :id AND status = "open"', [':id' => (int) $mistakenExpense['id']]);
                 jg_accounting_insert_audit($pdo, 'transaction', (int) $mistakenExpense['id'], 'void', $mistakenExpense, [
                     'void_reason' => $reason,
                     'migration' => $legalExpenseCorrection,
@@ -870,13 +865,11 @@ function jg_accounting_store_receipts(PDO $pdo, string $entityType, int $entityI
         );
         $update->execute([':receipt_url' => $latestReceiptUrl, ':entity_id' => $entityId]);
         try {
-            $resolveReview = $pdo->prepare(
-                'UPDATE accounting_review_queue
-                 SET status = "resolved", resolved_at = ' . $createdAt . '
-                 WHERE entity_type = :entity_type AND entity_id = :entity_id
-                   AND issue_key = "missing_receipt" AND status = "open"'
+            jg_accounting_resolve_reviews(
+                $pdo,
+                'entity_type = :entity_type AND entity_id = :entity_id AND issue_key = "missing_receipt" AND status = "open"',
+                [':entity_type' => $entityType, ':entity_id' => $entityId]
             );
-            $resolveReview->execute([':entity_type' => $entityType, ':entity_id' => $entityId]);
         } catch (Throwable) {
             // Lightweight test schemas and installations awaiting migration may not have the review table yet.
         }
@@ -1356,12 +1349,6 @@ function jg_accounting_insert_audit(PDO $pdo, string $entityType, int $entityId,
 
 function jg_accounting_add_review(PDO $pdo, string $entityType, int $entityId, string $severity, string $issueKey, string $message, string $suggestedAction = ''): void
 {
-    // The table keeps one resolved row for an issue. When the issue comes back, that row goes, or nobody could resolve it again.
-    $earlier = $pdo->prepare('SELECT id FROM accounting_review_queue WHERE entity_type = :entity_type AND entity_id = :entity_id AND issue_key = :issue_key AND status = "resolved"');
-    $earlier->execute([':entity_type' => $entityType, ':entity_id' => $entityId, ':issue_key' => $issueKey]);
-    foreach ($earlier->fetchAll(PDO::FETCH_COLUMN) as $id) {
-        $pdo->prepare('DELETE FROM accounting_review_queue WHERE id = :id')->execute([':id' => $id]);
-    }
     $stmt = $pdo->prepare(
         'INSERT IGNORE INTO accounting_review_queue
             (entity_type, entity_id, severity, issue_key, issue_message, suggested_action, status, created_at)
@@ -1376,6 +1363,26 @@ function jg_accounting_add_review(PDO $pdo, string $entityType, int $entityId, s
         ':issue_message' => $message,
         ':suggested_action' => $suggestedAction,
     ]);
+}
+
+/**
+ * Marks warnings as resolved. The table keeps only one resolved row per issue. An issue that came back has an older one, and that
+ * goes first. Otherwise the database refuses, and with it the payment or the removal that this belongs to.
+ * @param string $which the condition for the warnings, with its values in $values
+ */
+function jg_accounting_resolve_reviews(PDO $pdo, string $which, array $values): void
+{
+    [$lock, $now] = (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' ? ['', 'CURRENT_TIMESTAMP'] : [' FOR UPDATE', 'UTC_TIMESTAMP()'];
+    jg_accounting_in_transaction($pdo, static function () use ($pdo, $which, $values, $lock, $now): void {
+        $find = $pdo->prepare('SELECT id, entity_type, entity_id, issue_key FROM accounting_review_queue WHERE ' . $which . $lock);
+        $find->execute($values);
+        $older = $pdo->prepare('DELETE FROM accounting_review_queue WHERE entity_type = :entity_type AND entity_id = :entity_id AND issue_key = :issue_key AND status = "resolved" AND id <> :id');
+        $resolve = $pdo->prepare('UPDATE accounting_review_queue SET status = "resolved", resolved_at = ' . $now . ' WHERE id = :id');
+        foreach ($find->fetchAll(PDO::FETCH_ASSOC) as $review) {
+            $older->execute($review);
+            $resolve->execute([':id' => $review['id']]);
+        }
+    });
 }
 
 function jg_accounting_category_requires_receipt(PDO $pdo, ?int $categoryId): bool
@@ -1549,13 +1556,11 @@ function jg_accounting_review_bill(PDO $pdo, int $id): void
         jg_accounting_add_review($pdo, 'bill', $id, 'warning', 'missing_category', 'Bill missing category.', 'Choose a category.');
     }
     try {
-        $resolveLegacyReceiptReview = $pdo->prepare(
-            'UPDATE accounting_review_queue
-             SET status = "resolved", resolved_at = UTC_TIMESTAMP()
-             WHERE entity_type = "bill" AND entity_id = :entity_id
-               AND issue_key IN ("missing_attachment", "missing_receipt") AND status = "open"'
+        jg_accounting_resolve_reviews(
+            $pdo,
+            'entity_type = "bill" AND entity_id = :entity_id AND issue_key IN ("missing_attachment", "missing_receipt") AND status = "open"',
+            [':entity_id' => $id]
         );
-        $resolveLegacyReceiptReview->execute([':entity_id' => $id]);
     } catch (Throwable) {
         // Bills are obligations, so older receipt-review flags are safe to ignore on lightweight schemas.
     }
@@ -5619,12 +5624,6 @@ function jg_accounting_mark_bill_paid(PDO $pdo, array $body): array
                  status = :status
              WHERE id = :id'
         );
-        $resolvePaidReview = $pdo->prepare(
-            'UPDATE accounting_review_queue
-             SET status = "resolved", resolved_at = UTC_TIMESTAMP()
-             WHERE entity_type = "bill" AND entity_id = :bill_id
-               AND issue_key = "overdue_bill" AND status = "open"'
-        );
         $results = [];
         foreach ($allocations as $billId => $allocationAmount) {
             $bill = $bills[$billId];
@@ -5651,7 +5650,7 @@ function jg_accounting_mark_bill_paid(PDO $pdo, array $body): array
                 ':id' => $billId,
             ]);
             if ($newStatus === 'paid') {
-                $resolvePaidReview->execute([':bill_id' => $billId]);
+                jg_accounting_resolve_reviews($pdo, 'entity_type = "bill" AND entity_id = :bill_id AND issue_key = "overdue_bill" AND status = "open"', [':bill_id' => $billId]);
             }
             $result = [
                 'bill_id' => $billId,
@@ -5747,12 +5746,7 @@ function jg_accounting_void_transaction(PDO $pdo, array $body): array
             }
         }
 
-        $resolveReviews = $pdo->prepare(
-            'UPDATE accounting_review_queue
-             SET status = "resolved", resolved_at = UTC_TIMESTAMP()
-             WHERE entity_type = "transaction" AND entity_id = :id AND status = "open"'
-        );
-        $resolveReviews->execute([':id' => $id]);
+        jg_accounting_resolve_reviews($pdo, 'entity_type = "transaction" AND entity_id = :id AND status = "open"', [':id' => $id]);
         $auditAction = str_starts_with($reason, 'Admin removal: ') ? 'remove' : 'void';
         jg_accounting_insert_audit($pdo, 'transaction', $id, $auditAction, $tx, ['void_reason' => $reason]);
         $pdo->commit();
@@ -6289,8 +6283,7 @@ function jg_accounting_mark_review_resolved(PDO $pdo, array $body): array
     if ($id <= 0) {
         jg_accounting_error('Review item is required.', 422, 'review_id');
     }
-    $stmt = $pdo->prepare('UPDATE accounting_review_queue SET status = "resolved", resolved_at = UTC_TIMESTAMP() WHERE id = :id');
-    $stmt->execute([':id' => $id]);
+    jg_accounting_resolve_reviews($pdo, 'id = :id', [':id' => $id]);
     return ['review_id' => $id, 'status' => 'resolved'];
 }
 
