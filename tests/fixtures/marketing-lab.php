@@ -162,6 +162,24 @@ final class MarketingLab
         return ['status' => (int) $match[1], 'headers' => implode("\n", $answer), 'text' => $text, 'json' => json_decode($text, true)];
     }
 
+    /** Sends several things to Accounting at the same moment, like several people do. @param list<array> $bodies @return list<int> how each was answered */
+    public function together(array $bodies): array
+    {
+        $sockets = array_map(function (array $body) {
+            $json = json_encode($body, JSON_THROW_ON_ERROR);
+            $socket = stream_socket_client('tcp://127.0.0.1:' . $this->httpPort, $code, $message, 5);
+            lab_check(is_resource($socket), 'No connection: ' . $message);
+            stream_set_timeout($socket, 60);
+            fwrite($socket, "POST /api/accounting/ HTTP/1.0\r\nHost: 127.0.0.1\r\nCookie: {$this->cookie}\r\nContent-Type: application/json\r\nContent-Length: " . strlen($json) . "\r\n\r\n" . $json);
+            return $socket;
+        }, $bodies);
+        return array_map(static function ($socket): int {
+            $answer = (string) stream_get_contents($socket);
+            fclose($socket);
+            return (int) substr($answer, 9, 3);
+        }, $sockets);
+    }
+
     /** Runs a piece of code inside the copy, with the settings of the lab, and returns what it returns. */
     public function php(string $code): mixed
     {

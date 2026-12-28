@@ -461,8 +461,10 @@ function jg_marketing_store_links(PDO $pdo, string $entityType, int $entityId, a
     $old = jg_marketing_stored_links($pdo, $entityType, $entityId);
     if (jg_marketing_same_links($old, $set)) return;
     $key = [':entity_type' => $entityType, ':entity_id' => $entityId];
-    $pdo->prepare('DELETE FROM accounting_campaign_allocations WHERE entity_type = :entity_type AND entity_id = :entity_id')->execute($key);
-    $pdo->prepare('DELETE FROM marketing_spend_marks WHERE entity_type = :entity_type AND entity_id = :entity_id')->execute($key);
+    // A DELETE that finds nothing still locks the place where the next entries are written, and two people who save at the same
+    // moment would block each other. So only what is there is deleted.
+    if ($old['links'] !== []) $pdo->prepare('DELETE FROM accounting_campaign_allocations WHERE entity_type = :entity_type AND entity_id = :entity_id')->execute($key);
+    if ($old['exempt'] !== null) $pdo->prepare('DELETE FROM marketing_spend_marks WHERE entity_type = :entity_type AND entity_id = :entity_id')->execute($key);
     $now = jg_marketing_now();
     if ($set['links'] !== []) {
         $insert = $pdo->prepare(
@@ -497,9 +499,7 @@ function jg_marketing_save_campaign_allocations(PDO $pdo, array $body): array
     ];
     if ($request['campaign_allocations'] === '') $request['campaign_allocations'] = [];
 
-    $own = !$pdo->inTransaction();
-    if ($own) $pdo->beginTransaction();
-    try {
+    jg_accounting_in_transaction($pdo, static function () use ($pdo, $entityType, $entityId, $request): void {
         $stmt = $pdo->prepare($entityType === 'bill'
             ? 'SELECT total_amount AS amount, status, category_id, brand, "" AS type, "" AS direction FROM accounting_bills WHERE id = :id FOR UPDATE'
             : 'SELECT amount, status, category_id, brand, type, direction FROM accounting_transactions WHERE id = :id FOR UPDATE');
@@ -524,11 +524,7 @@ function jg_marketing_save_campaign_allocations(PDO $pdo, array $body): array
         if (in_array(null, $set['links'], true)) throw new JgMarketingInputError('Enter an amount for every campaign.', 'campaign_allocations');
         jg_marketing_check_links($pdo, $set['links'], $entry['amount'], $entry['brand']);
         jg_marketing_store_links($pdo, $entityType, $entityId, $set);
-        if ($own) $pdo->commit();
-    } catch (Throwable $error) {
-        if ($own && $pdo->inTransaction()) $pdo->rollBack();
-        throw $error;
-    }
+    });
     return ['entity_type' => $entityType, 'entity_id' => $entityId, ...(jg_marketing_campaign_fields($pdo, $entityType, [$entityId])[$entityId] ?? [])];
 }
 

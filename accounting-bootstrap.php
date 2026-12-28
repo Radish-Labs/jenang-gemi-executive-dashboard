@@ -5264,6 +5264,27 @@ function jg_accounting_review_queue(PDO $pdo): array
 }
 
 /**
+ * Runs $work in one database transaction: all of it is saved, or nothing. When a transaction is open already, $work joins it.
+ */
+function jg_accounting_in_transaction(PDO $pdo, callable $work): mixed
+{
+    if ($pdo->inTransaction()) return $work();
+    for ($try = 1; ; $try++) {
+        $pdo->beginTransaction();
+        try {
+            $result = $work();
+            $pdo->commit();
+            return $result;
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            // 1213 = two people saved at the same moment and blocked each other. Nothing was saved, so it can simply be done again.
+            if ($try >= 3 || !$error instanceof PDOException || (int) ($error->errorInfo[1] ?? 0) !== 1213) throw $error;
+            usleep(random_int(50, 250) * 1000);
+        }
+    }
+}
+
+/**
  * Writes an entry and its campaigns in one database transaction, so there is never one without the other.
  * @param array{links:array<string,int>,exempt:?string}|null $campaigns from jg_marketing_entry_links(); null writes the entry only
  * @param callable():int $write writes the entry with its audit row and returns its id
@@ -5271,17 +5292,11 @@ function jg_accounting_review_queue(PDO $pdo): array
 function jg_accounting_write_with_campaigns(PDO $pdo, string $entityType, ?array $campaigns, callable $write): int
 {
     if ($campaigns === null) return $write();
-    $own = !$pdo->inTransaction();
-    if ($own) $pdo->beginTransaction();
-    try {
+    return jg_accounting_in_transaction($pdo, static function () use ($pdo, $entityType, $campaigns, $write): int {
         $id = $write();
         jg_marketing_store_links($pdo, $entityType, $id, $campaigns);
-        if ($own) $pdo->commit();
         return $id;
-    } catch (Throwable $error) {
-        if ($own && $pdo->inTransaction()) $pdo->rollBack();
-        throw $error;
-    }
+    });
 }
 
 function jg_accounting_create_transaction(PDO $pdo, array $body): array
@@ -5412,6 +5427,14 @@ function jg_accounting_create_transaction(PDO $pdo, array $body): array
 
 function jg_accounting_create_bill(PDO $pdo, array $body): array
 {
+    // With its checks in one transaction, so a bill that is refused leaves no new vendor behind.
+    $bill = jg_accounting_in_transaction($pdo, static fn (): array => jg_accounting_insert_bill($pdo, $body));
+    jg_accounting_review_bill($pdo, $bill['id']);
+    return $bill;
+}
+
+function jg_accounting_insert_bill(PDO $pdo, array $body): array
+{
     $issueDate = jg_accounting_date($body['issue_date'] ?? $body['bill_date'] ?? null, 'issue_date', jg_accounting_now()->format('Y-m-d'));
     $dueDateRaw = trim((string) ($body['due_date'] ?? ''));
     $dueDate = $dueDateRaw === '' ? null : jg_accounting_date($dueDateRaw, 'due_date');
@@ -5477,7 +5500,6 @@ function jg_accounting_create_bill(PDO $pdo, array $body): array
         jg_accounting_insert_audit($pdo, 'bill', $id, 'create', null, $payload);
         return $id;
     });
-    jg_accounting_review_bill($pdo, $id);
 
     return ['id' => $id, 'bill_key' => $payload[':bill_key']];
 }
@@ -5745,29 +5767,39 @@ function jg_accounting_void_bill(PDO $pdo, array $body): array
     if ($reason === '') {
         jg_accounting_error('Void reason is required.', 422, 'void_reason');
     }
-    $stmt = $pdo->prepare('SELECT * FROM accounting_bills WHERE id = :id LIMIT 1');
-    $stmt->execute([':id' => $id]);
-    $bill = $stmt->fetch();
-    if (!is_array($bill)) {
-        jg_accounting_error('Bill not found.', 404);
-    }
-    if ((int) ($bill['paid_amount'] ?? 0) > 0) {
-        jg_accounting_error('Cannot void a bill with payments. Void the payment first.', 422);
-    }
-    $update = $pdo->prepare('UPDATE accounting_bills SET status = "void", voided_at = UTC_TIMESTAMP(), void_reason = :reason WHERE id = :id');
-    $update->execute([':reason' => $reason, ':id' => $id]);
-    $auditAction = str_starts_with($reason, 'Admin removal: ') ? 'remove' : 'void';
-    jg_accounting_insert_audit($pdo, 'bill', $id, $auditAction, $bill, ['void_reason' => $reason]);
+    // Locked, so it cannot be paid between the check and the removal.
+    jg_accounting_in_transaction($pdo, static function () use ($pdo, $id, $reason): void {
+        $stmt = $pdo->prepare('SELECT * FROM accounting_bills WHERE id = :id FOR UPDATE');
+        $stmt->execute([':id' => $id]);
+        $bill = $stmt->fetch();
+        if (!is_array($bill)) {
+            jg_accounting_error('Bill not found.', 404);
+        }
+        if ((int) ($bill['paid_amount'] ?? 0) > 0) {
+            jg_accounting_error('Cannot void a bill with payments. Void the payment first.', 422);
+        }
+        $update = $pdo->prepare('UPDATE accounting_bills SET status = "void", voided_at = UTC_TIMESTAMP(), void_reason = :reason WHERE id = :id');
+        $update->execute([':reason' => $reason, ':id' => $id]);
+        $auditAction = str_starts_with($reason, 'Admin removal: ') ? 'remove' : 'void';
+        jg_accounting_insert_audit($pdo, 'bill', $id, $auditAction, $bill, ['void_reason' => $reason]);
+    });
     return ['bill_id' => $id, 'status' => 'void'];
 }
 
 function jg_accounting_update_transaction(PDO $pdo, array $body): array
 {
+    $result = jg_accounting_in_transaction($pdo, static fn (): array => jg_accounting_update_transaction_locked($pdo, $body));
+    jg_accounting_review_transaction($pdo, $result['transaction_id']);
+    return $result;
+}
+
+function jg_accounting_update_transaction_locked(PDO $pdo, array $body): array
+{
     $id = (int) ($body['transaction_id'] ?? $body['id'] ?? 0);
     if ($id <= 0) {
         jg_accounting_error('Transaction is required.', 422, 'transaction_id');
     }
-    $stmt = $pdo->prepare('SELECT * FROM accounting_transactions WHERE id = :id LIMIT 1');
+    $stmt = $pdo->prepare('SELECT * FROM accounting_transactions WHERE id = :id FOR UPDATE');
     $stmt->execute([':id' => $id]);
     $old = $stmt->fetch();
     if (!is_array($old)) {
@@ -5887,17 +5919,24 @@ function jg_accounting_update_transaction(PDO $pdo, array $body): array
         jg_accounting_insert_audit($pdo, 'transaction', $id, 'update', $old, $new);
         return $id;
     });
-    jg_accounting_review_transaction($pdo, $id);
     return ['transaction_id' => $id, 'status' => 'updated'];
 }
 
 function jg_accounting_update_bill(PDO $pdo, array $body): array
 {
+    // The bill stays locked from reading to writing. Otherwise a payment in between would be forgotten, and the bill open again.
+    $result = jg_accounting_in_transaction($pdo, static fn (): array => jg_accounting_update_bill_locked($pdo, $body));
+    jg_accounting_review_bill($pdo, $result['bill_id']);
+    return $result;
+}
+
+function jg_accounting_update_bill_locked(PDO $pdo, array $body): array
+{
     $id = (int) ($body['bill_id'] ?? $body['id'] ?? 0);
     if ($id <= 0) {
         jg_accounting_error('Bill is required.', 422, 'bill_id');
     }
-    $stmt = $pdo->prepare('SELECT * FROM accounting_bills WHERE id = :id LIMIT 1');
+    $stmt = $pdo->prepare('SELECT * FROM accounting_bills WHERE id = :id FOR UPDATE');
     $stmt->execute([':id' => $id]);
     $old = $stmt->fetch();
     if (!is_array($old)) {
@@ -5981,7 +6020,6 @@ function jg_accounting_update_bill(PDO $pdo, array $body): array
         jg_accounting_insert_audit($pdo, 'bill', $id, 'update', $old, $new);
         return $id;
     });
-    jg_accounting_review_bill($pdo, $id);
     return ['bill_id' => $id, 'status' => $status];
 }
 

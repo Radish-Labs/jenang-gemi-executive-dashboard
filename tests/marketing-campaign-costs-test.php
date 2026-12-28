@@ -123,6 +123,12 @@ $refused($expense(['campaign_allocations' => '{broken']), 'could not be read');
 $refused($expense(['brand' => 'Jenang Gemi', 'campaign_allocations' => [['campaign_code' => 'ZERO-0001', 'amount' => 5]]]), 'This entry is for Jenang Gemi, but');
 $refused($expense(['category_id' => $categories['internet'] ?? $categories['shipping-cost'] ?? $categories['bank-fees'], 'campaign_allocations' => [['campaign_code' => 'ZERO-0001', 'amount' => 5]]]), 'Only costs in an ad or marketing category');
 lab_same($rows, $count('accounting_transactions'), 'A refused entry is not saved at all.');
+$vendors = $count('accounting_counterparties');
+$refused($bill(['vendor_name' => 'Agnecy']), 'Choose a campaign for this ad spend');
+$refused($expense(['counterparty_name' => 'Mteta']), 'Choose a campaign for this ad spend');
+$refused(['action' => 'update_bill', 'bill_id' => $oldBill, 'vendor_id' => 0, 'vendor_name' => 'Agnecy'], 'Choose a campaign for this ad spend');
+$refused(['action' => 'update_transaction', 'transaction_id' => $before, 'counterparty_id' => 0, 'counterparty_name' => 'Mteta'], 'Choose a campaign for this ad spend');
+lab_same($vendors, $count('accounting_counterparties'), 'Its new vendor is not kept either.');
 
 $whole = (int) $post(201, $expense(['campaign_allocations' => [['campaign_code' => 'zero-0001']]]))['id'];
 $part = (int) $post(201, $expense(['amount' => 900000, 'campaign_allocations' => json_encode([['campaign_code' => 'ZERO-0001', 'amount' => '300.000']])]))['id'];
@@ -294,6 +300,44 @@ lab_same(['exempt', 'Form'], [$row('transaction', $withReceipt)['campaign_state'
 $before = $count('accounting_transactions');
 lab_same('campaign_allocations', $form($fields, 422)['errors'][0]['field'], 'A form without a campaign is refused like any other entry.');
 lab_same($before, $count('accounting_transactions'), 'And nothing of it is saved.');
+
+// Several people save at the same moment. Nobody is refused by the database, and nothing is undone.
+$ads = static fn (int $amount): array => ['amount' => $amount, 'total_amount' => $amount, 'campaign_allocations' => [['campaign_code' => 'ZERO-0001']]];
+$before = $count('accounting_transactions');
+for ($round = 0; $round < 15; $round++) {
+    lab_same([201, 201, 201, 201], $lab->together(array_map(static fn (int $i): array => $expense($ads(1000 + $i)), range(1, 4))), 'Four ad costs at the same moment.');
+}
+lab_same($before + 60, $count('accounting_transactions'), 'All of them are saved.');
+for ($round = 0; $round < 30; $round++) {
+    [$paidBill, $goneBill] = [(int) $post(201, $bill($ads(300000)))['id'], (int) $post(201, $bill($ads(300000)))['id']];
+    $payAll = static fn (int $id): array => ['action' => 'mark_bill_paid', 'bill_id' => $id, 'amount' => 300000, 'account_id' => $bank, 'payment_date' => $month . '-25', 'receipt_status' => 'not_required'];
+    lab_same([201, 201], $lab->together([$payAll($paidBill), ['action' => 'update_bill', 'bill_id' => $paidBill, 'notes' => 'Only a note']]), 'One pays a bill, the other one corrects its note.');
+    $saved = $db->query('SELECT status, paid_amount, outstanding_amount, notes FROM accounting_bills WHERE id = ' . $paidBill)->fetch();
+    lab_same(['paid', 300000, 0, 'Only a note'], [$saved['status'], (int) $saved['paid_amount'], (int) $saved['outstanding_amount'], $saved['notes']], 'A bill that was paid stays paid.');
+    $answers = $lab->together([$payAll($goneBill), ['action' => 'void_bill', 'bill_id' => $goneBill, 'admin_key' => MarketingLab::CODE, 'confirmation' => 'REMOVE BILL ' . $goneBill, 'removal_reason' => 'Entered twice by mistake']]);
+    sort($answers);
+    lab_same([201, 422], $answers, 'A bill is paid or removed, never both.');
+}
+$tries = 0;
+$again = static function (int $code) use ($db, &$tries): int {
+    $tries = 0;
+    return jg_accounting_in_transaction($db, static function () use ($db, $code, &$tries): int {
+        $db->exec('UPDATE accounting_accounts SET sort_order = sort_order + 1');
+        if (++$tries === 3) return $tries;
+        $error = new PDOException('Stopped by the database');
+        $error->errorInfo = ['40001', $code, 'Stopped by the database'];
+        throw $error;
+    });
+};
+$sorted = (int) $db->query('SELECT SUM(sort_order) FROM accounting_accounts')->fetchColumn();
+lab_same(3, $again(1213), 'What the database stopped, because two people blocked each other, is done again.');
+lab_same($sorted + $count('accounting_accounts'), (int) $db->query('SELECT SUM(sort_order) FROM accounting_accounts')->fetchColumn(), 'And it is saved once.');
+try {
+    $again(1062);
+    throw new RuntimeException('Any other error must be shown.');
+} catch (PDOException) {
+    lab_same(1, $tries, 'Any other error is not tried again.');
+}
 
 // Switching it off: without the list nothing is asked, and an entry that already has campaigns can still be corrected.
 $whole = (int) $post(201, $expense(['campaign_allocations' => [['campaign_code' => 'ZERO-0001']]]))['id'];
