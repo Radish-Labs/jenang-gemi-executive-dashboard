@@ -788,7 +788,7 @@ function jg_zero_payments_event_words(array $event): array
         'refund_reported' => [
             'title' => (string) $event['status'] === 'VOIDED' ? 'Card payment cancelled' : 'Paid back to the customer',
             'happened' => 'DOKU says that ' . $amount . ' went back to the customer.',
-            'to_do' => 'Record it in Accounting: Customer refund paid, Paid from "Money held by ' . $holder . '", with this order number.',
+            'to_do' => 'Record it in Accounting: Customer refund paid, Paid from “Money held by ' . $holder . '”, with this order number.',
         ],
         default => [
             'title' => 'Payment to check',
