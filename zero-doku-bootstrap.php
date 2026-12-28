@@ -868,11 +868,18 @@ function jg_zero_doku_attempt(PDO $pdo, string $invoiceNumber): ?array
     return $stmt->fetch() ?: null;
 }
 
-function jg_zero_doku_last_attempt(PDO $pdo, string $orderId): ?array
+/** @return list<array<string,mixed>> all payment pages of an order, the newest first */
+function jg_zero_doku_attempts(PDO $pdo, string $orderId): array
 {
-    $stmt = $pdo->prepare('SELECT * FROM zero_payment_attempts WHERE provider = "doku" AND order_id = :order_id ORDER BY attempt_no DESC LIMIT 1');
+    $stmt = $pdo->prepare('SELECT * FROM zero_payment_attempts WHERE provider = "doku" AND order_id = :order_id ORDER BY attempt_no DESC');
     $stmt->execute([':order_id' => $orderId]);
-    return $stmt->fetch() ?: null;
+    return $stmt->fetchAll();
+}
+
+/** Can somebody still pay on this page, or just have paid there? After a failed payment that is possible until the page closes. */
+function jg_zero_doku_can_bring_money(array $attempt): bool
+{
+    return $attempt['state'] === 'open' || ($attempt['state'] === 'failed' && !jg_zero_doku_is_over($attempt, JG_ZERO_DOKU_CLOSED_SECONDS));
 }
 
 /** Has the time of this page run out (and the given number of seconds on top)? */
@@ -1081,27 +1088,37 @@ function jg_zero_doku_open_page(PDO $pdo, array $order, array $commerce, string 
         throw $mayOpenNew ? jg_zero_doku_unavailable($error->getMessage()) : jg_zero_doku_refused('other_provider');
     }
     return jg_zero_with_lock($pdo, 'payment ' . $orderId, static function () use ($pdo, $order, $orderId, $commerce, $publicToken, $alwaysAsk, $mayOpenNew, $settings, $nothingToPay): array {
-        $last = jg_zero_doku_last_attempt($pdo, $orderId);
+        $pages = jg_zero_doku_attempts($pdo, $orderId);
+        $last = $pages[0] ?? null;
         $answer = '';
-        if ($last !== null) {
-            $usable = $last['state'] === 'open' && !jg_zero_doku_is_over($last);
-            $askable = !in_array($last['state'], ['error', 'paid', 'test_paid', 'amount_differs'], true);
-            if ($askable && ($alwaysAsk || !$usable)) {
-                $check = jg_zero_doku_check($pdo, (string) $last['invoice_number'], false);
+        $cannotTell = false;
+        $usable = $last !== null && $last['state'] === 'open' && !jg_zero_doku_is_over($last);
+        foreach ($alwaysAsk || !$usable ? $pages : [] as $index => $page) {
+            // An older page can still be paid as well, for example after a failed payment. Whoever paid there gets no other page.
+            if ($index === 0 ? in_array($page['state'], ['error', 'paid', 'test_paid', 'amount_differs'], true) : !jg_zero_doku_can_bring_money($page)) {
+                continue;
+            }
+            $check = jg_zero_doku_check($pdo, (string) $page['invoice_number'], false);
+            $pdo = analyticsEnsureLiveDb($pdo);
+            if ($check['ship']) {
+                jg_zero_courier_queue($orderId);
+            }
+            if ($index === 0) {
                 $answer = $check['answer'];
-                if ($check['ship']) {
-                    jg_zero_courier_queue($orderId);
-                }
-                $pdo = analyticsEnsureLiveDb($pdo);
-                $last = jg_zero_doku_last_attempt($pdo, $orderId);
+            }
+            if ($check['answer'] === 'silent') {
+                // One question without an answer is enough waiting. The older pages stay unknown.
+                $cannotTell = array_filter(array_slice($pages, max(1, $index)), 'jg_zero_doku_can_bring_money') !== [];
+                break;
             }
         }
+        $last = jg_zero_doku_attempts($pdo, $orderId)[0] ?? null;
         $refusal = jg_zero_doku_refusal($pdo, $orderId, time());
         if ($refusal === 'paid') {
             return $nothingToPay;
         }
-        if ($refusal !== '') {
-            throw jg_zero_doku_refused($refusal);
+        if ($refusal !== '' || $cannotTell) {
+            throw jg_zero_doku_refused($refusal ?: 'wait');
         }
         if ($last !== null) {
             $step = jg_zero_doku_next_step((string) $last['state'], !jg_zero_doku_is_over($last), $answer, jg_zero_doku_is_over($last, JG_ZERO_DOKU_CLOSED_SECONDS));
@@ -1335,16 +1352,25 @@ function jg_zero_doku_status_fields(PDO $pdo, array $row): array
         jg_zero_doku_finish_payments($pdo, $orderId);
         $row = jg_zero_commerce_row($pdo, $orderId);
     }
-    $attempt = jg_zero_doku_last_attempt($pdo, $orderId);
-    if ($attempt !== null && empty($row['website_paid_at']) && jg_zero_doku_may_ask($pdo, $attempt)) {
-        $check = jg_zero_doku_check($pdo, (string) $attempt['invoice_number'], false, 8);
+    $pages = jg_zero_doku_attempts($pdo, $orderId);
+    // An older page can still be paid as well, for example after a failed payment. One question per visit, so that nobody waits long: the
+    // page that was not asked about for the longest time.
+    $turns = empty($row['website_paid_at']) ? $pages : [];
+    usort($turns, static fn (array $left, array $right): int => strcmp((string) $left['last_checked_at'], (string) $right['last_checked_at']));
+    foreach ($turns as $page) {
+        if (!jg_zero_doku_may_ask($pdo, $page)) {
+            continue;
+        }
+        $check = jg_zero_doku_check($pdo, (string) $page['invoice_number'], false, 8);
         if ($check['ship']) {
             jg_zero_courier_queue($orderId);
         }
         $pdo = analyticsEnsureLiveDb($pdo);
         $row = jg_zero_commerce_row($pdo, $orderId);
-        $attempt = jg_zero_doku_last_attempt($pdo, $orderId);
+        $pages = jg_zero_doku_attempts($pdo, $orderId);
+        break;
     }
+    $attempt = $pages[0] ?? null;
     $isPaid = !empty($row['website_paid_at']) || $row['payment_status'] === 'PAID';
     $state = jg_zero_doku_customer_state($isPaid, $attempt, time());
     $isOpen = in_array($state, ['waiting', 'failed'], true) && $attempt !== null && in_array($attempt['state'], ['open', 'failed'], true)
@@ -1372,9 +1398,7 @@ function jg_zero_doku_status_fields(PDO $pdo, array $row): array
 /** May the status page ask DOKU about this page now? Not in its first minute, and at most once a minute. */
 function jg_zero_doku_may_ask(PDO $pdo, array $attempt): bool
 {
-    // After a failed payment the customer can still pay on the same page until it closes.
-    $canBringMoney = $attempt['state'] === 'open' || ($attempt['state'] === 'failed' && !jg_zero_doku_is_over($attempt, JG_ZERO_DOKU_CLOSED_SECONDS));
-    return $canBringMoney && $attempt['mode'] === jg_zero_commerce_mode() && jg_zero_doku_configured()
+    return jg_zero_doku_can_bring_money($attempt) && $attempt['mode'] === jg_zero_commerce_mode() && jg_zero_doku_configured()
         && jg_zero_doku_time((string) $attempt['created_at']) + JG_ZERO_DOKU_CHECK_SECONDS <= time()
         && jg_zero_doku_take_turn($pdo, $attempt, JG_ZERO_DOKU_CHECK_SECONDS);
 }

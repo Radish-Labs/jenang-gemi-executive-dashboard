@@ -367,6 +367,27 @@ $expect([200, true, ['failed', 'open']], [$code, ($answer['checkout']['payment_u
 $expect(['order_id', 'payment_url', 'payment_total', 'mode', 'expires_at'], array_keys($answer['checkout'] ?? []), 'the fields of pay_again');
 $expect($answer['checkout']['payment_url'] ?? '', $again($counts, $order)[1]['checkout']['payment_url'] ?? null, 'asking again gives the same open page');
 
+$case('paid on the first page after a second one was opened, and the message did not arrive');
+$twoPages = static function () use ($buy, $press, $again, $counts, $letTimePass): array {
+    $order = $buy($counts);
+    $press($order['url'], 'fail');
+    $order['second'] = $again($counts, $order)[1]['checkout']['payment_url'] ?? '';
+    $press($order['url'], 'pay', ['quiet' => 1]);
+    return $order;
+};
+$order = $twoPages();
+$seen = [];
+for ($minute = 1; $minute <= 2; $minute++) {
+    foreach (['', '-2'] as $page) $letTimePass($order['order'] . $page, 1);
+    $seen[] = $status($counts, $order)['state'];
+}
+$expect([true, 'paid', ['paid', 'open']], [in_array('paid', $seen, true), end($seen), $states($order['order'])], 'the status page asks about both pages in turn');
+$order = $twoPages();
+$behave(['status' => 'broken']);
+$expect('cannot_check', $again($counts, $order)[1]['code'] ?? '', 'DOKU does not answer: no other page before we know');
+$behave([]);
+$expect(['order_paid', true], [$again($counts, $order)[1]['code'] ?? '', $isPaid($order['order'])], '"pay again" asks about both pages');
+
 $case('a different amount');
 $order = $buy($counts);
 $press($order['url'], 'pay_other');
@@ -405,12 +426,16 @@ $behave(['status' => 'broken']);
 $expect(['waiting', 'waiting', 1], [$status($counts, $order)['state'], $status($counts, $order)['state'], $asked()], 'DOKU does not answer: still waiting, asked once');
 $behave([]);
 $letTimePass($order['order'], 2);
-$behave(['courier' => 'slow']);
 $many = run_together(array_fill(0, 5, ['GET', "$counts/api/zero-commerce/?action=status&order={$order['order']}&token={$order['token']}", null, []]));
-$expect('', $courierOrder($order['order']), 'the customer does not wait for the courier company');
-$behave([]);
 $expect([2, true, 'paid'], [$asked(), $isPaid($order['order']), $status($counts, $order)['state']], 'five open tabs ask once and find the payment');
-$expect([true, 1, 'status'], [$shipped($order['order']), $courierCalls($order['order']), $one('SELECT source FROM zero_payment_events WHERE order_id = ?', [$order['order']])], 'the courier is booked after the answer');
+$expect([true, 1, 'status'], [$shipped($order['order']), $courierCalls($order['order']), $one('SELECT source FROM zero_payment_events WHERE order_id = ?', [$order['order']])], 'the courier is booked once');
+$order = $buy($counts);
+$press($order['url'], 'pay', ['quiet' => 1]);
+$letTimePass($order['order'], 2);
+$behave(['courier' => 'slow']);
+$expect(['paid', ''], [$status($counts, $order)['state'], $courierOrder($order['order'])], 'the customer does not wait for the courier company');
+$behave([]);
+$expect(true, $shipped($order['order']), 'which is asked after the answer');
 
 $case('the server stops after the money was saved and before the order is marked as paid');
 /** Everything up to that moment, and nothing after it. */
