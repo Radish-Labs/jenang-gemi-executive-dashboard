@@ -123,6 +123,7 @@ jg_zero_payments_ensure_schema($pdo);
 $counts = $executive('counts', ['JG_ZERO_TEST_PAYMENTS_COUNT' => 'true']);   // a test installation: test payments behave like real ones
 $tests = $executive('tests');                                                  // sandbox on the real installation: they do not count
 $duitku = $executive('duitku', ['JG_ZERO_PAYMENT_PROVIDER' => 'duitku', 'JG_ZERO_TEST_PAYMENTS_COUNT' => 'true']);
+$noKeys = $executive('no-keys', ['JG_ZERO_PAYMENT_PROVIDER' => 'duitku', 'JG_DOKU_CLIENT_ID' => '', 'JG_DOKU_SECRET_KEY' => '']);
 $wrong = $executive('wrong', ['JG_ZERO_COMMERCE_MODE' => 'production', 'JG_BITESHIP_API_TOKEN' => 'biteship_live.run']);   // live, with the addresses of the stand-in still set
 $closedShop = $executive('closed', ['JG_ZERO_COMMERCE_ENABLED' => 'false', 'JG_ZERO_TEST_PAYMENTS_COUNT' => 'true']);
 run_http('GET', "$counts/api/zero-store/?action=catalog");
@@ -439,6 +440,27 @@ $letTimePass($order['order'], 70);
 $answers = run_together(array_fill(0, 4, ['POST', "$counts/api/zero-commerce/?action=pay_again", ['order' => $order['order'], 'token' => $order['token']], []]));
 $expect([[200, 200, 200, 200], ['expired', 'open'], 1], [array_column($answers, 0), $states($order['order']), count(array_unique(array_map(static fn (array $a): string => $a[1]['checkout']['payment_url'] ?? '', $answers)))], 'four clicks on "pay again"');
 
+$case('untidy text, the same product twice, and a discount that leaves parts of a rupiah');
+zero_voucher_ensure_schema(jg_sku_db());
+jg_sku_db()->prepare('REPLACE INTO zero_store_voucher (id, code_hash, code_hint, discount_percent, starts_at_utc, ends_at_utc, stacking_mode, is_enabled, created_at, updated_at) VALUES (1, ?, "R", 3.33, "2000-01-01", "2100-01-01", "compound", 1, NOW(), NOW())')
+    ->execute([zero_voucher_code_hash('RUNTEST')]);
+$cart = [['item_key' => $items[0]['item_key'], 'sku' => '', 'quantity' => 2], ['item_key' => $items[1]['item_key'], 'sku' => '', 'quantity' => 3], ['item_key' => $items[0]['item_key'], 'sku' => '', 'quantity' => 1]];
+[, $rates] = $api($counts, 'POST', 'rates', ['voucher_code' => 'run test', 'items' => $cart, 'destination_area_id' => 'TESTAREA2', 'destination_area_name' => 'Gambir, Jakarta Pusat', 'destination_postal_code' => '10110']);
+$body = [
+    'idempotency_key' => 'run-' . bin2hex(random_bytes(12)), 'public_token' => bin2hex(random_bytes(20)), 'quote_token' => $rates['rates'][0]['quote_token'] ?? '', 'voucher_code' => ' run test', 'items' => $cart,
+    'customer' => ['name' => "  Siti \t Nur  Contoh 🌸 ", 'phone' => ' +62 (812) 0000-0001 ', 'email' => ' Siti@Example.INVALID ', 'address' => "  Jalan Contoh 5\nRT 2 / RW 3  ", 'note' => "  Leave it at the door 🙏\n"],
+];
+$answers = run_together(array_fill(0, 2, ['POST', "$counts/api/zero-commerce/?action=checkout", $body, []]));
+$expect([201, 201, true], [$answers[0][0], $answers[1][0], ($answers[0][1]['checkout'] ?? 1) === ($answers[1][1]['checkout'] ?? 2)], 'a double click gives one page');
+$expect($answers[0][1]['checkout'] ?? '', $api($counts, 'POST', 'checkout', $body)[1]['checkout'] ?? null, 'and later the same page again');
+$orderId = $answers[0][1]['checkout']['order_id'] ?? '';
+$sent = json_decode((string) @file_get_contents("$home/stand-in/payments/$orderId.json"), true)['request'] ?? [];
+$net = static fn (int $price): float => round($price - $price * 3.33 / 100, 2);
+$expect((int) round(3 * $net(45000) + 3 * $net(39000)) + (int) ($rates['rates'][0]['shipping_price'] ?? 0), $sent['order']['amount'] ?? 0, 'the amount');
+$expect([4, ['name' => 'Siti Nur Contoh', 'email' => 'siti@example.invalid', 'phone' => '6281200000001']], [count($sent['order']['line_items'] ?? []), $sent['customer'] ?? []], 'what DOKU gets');
+$press($answers[0][1]['checkout']['payment_url'] ?? '', 'pay');
+$expect(true, $isPaid($orderId), 'paid');
+
 $case('DOKU answers late, not at all, with an error or with a refusal');
 foreach (['late' => 'unsure', 'silent' => 'unsure', 'broken' => 'unsure', 'refuse' => 'error'] as $how => $state) {
     $behave(['create' => $how]);
@@ -498,12 +520,17 @@ $order = $buy($counts);
 $press($order['url'], 'pay', ['quiet' => 1]);
 $letTimePass($order['order'], 70);
 $expect(['order_paid', true], [$again($duitku, $order)[1]['code'] ?? '', $isPaid($order['order'])], 'paid at DOKU before the change, and nobody knew: not "order again"');
+$paidOrder = $order;
 $expect([201, 'paid', "{$env['JG_ZERO_PUBLIC_SITE_URL']}/payment-status?order={$order['order']}&token={$order['token']}"], [($answer = $api($duitku, 'POST', 'checkout', $order['body']))[0], $answer[1]['checkout']['state'] ?? '', $answer[1]['checkout']['payment_url'] ?? ''], 'the same checkout again leads to the status page');
 $order = $buy($counts);
 $pdo->prepare('UPDATE zero_commerce_orders c JOIN website_orders o ON o.id = c.website_order_id SET c.payment_provider = "" WHERE o.order_id = ?')->execute([$order['order']]);
 $expect('start_again', $again($counts, $order)[1]['code'] ?? '', 'an order of Duitku gets no page at DOKU by "pay again"');
 jg_website_order_mark_paid($pdo, $order['order']);
 $expect('order_paid', $again($counts, $order)[1]['code'] ?? '', 'and a paid one is not ordered again');
+$expect([201, 'paid'], [($answer = $api($noKeys, 'POST', 'checkout', $paidOrder['body']))[0], $answer[1]['checkout']['state'] ?? ''], 'also after the DOKU keys were taken out');
+$expect(['order_paid', 'paid'], [$again($noKeys, $paidOrder)[1]['code'] ?? '', $status($noKeys, $paidOrder)['state']], 'and "pay again" and the status page say so');
+$order = $buy($counts);
+$expect(['start_again', 'waiting', 404], [$api($noKeys, 'POST', 'checkout', $order['body'])[1]['code'] ?? '', $status($noKeys, $order)['state'], $send($message($noKeys, $order['order'], 'SUCCESS', $order['total']))[0]], 'without keys an open order starts again');
 $order = $buy($counts);
 $expect(409, $api($closedShop, 'POST', 'checkout', $request($counts))[0], 'closed: no new orders');
 $expect([200, 'paid'], [$send($message($closedShop, $order['order'], 'SUCCESS', $order['total']))[0], $status($closedShop, $order)['state']], 'closed: an open page can be paid');
