@@ -187,6 +187,84 @@ const tests = {
     assert.equal(await form(page).locator('[data-accounting-amount]').inputValue(), '400.000');
   },
 
+  'what is typed while the page loads or refreshes stays, and is what gets saved': async () => {
+    const { page, store, base, posts } = await visit();
+    const host = page.locator('[data-accounting-campaign]');
+    const entry = () => form(page).locator('form').evaluate((node) => Object.fromEntries(['category_id', 'brand', 'amount', 'account_id', 'counterparty_name'].map((name) => [name, node.elements[name].value])));
+    const category = () => text(form(page).locator('[data-accounting-category-label]').first());
+    const slowly = () => { let release; store.hold = { activity_ledger: new Promise((resolve) => { release = resolve; }) }; return release; };
+    const arrived = async (release) => {
+      const answer = page.waitForResponse((response) => response.url().includes('action=activity_ledger'));
+      release();
+      await answer;
+      await page.waitForTimeout(300);
+    };
+    const save = async (count) => {
+      await form(page).locator('[data-accounting-save]').click();
+      await until(() => posts('create_transaction').length === count, 'The expense was not sent.');
+      return posts('create_transaction').at(-1);
+    };
+
+    let release = slowly();
+    await page.goto(`${base}/profit-loss/`);
+    await form(page).locator('[data-accounting-account-select] option[value="1"]').first().waitFor({ state: 'attached' });
+    await chooseCategory(form(page), 25);
+    await fillExpense(page, 111000);
+    await arrived(release);
+    assert.deepEqual(await entry(), { category_id: '25', brand: 'General / Shared', amount: '111.000', account_id: '1', counterparty_name: 'Meta Platforms' }, 'Typed while the page was loading.');
+    release = slowly();
+    assert.equal((await save(1)).category_id, '25');
+
+    await until(async () => (await entry()).amount === '', 'The form was not made empty for the next entry.');
+    await chooseCategory(form(page), 11);
+    await chooseBrand(page, 'ZERO');
+    await fillExpense(page, 400000);
+    await chooseCampaign(page, host, 'ramadan');
+    await arrived(release);
+    assert.deepEqual(await entry(), { category_id: '11', brand: 'ZERO', amount: '400.000', account_id: '1', counterparty_name: 'Meta Platforms' }, 'Typed while the page was refreshing after the first entry.');
+    assert.equal(await category(), 'Marketing - Meta Ads', 'The field says what is saved.');
+    assert.equal(await text(form(page).locator('[data-accounting-seg="brand"] [aria-checked="true"]')), 'ZERO');
+    assert.match(await text(host), /Ramadan syrup ZERO-0012/);
+    const saved = await save(2);
+    assert.equal(saved.category_id, '11');
+    assert.equal(saved.brand, 'ZERO');
+    assert.deepEqual(saved.campaign_allocations, [{ campaign_code: 'ZERO-0012', amount: 400000 }]);
+  },
+
+  'a refresh keeps a new account that was chosen, and the total of a bill payment follows the open bills': async () => {
+    const { page, store, accounting, posts } = await visit();
+    const month = async (value) => {
+      await Promise.all([
+        page.waitForResponse((response) => response.url().includes('action=activity_ledger') && response.url().includes(value)),
+        page.locator('[data-accounting-month-select]').selectOption(value)
+      ]);
+      await page.waitForTimeout(300);
+    };
+    await accounting();
+    await month('2026-11'); // kept by the browser with the accounts of this moment
+    await month('2026-12');
+    store.newAccounts = ['BCA Payroll'];
+    await chooseCategory(form(page), 25);
+    await fillExpense(page, 90000);
+    await form(page).locator('[data-accounting-save]').click();
+    await until(() => posts('create_transaction').length === 1, 'The expense was not sent.');
+    await form(page).locator('[data-accounting-account-select] option[value="2"]').first().waitFor({ state: 'attached' });
+    await form(page).locator('[data-accounting-account-select]').first().selectOption('2');
+    await month('2026-11');
+    assert.equal(await form(page).locator('[data-accounting-account-select]').first().inputValue(), '2', 'The older list of that month does not know the account yet.');
+
+    const second = store.add('bill', store.bill('2026-12-12', '2026-12-31', 500000, 14, 'Kreatif Digital', 'Jenang Gemi', 'KD-130'));
+    await month('2026-12');
+    await page.locator('[data-accounting-mode-select]').selectOption('pay_bill');
+    await form(page).locator('[data-accounting-bill-trigger]').click();
+    await form(page).locator(`[data-accounting-bill-option="${store.openBill.id}"]`).check();
+    await form(page).locator(`[data-accounting-bill-option="${second.id}"]`).check();
+    assert.equal(await form(page).locator('[data-accounting-amount]').inputValue(), '2.350.000');
+    Object.assign(second, { paid_amount: 500000, outstanding_amount: 0, status: 'paid' }); // by somebody else
+    await month('2026-10');
+    assert.equal(await form(page).locator('[data-accounting-amount]').inputValue(), '1.850.000');
+  },
+
   'a bill can be marked as not for a campaign, with a reason': async () => {
     const { page, accounting, posts } = await visit();
     await accounting();

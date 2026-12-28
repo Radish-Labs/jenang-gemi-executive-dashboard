@@ -119,7 +119,7 @@ const readAction = (store, params) => {
       ...store.transactions.filter((row) => inMonth(row.transaction_date)).map((row) => ({ id: `t${row.id}`, kind: 'transaction', entry_type: row.type, source_id: row.id, date: row.transaction_date, title: row.counterparty_name, subtitle: 'expense', account: row.account_name, category: categoryName(row.category_id), amount: row.amount, impact: 'cash_out', status: row.status, receipt_status: row.receipt_status, receipts: [], ...ledgerRow('transaction', row) })),
       ...store.bills.filter((row) => inMonth(row.issue_date)).map((row) => ({ id: `b${row.id}`, kind: 'bill', entry_type: 'bill', source_id: row.id, date: row.issue_date, title: row.vendor_name, subtitle: `Due ${row.due_date}`, account: '', category: categoryName(row.category_id), amount: row.total_amount, impact: 'obligation', status: row.status, receipts: [], ...ledgerRow('bill', row) }))
     ].sort((a, b) => b.date.localeCompare(a.date)) };
-    case 'accounts': return { accounts: [{ id: 1, name: 'BCA Main', type: 'bank', balance_class: 'bank', can_pay: 1, can_receive: 1 }] };
+    case 'accounts': return { accounts: ['BCA Main', ...(store.newAccounts || [])].map((name, index) => ({ id: index + 1, name, type: 'bank', balance_class: 'bank', can_pay: 1, can_receive: 1 })) };
     case 'categories': return { categories: CATEGORIES.map(([id, parent_id, category_key, name]) => ({ id, parent_id, category_key, name, parent_name: categoryName(parent_id) || null, is_selectable: parent_id ? 1 : 0, is_active: 1, flow: 'expense' })) };
     case 'counterparties': return { counterparties: [{ id: 1, name: 'Meta Platforms' }] };
     case 'ui_preferences': return { preferences: { lists: {}, terms: {} } };

@@ -3333,13 +3333,16 @@ if (root) {
   const loadAccounting = async (force = false) => {
     const options = rangeOptions();
     const cacheKey = accountingCacheKey(options);
-    const pendingEntry = refs.form instanceof HTMLFormElement
+    // Read right before the page is drawn again, not when loading begins: in a big shop that is seconds ago, and what somebody
+    // typed since then is what the screen shows. A read-only amount is not typed, the page adds it up from the chosen bills.
+    const readPendingEntry = () => (refs.form instanceof HTMLFormElement
       ? [...refs.form.querySelectorAll('input[name], select[name], textarea[name]')].reduce((values, field) => {
-          if (field instanceof HTMLInputElement && field.type === 'file') return values;
+          if (field instanceof HTMLInputElement && (field.type === 'file' || field.readOnly)) return values;
           values[field.name] = field.value;
           return values;
         }, {})
-      : {};
+      : {});
+    let pendingEntry = {};
     const restorePendingEntry = () => {
       if (!(refs.form instanceof HTMLFormElement)) return;
       Object.entries(pendingEntry).forEach(([name, value]) => {
@@ -3353,7 +3356,8 @@ if (root) {
     if (!force) {
       const cached = readCacheEntry(cacheKey);
       if (cached) {
-        applyAccountingPayload(cached.data, { cached: true, savedAt: cached.savedAt });
+        // The lists that were kept with it can be older than the ones on the page, and an account that is chosen would disappear.
+        applyAccountingPayload(state.lookupsLoaded ? { ...cached.data, lookups: null } : cached.data, { cached: true, savedAt: cached.savedAt });
         renderedCache = true;
       }
     }
@@ -3378,6 +3382,7 @@ if (root) {
         cashFlow: null,
         lookups: getLookupPayload()
       };
+      pendingEntry = readPendingEntry();
       applyAccountingPayload(payload);
       restorePendingEntry();
       syncEntryCampaign();
