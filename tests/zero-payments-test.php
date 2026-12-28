@@ -79,7 +79,7 @@ foreach ([
     'zero_payment_attempts (id INTEGER PRIMARY KEY, order_id TEXT, provider TEXT, mode TEXT, invoice_number TEXT, amount REAL, held_by TEXT, state TEXT,
         channel TEXT DEFAULT "", expires_at TEXT NULL, created_at TEXT, updated_at TEXT NULL)',
     'zero_payment_events (id INTEGER PRIMARY KEY, provider TEXT, invoice_number TEXT, order_id TEXT, status TEXT, amount REAL, outcome TEXT,
-        needs_attention INTEGER, received_at TEXT, resolved_at TEXT NULL, resolved_note TEXT DEFAULT "")',
+        needs_attention INTEGER, payload_json TEXT DEFAULT "", received_at TEXT, resolved_at TEXT NULL, resolved_note TEXT DEFAULT "")',
     'zero_payment_transfers (id INTEGER PRIMARY KEY, transfer_key TEXT UNIQUE, held_by TEXT, received_on TEXT, bank_account_key TEXT, gross REAL, provider_fee REAL,
         other_deduction REAL, other_reason TEXT, amount_received REAL, reference TEXT, note TEXT, orders_json TEXT, fee_transaction_id INTEGER NULL,
         state TEXT DEFAULT "posted", created_at TEXT, voided_at TEXT NULL, void_reason TEXT DEFAULT "")',
@@ -356,6 +356,20 @@ $byHand = ['outcome' => 'refund_reported', 'amount' => 1, 'invoice_number' => 'A
 foreach ([$byHand, ['was_counted' => 1, 'paid_on_another_page' => 1, 'order_paid_at' => null] + $byHand] as $event) {
     same(true, str_starts_with(jg_zero_payments_event_words($event)['to_do'], 'Did the customer pay twice, and get one payment back? Then there is nothing to record.'), 'When there may be two payments, one of them going back is no refund in the books.');
 }
+$pdo->exec("DELETE FROM zero_payment_events WHERE order_id = 'ZEROWEB-20260310-AAA'");
+
+// A customer can get the money back in parts. Every part has to be recorded, so every part is an item of its own.
+$pdo->exec("INSERT INTO zero_payment_events (provider, invoice_number, order_id, status, amount, outcome, needs_attention, payload_json, received_at) VALUES
+    ('doku', 'ZEROWEB-20260310-AAA', 'ZEROWEB-20260310-AAA', 'REFUNDED', 20000, 'refund_reported', 1, '{\"date\":\"2026-03-25T02:00:00Z\"}', '2026-03-25 02:01:00'),
+    ('doku', 'ZEROWEB-20260310-AAA', 'ZEROWEB-20260310-AAA', 'REFUNDED', 20000, 'refund_reported', 1, '{\"date\":\"2026-03-25T02:00:00Z\"}', '2026-03-25 02:31:00'),
+    ('doku', 'ZEROWEB-20260310-AAA', 'ZEROWEB-20260310-AAA', 'REFUNDED', 30000, 'refund_reported', 1, '{\"date\":\"2026-03-25T03:00:00Z\"}', '2026-03-25 03:01:00'),
+    ('doku', 'ZEROWEB-20260310-AAA', 'ZEROWEB-20260310-AAA', 'REFUNDED', 30000, 'refund_reported', 1, '{\"date\":\"2026-03-25T04:00:00Z\"}', '2026-03-25 04:01:00')");
+$parts = static fn (): array => array_values(array_filter(jg_zero_payments_attention($pdo), static fn (array $item): bool => $item['order_id'] === 'ZEROWEB-20260310-AAA'));
+same(['Rp 20.000', 'Rp 30.000', 'Rp 30.000'], array_map(static fn (array $item): string => substr($item['happened'], 15, 9), $parts()), 'Two parts and one more with the same amount are three items, a repeated message is none.');
+jg_zero_payments_resolve($pdo, $parts()[1]['id'], 'Recorded');
+same(['Rp 20.000', 'Rp 30.000'], array_map(static fn (array $item): string => substr($item['happened'], 15, 9), $parts()), 'Done must close only the part it was pressed for.');
+jg_zero_payments_resolve($pdo, $parts()[0]['id'], 'Recorded');
+same(1, count($parts()), 'Done must also close the repeated message.');
 $pdo->exec("DELETE FROM zero_payment_events WHERE order_id = 'ZEROWEB-20260310-AAA'");
 same(['held' => 0, 'transferred' => 3, 'waiting' => 1, 'refunded' => 0, 'test' => 1], jg_zero_payments_counts($pdo), 'Every payment must be in one list.');
 same(['ZEROWEB-20260320-CCC', 'ZEROWEB-20260312-BBB', 'ZEROWEB-20260310-AAA'], array_column(jg_zero_payments_list($pdo, 'transferred')['rows'], 'order_id'), 'Payments must be listed newest first.');

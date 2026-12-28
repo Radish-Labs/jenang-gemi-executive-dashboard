@@ -698,6 +698,13 @@ function jg_zero_payments_transfer(PDO $pdo, int $transferId): array
     return $found[0] ?? throw new JGZeroPaymentsRefused('This transfer was not found. Reload the page.');
 }
 
+/** Repeated news is one item. Two refunds of one payment are two: each part has its own amount or its own time. */
+function jg_zero_payments_event_group(array $event): string
+{
+    $time = (string) $event['outcome'] === 'refund_reported' ? json_decode((string) $event['payload_json'], true)['date'] ?? '' : '';
+    return implode('|', [$event['provider'], $event['invoice_number'], $event['outcome'], $event['amount'], $time]);
+}
+
 /**
  * What a person has to look at: messages of the payment company that did not fit, and paid orders without a courier.
  * Repeated messages about the same thing are one item.
@@ -708,7 +715,7 @@ function jg_zero_payments_attention(PDO $pdo): array
 {
     $items = [];
     $events = $pdo->query(
-        'SELECT e.id, e.provider, e.invoice_number, e.order_id, e.status, e.amount, e.outcome, e.received_at,
+        'SELECT e.id, e.provider, e.invoice_number, e.order_id, e.status, e.amount, e.outcome, e.payload_json, e.received_at,
                 a.amount AS asked, a.mode, a.held_by, o.customer_name, o.paid_at AS order_paid_at,
                 z.payment_total, z.payment_mode, z.payment_held_by, z.paid_at AS online_paid_at,
                 EXISTS (SELECT 1 FROM zero_payment_events p WHERE p.provider = e.provider AND p.invoice_number = e.invoice_number AND p.outcome = "paid") AS was_counted,
@@ -721,7 +728,7 @@ function jg_zero_payments_attention(PDO $pdo): array
          ORDER BY e.received_at ASC, e.id ASC'
     )->fetchAll();
     foreach ($events as $event) {
-        $key = implode('|', [$event['provider'], $event['invoice_number'], $event['outcome']]);
+        $key = jg_zero_payments_event_group($event);
         if (isset($items[$key])) continue;
         $items[$key] = [
             'kind' => 'event',
@@ -824,17 +831,21 @@ function jg_zero_payments_resolve(PDO $pdo, int $eventId, string $note): void
 {
     $note = jg_accounting_text($note, 300);
     if ($note === '') throw new JGZeroPaymentsRefused('Write in a few words what you did.', 'note');
-    $find = $pdo->prepare('SELECT provider, invoice_number, outcome FROM zero_payment_events WHERE id = :id');
+    $find = $pdo->prepare(
+        'SELECT s.id, s.provider, s.invoice_number, s.outcome, s.amount, s.payload_json
+         FROM zero_payment_events e INNER JOIN zero_payment_events s ON s.provider = e.provider AND s.invoice_number = e.invoice_number AND s.outcome = e.outcome
+         WHERE e.id = :id'
+    );
     $find->execute([':id' => $eventId]);
-    $event = $find->fetch();
-    if (!is_array($event)) throw new JGZeroPaymentsRefused('This item was not found. Reload the page.');
-    $pdo->prepare(
-        'UPDATE zero_payment_events SET resolved_at = :resolved_at, resolved_note = :note
-         WHERE provider = :provider AND invoice_number = :invoice_number AND outcome = :outcome AND needs_attention = 1 AND resolved_at IS NULL'
-    )->execute([
-        ':resolved_at' => jg_website_now(), ':note' => $note, ':provider' => $event['provider'],
-        ':invoice_number' => $event['invoice_number'], ':outcome' => $event['outcome'],
-    ]);
+    $same = array_column($find->fetchAll(), null, 'id');
+    $event = $same[$eventId] ?? throw new JGZeroPaymentsRefused('This item was not found. Reload the page.');
+    $close = $pdo->prepare(
+        'UPDATE zero_payment_events SET resolved_at = :resolved_at, resolved_note = :note WHERE id = :id AND needs_attention = 1 AND resolved_at IS NULL'
+    );
+    foreach ($same as $repeat) {
+        if (jg_zero_payments_event_group($repeat) !== jg_zero_payments_event_group($event)) continue;
+        $close->execute([':resolved_at' => jg_website_now(), ':note' => $note, ':id' => $repeat['id']]);
+    }
     if ((string) $event['outcome'] === 'amount_differs') {
         $pdo->prepare(
             'UPDATE zero_payment_attempts SET state = "settled", updated_at = :updated_at
