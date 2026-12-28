@@ -33,7 +33,10 @@ Until the tokens exist, `api/marketing/` answers 503. Until the first campaign a
 - A cost can belong to a campaign when its category counts as ads (`ad_cost`) or as other marketing (`marketing`) in the
   settings of Profit and Loss.
 - With a campaign list, every new or changed entry in an ad category needs campaigns or the mark "not for a campaign".
-  Entries that are not touched stay as they are and appear in the list of ad costs without a campaign.
+  Entries that are not touched stay as they are and appear on the page "Ads without a campaign" (`accounting-campaigns/`).
+- For other marketing, such as creators and affiliates, a campaign is optional. A cost without one counts for its brand only.
+  These costs are a second part of the same page, below the ads. The figures at the top and the number of open entries per
+  month are about ads only.
 - A cost can be shared over several campaigns. The parts may be lower than the cost, never higher. The rest stays visible
   as not assigned.
 - A cost of one brand only takes campaigns of that brand. A cost of "General / Shared" takes campaigns of every brand.

@@ -324,7 +324,7 @@
       "id": "accounting-campaigns",
       "title": "Ads without a campaign",
       "source": "/accounting-campaigns/",
-      "description": "Give every ad charge the campaign it belongs to.",
+      "description": "Choose the campaign of ad charges and other marketing costs.",
       "area": "finance",
       "section": "MONEY MANAGEMENT",
       "href": "/accounting-campaigns/",

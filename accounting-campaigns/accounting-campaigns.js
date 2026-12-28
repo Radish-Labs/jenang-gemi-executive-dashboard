@@ -1,4 +1,5 @@
-// "Ads without a campaign": the open ad charges, and the shortest way to give each of them one.
+// "Ads without a campaign": the open ad charges, and the shortest way to give each of them one. Below them are the other
+// marketing costs, such as creators and affiliates, where a campaign is optional.
 // Accounting decides what counts as ad spend and what is still open. This page saves with the same action as the
 // Campaign part of a bill or transaction, so paid bills and wallet charges work too.
 const root = document.querySelector('[data-campaigns-page]');
@@ -10,15 +11,19 @@ if (root && window.CampaignPicker) {
   const TIMEZONE = 'Asia/Jakarta';
   const find = (name) => root.querySelector(`[data-campaigns-${name}]`);
   const refs = {
-    connect: find('connect'), totals: find('totals'), board: find('board'), body: find('body'), meta: find('meta'),
-    month: find('month'), monthField: find('month-field'), refresh: find('refresh'), search: find('search'), pickAll: find('pick-all'),
-    pager: find('pager'), pageText: find('page-text'), openCard: find('open-card'),
+    connect: find('connect'), totals: find('totals'), openCard: find('open-card'),
+    month: find('month'), monthField: find('month-field'), refresh: find('refresh'), search: find('search'),
     bulk: find('bulk'), bulkCount: find('bulk-count'), bulkNote: find('bulk-note'), bulkAccept: find('bulk-accept'), bulkAssign: find('bulk-assign'), bulkNone: find('bulk-none'), bulkClear: find('bulk-clear'),
     dialog: find('dialog'), form: find('form'), dialogTitle: find('dialog-title'), dialogCopy: find('dialog-copy'), dialogPicker: find('dialog-picker'), dialogSave: find('dialog-save')
   };
-  // One set per month and one for 'all', each as the server answered it: { items, totals, more, months }.
-  const state = { campaigns: [], sets: new Map(), month: 'all', search: '', page: 1, picked: new Set(), busy: new Set(), saving: false, message: null };
-  const loading = refs.body.innerHTML; // the grey lines that the page comes with
+  // The two lists of the page, with their own words. The same code draws and saves both.
+  const makeList = (prefix, words) => ({ ...words, page: 1, board: find(`${prefix}board`), body: find(`${prefix}body`), meta: find(`${prefix}meta`), pickAll: find(`${prefix}pick-all`), pager: find(`${prefix}pager`), pageText: find(`${prefix}page-text`) });
+  const ads = makeList('', { name: 'ads', spend: 'Ad spend', one: 'ad charge', word: 'charge' });
+  const costs = makeList('other-', { name: 'costs', spend: 'Costs', one: 'cost', word: 'cost', needed: 'Choose a campaign for this cost, or mark it as not for a campaign.' });
+  const lists = [ads, costs];
+  // One set per month and one for 'all', with both lists as the server answered them: { ads: { items, totals, more, months }, costs: { … } }.
+  const state = { campaigns: [], sets: new Map(), month: 'all', search: '', picked: new Set(), busy: new Set(), saving: false, message: null };
+  const loading = ads.body.innerHTML; // the grey lines that the page comes with
   let dialog = null;
   let loadNumber = 0;
   let refreshTimer = 0;
@@ -38,6 +43,7 @@ if (root && window.CampaignPicker) {
   const monthName = (month) => new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00:00Z`));
   const dayName = (date) => new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`));
   const keyOf = (item) => `${item.entity_type}:${item.entity_id}`;
+  const listFor = (items) => (items.every((item) => item.list === 'ads') ? ads : costs); // for its words: an ad charge is a cost too
   const toast = (title, options = {}) => window.edToast?.({ title, ...options });
 
   const request = async (query, body) => {
@@ -53,29 +59,32 @@ if (root && window.CampaignPicker) {
   };
   const readSet = async (month) => {
     const data = await request({ action: 'marketing_unmatched', ...(month === 'all' ? {} : { month }) });
-    return { items: Array.isArray(data.items) ? data.items : [], totals: data.totals || {}, more: Number(data.more || 0), months: { ...data.months } };
+    const read = (list, name) => ({ items: (Array.isArray(list?.items) ? list.items : []).map((item) => ({ ...item, list: name })), totals: list?.totals || {}, more: Number(list?.more || 0), months: { ...list?.months } });
+    return { ads: read(data, 'ads'), costs: read(data.other_costs, 'costs') };
   };
 
   // ---------- what is on screen ----------
-  const inView = () => state.sets.get(state.month)?.items
-    || (state.sets.get('all')?.items || []).filter((item) => item.month === state.month);
-  const listed = () => {
+  const setOf = (list, month) => state.sets.get(month)?.[list.name];
+  const inView = (list) => setOf(list, state.month)?.items
+    || (setOf(list, 'all')?.items || []).filter((item) => item.month === state.month);
+  const listed = (list) => {
     const words = state.search.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    return inView().filter((item) => words.every((word) => `${item.label} ${item.brand} ${item.category} ${item.amount} ${nameOf(state.campaigns, item.suggested)}`.toLowerCase().includes(word)));
+    return inView(list).filter((item) => words.every((word) => `${item.label} ${item.brand} ${item.category} ${item.amount} ${nameOf(state.campaigns, item.suggested)}`.toLowerCase().includes(word)));
   };
   // 'all' stops at the newest 500 charges, so an older month can hold some that are not in it.
-  const everything = () => [...new Map([...[...state.sets.values()].flatMap((set) => set.items), ...inView()].map((item) => [keyOf(item), item])).values()];
+  const everything = () => [...new Map([...[...state.sets.values()].flatMap((set) => [...set.ads.items, ...set.costs.items]), ...inView(ads), ...inView(costs)].map((item) => [keyOf(item), item])).values()];
   const picked = () => everything().filter((item) => state.picked.has(keyOf(item)));
 
   const drawMonths = () => {
-    const counts = new Map(Object.entries({ [thisMonth()]: 0, ...state.sets.get('all')?.months }));
-    if (state.month !== 'all' && !counts.has(state.month)) counts.set(state.month, 0);
+    const counts = new Map(Object.entries({ [thisMonth()]: 0, ...setOf(ads, 'all')?.months }));
+    // The number is about ads. A month with other costs only can be chosen too.
+    [state.month, ...Object.keys(setOf(costs, 'all')?.months || {})].forEach((month) => { if (month !== 'all' && !counts.has(month)) counts.set(month, 0); });
     refs.month.innerHTML = [`<option value="all">All months</option>`, ...[...counts].sort(([a], [b]) => b.localeCompare(a))
       .map(([month, open]) => `<option value="${escapeHtml(month)}">${escapeHtml(monthName(month))}${open ? ` · ${open} open` : ''}</option>`)].join('');
     refs.month.value = state.month;
   };
   const drawTotals = () => {
-    const set = state.sets.get(state.month);
+    const set = setOf(ads, state.month);
     const totals = set?.totals;
     root.querySelectorAll('[data-campaigns-total]').forEach((node) => {
       const value = totals?.[node.dataset.campaignsTotal];
@@ -90,26 +99,32 @@ if (root && window.CampaignPicker) {
   };
 
   // The three totals of a month sit at the head of its charges. They load when that month comes on screen.
-  const monthTotals = (month) => {
-    const totals = state.sets.get(month)?.totals;
+  const monthTotals = (list, month) => {
+    const totals = setOf(list, month)?.totals;
     if (!totals) return '';
-    return `<span>Ad spend <b>${rupiah(totals.spend)}</b></span><span>Assigned <b>${rupiah(totals.allocated)}</b></span>${Number(totals.exempt || 0) > 0 ? `<span>Not for a campaign <b>${rupiah(totals.exempt)}</b></span>` : ''}<span>Without a campaign <b>${rupiah(totals.unassigned)}</b></span>`;
+    return `<span>${list.spend} <b>${rupiah(totals.spend)}</b></span><span>Assigned <b>${rupiah(totals.allocated)}</b></span>${Number(totals.exempt || 0) > 0 ? `<span>Not for a campaign <b>${rupiah(totals.exempt)}</b></span>` : ''}<span>Without a campaign <b>${rupiah(totals.unassigned)}</b></span>`;
   };
+  const asking = new Set(); // both lists can show the same month, and one answer is enough for them
   const fillMonth = async (month) => {
-    if (state.sets.has(month)) return;
     const number = loadNumber;
+    const key = `${number} ${month}`;
+    if (state.sets.has(month) || asking.has(key)) return;
+    asking.add(key);
     const set = await readSet(month).catch(() => null);
+    asking.delete(key);
     if (!set || number !== loadNumber) return;
     state.sets.set(month, set);
-    const node = refs.body.querySelector(`[data-campaigns-month-totals="${month}"]`);
-    if (node) node.innerHTML = monthTotals(month);
+    lists.forEach((list) => {
+      const node = list.body.querySelector(`[data-campaigns-month-totals="${month}"]`);
+      if (node) node.innerHTML = monthTotals(list, month);
+    });
   };
-  const monthMarkup = (month, items) => {
+  const monthMarkup = (list, month, items) => {
     const chosen = items.filter((item) => state.picked.has(keyOf(item))).length;
     return `
       <tr class="fin-campaigns-month">
-        <td class="fin-campaigns-check"><input type="checkbox" data-campaigns-pick-month="${escapeHtml(month)}"${chosen === items.length ? ' checked' : ''} aria-label="Select every charge in ${escapeHtml(monthName(month))}"></td>
-        <th scope="rowgroup" colspan="5"><div><strong>${escapeHtml(monthName(month))}</strong><p data-campaigns-month-totals="${escapeHtml(month)}">${monthTotals(month)}</p></div></th>
+        <td class="fin-campaigns-check"><input type="checkbox" data-campaigns-pick-month="${escapeHtml(month)}"${chosen === items.length ? ' checked' : ''} aria-label="Select every ${list.word} in ${escapeHtml(monthName(month))}"></td>
+        <th scope="rowgroup" colspan="5"><div><strong>${escapeHtml(monthName(month))}</strong><p data-campaigns-month-totals="${escapeHtml(month)}">${monthTotals(list, month)}</p></div></th>
       </tr>`;
   };
   const rowMarkup = (item) => {
@@ -132,50 +147,54 @@ if (root && window.CampaignPicker) {
         </div></td>
       </tr>`;
   };
+  // Only the ads say that nothing is open. The other costs are not there then.
   const emptyMarkup = () => {
-    const all = state.sets.get('all');
+    const all = setOf(ads, 'all');
     if (all?.more && !state.sets.has(state.month)) return loading; // an older month is on its way, and nobody knows yet what is in it
     const others = state.month !== 'all' && all ? all.items.length + all.more : 0;
     const [title, copy] = state.search.trim()
-      ? ['No ad charge matches', 'Try another word.']
+      ? ['No ad charge matches', listed(costs).length ? 'Look below, under Other marketing costs.' : 'Try another word.']
       : [`Every ad charge${state.month === 'all' ? '' : ` in ${monthName(state.month)}`} has a campaign`, others ? `${count(others, 'charge')} in other months ${others === 1 ? 'is' : 'are'} still open.` : 'New ones show up here.'];
     return `<tr class="fin-ledger-empty"><td colspan="6"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 10 17l9-10"/></svg><strong>${escapeHtml(title)}</strong><span>${escapeHtml(copy)}</span>${others && !state.search.trim() ? '<button type="button" class="ed-btn is-small" data-campaigns-all-months>Show all months</button>' : ''}</td></tr>`;
   };
-  const drawList = (still = false) => {
-    const items = listed();
+  const drawList = (list, still = false) => {
+    const { body, pickAll } = list;
+    const items = listed(list);
     const pages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
-    state.page = Math.min(Math.max(1, state.page), pages);
-    const start = (state.page - 1) * PAGE_SIZE;
+    list.page = Math.min(Math.max(1, list.page), pages);
+    const start = (list.page - 1) * PAGE_SIZE;
     const months = [...new Set(items.map((item) => item.month))];
     let current = '';
-    const focused = refs.body.contains(document.activeElement) ? document.activeElement : null;
+    const focused = body.contains(document.activeElement) ? document.activeElement : null;
     const focusedRow = focused?.closest('[data-campaigns-row]')?.dataset.campaignsRow;
     const focusedName = focused && ['data-campaigns-accept', 'data-campaigns-choose', 'data-campaigns-pick', 'data-campaigns-pick-month', 'href'].find((name) => focused.hasAttribute(name));
     const focusedMonth = focused?.dataset.campaignsPickMonth;
-    refs.body.classList.toggle('is-still', still); // only a new list or page moves in; saving one row does not
-    refs.body.innerHTML = items.slice(start, start + PAGE_SIZE).map((item) => {
-      const head = item.month !== current ? monthMarkup(item.month, items.filter((other) => other.month === item.month)) : '';
+    body.classList.toggle('is-still', still); // only a new list or page moves in; saving one row does not
+    body.innerHTML = items.slice(start, start + PAGE_SIZE).map((item) => {
+      const head = item.month !== current ? monthMarkup(list, item.month, items.filter((other) => other.month === item.month)) : '';
       current = item.month;
       return head + rowMarkup(item);
-    }).join('') || emptyMarkup();
-    refs.body.querySelectorAll('[data-campaigns-pick-month]').forEach((node) => {
+    }).join('') || (list === ads ? emptyMarkup() : '');
+    body.querySelectorAll('[data-campaigns-pick-month]').forEach((node) => {
       const own = items.filter((item) => item.month === node.dataset.campaignsPickMonth);
       const chosen = own.filter((item) => state.picked.has(keyOf(item))).length;
       node.indeterminate = chosen > 0 && chosen < own.length;
       fillMonth(node.dataset.campaignsPickMonth);
     });
-    if (focusedName) refs.body.querySelector(focusedMonth ? `[data-campaigns-pick-month="${focusedMonth}"]` : `[data-campaigns-row="${focusedRow}"] [${focusedName}]`)?.focus({ preventScroll: true });
+    if (focusedName) body.querySelector(focusedMonth ? `[data-campaigns-pick-month="${focusedMonth}"]` : `[data-campaigns-row="${focusedRow}"] [${focusedName}]`)?.focus({ preventScroll: true });
     const chosen = items.filter((item) => state.picked.has(keyOf(item))).length;
-    refs.pickAll.checked = items.length > 0 && chosen === items.length;
-    refs.pickAll.indeterminate = chosen > 0 && chosen < items.length;
-    refs.pickAll.disabled = !items.length;
-    const more = state.sets.get(state.month)?.more || 0;
-    refs.meta.textContent = items.length ? `${count(items.length, 'ad charge')}${months.length > 1 ? ` in ${months.length} months` : ''} · ${rupiah(sum(items, 'unassigned'))}${more ? ` · ${more.toLocaleString('id-ID')} older ones follow when these are done` : ''}` : '';
-    refs.pager.hidden = pages < 2;
-    refs.pageText.textContent = `${state.page} / ${pages}`;
-    root.querySelector('[data-campaigns-page-step="-1"]').disabled = state.page <= 1;
-    root.querySelector('[data-campaigns-page-step="1"]').disabled = state.page >= pages;
+    pickAll.checked = items.length > 0 && chosen === items.length;
+    pickAll.indeterminate = chosen > 0 && chosen < items.length;
+    pickAll.disabled = !items.length;
+    const more = setOf(list, state.month)?.more || 0;
+    list.meta.textContent = items.length ? `${count(items.length, list.one)}${months.length > 1 ? ` in ${months.length} months` : ''} · ${rupiah(sum(items, 'unassigned'))}${more ? ` · ${more.toLocaleString('id-ID')} older ones follow when these are done` : ''}` : '';
+    list.pager.hidden = pages < 2;
+    list.pageText.textContent = `${list.page} / ${pages}`;
+    list.pager.querySelector('[data-campaigns-page-step="-1"]').disabled = list.page <= 1;
+    list.pager.querySelector('[data-campaigns-page-step="1"]').disabled = list.page >= pages;
+    if (list === costs) list.board.hidden = !items.length; // nothing to say when there is none
   };
+  const drawLists = (still) => lists.forEach((list) => drawList(list, still));
 
   // ---------- the bar for several charges ----------
   const brandOf = (items) => {
@@ -189,7 +208,7 @@ if (root && window.CampaignPicker) {
     if (refs.bulk.hidden) return;
     const suggested = items.filter((item) => item.suggested).length;
     const { mixed } = brandOf(items);
-    refs.bulkCount.textContent = `${count(items.length, 'charge')} selected`;
+    refs.bulkCount.textContent = `${count(items.length, listFor(items).word)} selected`;
     refs.bulkNote.textContent = text || (mixed ? 'A campaign belongs to one brand. Select one brand to assign them together.' : rupiah(sum(items, 'unassigned')));
     refs.bulk.classList.toggle('is-error', isError);
     refs.bulkAccept.hidden = !suggested;
@@ -204,7 +223,7 @@ if (root && window.CampaignPicker) {
   const draw = (still = false) => {
     drawMonths();
     drawTotals();
-    drawList(still);
+    drawLists(still);
     drawBulk();
   };
 
@@ -223,8 +242,8 @@ if (root && window.CampaignPicker) {
       state.campaigns = Array.isArray(list.campaigns) ? list.campaigns : [];
       const connected = state.campaigns.length > 0;
       refs.connect.hidden = connected;
-      refs.totals.hidden = refs.board.hidden = refs.monthField.hidden = !connected;
-      if (!connected) { state.picked.clear(); drawBulk(); return; }
+      refs.totals.hidden = ads.board.hidden = refs.monthField.hidden = !connected;
+      if (!connected) { costs.board.hidden = true; state.picked.clear(); drawBulk(); return; }
       const broken = sets.find((set) => set instanceof Error);
       if (broken) throw broken;
       state.sets = new Map(wanted.map((month, index) => [month, sets[index]]));
@@ -234,9 +253,9 @@ if (root && window.CampaignPicker) {
     } catch (error) {
       if (number !== loadNumber) return;
       if (quiet) { toast('The list was not refreshed', { message: error.message, tone: 'error' }); return; }
-      refs.totals.hidden = refs.board.hidden = false;
-      refs.body.innerHTML = `<tr class="fin-ledger-empty is-error"><td colspan="6"><strong>The ad charges did not load</strong><span>${escapeHtml(error.message)}</span><button type="button" class="ed-btn is-small" data-campaigns-retry>Try again</button></td></tr>`;
-      refs.meta.textContent = '';
+      refs.totals.hidden = ads.board.hidden = false;
+      ads.body.innerHTML = `<tr class="fin-ledger-empty is-error"><td colspan="6"><strong>The ad charges did not load</strong><span>${escapeHtml(error.message)}</span><button type="button" class="ed-btn is-small" data-campaigns-retry>Try again</button></td></tr>`;
+      ads.meta.textContent = '';
     } finally {
       if (number === loadNumber) refs.refresh.classList.remove('is-loading');
     }
@@ -271,9 +290,9 @@ if (root && window.CampaignPicker) {
   };
   // Somebody else may have done it since this list was read. Then there is nothing left to give away, and saying "Assigned" would
   // be wrong. The list is loaded again after every save.
-  const mustBeOpen = ({ open, links, note }, whole = false) => {
-    if (note !== undefined) throw new Error('Somebody already marked this charge as not for a campaign. The list is loading again.');
-    if (!open || (whole && links.length)) throw new Error('Somebody already gave this charge a campaign. The list is loading again.');
+  const mustBeOpen = ({ open, links, note }, item, whole = false) => {
+    if (note !== undefined) throw new Error(`Somebody already marked this ${listFor([item]).word} as not for a campaign. The list is loading again.`);
+    if (!open || (whole && links.length)) throw new Error(`Somebody already gave this ${listFor([item]).word} a campaign. The list is loading again.`);
   };
   const together = (links, more) => {
     const amounts = new Map(links.map((row) => [row.campaign_code, row.amount]));
@@ -282,9 +301,11 @@ if (root && window.CampaignPicker) {
   };
   // Shows the result at once. The server's own numbers follow with refreshSoon(). A bill is listed with what was paid,
   // while its campaigns are for the whole bill, so its paid part gets the same share.
-  const settle = (key, part, exempt) => {
+  const settle = (saved, part, exempt) => {
+    const key = keyOf(saved);
     const done = new Set();
-    state.sets.forEach((set) => {
+    state.sets.forEach((both) => {
+      const set = both[saved.list];
       const item = set.items.find((other) => keyOf(other) === key);
       if (!item) return;
       const allocated = exempt ? Number(item.allocated || 0) : Math.round(Number(item.amount) * Math.min(1, part));
@@ -294,7 +315,7 @@ if (root && window.CampaignPicker) {
       set.items = left > 0 ? set.items.map((other) => (other === item ? { ...item, allocated, unassigned: left } : other)) : set.items.filter((other) => other !== item);
       if (left <= 0) done.add(item.month);
     });
-    const { months = {} } = state.sets.get('all') || {};
+    const { months = {} } = state.sets.get('all')?.[saved.list] || {};
     done.forEach((month) => { if (months[month]) months[month] -= 1; });
     state.picked.delete(key);
   };
@@ -312,16 +333,16 @@ if (root && window.CampaignPicker) {
         const { allocations, note } = plan(entry, item);
         await post(item, allocations, note);
         done.push([item, entry]);
-        settle(keyOf(item), sum(allocations, 'amount') / entry.amount, note !== undefined);
+        settle(item, sum(allocations, 'amount') / entry.amount, note !== undefined);
       } catch (error) {
         failed.push([item, error.message]);
       }
     }
     state.saving = false;
-    state.message = failed.length && items.length > 1 ? { text: `${count(failed.length, 'charge')} not saved. ${failed[0][1]}`, isError: true } : null;
+    state.message = failed.length && items.length > 1 ? { text: `${count(failed.length, listFor(items).word)} not saved. ${failed[0][1]}`, isError: true } : null;
     draw(true);
     if (done.length) {
-      toast(done.length === 1 ? title : `${count(done.length, 'charge')}: ${title.charAt(0).toLowerCase()}${title.slice(1)}`, { duration: 7000, action: { label: 'Undo', onClick: () => inTurn(() => undo(done)) } });
+      toast(done.length === 1 ? title : `${count(done.length, listFor(items).word)}: ${title.charAt(0).toLowerCase()}${title.slice(1)}`, { duration: 7000, action: { label: 'Undo', onClick: () => inTurn(() => undo(done)) } });
     }
     refreshSoon();
     return failed;
@@ -333,7 +354,7 @@ if (root && window.CampaignPicker) {
     await load({ quiet: true });
   };
   const useSuggestions = (items) => save(items, (entry, item) => {
-    mustBeOpen(entry);
+    mustBeOpen(entry, item);
     return { allocations: together(entry.links, [{ campaign_code: item.suggested, amount: entry.open }]) };
   }, items.length === 1 ? `Assigned to ${nameOf(state.campaigns, items[0].suggested)}` : 'Assigned to the suggested campaigns');
 
@@ -341,20 +362,21 @@ if (root && window.CampaignPicker) {
   const openDialog = async (items, exempt = false) => {
     const [item] = items;
     const several = items.length > 1;
+    const { one, word, needed } = listFor(items);
     let entry = null;
     try {
       entry = several ? null : await readEntry(item);
     } catch (error) {
-      toast('This charge did not open', { message: error.message, tone: 'error' });
+      toast(`This ${word} did not open`, { message: error.message, tone: 'error' });
       return;
     }
     const total = several ? sum(items, 'unassigned') : entry.amount;
-    refs.dialogTitle.textContent = several ? count(items.length, 'ad charge') : (item.label || item.category);
+    refs.dialogTitle.textContent = several ? count(items.length, one) : (item.label || item.category);
     refs.dialogCopy.textContent = several
-      ? `${rupiah(total)} together. A split is used for each charge in the same proportion.`
+      ? `${rupiah(total)} together. A split is used for each ${word} in the same proportion.`
       : [dayName(item.date), item.category, item.brand, `${entry.amount === Number(item.amount) ? '' : 'whole bill '}${rupiah(entry.amount)}`].filter(Boolean).join(' · ');
     const { brand, mixed } = brandOf(items);
-    dialog = { items, several, picker: window.CampaignPicker.create(refs.dialogPicker, { campaigns: mixed ? [] : state.campaigns, brand, amount: total, required: true, value: { allocations: entry?.links, exempt: exempt || entry?.note !== undefined, note: entry?.note } }) };
+    dialog = { items, several, picker: window.CampaignPicker.create(refs.dialogPicker, { campaigns: mixed ? [] : state.campaigns, brand, amount: total, required: true, needed, value: { allocations: entry?.links, exempt: exempt || entry?.note !== undefined, note: entry?.note } }) };
     refs.dialog.showModal();
     dialog.picker.focus();
   };
@@ -371,25 +393,25 @@ if (root && window.CampaignPicker) {
     // A partly assigned charge has a campaign, so "Not for a campaign" for several charges leaves it alone.
     const affected = several && note !== undefined ? items.filter((item) => !(Number(item.allocated || 0) > 0)) : items;
     if (several) refs.dialog.close();
-    const failed = await inTurn(() => save(affected, (entry) => {
-      if (several) mustBeOpen(entry, note !== undefined);
+    const failed = await inTurn(() => save(affected, (entry, item) => {
+      if (several) mustBeOpen(entry, item, note !== undefined);
       if (note !== undefined) return { allocations: [], note };
       if (!several) return { allocations: chosen };
       const parts = share(entry.open, [...chosen.map((row) => row.amount), rest]);
       return { allocations: together(entry.links, chosen.map((row, index) => ({ campaign_code: row.campaign_code, amount: parts[index] }))) };
     }, title));
     refs.dialogSave.disabled = false;
-    if (affected.length < items.length && !failed.length) say(`${count(items.length - affected.length, 'charge')} not changed: a part already has a campaign.`);
+    if (affected.length < items.length && !failed.length) say(`${count(items.length - affected.length, listFor(items).word)} not changed: a part already has a campaign.`);
     if (several) return;
     if (failed.length) { picker.showError(failed[0][1]); picker.focus(); return; }
     refs.dialog.close();
   };
 
   // ---------- events ----------
-  const itemOf = (node) => inView().find((item) => keyOf(item) === node.closest('[data-campaigns-row]')?.dataset.campaignsRow);
+  const itemOf = (node) => lists.flatMap(inView).find((item) => keyOf(item) === node.closest('[data-campaigns-row]')?.dataset.campaignsRow);
   const setMonth = (month) => {
     state.month = month;
-    state.page = 1;
+    lists.forEach((list) => { list.page = 1; });
     const url = new URL(window.location.href);
     if (month === 'all') url.searchParams.delete('month'); else url.searchParams.set('month', month);
     window.history.replaceState(window.history.state, '', url);
@@ -397,18 +419,18 @@ if (root && window.CampaignPicker) {
     if (state.sets.has(month)) return;
     readSet(month).then((set) => { state.sets.set(month, set); if (state.month === month) draw(true); }).catch((error) => {
       toast('This month did not load', { message: error.message, tone: 'error' });
-      if (state.month === month && !inView().length) setMonth('all'); // nothing is known about it, so it can be chosen again
+      if (state.month === month && !inView(ads).length) setMonth('all'); // nothing is known about it, so it can be chosen again
     });
   };
   const pick = (items, on) => {
     items.forEach((item) => { if (on) state.picked.add(keyOf(item)); else state.picked.delete(keyOf(item)); });
     state.message = null;
-    drawList(true);
+    drawLists(true);
     drawBulk();
   };
 
-  refs.body.addEventListener('keydown', (event) => { if (event.repeat && event.key === 'Enter') event.preventDefault(); }); // a long press is one press
-  refs.body.addEventListener('click', async (event) => {
+  lists.forEach((list) => list.body.addEventListener('keydown', (event) => { if (event.repeat && event.key === 'Enter') event.preventDefault(); })); // a long press is one press
+  lists.forEach((list) => list.body.addEventListener('click', async (event) => {
     const target = event.target instanceof Element ? event.target : null;
     const item = target && itemOf(target);
     const accept = target?.closest('[data-campaigns-accept]');
@@ -416,12 +438,12 @@ if (root && window.CampaignPicker) {
       state.busy.add(keyOf(item));
       accept.classList.add('is-loading');
       await inTurn(async () => {
-        const place = [...refs.body.querySelectorAll('[data-campaigns-row]')].findIndex((row) => row.dataset.campaignsRow === keyOf(item));
+        const place = [...list.body.querySelectorAll('[data-campaigns-row]')].findIndex((row) => row.dataset.campaignsRow === keyOf(item));
         const failed = await useSuggestions([item]);
         state.busy.delete(keyOf(item));
-        if (failed.length) { toast('Not saved', { message: failed[0][1], tone: 'error' }); drawList(true); }
+        if (failed.length) { toast('Not saved', { message: failed[0][1], tone: 'error' }); drawLists(true); }
         // The focus went away with the row. The next charge takes its place, so a keyboard user can go on pressing Enter.
-        const next = refs.body.querySelectorAll('[data-campaigns-row]');
+        const next = list.body.querySelectorAll('[data-campaigns-row]');
         if (document.activeElement === document.body) next[Math.min(place, next.length - 1)]?.querySelector('[data-campaigns-accept], [data-campaigns-choose]')?.focus({ preventScroll: true });
       });
       return;
@@ -429,23 +451,23 @@ if (root && window.CampaignPicker) {
     if (target?.closest('[data-campaigns-choose]') && item) openDialog([item]);
     if (target?.closest('[data-campaigns-all-months]')) setMonth('all');
     if (target?.closest('[data-campaigns-retry]')) load();
-  });
-  refs.body.addEventListener('change', (event) => {
+  }));
+  lists.forEach((list) => list.body.addEventListener('change', (event) => {
     const box = event.target;
     if (!(box instanceof HTMLInputElement)) return;
     const { campaignsPickMonth: month } = box.dataset;
-    pick(month ? listed().filter((item) => item.month === month) : [itemOf(box)].filter(Boolean), box.checked);
-  });
-  refs.pickAll.addEventListener('change', () => pick(listed(), refs.pickAll.checked));
+    pick(month ? listed(list).filter((item) => item.month === month) : [itemOf(box)].filter(Boolean), box.checked);
+  }));
+  lists.forEach((list) => list.pickAll.addEventListener('change', () => pick(listed(list), list.pickAll.checked)));
   refs.month.addEventListener('change', () => setMonth(refs.month.value));
-  refs.search.addEventListener('input', () => { state.search = refs.search.value; state.page = 1; drawList(true); });
-  refs.pager.addEventListener('click', (event) => {
+  refs.search.addEventListener('input', () => { state.search = refs.search.value; lists.forEach((list) => { list.page = 1; }); drawLists(true); });
+  lists.forEach((list) => list.pager.addEventListener('click', (event) => {
     const step = event.target instanceof Element ? event.target.closest('[data-campaigns-page-step]') : null;
     if (!step) return;
-    state.page += Number(step.dataset.campaignsPageStep);
-    drawList();
-    refs.board.scrollIntoView({ block: 'start' });
-  });
+    list.page += Number(step.dataset.campaignsPageStep);
+    drawList(list);
+    list.board.scrollIntoView({ block: 'start' });
+  }));
   refs.refresh.addEventListener('click', () => load({ quiet: state.sets.size > 0 }));
   refs.bulkAccept.addEventListener('click', () => inTurn(() => useSuggestions(picked().filter((item) => item.suggested))));
   refs.bulkAssign.addEventListener('click', () => openDialog(picked()));

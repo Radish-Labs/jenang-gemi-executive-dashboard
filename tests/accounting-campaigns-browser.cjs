@@ -1,5 +1,5 @@
 // Campaigns on ad spend, in a real browser: the entry form, bills, details and activity of Accounting, and the page
-// "Ads without a campaign". The pages are the real ones, the API is tests/fixtures/accounting-campaigns.cjs.
+// "Ads without a campaign" with the other marketing costs below. The pages are the real ones, the API is tests/fixtures/accounting-campaigns.cjs.
 //   PLAYWRIGHT_MODULE and CHROMIUM_PATH say where they are when they are not in the usual place.
 const assert = require('node:assert/strict');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -61,6 +61,12 @@ const until = async (check, message) => {
   }
   assert.fail(message);
 };
+// Marketing that is not ads: a creator, a bill of an agency that is half paid and has a campaign for a part, and gifts.
+const otherCosts = (store) => ({
+  creator: store.add('transaction', store.transaction('2026-12-14', 61000, 17, 'Rara Kitchen', 'ZERO')),
+  agency: store.add('bill', store.bill('2026-12-01', '2026-12-10', 3000000, 17, 'Creator Collective', 'General / Shared', 'CC-19', 1500000), [{ campaign_code: 'ZERO-0012', amount: 1000000 }]),
+  gifts: store.add('transaction', store.transaction('2026-10-08', 320000, 17, 'Budi Santoso', 'Jenang Gemi'))
+});
 const noSideways = (page, name) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   .then((extra) => assert.ok(extra <= 0, `${name} is ${extra}px wider than the screen.`));
 
@@ -691,9 +697,135 @@ const tests = {
     assert.equal(now['Ad spend'], now.Assigned + now['Not for a campaign'] + now['Without a campaign']);
   },
 
+  'the page: other marketing costs are a part of their own below the ads, with the same rows and Undo': async () => {
+    const { page, openPage, store, links, errors } = await visit();
+    const part = page.locator('[data-campaigns-other-board]');
+    const dialog = page.locator('[data-campaigns-dialog]');
+    const row = (entry, kind = 'transaction') => part.locator(`[data-campaigns-row="${kind}:${entry.id}"]`);
+    const undo = () => page.getByRole('button', { name: 'Undo' }).last().click();
+    const aboutAds = async () => [await page.locator('[data-campaigns-total]').evaluateAll((nodes) => nodes.map((node) => node.title)),
+      await page.locator('[data-campaigns-count]').innerText(), await page.locator('[data-campaigns-board] [data-campaigns-row]').count()];
+    const months = async () => (await page.locator('[data-campaigns-month] option').allInnerTexts()).join(' / ');
+    await openPage();
+    assert.equal(await part.isVisible(), false, 'There is no such cost, so the part is not there.');
+    const before = await aboutAds();
+    assert.equal(await months(), 'All months / December 2026 · 3 open / November 2026 · 2 open');
+
+    const { creator, agency, gifts } = otherCosts(store);
+    const reads = [];
+    page.on('request', (request) => { const { searchParams } = new URL(request.url()); if (searchParams.get('action') === 'marketing_unmatched') reads.push(searchParams.get('month') || 'all'); });
+    await openPage();
+    assert.match(await text(part), /^Other marketing costs A campaign is optional here\. A cost without one counts for its brand only\./);
+    assert.deepEqual(await part.locator('[data-campaigns-row]').evaluateAll((nodes) => nodes.map((node) => node.dataset.campaignsRow)), [`transaction:${creator.id}`, `bill:${agency.id}`, `transaction:${gifts.id}`]);
+    assert.match(await text(row(agency, 'bill')), /Rp 1\.000\.000 left of Rp 1\.500\.000/, 'The same rows as above.');
+    await until(async () => /Costs Rp 1\.561\.000 Assigned Rp 500\.000 Without a campaign Rp 1\.061\.000/.test(await text(part)), 'The month has figures of its own.');
+    assert.match(await text(part), /3 costs in 2 months · Rp 1\.381\.000$/);
+    assert.deepEqual(reads.sort(), ['2026-10', '2026-11', '2026-12', 'all'], 'A month is read once for both parts.');
+    assert.deepEqual(await aboutAds(), before, 'The figures above speak about ads only.');
+    const monthsNow = 'All months / December 2026 · 3 open / November 2026 · 2 open / October 2026';
+    assert.equal(await months(), monthsNow, 'The numbers too, and every month can be chosen.');
+
+    await row(creator).locator('[data-campaigns-accept]').press('Enter');
+    await row(creator).waitFor({ state: 'detached' });
+    assert.deepEqual(links('transaction', creator), { 'ZERO-0012': 61000 });
+    assert.equal(await months(), monthsNow);
+    assert.equal(await page.evaluate(() => document.activeElement.closest('[data-campaigns-row]')?.dataset.campaignsRow), `bill:${agency.id}`, 'The next cost is ready for Enter.');
+    await undo();
+    await row(creator).waitFor();
+    assert.deepEqual(links('transaction', creator), {});
+
+    await row(creator).locator('[data-campaigns-choose]').click();
+    await dialog.locator('[data-campaign-mode="split"]').click();
+    await chooseCampaign(page, dialog, 'ramadan', 0);
+    await chooseCampaign(page, dialog, 'drops', 1);
+    await dialog.locator('[data-campaigns-dialog-save]').click();
+    await row(creator).waitFor({ state: 'detached' });
+    assert.deepEqual(links('transaction', creator), { 'ZERO-0012': 30500, 'ZERO-0014': 30500 }, 'Divided over two campaigns.');
+
+    await row(gifts).locator('[data-campaigns-choose]').click();
+    await dialog.locator('[data-campaigns-dialog-save]').click();
+    assert.equal(await dialog.locator('[data-campaign-error]').innerText(), 'Choose a campaign for this cost, or mark it as not for a campaign.');
+    await dialog.locator('[data-campaign-mode="none"]').click();
+    await dialog.locator('[data-campaign-reason]').fill('Gifts for friends');
+    await dialog.locator('[data-campaigns-dialog-save]').click();
+    await row(gifts).waitFor({ state: 'detached' });
+    assert.equal(store.marks.get(`transaction:${gifts.id}`), 'Gifts for friends');
+    assert.deepEqual(await aboutAds(), before, 'And they stay as they are, whatever happens below.');
+    await undo();
+    await row(gifts).waitFor();
+    assert.equal(store.marks.size, 0);
+    store.links.set(`transaction:${gifts.id}`, [{ campaign_code: 'JG-0003', amount: 320000 }]); // somebody else was faster
+    await row(gifts).locator('[data-campaigns-accept]').click();
+    await page.getByText('Somebody already gave this cost a campaign. The list is loading again.').waitFor();
+    await row(gifts).waitFor({ state: 'detached' });
+    assert.deepEqual(errors, []);
+  },
+
+  'the page: the month, the search and the selection work for both parts': async () => {
+    const { page, openPage, store, links } = await visit();
+    const { creator, agency, gifts } = otherCosts(store);
+    const part = page.locator('[data-campaigns-other-board]');
+    const dialog = page.locator('[data-campaigns-dialog]');
+    const ads = page.locator('[data-campaigns-board] [data-campaigns-row]');
+    const costs = part.locator('[data-campaigns-row]');
+    const search = page.locator('[data-campaigns-search]');
+    const selected = page.locator('[data-campaigns-bulk-count]');
+    const pick = (entry) => page.locator(`[data-campaigns-row="transaction:${entry.id}"] [data-campaigns-pick]`).check();
+    await openPage('?month=2026-10');
+    assert.deepEqual([await ads.count(), await costs.count()], [0, 1], 'Only the gifts were in October.');
+    await page.locator('[data-campaigns-month]').selectOption('2026-11');
+    assert.deepEqual([await ads.count(), await part.isVisible()], [2, false]);
+    await page.locator('[data-campaigns-month]').selectOption('all');
+    await search.fill('rara');
+    assert.deepEqual([await ads.count(), await costs.count()], [0, 1]);
+    assert.match(await text(page.locator('[data-campaigns-body]')), /No ad charge matches Look below, under Other marketing costs\./);
+    await search.fill('shopee');
+    assert.deepEqual([await ads.count(), await part.isVisible()], [1, false]);
+    await search.fill('');
+    assert.deepEqual([await ads.count(), await costs.count()], [5, 3]);
+
+    // One campaign for an ad charge and a cost of the same brand.
+    await pick(store.meta);
+    assert.equal(await selected.innerText(), '1 charge selected');
+    await pick(creator);
+    assert.equal(await selected.innerText(), '2 costs selected');
+    await page.locator('[data-campaigns-bulk-assign]').click();
+    await chooseCampaign(page, dialog, 'drops');
+    await dialog.locator('[data-campaigns-dialog-save]').click();
+    await until(() => Object.keys(links('transaction', creator)).length === 1, 'The cost has no campaign.');
+    assert.deepEqual([links('transaction', store.meta), links('transaction', creator)], [{ 'ZERO-0014': 1100000 }, { 'ZERO-0014': 61000 }]);
+
+    // Everything below at once. A part of the bill has a campaign, so it stays. Without the bill the part is gone.
+    await part.locator('[data-campaigns-other-pick-all]').check();
+    assert.equal(await selected.innerText(), '2 costs selected');
+    await page.locator('[data-campaigns-bulk-none]').click();
+    await dialog.getByText('Before campaigns').click();
+    await dialog.locator('[data-campaigns-dialog-save]').click();
+    await page.getByText('1 cost not changed: a part already has a campaign.').waitFor();
+    assert.deepEqual([[...store.marks.keys()], await costs.count(), await ads.count()], [[`transaction:${gifts.id}`], 1, 4], 'The ads are not touched.');
+    store.links.set(`bill:${agency.id}`, [{ campaign_code: 'JG-0003', amount: 3000000 }]); // somebody else did it meanwhile
+    await page.locator('[data-campaigns-refresh]').click();
+    await part.waitFor({ state: 'hidden' });
+    assert.equal(await ads.count(), 4);
+  },
+
+  'the page: each part has pages of its own': async () => {
+    const { page, openPage, store } = await visit();
+    for (let day = 1; day <= 28; day += 1) store.add('transaction', store.transaction(`2026-12-${String(day).padStart(2, '0')}`, day * 1000, 17, `Creator ${day}`, 'ZERO'));
+    await openPage();
+    const part = page.locator('[data-campaigns-other-board]');
+    assert.equal(await page.locator('[data-campaigns-pager]').isVisible(), false, 'Five ad charges fit on one page.');
+    assert.equal(await part.locator('[data-campaigns-row]').count(), 25);
+    await part.getByRole('button', { name: 'Next page' }).click();
+    assert.equal(await part.locator('[data-campaigns-row]').count(), 3);
+    assert.equal(await part.locator('[data-campaigns-other-page-text]').innerText(), '2 / 2');
+    assert.equal(await page.locator('[data-campaigns-board] [data-campaigns-row]').count(), 5, 'The ads stay where they are.');
+  },
+
   'without a campaign list nothing is new, except one line on the new page': async () => {
     for (const options of [{ campaigns: false }, {}]) {
       const { page, accounting, openPage, posts, store, errors } = await visit(options);
+      otherCosts(store);
       if (options.campaigns !== false) store.offline = ['marketing_campaigns', 'marketing_unmatched']; // the API from before
       await accounting(`?open=transaction:${store.meta.id}`);
       assert.equal(await page.locator('[data-accounting-drawer-campaign]').isVisible(), false);
@@ -716,7 +848,7 @@ const tests = {
       await until(() => posts('create_transaction').length === 2, 'The number of a refund is not questioned.');
       await openPage();
       assert.match(await page.locator('[data-campaigns-connect]').innerText(), /Connect Executive in Marketing, under Connections/);
-      assert.equal(await page.locator('[data-campaigns-board]').isVisible(), false);
+      assert.equal(await page.locator('[data-campaigns-board], [data-campaigns-other-board]').filter({ visible: true }).count(), 0);
       assert.deepEqual(errors, []);
     }
   },
@@ -731,7 +863,9 @@ const tests = {
     const menu = await host.locator('.fin-campaign-menu').boundingBox();
     assert.ok(menu.x >= 0 && menu.x + menu.width <= PHONE.width, 'The list of campaigns leaves the screen.');
     await noSideways(page, 'Accounting');
+    otherCosts(store);
     await openPage();
+    assert.equal(await page.locator('[data-campaigns-other-board]').isVisible(), true);
     await noSideways(page, 'The page');
     await page.locator(`[data-campaigns-row="transaction:${store.meta.id}"] [data-campaigns-pick]`).check();
     const button = await page.locator('[data-campaigns-bulk-assign]').boundingBox();

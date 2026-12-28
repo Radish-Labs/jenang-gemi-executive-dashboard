@@ -55,7 +55,7 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/accounting-campaigns.js');
                             <p>Topping up an ad wallet is not ad spend, so it is not listed here.</p>
                         </div>
                         <span class="fin-ledger-gap" aria-hidden="true"></span>
-                        <label class="fin-ledger-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><span class="fin-sr">Search ad charges</span><input type="search" data-campaigns-search placeholder="Vendor, brand, category" autocomplete="off"></label>
+                        <label class="fin-ledger-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><span class="fin-sr">Search this page</span><input type="search" data-campaigns-search placeholder="Vendor, brand, category" autocomplete="off"></label>
                     </div>
                     <div class="fin-ledger-scroll">
                         <table class="fin-ledger-table fin-campaigns-table">
@@ -84,7 +84,39 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/accounting-campaigns.js');
                     </div>
                 </section>
 
-                <section class="fin-campaigns-bulk" aria-label="Selected charges" data-campaigns-bulk hidden>
+                <section class="admin-accounting-panel admin-accounting-ledger fin-campaigns-board" aria-labelledby="campaigns-other-title" data-campaigns-other-board hidden>
+                    <div class="fin-ledger-head">
+                        <div class="fin-campaigns-title">
+                            <h2 id="campaigns-other-title">Other marketing costs</h2>
+                            <p>A campaign is optional here. A cost without one counts for its brand only.</p>
+                        </div>
+                    </div>
+                    <div class="fin-ledger-scroll">
+                        <table class="fin-ledger-table fin-campaigns-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col" class="fin-campaigns-check"><input type="checkbox" data-campaigns-other-pick-all aria-label="Select every cost in this list"></th>
+                                    <th scope="col">Date</th>
+                                    <th scope="col">Cost</th>
+                                    <th scope="col" class="fin-campaigns-brand">Brand</th>
+                                    <th scope="col" class="is-num">Amount</th>
+                                    <th scope="col">Suggested campaign</th>
+                                </tr>
+                            </thead>
+                            <tbody data-campaigns-other-body></tbody>
+                        </table>
+                    </div>
+                    <div class="ed-table-foot fin-ledger-foot">
+                        <span data-campaigns-other-meta role="status"></span>
+                        <div class="ed-pager" data-campaigns-other-pager hidden>
+                            <button type="button" data-campaigns-page-step="-1" aria-label="Previous page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+                            <span data-campaigns-other-page-text>1 / 1</span>
+                            <button type="button" data-campaigns-page-step="1" aria-label="Next page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="fin-campaigns-bulk" aria-label="Selected entries" data-campaigns-bulk hidden>
                     <p role="status"><strong data-campaigns-bulk-count></strong><span data-campaigns-bulk-note></span></p>
                     <button type="button" class="ed-btn is-small" data-campaigns-bulk-accept></button>
                     <button type="button" class="ed-btn is-small" data-campaigns-bulk-assign>Assign campaign</button>

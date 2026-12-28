@@ -754,14 +754,22 @@ function jg_marketing_bill_payments(PDO $pdo, array $billIds): array
  * Ad costs in Profit and Loss that still need a campaign: spend = allocated + exempt + unassigned.
  * One item per entry. A bill has one item, with the payments of the chosen month (or all of them without a month).
  * `months` counts every open entry, also the ones beyond the limit, so that each month can be found.
+ * `other_costs` is the same for the other marketing costs, beside the ads. They can have a campaign, but do not need one.
  */
 function jg_marketing_unmatched(PDO $pdo, ?string $month = null, int $limit = 500): array
+{
+    $rows = jg_marketing_cost_rows($pdo, $month ?? '2000-01', $month ?? '9999-12');
+    return jg_marketing_open_costs($pdo, $rows, 'ad_cost', $limit) + ['other_costs' => jg_marketing_open_costs($pdo, $rows, 'marketing', $limit)];
+}
+
+/** The costs of one bucket that have no campaign yet, for jg_marketing_unmatched(). $rows come from jg_marketing_cost_rows(). */
+function jg_marketing_open_costs(PDO $pdo, array $rows, string $bucket, int $limit): array
 {
     $totals = ['spend' => 0, 'allocated' => 0, 'exempt' => 0, 'unassigned' => 0];
     $items = [];
     $months = [];
-    foreach (jg_marketing_cost_rows($pdo, $month ?? '2000-01', $month ?? '9999-12') as $row) {
-        if (!$row['counted'] || $row['bucket'] !== 'ad_cost') continue;
+    foreach ($rows as $row) {
+        if (!$row['counted'] || $row['bucket'] !== $bucket) continue;
         $linked = (int) array_sum($row['links']);
         $open = $row['amount'] - $linked;
         $totals['spend'] += $row['amount'];

@@ -198,10 +198,10 @@ $payment = (int) $db->query('SELECT transaction_id FROM accounting_bill_payments
 $refused(['action' => 'save_campaign_allocations', 'entity_type' => 'transaction', 'entity_id' => $payment, 'allocations' => [['campaign_code' => 'JG-0001', 'amount' => 5]]], 'Choose the campaign on the bill', 'entity_id');
 
 // One item per open entry, and totals that equal the ads in Profit and Loss.
-$adsInProfitAndLoss = static function (string $month) use ($get): int {
+$adsInProfitAndLoss = static function (string $month, string $cost = 'ad_cost') use ($get): int {
     $row = $get('pnl_summary', '&year=' . substr($month, 0, 4))['months'][(int) substr($month, 5) - 1];
     lab_same((int) substr($month, 5), (int) $row['month'], 'The month in Profit and Loss.');
-    return (int) $row['ad_cost'];
+    return (int) $row[$cost];
 };
 foreach ([$month, $nextMonth] as $each) {
     $open = $get('marketing_unmatched', '&month=' . $each);
@@ -216,6 +216,31 @@ lab_same('ZERO-0001', $open['items'][1]['suggested'], 'The only ZERO campaign of
 $pay($oldBill, 1000000, $month . '-21');
 $items = array_column($get('marketing_unmatched')['items'], null, 'entity_id');
 lab_same(['bill', 1000000, 'No campaign was chosen.', 'ZERO-0001'], [$items[$oldBill]['entity_type'], $items[$oldBill]['unassigned'], $items[$oldBill]['reason'], $items[$oldBill]['suggested']], 'A bill from before the campaigns is listed once it is paid.');
+
+// The other marketing costs stand beside the ads, with the same figures of their own. What is said about ads stays as it is.
+$lists = static fn (): array => array_map(static fn (string $query): array => $get('marketing_unmatched', $query), ['', '&month=' . $month, '&month=' . $nextMonth]);
+$ads = static fn (array $lists): array => array_map(static fn (array $list): array => array_diff_key($list, ['other_costs' => 1]), $lists);
+$before = $lists();
+lab_same(array_fill(0, 3, ['items' => [], 'totals' => ['spend' => 0, 'allocated' => 0, 'exempt' => 0, 'unassigned' => 0], 'more' => 0, 'months' => []]), array_column($before, 'other_costs'), 'There are none yet.');
+$creator = (int) $post(201, $expense(['category_id' => $marketing, 'amount' => 61000, 'counterparty_name' => 'Rara Kitchen']))['id'];
+$studio = (int) $post(201, $bill(['category_id' => $marketing, 'total_amount' => 900000, 'vendor_name' => 'Studio Lestari', 'campaign_allocations' => [['campaign_code' => 'ZERO-0001', 'amount' => 300000]]]))['id'];
+$pay($studio, 450000, $month . '-20');
+$pay($studio, 450000, $nextMonth . '-02');
+$after = $lists();
+lab_same($ads($before), $ads($after), 'The list of ads does not change.');
+[$all, $first, $second] = array_column($after, 'other_costs');
+$short = static fn (array $list): array => array_map(static fn (array $item): array => [$item['entity_type'], $item['entity_id'], $item['amount'], $item['allocated'], $item['unassigned'], $item['suggested']], $list['items']);
+lab_same([['bill', $studio, 900000, 300000, 600000, 'ZERO-0001'], ['transaction', $creator, 61000, 0, 61000, 'ZERO-0001']], $short($all), 'The same items as for ads.');
+lab_same([[$month => 2, $nextMonth => 1], [$month => 2], [$nextMonth => 1]], array_map(static function (array $list): array { ksort($list['months']); return $list['months']; }, [$all, $first, $second]), 'Every month that has open ones.');
+foreach ([$month => $first, $nextMonth => $second] as $each => $list) {
+    lab_same($adsInProfitAndLoss($each, 'marketing_other'), $list['totals']['spend'], 'The spend of ' . $each . ' equals the other marketing in Profit and Loss.');
+    lab_same([$list['totals']['spend'], $list['totals']['unassigned']], [$list['totals']['allocated'] + $list['totals']['exempt'] + $list['totals']['unassigned'], array_sum(array_column($list['items'], 'unassigned'))], 'Nothing is missing from the totals.');
+}
+$post(201, ['action' => 'save_campaign_allocations', 'entity_type' => 'transaction', 'entity_id' => $creator, 'allocations' => [], 'no_campaign' => true, 'note' => 'A gift']);
+$list = $get('marketing_unmatched', '&month=' . $month)['other_costs'];
+lab_same(['exempt', 61000, [$studio]], [$row('transaction', $creator)['campaign_state'], $list['totals']['exempt'], array_column($list['items'], 'entity_id')], 'Marked as not for a campaign, it leaves the list.');
+$post(201, ['action' => 'save_campaign_allocations', 'entity_type' => 'transaction', 'entity_id' => $creator, 'allocations' => []]);
+lab_same($after, $lists(), 'And it is back when that is taken back.');
 
 // Remove: the campaigns stay on the entry, but no longer count.
 $remove = static fn (string $kind, int $id): array => $post(201, ['action' => 'void_' . $kind, $kind . '_id' => $id, 'admin_key' => MarketingLab::CODE,

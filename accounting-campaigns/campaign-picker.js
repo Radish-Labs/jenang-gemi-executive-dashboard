@@ -3,7 +3,7 @@
  * details in Accounting use it, and so does "Ads without a campaign". It only holds the choice. The page
  * that owns it reads payload() and saves.
  *
- *   const picker = CampaignPicker.create(host, { campaigns, brand, amount, required, value, onChange });
+ *   const picker = CampaignPicker.create(host, { campaigns, brand, amount, required, needed, value, onChange });
  *   picker.setAmount(n)   a split that covered everything follows the new amount
  *   picker.setBrand(text) campaigns of another brand are cleared, and the picker says so
  *   picker.problem()      the sentence to show while the choice is not complete, otherwise ''
@@ -93,6 +93,7 @@
     let brand = String(options.brand || '');
     let total = Math.max(0, Math.round(Number(options.amount) || 0));
     let required = Boolean(options.required);
+    const needed = options.needed || NEEDED; // the sentence while nothing is chosen
     let mode = 'one';
     let single = '';
     let rows = [];
@@ -530,8 +531,8 @@
     const isEmpty = () => (mode === 'one' ? !single : mode === 'split' ? !chosen().length : false);
     const problem = () => {
       if (mode === 'none') return note.trim() ? '' : 'Write a short reason, so the others understand it later.';
-      if (mode === 'one') return single || !required ? '' : NEEDED;
-      if (!chosen().length) return required || rows.some((row) => row.amount > 0) ? NEEDED : '';
+      if (mode === 'one') return single || !required ? '' : needed;
+      if (!chosen().length) return required || rows.some((row) => row.amount > 0) ? needed : '';
       if (rows.some((row) => !row.code && row.amount > 0)) return 'Choose a campaign in every row, or remove the row.';
       const zero = chosen().find((row) => !(row.amount > 0));
       if (zero) return `Enter an amount for ${campaignOf(zero.code)?.name || zero.code}, or remove the row.`;

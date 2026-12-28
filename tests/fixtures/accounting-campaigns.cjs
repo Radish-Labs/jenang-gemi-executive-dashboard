@@ -33,8 +33,8 @@ const createStore = ({ campaigns = true } = {}) => {
   const key = (kind, id) => `${kind}:${id}`;
   const total = (kind, row) => Number(kind === 'bill' ? row.total_amount : row.amount);
   const stateOf = (kind, row) => {
-    if (!AD_IDS.includes(Number(row.category_id)) && !(store.links.get(key(kind, row.id)) || []).length) return 'not_ads';
     if (store.marks.has(key(kind, row.id))) return 'exempt';
+    if (!AD_IDS.includes(Number(row.category_id)) && !(store.links.get(key(kind, row.id)) || []).length) return 'not_ads';
     const linked = (store.links.get(key(kind, row.id)) || []).reduce((sum, link) => sum + link.amount, 0);
     return linked === 0 ? 'none' : (linked < total(kind, row) ? 'part' : 'assigned');
   };
@@ -96,22 +96,25 @@ const readAction = (store, params) => {
     case 'marketing_campaigns': return { campaigns: store.campaigns, ad_category_ids: AD_IDS, marketing_category_ids: MARKETING_IDS };
     case 'marketing_unmatched': {
       // Spend counts when it is paid. So a bill is here with its paid part, while its campaigns are for the whole bill.
-      const all = [
-        ...store.transactions.map((row) => ['transaction', row, row.transaction_date, row.counterparty_name, row.amount]),
-        ...store.bills.map((row) => ['bill', row, row.due_date, `${row.vendor_name} · ${row.bill_no}`, row.paid_amount])
-      ].filter(([, row, date, , paid]) => AD_IDS.includes(Number(row.category_id)) && row.status !== 'void' && paid > 0 && inMonth(date)).map(([kind, row, date, label, amount]) => {
-        const linked = (store.links.get(`${kind}:${row.id}`) || []).reduce((sum, item) => sum + item.amount, 0);
-        const allocated = Math.round((linked * amount) / store.total(kind, row));
-        const exempt = store.stateOf(kind, row) === 'exempt' ? amount : 0;
-        const fitting = store.campaigns.filter((campaign) => campaign.status === 'active' && campaign.brand_key === BRAND_KEYS[row.brand]);
-        return { entity_type: kind, entity_id: row.id, date, month: date.slice(0, 7), label, category: categoryName(row.category_id), brand: row.brand, amount, allocated, exempt, unassigned: amount - allocated - exempt, reason: linked ? 'Only a part of it has a campaign.' : 'No campaign was chosen.', suggested: fitting[0]?.code || null, entry_amount: store.total(kind, row) };
-      });
-      const sum = (name) => all.reduce((carry, item) => carry + item[name], 0);
-      const open = all.filter((item) => item.unassigned > 0).sort((a, b) => b.date.localeCompare(a.date));
-      const shown = month ? open : open.slice(0, store.cut || 500);
-      const months = {};
-      open.forEach((item) => { months[item.month] = (months[item.month] || 0) + 1; });
-      return { items: shown, more: open.length - shown.length, months, totals: { spend: sum('amount'), allocated: sum('allocated'), exempt: sum('exempt'), unassigned: sum('unassigned') } };
+      const openCosts = (ids) => {
+        const all = [
+          ...store.transactions.map((row) => ['transaction', row, row.transaction_date, row.counterparty_name, row.amount]),
+          ...store.bills.map((row) => ['bill', row, row.due_date, `${row.vendor_name} · ${row.bill_no}`, row.paid_amount])
+        ].filter(([, row, date, , paid]) => ids.includes(Number(row.category_id)) && row.status !== 'void' && paid > 0 && inMonth(date)).map(([kind, row, date, label, amount]) => {
+          const linked = (store.links.get(`${kind}:${row.id}`) || []).reduce((sum, item) => sum + item.amount, 0);
+          const allocated = Math.round((linked * amount) / store.total(kind, row));
+          const exempt = store.stateOf(kind, row) === 'exempt' ? amount : 0;
+          const fitting = store.campaigns.filter((campaign) => campaign.status === 'active' && campaign.brand_key === BRAND_KEYS[row.brand]);
+          return { entity_type: kind, entity_id: row.id, date, month: date.slice(0, 7), label, category: categoryName(row.category_id), brand: row.brand, amount, allocated, exempt, unassigned: amount - allocated - exempt, reason: linked ? 'Only a part of it has a campaign.' : 'No campaign was chosen.', suggested: fitting[0]?.code || null, entry_amount: store.total(kind, row) };
+        });
+        const sum = (name) => all.reduce((carry, item) => carry + item[name], 0);
+        const open = all.filter((item) => item.unassigned > 0).sort((a, b) => b.date.localeCompare(a.date));
+        const shown = month ? open : open.slice(0, store.cut || 500);
+        const months = {};
+        open.forEach((item) => { months[item.month] = (months[item.month] || 0) + 1; });
+        return { items: shown, more: open.length - shown.length, months, totals: { spend: sum('amount'), allocated: sum('allocated'), exempt: sum('exempt'), unassigned: sum('unassigned') } };
+      };
+      return { ...openCosts(AD_IDS), other_costs: openCosts(MARKETING_IDS) };
     }
     case 'marketing_order_known': return { known: ['ZEROWEB-1', 'ZEROWEB-2'].includes(String(params.get('order_no')).toUpperCase()) };
     case 'transactions': return { transactions: store.transactions.filter((row) => inMonth(row.transaction_date)).map((row) => store.view('transaction', row)) };
