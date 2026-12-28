@@ -1101,6 +1101,7 @@ function jg_accounting_seed_categories(PDO $pdo): void
         ['software-admin', 'domain', 'Domain', 'operations', 1],
         ['software-admin', 'software-subscription', 'Software Subscription', 'operations', 1],
         ['software-admin', 'bank-fees', 'Bank Fees', 'operations', 0],
+        ['software-admin', 'payment-fees', 'Payment fees', 'operations', 0],
         ['software-admin', 'marketplace-admin-fees', 'Marketplace Admin Fees', 'operations', 1],
         ['tax-legal', 'legal-permit-tax-admin', 'Legal / Permit / Tax Admin', 'tax', 1],
         ['people', 'salary', 'Salary', 'payroll', 0],
@@ -1579,7 +1580,7 @@ function jg_accounting_accounts(PDO $pdo): array
     ], $rows);
 }
 
-function jg_accounting_account_for_role(PDO $pdo, int $accountId, string $role): array
+function jg_accounting_account_for_role(PDO $pdo, int $accountId, string $role, string $type = ''): array
 {
     $stmt = $pdo->prepare(
         'SELECT id, account_key, name, type, balance_class, can_pay, can_receive, receives_automatic, is_active
@@ -1600,6 +1601,10 @@ function jg_accounting_account_for_role(PDO $pdo, int $accountId, string $role):
             ? 'This account cannot be used to pay. Choose a payment account.'
             : 'This account cannot receive money. Choose a receiving account.';
         jg_accounting_error($message, 422, $role === 'pay' ? 'account_id' : 'to_account_id');
+    }
+    if ($role === 'pay' && (string) ($account['type'] ?? '') === 'receivable' && $type !== 'refund') {
+        // A "transfer" from here to the bank would count the same money twice.
+        jg_accounting_error('This money is still with somebody else, so it can only pay customer refunds. What arrives in the bank, and the fees, are recorded under Online payments.', 422, 'account_id');
     }
     return $account;
 }
@@ -3330,6 +3335,12 @@ function jg_accounting_website_cash_records(PDO $pdo, array $bounds = [], bool $
     $where = ['paid_at IS NOT NULL'];
     $params = [];
     jg_accounting_apply_source_time_filter($where, $params, $bounds, 'paid_at', 'website_paid');
+    $hasHeldPayments = jg_accounting_table_has_column($pdo, 'zero_commerce_orders', 'payment_held_by');
+    if ($hasHeldPayments) {
+        // Somebody else received this money for us (for example EZkart). It counts when they pass it on, see below.
+        $where[] = 'NOT EXISTS (SELECT 1 FROM zero_commerce_orders held
+            WHERE held.website_order_id = website_orders.id AND held.payment_held_by <> "")';
+    }
 
     try {
         $stmt = $pdo->prepare(
@@ -3382,6 +3393,84 @@ function jg_accounting_website_cash_records(PDO $pdo, array $bounds = [], bool $
         ];
     }
 
+    return $hasHeldPayments ? array_merge($records, jg_accounting_website_transfer_cash_records($pdo, $bounds, $strict)) : $records;
+}
+
+/**
+ * Online payments that somebody else received for us reach our bank with a transfer (see zero-payments-bootstrap.php). Each
+ * transfer that stands counts once, on the day it arrived, with the amount that arrived.
+ */
+function jg_accounting_website_transfer_cash_records(PDO $pdo, array $bounds = [], bool $strict = false): array
+{
+    if (!jg_accounting_table_has_column($pdo, 'zero_payment_transfers', 'received_on')) return [];
+    $where = ['t.state = "posted"'];
+    $params = [];
+    foreach (['date_from' => '>=', 'date_to' => '<='] as $bound => $compare) {
+        if (trim((string) ($bounds[$bound] ?? '')) === '') continue;
+        $where[] = 't.received_on ' . $compare . ' :' . $bound;
+        $params[':' . $bound] = (string) $bounds[$bound];
+    }
+    if ($params === [] && trim((string) ($bounds['month'] ?? '')) !== '') {
+        $where[] = 't.received_on >= :first_day AND t.received_on <= :last_day';
+        $firstDay = new DateTimeImmutable($bounds['month'] . '-01');
+        $params = [':first_day' => $firstDay->format('Y-m-d'), ':last_day' => $firstDay->format('Y-m-t')];
+    }
+    try {
+        $stmt = $pdo->prepare(
+            'SELECT t.id, t.held_by, t.received_on, t.bank_account_key, t.amount_received, t.orders_json, t.created_at,
+                    (SELECT COUNT(*) FROM zero_commerce_orders z WHERE z.payment_transfer_id = t.id AND z.payment_mode = "sandbox") AS test_payments
+             FROM zero_payment_transfers t WHERE ' . implode(' AND ', $where) . ' ORDER BY t.received_on ASC, t.id ASC'
+        );
+        $stmt->execute($params);
+        $rows = $stmt->fetchAll();
+    } catch (Throwable $error) {
+        if ($strict) throw $error;
+        return [];
+    }
+
+    $records = [];
+    foreach ($rows as $row) {
+        if ((int) $row['test_payments'] > 0) {
+            // Test payments are money only on a test installation.
+            require_once __DIR__ . '/zero-doku-bootstrap.php';
+            if (!jg_zero_test_payments_count()) continue;
+        }
+        $lines = json_decode((string) $row['orders_json'], true);
+        $orderIds = array_map('strval', array_column((array) ($lines['payments'] ?? []), 'order_id'));
+        $gross = max(0, (int) round((float) $row['amount_received']));
+        $paid = (int) array_sum(array_column((array) ($lines['payments'] ?? []), 'paid'));
+        // Already typed in by hand with one of these order numbers? Then only the rest is new money, as with single orders.
+        $manualOffset = min($gross, array_sum(jg_accounting_manual_website_money_in_offsets($pdo, $orderIds, $strict)));
+        $usable = $gross - $manualOffset;
+        // Only the day is known. The end of that day, or the moment of recording when that was earlier: a bank balance that
+        // was checked after recording already holds this money, one that was checked before does not.
+        $endOfDay = new DateTimeImmutable($row['received_on'] . ' 23:59:59', new DateTimeZone('Asia/Jakarta'));
+        $occurredAt = min((string) $row['created_at'], $endOfDay->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s'));
+        $records[] = [
+            'source_key' => 'website_transfer:' . (int) $row['id'],
+            'source_type' => 'website_payment',
+            'source_table' => 'zero_payment_transfers',
+            'source_id' => (int) $row['id'],
+            'source_label' => 'Transfer from ' . $row['held_by'],
+            'occurred_at' => $occurredAt,
+            'record_date' => (string) $row['received_on'],
+            'business_month' => jg_accounting_business_month((string) $row['received_on']),
+            'platform' => 'zero_website',
+            'account_key' => (string) $row['bank_account_key'],
+            'order_id' => 'Transfer ' . (int) $row['id'],
+            'counterparty' => (string) $row['held_by'],
+            'gross_amount' => $gross,
+            'manual_offset_amount' => $manualOffset,
+            'usable_cash_amount' => $usable,
+            'amount' => $usable,
+            // Paid by the customers, but kept back: fees and refunds. The bookkeeping export needs it to show the whole sale.
+            'kept_back_amount' => $paid - $gross,
+            'currency' => 'IDR',
+            'record_status' => $usable > 0 ? ($manualOffset > 0 ? 'partially_offset' : 'usable') : 'fully_offset',
+            'cash_basis' => 'received_website_transfer',
+            'notes' => count($orderIds) . ' online ' . (count($orderIds) === 1 ? 'payment' : 'payments') . ', after fees',
+        ];
+    }
     return $records;
 }
 
@@ -3903,6 +3992,7 @@ function jg_accounting_monthly_summary(PDO $pdo, string $month, ?array $automati
     $stmt = $pdo->prepare(
         'SELECT
             SUM(CASE WHEN status = "posted" AND direction = "money_out" AND type IN ("expense","bill_payment","refund","adjustment") THEN amount ELSE 0 END) AS paid_expenses,
+            SUM(CASE WHEN status = "posted" AND direction = "money_out" AND account_id IN (SELECT id FROM accounting_accounts WHERE type = "receivable") THEN amount + transfer_fee_amount ELSE 0 END) AS paid_by_others,
             SUM(CASE WHEN status = "posted" AND type = "manual_income" THEN amount ELSE 0 END) AS manual_income,
             SUM(CASE WHEN status = "posted" AND type = "owner_injection" THEN amount ELSE 0 END) AS owner_injection,
             SUM(CASE WHEN status = "posted" AND type = "owner_draw" THEN amount ELSE 0 END) AS owner_draw,
@@ -3959,7 +4049,9 @@ function jg_accounting_monthly_summary(PDO $pdo, string $month, ?array $automati
         'bills_created' => (int) round((float) ($bill['bills_created'] ?? 0)),
         'bills_paid' => (int) round((float) ($bill['bills_paid'] ?? 0)),
         'bills_still_unpaid' => (int) round((float) ($bill['bills_unpaid'] ?? 0)),
-        'estimated_net_cash_movement' => $manualIncome + $ownerInjection + $automaticCash - $paidExpenses - $ownerDraw - $transferFees,
+        // What others paid from money they hold for us is a cost, but it never left our bank.
+        'estimated_net_cash_movement' => $manualIncome + $ownerInjection + $automaticCash - $paidExpenses - $ownerDraw - $transferFees
+            + (int) round((float) ($tx['paid_by_others'] ?? 0)),
     ];
 }
 
@@ -3995,7 +4087,7 @@ function jg_accounting_default_pnl_category_setting(array $category): array
         return ['include_in_net_profit' => true, 'pnl_bucket' => 'ad_cost'];
     }
     if (in_array($numericCode, ['6110', '6190'], true)
-        || preg_match('/bank.fee|transfer.fee|admin.fee|pemrosesan.pembayaran/u', $search) === 1) {
+        || preg_match('/bank.fee|payment.fee|transfer.fee|admin.fee|pemrosesan.pembayaran/u', $search) === 1) {
         return ['include_in_net_profit' => true, 'pnl_bucket' => 'fees'];
     }
     if ($numericCode === '6120' || preg_match('/beban.promosi|pemasaran|promotion/u', $search) === 1) {
@@ -5189,7 +5281,7 @@ function jg_accounting_create_transaction(PDO $pdo, array $body): array
     if ($accountId <= 0) {
         jg_accounting_error('Choose which account paid this.', 422, 'account_id');
     }
-    jg_accounting_account_for_role($pdo, $accountId, $direction === 'money_in' ? 'receive' : 'pay');
+    jg_accounting_account_for_role($pdo, $accountId, $direction === 'money_in' ? 'receive' : 'pay', $type);
     if ($type === 'transfer') {
         if ($toAccountId <= 0) {
             jg_accounting_error('Choose the destination account.', 422, 'to_account_id');
@@ -5654,7 +5746,7 @@ function jg_accounting_update_transaction(PDO $pdo, array $body): array
     if ($accountId <= 0) {
         jg_accounting_error('Choose an account.', 422, 'account_id');
     }
-    jg_accounting_account_for_role($pdo, $accountId, $direction === 'money_in' ? 'receive' : 'pay');
+    jg_accounting_account_for_role($pdo, $accountId, $direction === 'money_in' ? 'receive' : 'pay', $type);
     if ($direction === 'internal_transfer') {
         if ($toAccountId <= 0 || $toAccountId === $accountId) {
             jg_accounting_error('Choose a different receiving account.', 422, 'to_account_id');

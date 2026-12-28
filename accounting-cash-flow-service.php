@@ -37,7 +37,7 @@ function jg_accounting_cash_flow_read(PDO $pdo, string $month, array $automaticR
         $sourceType = (string) ($record['source_type'] ?? '');
         $source = match ($sourceType) {
             'wallet_withdrawal' => ['Wallet withdrawals', 'Marketplace wallet withdrawal', 'Marketplace income'],
-            'website_payment' => ['Website payments', 'Website order payment', 'Direct order income'],
+            'website_payment' => ['Website payments', ($record['source_table'] ?? '') === 'zero_payment_transfers' ? 'Transfer of online payments' : 'Website order payment', 'Direct order income'],
             'direct_order_payment' => ['Direct order payments', (($record['platform'] ?? '') === 'walk_in' ? 'Walk-in' : 'Direct') . ' order payment', 'Direct order income'],
             default => ['Automatic income', 'Automatic payment', 'Other income'],
         };
@@ -140,7 +140,18 @@ function jg_accounting_cash_flow_read(PDO $pdo, string $month, array $automaticR
         if ($strict) throw $error;
         $partnerCategoryIds = [];
     }
+    // Money that others hold for us (for example EZkart) is not in our bank yet. What they pay back or keep from it is a cost in
+    // Profit and Loss, but none of our cash moves: the transfer that arrives is the amount after all of that.
+    $heldByOthers = [];
+    try {
+        foreach ($pdo->query('SELECT id FROM accounting_accounts WHERE type = "receivable"')->fetchAll() as $account) {
+            $heldByOthers[(int) $account['id']] = true;
+        }
+    } catch (Throwable $error) {
+        if ($strict) throw $error;
+    }
     foreach ($transactions as $transaction) {
+        if (isset($heldByOthers[(int) ($transaction['account_id'] ?? 0)])) continue;
         $transactionId = (int) ($transaction['id'] ?? 0);
         $direction = (string) ($transaction['direction'] ?? '');
         $type = (string) ($transaction['type'] ?? '');

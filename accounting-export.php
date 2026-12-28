@@ -72,7 +72,7 @@ function jg_pembukuan_category_mappings(): array
         'equipment' => '1300', 'repairs' => '6210', 'fuel-transport' => '6210',
         'shipping-supplies' => '6180', 'courier-adjustment' => '6180', 'packing-labor' => '6130',
         'return-handling' => '6180', 'hosting' => '6160', 'domain' => '6160',
-        'software-subscription' => '6290', 'bank-fees' => '6190', 'marketplace-admin-fees' => '6110',
+        'software-subscription' => '6290', 'bank-fees' => '6190', 'payment-fees' => '6190', 'marketplace-admin-fees' => '6110',
         'legal-permit-tax-admin' => '6200', 'salary' => '6130', 'bonus' => '6130',
         'contractor' => '6130', 'commission' => '6130', 'refund-paid' => '4300',
         'reimbursement' => '4900', 'miscellaneous' => '6290',
@@ -231,7 +231,10 @@ function jg_pembukuan_source_data(PDO $pdo, array $period, array $profile): arra
     ]);
     $routes = jg_accounting_automatic_deposit_routes($pdo);
     foreach ($automatic as &$record) {
-        $record['destination_account_id'] = jg_accounting_automatic_account_at($pdo, (string) ($record['occurred_at'] ?? ''), $routes);
+        // A transfer of online payments names its bank account itself.
+        $record['destination_account_id'] = ($record['source_table'] ?? '') === 'zero_payment_transfers'
+            ? jg_accounting_cash_record_account_id($pdo, $record, $routes)
+            : jg_accounting_automatic_account_at($pdo, (string) ($record['occurred_at'] ?? ''), $routes);
     }
     unset($record);
 
@@ -443,7 +446,10 @@ function jg_pembukuan_build(array $source): array
             continue;
         }
         $amount = max(0, (int) ($record['usable_cash_amount'] ?? $record['amount'] ?? 0));
-        if ($amount === 0) continue;
+        // Fees and refunds that were kept back from a transfer of online payments: the sale is the whole amount the customers
+        // paid, and account 1140 is even again once the fee and the refunds are booked against it.
+        $keptBack = (int) ($record['kept_back_amount'] ?? 0);
+        if ($amount === 0 && $keptBack === 0) continue;
         $sourceType = (string) ($record['source_type'] ?? '');
         $creditAccount = match ($sourceType) {
             'website_payment', 'direct_order_payment' => jg_pembukuan_account('4100'),
@@ -457,7 +463,11 @@ function jg_pembukuan_build(array $source): array
         $kind = $sourceType === 'wallet_withdrawal' ? 'Penyelesaian Marketplace' : 'Penjualan Otomatis';
         $context = $contextFor($key, $record, $kind, (string) ($record['source_label'] ?? $kind));
         $context['cash_flow'] = $sourceType === 'wallet_withdrawal' ? 'transfer' : 'operating';
-        jg_pembukuan_add_journal($journal, $context, [[$destination, $amount, 0], [$creditAccount, 0, $amount]]);
+        jg_pembukuan_add_journal($journal, $context, [
+            [$destination, $amount, 0],
+            [jg_pembukuan_account('1140'), max(0, $keptBack), max(0, -$keptBack)],
+            [$creditAccount, 0, $amount + $keptBack],
+        ]);
     }
 
     $validation = jg_pembukuan_validate($journal, $errors, $period, (string) ($profile['entity_id'] ?? ''));
