@@ -412,7 +412,9 @@ function jg_marketing_entry_links(PDO $pdo, array $body, array $entry): ?array
         $set['links'] = []; // the campaign list was emptied, so nobody could correct them on the screen
     }
     if ($bucket === 'ad_cost' && $set['links'] === [] && $set['exempt'] === null && $listed) {
-        throw new JgMarketingInputError('Choose a campaign for this ad spend, or mark it as not for a campaign.', 'campaign_allocations');
+        // A page that was opened before the campaigns came has no field for them, so its request does not name them at all.
+        throw new JgMarketingInputError('Choose a campaign for this ad spend, or mark it as not for a campaign.'
+            . ($said === null ? ' If you see no field for it, reload the page.' : ''), 'campaign_allocations');
     }
     return jg_marketing_same_links($set, $stored) ? null : $set;
 }
@@ -849,4 +851,28 @@ function jg_marketing_suggest(array $items, PDO $pdo): array
         $items[$index]['suggested'] = $guess;
     }
     return $items;
+}
+
+// ---- Orders ----------------------------------------------------------------------------------------------------------
+
+/**
+ * People type order numbers by hand. Which of these texts are the number of an order that really exists, in any shop?
+ * @param list<string> $numbers @return array<string,string> the number as the order has it, by the text in lower case
+ */
+function jg_marketing_known_orders(PDO $pdo, array $numbers): array
+{
+    $known = [];
+    foreach (['website_orders', 'whatsapp_orders', 'dashboard_order_mirror'] as $table) {
+        foreach (array_chunk($numbers, 500) as $chunk) {
+            try {
+                $stmt = $pdo->prepare("SELECT DISTINCT order_id FROM $table WHERE order_id IN (" . implode(',', array_fill(0, count($chunk), '?')) . ')');
+                $stmt->execute($chunk);
+            } catch (Throwable $error) {
+                if (!jg_marketing_is_missing_table($error)) throw $error;
+                break; // no order was ever saved there
+            }
+            foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $order) $known[strtolower((string) $order)] ??= (string) $order;
+        }
+    }
+    return $known;
 }

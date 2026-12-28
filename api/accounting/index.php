@@ -249,6 +249,10 @@ try {
             $everyMonth = trim((string) ($_GET['month'] ?? '')) === '';
             jg_accounting_json(jg_accounting_endpoint_payload(jg_marketing_unmatched($pdo, $everyMonth ? null : $month), $everyMonth ? '' : $month));
         }
+        if ($action === 'marketing_order_known') {
+            $number = jg_accounting_text($_GET['order_no'] ?? '');
+            jg_accounting_json(jg_accounting_endpoint_payload(['known' => isset(jg_marketing_known_orders($pdo, [$number])[strtolower($number)])], $month));
+        }
         if ($action === 'transactions') {
             jg_accounting_json(jg_accounting_endpoint_payload([
                 'transactions' => jg_marketing_with_campaigns($pdo, 'transaction', jg_accounting_transactions($pdo, $_GET)),

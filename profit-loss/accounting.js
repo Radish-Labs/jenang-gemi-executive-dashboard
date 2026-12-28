@@ -372,6 +372,7 @@ if (root) {
       'review_status',
       'brand',
       'channel',
+      'order_no',
       'transaction_id',
       'bill_id',
       'format',
@@ -3508,6 +3509,17 @@ if (root) {
     return '';
   };
 
+  // A refund only lowers the result of its order, and of the campaign of that order, when the number is right. So a number that
+  // nobody knows is said while it can still be corrected. Saving once more keeps it: an order can be older than Executive.
+  let doubtedOrder = '';
+  const doubtOrder = async ({ type, direction, order_no: number }) => {
+    if (type !== 'refund' || direction !== 'money_out' || !state.campaigns.length || !number || number === doubtedOrder) return '';
+    const answer = await requestJson(buildUrl('marketing_order_known', { order_no: number })).catch(() => null); // this question never stops the saving
+    if (answer?.data?.known !== false) return '';
+    doubtedOrder = number;
+    return `No website, WhatsApp or marketplace order has the number ${number}. Correct it, or save again to keep it.`;
+  };
+
   let entrySubmissionPending = false;
   const submitForm = async (event) => {
     event.preventDefault();
@@ -3539,6 +3551,13 @@ if (root) {
     if (submitter instanceof HTMLButtonElement) submitter.disabled = true;
     if (refs.formStatus) refs.formStatus.textContent = 'Saving...';
     try {
+      const doubt = await doubtOrder(payload);
+      if (doubt) {
+        if (refs.formStatus) refs.formStatus.textContent = 'Needs attention';
+        setFormError(doubt);
+        orderField.querySelector('input').focus();
+        return;
+      }
       try {
         if (state.mode === 'pay_bill') {
           for (const [billId, entry] of billPickers) {
@@ -4243,6 +4262,13 @@ if (root) {
     }
     Object.assign(payload, campaigns);
     const errorNode = form.querySelector('[data-accounting-edit-error]');
+    const doubt = kind === 'transaction' && payload.order_no !== (original.order_no || '') ? await doubtOrder(payload) : '';
+    if (doubt && errorNode) {
+      errorNode.hidden = false;
+      errorNode.textContent = doubt;
+      form.querySelector('[name="order_no"]').focus();
+      return;
+    }
     try {
       if (receiptFiles.length) {
         const multipartBody = new FormData();

@@ -381,15 +381,7 @@ function jg_marketing_feed_refunds(PDO $db, string $from, string $to): array
     $written = [];
     foreach ($rows as $row) foreach (['order_no', 'reference_no', 'invoice_no'] as $field) $written[trim((string) $row[$field])] = true;
     unset($written['']);
-    $written = array_map('strval', array_keys($written));
-    $known = [];
-    foreach (['website_orders' => 'order_id', 'whatsapp_orders' => 'order_id', 'dashboard_order_mirror' => 'order_id'] as $table => $column) {
-        foreach (array_chunk($written, 500) as $chunk) {
-            foreach (jg_marketing_feed_rows($db, "SELECT DISTINCT $column AS order_id FROM $table WHERE $column IN (" . jg_marketing_feed_in($chunk) . ')', $chunk) as $row) {
-                $known[strtolower((string) $row['order_id'])] ??= (string) $row['order_id'];
-            }
-        }
-    }
+    $known = jg_marketing_known_orders($db, array_map('strval', array_keys($written)));
     return array_map(static function (array $row) use ($known): array {
         $order = '';
         $entered = false;

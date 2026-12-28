@@ -129,6 +129,9 @@ $refused($expense(['counterparty_name' => 'Mteta']), 'Choose a campaign for this
 $refused(['action' => 'update_bill', 'bill_id' => $oldBill, 'vendor_id' => 0, 'vendor_name' => 'Agnecy'], 'Choose a campaign for this ad spend');
 $refused(['action' => 'update_transaction', 'transaction_id' => $before, 'counterparty_id' => 0, 'counterparty_name' => 'Mteta'], 'Choose a campaign for this ad spend');
 lab_same($vendors, $count('accounting_counterparties'), 'Its new vendor is not kept either.');
+// A page that was open before the campaigns came has no field for them. It is told to load again; a page with the field is not.
+foreach ([$expense(), $bill(), ['action' => 'update_transaction', 'transaction_id' => $before, 'notes' => 'Only a note']] as $old) $refused($old, 'If you see no field for it, reload the page.');
+lab_check(!str_contains((string) json_encode($post(422, $expense(['campaign_allocations' => []]))), 'reload'), 'This page has the field.');
 
 $whole = (int) $post(201, $expense(['campaign_allocations' => [['campaign_code' => 'zero-0001']]]))['id'];
 $part = (int) $post(201, $expense(['amount' => 900000, 'campaign_allocations' => json_encode([['campaign_code' => 'ZERO-0001', 'amount' => '300.000']])]))['id'];

@@ -40,6 +40,8 @@ Until the tokens exist, `api/marketing/` answers 503. Until the first campaign a
 - A bill counts through its payments, never twice. Every payment carries its share of the campaigns of the bill, and the
   last payment takes the rounding, so the parts always add up.
 - Removed entries keep their campaigns, but they no longer count.
+- A refund lowers the result of its order, and so of the campaign of that order, only when its order number is right. When no
+  order has the number, the form says so once; saving again keeps it.
 - `action=save_campaign_allocations` changes only the campaigns. It also works for paid bills and other entries that
   cannot be edited any more. Every change is in the audit log of Accounting.
 

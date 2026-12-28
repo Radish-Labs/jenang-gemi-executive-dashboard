@@ -113,6 +113,7 @@ const readAction = (store, params) => {
       open.forEach((item) => { months[item.month] = (months[item.month] || 0) + 1; });
       return { items: shown, more: open.length - shown.length, months, totals: { spend: sum('amount'), allocated: sum('allocated'), exempt: sum('exempt'), unassigned: sum('unassigned') } };
     }
+    case 'marketing_order_known': return { known: ['ZEROWEB-1', 'ZEROWEB-2'].includes(String(params.get('order_no')).toUpperCase()) };
     case 'transactions': return { transactions: store.transactions.filter((row) => inMonth(row.transaction_date)).map((row) => store.view('transaction', row)) };
     case 'transaction': return { transaction: store.view('transaction', store.transactions.find((row) => row.id === Number(params.get('transaction_id')))) };
     case 'bills': return { bills: store.bills.filter((row) => row.status !== 'paid').map((row) => store.view('bill', row)) };

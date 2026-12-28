@@ -254,6 +254,11 @@ lab_same([['refund:r1', 'ZEROWEB-1', 'zero', '2026-11-11', 100000, 'Refund'], ['
         $key = $db->query('SELECT transaction_key FROM accounting_transactions WHERE id = ' . (int) substr($refund['id'], 7))->fetchColumn();
         return ['refund:' . $key, $refund['order_id'], $refund['brand'], $refund['day'], $refund['amount'], $refund['label']];
     }, $feed('refunds', '&from=2026-11-01&to=2026-11-30')['refunds']), 'Refunds with a real order number are matched, others stay visible, removed ones are gone.');
+// The form of a refund asks for the number before it is saved, so that a mistake can still be corrected.
+foreach (['ZEROWEB-1' => true, 'zeroweb-1' => true, 'WA-1' => true, 't-1' => true, '#ZEROWEB-1' => false, 'ZEROWEB-1 T-1' => false, 'ZEROWEB-11' => false, '' => false] as $number => $known) {
+    $answer = $lab->request('GET', '/api/accounting/?action=marketing_order_known&order_no=' . rawurlencode($number));
+    lab_same([200, $known], [$answer['status'], $answer['json']['data']['known'] ?? null], 'An order with the number "' . $number . '".');
+}
 
 // ---- Everything adds up to the Profit and Loss page ----
 $books = $lab->request('GET', '/api/accounting/?action=pnl_summary&year=2026')['json']['data'];

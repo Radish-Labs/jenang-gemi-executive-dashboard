@@ -394,6 +394,63 @@ const tests = {
     assert.deepEqual(errors, []);
   },
 
+  'a refund for an order that nobody knows is said before it is saved': async () => {
+    const { page, store, accounting, posts, errors } = await visit();
+    await accounting();
+    const asked = [];
+    page.on('request', (request) => { if (request.url().includes('marketing_order_known')) asked.push(new URL(request.url()).searchParams.get('order_no')); });
+    const problem = form(page).locator('[data-accounting-form-error]');
+    const fill = async (mode, order) => {
+      await page.locator('[data-accounting-mode-select]').selectOption(mode);
+      await chooseCategory(form(page), 25);
+      await fillExpense(page, 45000);
+      await form(page).locator('[name="order_no"]').evaluate((input, value) => { input.value = value; }, order);
+    };
+    const save = async (count) => {
+      await form(page).locator('[data-accounting-save]').click();
+      await until(async () => (await text(page.locator('[data-accounting-form-status]'))) !== 'Saving...' && posts('create_transaction').length === count, `${count} entries should be sent.`);
+      await page.waitForTimeout(150);
+      return posts('create_transaction').at(-1)?.order_no;
+    };
+    await fill('customer_refund', '#ZEROWEB-1');
+    await save(0);
+    assert.equal(await problem.innerText(), 'No website, WhatsApp or marketplace order has the number #ZEROWEB-1. Correct it, or save again to keep it.');
+    assert.equal(await page.evaluate(() => document.activeElement.name), 'order_no', 'The number can be corrected at once.');
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Delete');
+    assert.equal(await save(1), 'ZEROWEB-1');
+    await fill('customer_refund', 'OLD-7');
+    await save(1);
+    assert.equal(await save(2), 'OLD-7', 'An order can be older than Executive, so the second press keeps the number.');
+    await fill('customer_refund', '');
+    await save(3);
+    await fill('expense_paid', 'OLD-8');
+    await save(4);
+    assert.deepEqual(asked, ['#ZEROWEB-1', 'ZEROWEB-1', 'OLD-7'], 'Only the number of a refund is looked up.');
+    store.offline = ['marketing_order_known'];
+    await fill('customer_refund', 'OLD-9');
+    assert.equal(await save(5), 'OLD-9', 'Without an answer the refund is saved.');
+
+    const refund = store.add('transaction', store.transaction('2026-12-20', 45000, 25, 'Customer', 'ZERO', { type: 'refund', order_no: 'OLD-10' }));
+    store.offline = [];
+    await accounting(`?open=transaction:${refund.id}`);
+    const drawer = page.locator('[data-accounting-drawer]');
+    const correct = async (field, value, count) => {
+      await drawer.locator(`[name="${field}"]`).evaluate((input, next) => { input.closest('details')?.setAttribute('open', ''); input.value = next; }, value);
+      await drawer.locator('button[type="submit"]').click();
+      await until(() => posts('update_transaction').length === count, `${count} corrections should be sent.`);
+      await page.waitForTimeout(150);
+    };
+    await correct('order_no', 'OLD-11', 0);
+    assert.match(await drawer.locator('[data-accounting-edit-error]').innerText(), /has the number OLD-11\. Correct it, or save again to keep it\./);
+    await correct('order_no', 'OLD-11', 1);
+    assert.equal(posts('update_transaction')[0].order_no, 'OLD-11');
+    await accounting(`?open=transaction:${refund.id}`);
+    await correct('notes', 'Only a note', 2);
+    assert.deepEqual(asked.slice(3), ['OLD-9', 'OLD-11'], 'A number that stays as it is needs no second look.');
+    assert.deepEqual(errors, []);
+  },
+
   'the activity marks ad spend without a campaign and can show only that': async () => {
     const { page, accounting, store } = await visit();
     await accounting();
@@ -651,6 +708,12 @@ const tests = {
       await form(page).locator('[data-accounting-save]').click();
       await until(() => posts('create_transaction').length === 1, 'An expense saves as before.');
       assert.equal('campaign_allocations' in posts()[0] || 'campaign_exempt' in posts()[0], false, 'And the request is the one from before.');
+      await page.locator('[data-accounting-mode-select]').selectOption('customer_refund');
+      await chooseCategory(form(page), 25);
+      await fillExpense(page, 45000);
+      await form(page).locator('[name="order_no"]').fill('OLD-7');
+      await form(page).locator('[data-accounting-save]').click();
+      await until(() => posts('create_transaction').length === 2, 'The number of a refund is not questioned.');
       await openPage();
       assert.match(await page.locator('[data-campaigns-connect]').innerText(), /Connect Executive in Marketing, under Connections/);
       assert.equal(await page.locator('[data-campaigns-board]').isVisible(), false);
