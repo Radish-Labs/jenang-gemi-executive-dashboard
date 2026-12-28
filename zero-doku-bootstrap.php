@@ -503,10 +503,15 @@ function jg_zero_doku_read(array $body): array
  * What a message means for the order. Without database, so that every case can be tested.
  *
  * $facts: known (we opened this page), order (the order still exists), amount (what we asked for), state (of the page),
- *         paid_otherwise (paid with another page, or marked as paid by a person), test (sandbox payment that does not count)
+ *         paid_otherwise (paid with another page, or marked as paid by a person), test (sandbox payment that does not count),
+ *         other_mode (the page belongs to the live DOKU and our keys to the test DOKU, or the other way round)
  */
 function jg_zero_doku_outcome(array $message, array $facts): string
 {
+    // The signature fits the keys that are set now. Test keys say nothing about a live page: test money would pay a real order.
+    if ($facts['other_mode']) {
+        return 'ignored';
+    }
     $status = $message['status'];
     $done = in_array($facts['state'], ['paid', 'test_paid'], true);
     if (in_array($status, ['REFUNDED', 'VOIDED'], true)) {
@@ -693,6 +698,7 @@ function jg_zero_doku_apply_locked(PDO $pdo, array $message, string $source, str
         'state' => (string) ($attempt['state'] ?? ''),
         'paid_otherwise' => $paidWithOtherPage || !empty($order['paid_at']),
         'test' => $isTest,
+        'other_mode' => $attempt !== null && $attempt['mode'] !== jg_zero_commerce_mode(),
     ]);
 
     $now = jg_website_now();

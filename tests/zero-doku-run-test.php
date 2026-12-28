@@ -591,6 +591,12 @@ $expect([0, null, ''], [(int) $one('SELECT COUNT(*) FROM website_metrics_outbox 
 $expect([false, 0], [$shipped($order['order'], false), $courierCalls($order['order'])], 'no courier');
 $expect(['order_paid', "{$env['JG_ZERO_PUBLIC_SITE_URL']}/payment-status?order={$order['order']}&token={$order['token']}"], [$again($tests, $order)[1]['code'] ?? '', $api($tests, 'POST', 'checkout', $order['body'])[1]['checkout']['payment_url'] ?? ''], 'and no second page');
 
+$case('a message signed with the test keys cannot pay a live page');
+$order = $buy($tests);
+$pdo->prepare('UPDATE zero_payment_attempts SET mode = "production" WHERE order_id = ?')->execute([$order['order']]);   // opened yesterday, when the shop was live
+$expect([200, false, ['open'], ['ignored']], [$send($message($tests, $order['order'], 'SUCCESS', $order['total']))[0], $isPaid($order['order']), $states($order['order']), $outcomes($order['order'])], 'nothing changes');
+$pdo->prepare('UPDATE zero_payment_attempts SET state = "expired" WHERE order_id = ?')->execute([$order['order']]);
+
 $case('back to Duitku, or closed, while a DOKU page is open');
 $order = $buy($counts);
 $expect([201, $order['url']], [($answer = $api($duitku, 'POST', 'checkout', $order['body']))[0], $answer[1]['checkout']['payment_url'] ?? ''], 'the open page can still be used');

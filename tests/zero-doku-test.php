@@ -249,7 +249,7 @@ doku_expect('EXPIRED', jg_zero_doku_read(['order' => ['invoice_number' => $order
 doku_expect('SUCCESS', jg_zero_doku_read(['order' => ['invoice_number' => $order, 'status' => 'ORDER_EXPIRED'], 'transaction' => ['status' => 'SUCCESS']])['status'], 'Paid stays paid.');
 doku_expect(['invoice_number' => '', 'status' => '', 'amount' => null, 'service' => '', 'channel' => '', 'acquirer' => '', 'date' => ''], jg_zero_doku_read(['order' => 'x', 'transaction' => [['status' => 'SUCCESS']]]), 'A strange message is empty, not an error.');
 
-$facts = ['known' => true, 'order' => true, 'amount' => '60000.00', 'state' => 'open', 'paid_otherwise' => false, 'test' => false];
+$facts = ['known' => true, 'order' => true, 'amount' => '60000.00', 'state' => 'open', 'paid_otherwise' => false, 'test' => false, 'other_mode' => false];
 $says = static fn (string $status, array $change = [], mixed $amount = 60000): string => jg_zero_doku_outcome(['status' => $status, 'amount' => jg_zero_doku_amount($amount)], $change + $facts);
 foreach ([
     ['paid', $says('SUCCESS')],
@@ -280,6 +280,8 @@ foreach ([
     ['ignored', $says('SOMETHING_NEW')],
     ['refund_reported', $says('REFUNDED', ['state' => 'paid'])],
     ['refund_reported', $says('VOIDED', ['state' => 'paid'], null)],
+    ['ignored', $says('SUCCESS', ['other_mode' => true])],
+    ['ignored', $says('REFUNDED', ['other_mode' => true, 'state' => 'paid'])],
 ] as $index => [$expected, $actual]) {
     doku_expect($expected, $actual, 'Outcome ' . ($index + 1) . '.');
 }
