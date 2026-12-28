@@ -176,6 +176,10 @@ $first = jg_zero_payments_record_transfer($pdo, $transfer());
 same([false, 561000, 550123, 'booked'], [$first['already_saved'], $first['gross'], $first['amount_received'], $first['fee_booking']], 'The transfer must be saved as it was entered.');
 $again = jg_zero_payments_record_transfer($pdo, $transfer());
 same([true, $first['id']], [$again['already_saved'], $again['id']], 'A double click must give back the same transfer.');
+foreach ([['provider_fee' => 9877, 'amount_received' => 551123], ['received_on' => '2026-03-19'], ['order_ids' => ['ZEROWEB-20260310-AAA']]] as $corrected) {
+    $refusal = refused(static fn () => jg_zero_payments_record_transfer($pdo, $transfer($corrected)), '', 'A corrected form must not seem saved when only the first try was.');
+    same(true, str_contains($refusal->getMessage(), 'already saved once'), 'The refusal must say that the first try was saved: ' . $refusal->getMessage());
+}
 same(1, (int) $pdo->query('SELECT COUNT(*) FROM zero_payment_transfers')->fetchColumn(), 'A double click must not make a second transfer.');
 $booked = $pdo->query('SELECT * FROM accounting_transactions')->fetchAll();
 same(1, count($booked), 'The cost must be booked exactly once.');
@@ -222,6 +226,7 @@ same(0, (int) $pdo->query('SELECT COUNT(*) FROM zero_commerce_orders WHERE payme
 same(['void', 'Transfer ' . $first['id'] . ' of online payments was voided: Wrong amount typed'], array_values($pdo->query('SELECT status, void_reason FROM accounting_transactions')->fetch()), 'The booked cost must be voided, not deleted.');
 same(['create', 'void'], array_column($pdo->query('SELECT action FROM accounting_audit_log ORDER BY id')->fetchAll(), 'action'), 'Both steps must be in the change history of Accounting.');
 same('Wrong amount typed', jg_zero_payments_void_transfer($pdo, $first['id'], 'Once more')['void_reason'], 'Voiding twice must change nothing.');
+refused(static fn () => jg_zero_payments_record_transfer($pdo, $transfer()), '', 'A form whose transfer was voided in the meantime must not seem saved.');
 
 // --------------------------------------------------------------------------------------------- refunds paid by the holder
 

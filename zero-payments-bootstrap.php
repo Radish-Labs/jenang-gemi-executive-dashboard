@@ -366,11 +366,21 @@ function jg_zero_payments_record_transfer(PDO $pdo, array $input): array
     $transferId = jg_zero_payments_locked($pdo, (int) $holding['id'], static function () use (
         $pdo, $key, $heldBy, $holding, $bank, $receivedOn, $received, $fee, $other, $otherReason, $chosen, $chosenRefunds, $input, &$saved
     ): int {
-        $same = $pdo->prepare('SELECT id FROM zero_payment_transfers WHERE transfer_key = :transfer_key LIMIT 1');
+        $same = $pdo->prepare('SELECT * FROM zero_payment_transfers WHERE transfer_key = :transfer_key LIMIT 1');
         $same->execute([':transfer_key' => $key]);
-        $existing = (int) ($same->fetchColumn() ?: 0);
-        $saved = $existing > 0;
-        if ($saved) return $existing;
+        $before = $same->fetch();
+        if (is_array($before)) {
+            // Pressed twice, or the first answer got lost: that is fine. But whoever corrected something in between has to hear about it,
+            // and so does everybody whose transfer was voided in between.
+            $orders = array_map('strtoupper', array_column(jg_zero_payments_transfer_lines($before['orders_json'])['payments'], 'order_id'));
+            if ($before['state'] !== 'posted' || array_diff($orders, $chosen) !== [] || array_diff($chosen, $orders) !== []
+                || [$before['received_on'], $before['bank_account_key']] !== [$receivedOn, (string) $bank['account_key']]
+                || array_map('intval', [$before['amount_received'], $before['provider_fee'], $before['other_deduction']]) !== [$received, $fee, $other]) {
+                throw new JGZeroPaymentsRefused('This form was already saved once. Reload the page to see that transfer. To change it, void it and record it again.');
+            }
+            $saved = true;
+            return (int) $before['id'];
+        }
 
         $rows = jg_zero_payments_locked_payments($pdo, $chosen);
         $open = jg_zero_payments_open($pdo, $heldBy);
