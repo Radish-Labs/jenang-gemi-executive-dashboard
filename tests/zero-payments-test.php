@@ -378,6 +378,8 @@ jg_zero_payments_record_transfer($pdo, $transfer([
 $end = $books();
 same([$start['bank'] + 115000, $start['there'], $start['fees'], $start['refunds']], [$end['bank'], $end['there'], $end['fees'], $end['refunds']], 'One payment is in our bank, and EZkart owes nothing for this order.');
 
+refused(static fn () => jg_zero_payments_void_transfer($pdo, 0, 'No number came along'), '', 'Without a number there is no transfer to void.');
+
 $normal = $books();
 putenv('JG_ZERO_TEST_PAYMENTS_COUNT=true');
 same(900000, $books()['there'], 'On a test installation, a test payment counts.');

@@ -693,7 +693,9 @@ function jg_zero_payments_transfers(PDO $pdo, int $limit = 100, int $only = 0): 
 /** @return array<string,mixed> */
 function jg_zero_payments_transfer(PDO $pdo, int $transferId): array
 {
-    return jg_zero_payments_transfers($pdo, 1, $transferId)[0] ?? throw new JGZeroPaymentsRefused('This transfer was not found. Reload the page.');
+    // Without a number the list would give its newest transfer, and "Void" would seem to have worked on that one.
+    $found = $transferId > 0 ? jg_zero_payments_transfers($pdo, 1, $transferId) : [];
+    return $found[0] ?? throw new JGZeroPaymentsRefused('This transfer was not found. Reload the page.');
 }
 
 /**
