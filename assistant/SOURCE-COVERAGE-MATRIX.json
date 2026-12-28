@@ -30,40 +30,41 @@
     "organizational_sources": "Only marketplace_sync_runs and marketplace_fulfillment_runtime accept account_key=global. Each requires the current owner-confirmed source binding to this exact client/subject/grant plus a valid dashboard-read token and enabled deployment policy. Personal approval remains in /assistant/settings/. Authorization is rechecked before and after reads, including approval revision; no automatic grant is created. The separate global-source release gate is false; no global row was requested and hosted global-query availability remains unverified. Account-source release does not enable these diagnostics."
   },
   "counts": {
-    "database_sources": 134,
+    "database_sources": 140,
     "database_by_repository": {
-      "dashboard": 109,
+      "dashboard": 115,
       "store_ops_pinned_contract": 3,
       "ingest": 22
     },
     "database_by_classification": {
       "mapped": 118,
       "intentionally_excluded": 14,
-      "external_reader_blocked": 2
+      "external_reader_blocked": 2,
+      "projection_needs_semantic": 6
     },
     "database_by_family": {
-      "accounting": 24,
-      "ads": 11,
-      "website": 23,
+      "accounting": 26,
+      "ads": 12,
+      "website": 24,
       "customer_aggregates": 1,
       "sales": 31,
       "wallets": 7,
-      "stock": 10,
+      "stock": 12,
       "partners": 16,
       "purchasing": 5,
       "catalog": 6
     },
-    "dashboard_declared_tables": 103,
-    "dashboard_referenced_external_tables": 6,
+    "dashboard_declared_tables": 107,
+    "dashboard_referenced_external_tables": 8,
     "ingest_declared_tables": 22,
     "typed_database_views": 99,
     "typed_file_views": 1,
     "semantic_sales_views": 3,
-    "api_consumers": 44,
+    "api_consumers": 45,
     "ingest_api_routes": 59,
-    "dashboard_page_entrypoints": 34,
+    "dashboard_page_entrypoints": 35,
     "file_snapshot_families": 14,
-    "file_readsites": 101,
+    "file_readsites": 103,
     "canonical_reports": 36,
     "canonical_reports_by_status": {
       "implemented": 36
@@ -625,6 +626,55 @@
           {
             "file": "accounting-overview-service.php",
             "line": 47
+          }
+        ]
+      }
+    },
+    {
+      "id": "dashboard:accounting_campaign_allocations",
+      "repository": "dashboard",
+      "source_kind": "database",
+      "physical_source": "accounting_campaign_allocations",
+      "database_binding": "analytics",
+      "family": "accounting",
+      "classification": "projection_needs_semantic",
+      "coverage_level": "not_projected",
+      "interfaces": [],
+      "projected_fields": {},
+      "scope": {
+        "kind": "existing_dashboard_grant"
+      },
+      "row_scope": null,
+      "date_basis": "created_at is UTC; the business date is that of the transaction or bill payment.",
+      "freshness": "Stored timestamp is not upstream sync evidence; no production availability asserted.",
+      "reason": "Which campaign an ad cost belongs to. Needs a view that shares bills over their payments like jg_marketing_cost_rows; raw rows would count unpaid bills.",
+      "evidence": {
+        "declared_at": [
+          {
+            "file": "marketing-bootstrap.php",
+            "line": 43
+          }
+        ],
+        "read_at": [
+          {
+            "file": "marketing-bootstrap.php",
+            "line": 351
+          },
+          {
+            "file": "marketing-bootstrap.php",
+            "line": 451
+          },
+          {
+            "file": "marketing-bootstrap.php",
+            "line": 676
+          },
+          {
+            "file": "marketing-bootstrap.php",
+            "line": 697
+          },
+          {
+            "file": "marketing-bootstrap.php",
+            "line": 819
           }
         ]
       }
@@ -3106,6 +3156,88 @@
           {
             "file": "analytics-bootstrap.php",
             "line": 411
+          }
+        ]
+      }
+    },
+    {
+      "id": "dashboard:marketing_campaigns",
+      "repository": "dashboard",
+      "source_kind": "database",
+      "physical_source": "marketing_campaigns",
+      "database_binding": "analytics",
+      "family": "ads",
+      "classification": "projection_needs_semantic",
+      "coverage_level": "not_projected",
+      "interfaces": [],
+      "projected_fields": {},
+      "scope": {
+        "kind": "existing_dashboard_grant"
+      },
+      "row_scope": null,
+      "date_basis": "starts_on and ends_on are calendar dates; updated_at is UTC.",
+      "freshness": "Stored timestamp is not upstream sync evidence; no production availability asserted.",
+      "reason": "Campaign list received from the Marketing dashboard. The assistant has no view of it yet.",
+      "evidence": {
+        "declared_at": [
+          {
+            "file": "marketing-bootstrap.php",
+            "line": 31
+          }
+        ],
+        "read_at": [
+          {
+            "file": "marketing-bootstrap.php",
+            "line": 136
+          },
+          {
+            "file": "marketing-bootstrap.php",
+            "line": 203
+          },
+          {
+            "file": "marketing-bootstrap.php",
+            "line": 217
+          },
+          {
+            "file": "marketing-bootstrap.php",
+            "line": 242
+          }
+        ]
+      }
+    },
+    {
+      "id": "dashboard:marketing_spend_marks",
+      "repository": "dashboard",
+      "source_kind": "database",
+      "physical_source": "marketing_spend_marks",
+      "database_binding": "analytics",
+      "family": "accounting",
+      "classification": "projection_needs_semantic",
+      "coverage_level": "not_projected",
+      "interfaces": [],
+      "projected_fields": {},
+      "scope": {
+        "kind": "existing_dashboard_grant"
+      },
+      "row_scope": null,
+      "date_basis": "updated_at is UTC.",
+      "freshness": "Stored timestamp is not upstream sync evidence; no production availability asserted.",
+      "reason": "Ad costs that somebody marked as not for a campaign. Notes are free text and need a reviewed view.",
+      "evidence": {
+        "declared_at": [
+          {
+            "file": "marketing-bootstrap.php",
+            "line": 54
+          }
+        ],
+        "read_at": [
+          {
+            "file": "marketing-bootstrap.php",
+            "line": 357
+          },
+          {
+            "file": "marketing-bootstrap.php",
+            "line": 452
           }
         ]
       }
@@ -6394,6 +6526,62 @@
       }
     },
     {
+      "id": "dashboard:store_ops_return_items",
+      "repository": "dashboard",
+      "source_kind": "database",
+      "physical_source": "store_ops_return_items",
+      "database_binding": "sku",
+      "family": "stock",
+      "classification": "projection_needs_semantic",
+      "coverage_level": "not_projected",
+      "interfaces": [],
+      "projected_fields": {},
+      "scope": {
+        "kind": "existing_dashboard_grant"
+      },
+      "row_scope": null,
+      "date_basis": "Store Ops contract; the feed uses no date of it.",
+      "freshness": "Stored timestamp is not upstream sync evidence; no production availability asserted.",
+      "reason": "Read by the Marketing feed to count returned units per website order. The typed view is listed under store_ops:store_ops_return_items.",
+      "evidence": {
+        "declared_at": [],
+        "read_at": [
+          {
+            "file": "marketing-feed-bootstrap.php",
+            "line": 228
+          }
+        ]
+      }
+    },
+    {
+      "id": "dashboard:store_ops_returns",
+      "repository": "dashboard",
+      "source_kind": "database",
+      "physical_source": "store_ops_returns",
+      "database_binding": "sku",
+      "family": "stock",
+      "classification": "projection_needs_semantic",
+      "coverage_level": "not_projected",
+      "interfaces": [],
+      "projected_fields": {},
+      "scope": {
+        "kind": "existing_dashboard_grant"
+      },
+      "row_scope": null,
+      "date_basis": "Store Ops contract; the feed uses no date of it.",
+      "freshness": "Stored timestamp is not upstream sync evidence; no production availability asserted.",
+      "reason": "Read by the Marketing feed to count returned units per website order. The typed view is listed under store_ops:store_ops_returns.",
+      "evidence": {
+        "declared_at": [],
+        "read_at": [
+          {
+            "file": "marketing-feed-bootstrap.php",
+            "line": 228
+          }
+        ]
+      }
+    },
+    {
       "id": "dashboard:store_ops_walkin_invoice_items",
       "repository": "dashboard",
       "source_kind": "database",
@@ -6540,6 +6728,39 @@
           }
         ],
         "read_at": []
+      }
+    },
+    {
+      "id": "dashboard:website_order_attribution",
+      "repository": "dashboard",
+      "source_kind": "database",
+      "physical_source": "website_order_attribution",
+      "database_binding": "analytics",
+      "family": "website",
+      "classification": "projection_needs_semantic",
+      "coverage_level": "not_projected",
+      "interfaces": [],
+      "projected_fields": {},
+      "scope": {
+        "kind": "existing_dashboard_grant"
+      },
+      "row_scope": null,
+      "date_basis": "touched_at and first_at are epoch milliseconds; created_at is UTC.",
+      "freshness": "Stored timestamp is not upstream sync evidence; no production availability asserted.",
+      "reason": "Campaign link of a website order, typed by the public. Needs a reviewed aggregate view; free text stays excluded.",
+      "evidence": {
+        "declared_at": [
+          {
+            "file": "website-commerce-bootstrap.php",
+            "line": 496
+          }
+        ],
+        "read_at": [
+          {
+            "file": "marketing-feed-bootstrap.php",
+            "line": 215
+          }
+        ]
       }
     },
     {
@@ -9996,6 +10217,22 @@
         }
       ],
       "implemented_finance_reports": []
+    },
+    {
+      "id": "/api/marketing/",
+      "source_kind": "api_consumer",
+      "classification": "intentionally_excluded",
+      "file": "api/marketing/index.php",
+      "implemented_reports": [],
+      "reason": "Machine connection with the Marketing dashboard, with its own read and write token. It adds no source: its figures come from the ledger, the sales sources and Profit and Loss.",
+      "release_gate": "Local implementation is not proof of deployed/callable client schema.",
+      "evidence": [
+        {
+          "file": "api/marketing/index.php",
+          "line": 1
+        }
+      ],
+      "implemented_finance_reports": []
     }
   ],
   "ingest_api_sources": [
@@ -12694,7 +12931,8 @@
     "sku-db/new/index.php",
     "whatsapp-order/index.php",
     "whatsapp-order-history/index.php",
-    "whatsapp-orders/index.php"
+    "whatsapp-orders/index.php",
+    "accounting-campaigns/index.php"
   ],
   "file_readsites": [
     {
@@ -13226,7 +13464,7 @@
       "classification": "output_or_lock_not_business_source"
     },
     {
-      "id": "api/website-orders/index.php:file_get_contents:4e98102b86ca1bb9",
+      "id": "api/website-orders/index.php:file_get_contents:4395ce91c3e8572b",
       "file": "api/website-orders/index.php",
       "line": 42,
       "reader": "jg_website_orders_body",
@@ -13504,6 +13742,22 @@
       "reader": "jg_whatsapp_prepare_label",
       "call": "fopen",
       "classification": "private_proof_or_upload_excluded"
+    },
+    {
+      "id": "api/marketing/index.php:file_get_contents:b499a146946addbc",
+      "file": "api/marketing/index.php",
+      "line": 48,
+      "reader": "campaign list",
+      "call": "file_get_contents",
+      "classification": "request_input_not_stored_business_source"
+    },
+    {
+      "id": "marketing-feed-bootstrap.php:file_get_contents:0be8bc1e08facb47",
+      "file": "marketing-feed-bootstrap.php",
+      "line": 839,
+      "reader": "jg_marketing_feed_sales_gaps",
+      "call": "file_get_contents",
+      "classification": "output_or_lock_not_business_source"
     }
   ],
   "scan_files": {
@@ -13640,7 +13894,11 @@
       "whatsapp-orders-bootstrap.php",
       "zero-commerce-bootstrap.php",
       "zero-store-pricing.php",
-      "zero-voucher-bootstrap.php"
+      "zero-voucher-bootstrap.php",
+      "api/marketing/index.php",
+      "marketing-bootstrap.php",
+      "marketing-feed-bootstrap.php",
+      "accounting-campaigns/index.php"
     ],
     "ingest": [
       "bin/ads-history.php",
