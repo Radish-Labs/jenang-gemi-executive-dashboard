@@ -105,7 +105,8 @@ imported at all; `gaps` says so. Days on which nothing of a Shopee wallet was im
 
 - Remove `marketing_read_token`: nothing can be read any more (503). Remove `marketing_write_token`: no more campaigns arrive.
 - To stop asking for a campaign as well, empty the table `marketing_campaigns`. The campaigns that were already chosen stay
-  saved, and they are back as soon as the list is sent again.
+  saved, and their names are back as soon as the list is sent again. Only an entry that is changed so that its campaigns no
+  longer fit (a lower amount, another brand) loses them.
 - Nothing else depends on this connection. Accounting and the checkouts also work when the new tables are missing.
 
 ## Testing

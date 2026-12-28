@@ -218,6 +218,53 @@ $emptyBill = (int) $post(201, $bill(['campaign_allocations' => [['campaign_code'
 $remove('bill', $emptyBill);
 $refused(['action' => 'save_campaign_allocations', 'entity_type' => 'bill', 'entity_id' => $emptyBill, 'no_campaign' => true], 'was removed', 'entity_id');
 
+// Paid, the payment removed, and paid again: the second payment has the whole campaign.
+$twice = (int) $post(201, $bill(['total_amount' => 400000, 'campaign_allocations' => [['campaign_code' => 'ZERO-0001', 'amount' => 250000]]]))['id'];
+$pay($twice, 400000, $month . '-22');
+$remove('transaction', (int) $db->query('SELECT transaction_id FROM accounting_bill_payments WHERE bill_id = ' . $twice)->fetchColumn());
+$pay($twice, 400000, $month . '-23');
+lab_same([['void', false, ['ZERO-0001' => 250000]], ['posted', true, ['ZERO-0001' => 250000]]],
+    array_map(static fn (array $cost): array => [$cost['status'], $cost['counted'], $cost['links']], array_values(array_filter($costs($month, $month), static fn (array $cost): bool => $cost['entity_type'] === 'bill' && $cost['entity_id'] === $twice))),
+    'A removed payment takes nothing away from the next one.');
+
+// An open bill that is corrected.
+$open = (int) $post(201, $bill(['campaign_allocations' => [['campaign_code' => 'ZERO-0001']]]))['id'];
+$post(201, ['action' => 'update_bill', 'bill_id' => $open, 'total_amount' => 1300000] + $bill());
+lab_same([1300000, ['ZERO-0001' => 1300000]], [$row('bill', $open)['total_amount'], $links($row('bill', $open))], 'One campaign with the whole bill follows a corrected total.');
+$post(201, ['action' => 'update_bill', 'bill_id' => $open, 'total_amount' => 1300000, 'campaign_allocations' => [['campaign_code' => 'ZERO-0001', 'amount' => 700000], ['campaign_code' => 'ZERO-0002', 'amount' => 500000]]] + $bill());
+$refused(['action' => 'update_bill', 'bill_id' => $open, 'total_amount' => 1100000] + $bill(), 'Rp 1.200.000');
+lab_same([1300000, 'part'], [$row('bill', $open)['total_amount'], $row('bill', $open)['campaign_state']], 'A refused edit of a bill changes nothing.');
+
+// Suggestions: a code that somebody wrote in the entry, and what the same vendor had last.
+$cleared = static function (array $more) use ($post, $expense): int {
+    $id = (int) $post(201, $expense($more + ['campaign_exempt' => ['note' => '']]))['id'];
+    $post(201, ['action' => 'save_campaign_allocations', 'entity_type' => 'transaction', 'entity_id' => $id, 'allocations' => []]);
+    return $id;
+};
+$written = $cleared(['notes' => 'Late charge for zero-0002']);
+$post(201, $expense(['counterparty_name' => 'Studio', 'brand' => 'General / Shared', 'transaction_date' => $month . '-08', 'campaign_allocations' => [['campaign_code' => 'JG-0001']]]));
+$sameVendor = $cleared(['counterparty_name' => 'Studio', 'brand' => 'General / Shared']);
+$newVendor = $cleared(['counterparty_name' => 'Somebody new', 'brand' => 'General / Shared']);
+$items = array_column($get('marketing_unmatched', '&month=' . $month)['items'], 'suggested', 'entity_id');
+lab_same(['ZERO-0002', 'JG-0001', null], [$items[$written], $items[$sameVendor], $items[$newVendor]], 'A suggestion only when there is a reason for one.');
+
+// The brand of a cost is found like in Profit and Loss: the bill or the entry first, then the account that paid.
+$noBrand = (int) $post(201, $expense(['brand' => '', 'campaign_exempt' => ['note' => '']]))['id'];
+$brandOf = static fn (int $id, string $type): string => array_values(array_filter($costs($month, $month), static fn (array $cost): bool => $cost['entity_type'] === $type && $cost['entity_id'] === $id))[0]['brand'];
+$accountBrand = $db->query('SELECT brand FROM accounting_accounts WHERE id = ' . $bank)->fetchColumn();
+$setBrand = static fn (mixed $brand): bool => $db->prepare('UPDATE accounting_accounts SET brand = ? WHERE id = ?')->execute([$brand, $bank]);
+$setBrand('ZFIT');
+lab_same(['zfit', 'zero', 'zero'], [$brandOf($noBrand, 'transaction'), $brandOf($part, 'transaction'), $brandOf($oldBill, 'bill')], 'The brand of the account is only used when the entry has none.');
+$setBrand($accountBrand);
+
+// The entry and its campaigns are saved together, or not at all.
+$db->exec('ALTER TABLE accounting_campaign_allocations RENAME COLUMN created_at TO parked');
+$rows = [$count('accounting_transactions'), $count('accounting_bills'), $count('accounting_audit_log')];
+$post(500, $expense(['campaign_allocations' => [['campaign_code' => 'ZERO-0001']]]));
+$post(500, $bill(['campaign_allocations' => [['campaign_code' => 'ZERO-0001']]]));
+lab_same($rows, [$count('accounting_transactions'), $count('accounting_bills'), $count('accounting_audit_log')], 'No entry without its campaigns.');
+$db->exec('ALTER TABLE accounting_campaign_allocations RENAME COLUMN parked TO created_at');
+
 // Clearing and marking from the list, the audit log, and the campaign fields in the ledger.
 $post(201, ['action' => 'save_campaign_allocations', 'entity_type' => 'transaction', 'entity_id' => $part, 'no_campaign' => true, 'note' => 'Test']);
 lab_same(['exempt', 'Test'], [$row('transaction', $part)['campaign_state'], $row('transaction', $part)['campaign_note']], 'Marked from the list.');
@@ -247,6 +294,23 @@ lab_same(['exempt', 'Form'], [$row('transaction', $withReceipt)['campaign_state'
 $before = $count('accounting_transactions');
 lab_same('campaign_allocations', $form($fields, 422)['errors'][0]['field'], 'A form without a campaign is refused like any other entry.');
 lab_same($before, $count('accounting_transactions'), 'And nothing of it is saved.');
+
+// Switching it off: without the list nothing is asked, and an entry that already has campaigns can still be corrected.
+$whole = (int) $post(201, $expense(['campaign_allocations' => [['campaign_code' => 'ZERO-0001']]]))['id'];
+$split = (int) $post(201, $expense(['campaign_allocations' => [['campaign_code' => 'ZERO-0001', 'amount' => 400000], ['campaign_code' => 'ZERO-0002', 'amount' => 600000]]]))['id'];
+$list = $db->query('SELECT * FROM marketing_campaigns')->fetchAll();
+$db->exec('DELETE FROM marketing_campaigns');
+$post(201, $expense(['amount' => 5000]));
+$correct = static fn (int $id, array $more): array => $post(201, ['action' => 'update_transaction', 'transaction_id' => $id] + $more + $expense());
+$correct($whole, ['amount' => 1200000]);
+lab_same([['assigned', 1200000]], array_map(static fn (array $link): array => [$row('transaction', $whole)['campaign_state'], $link['amount']], $row('transaction', $whole)['campaign_allocations']), 'The campaign follows the corrected amount.');
+$correct($split, ['notes' => 'Only a note']);
+lab_same(1000000, array_sum(array_column($row('transaction', $split)['campaign_allocations'], 'amount')), 'A correction of something else keeps both campaigns.');
+$correct($split, ['amount' => 900000]);
+lab_same(['none', []], [$row('transaction', $split)['campaign_state'], $row('transaction', $split)['campaign_allocations']], 'Campaigns that no longer fit are taken off instead of blocking the correction.');
+$restore = $db->prepare('INSERT INTO marketing_campaigns VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+foreach ($list as $campaign) $restore->execute(array_values($campaign));
+$refused(['action' => 'update_transaction', 'transaction_id' => $split] + $expense(['amount' => 900000]), 'Choose a campaign for this ad spend');
 
 // The tables can disappear without breaking Accounting (for example before the first request after an update).
 $db->exec('RENAME TABLE accounting_campaign_allocations TO parked_allocations, marketing_campaigns TO parked_campaigns, marketing_spend_marks TO parked_marks');

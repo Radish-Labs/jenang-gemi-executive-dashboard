@@ -89,6 +89,12 @@ function jg_marketing_brand_key(mixed $name): string
     };
 }
 
+/** The brand of a campaign is in its code. */
+function jg_marketing_code_brand(string|int $code): string
+{
+    return JG_MARKETING_CODE_BRANDS[strstr((string) $code, '-', true)] ?? '';
+}
+
 function jg_marketing_rupiah(int $amount): string
 {
     return ($amount < 0 ? '-' : '') . 'Rp ' . number_format(abs($amount), 0, ',', '.');
@@ -376,7 +382,8 @@ function jg_marketing_entry_links(PDO $pdo, array $body, array $entry): ?array
     $stored = $entry['entity_id'] > 0
         ? jg_marketing_stored_links($pdo, $entry['entity_type'], $entry['entity_id'])
         : ['links' => [], 'exempt' => null];
-    if ($said === null && $stored['links'] === [] && $stored['exempt'] === null && !jg_marketing_has_campaigns($pdo)) return null;
+    $listed = jg_marketing_has_campaigns($pdo);
+    if ($said === null && $stored['links'] === [] && $stored['exempt'] === null && !$listed) return null;
 
     $bucket = $entry['is_cost'] ? (jg_marketing_cost_categories($pdo)[$entry['category_id']]['bucket'] ?? '') : '';
     if ($bucket === '') {
@@ -398,8 +405,13 @@ function jg_marketing_entry_links(PDO $pdo, array $body, array $entry): ?array
             $set['links'][array_key_first($set['links'])] = $entry['amount'];
         }
     }
-    jg_marketing_check_links($pdo, $set['links'], $entry['amount'], $entry['brand'], $said === null);
-    if ($bucket === 'ad_cost' && $set['links'] === [] && $set['exempt'] === null && jg_marketing_has_campaigns($pdo)) {
+    try {
+        jg_marketing_check_links($pdo, $set['links'], $entry['amount'], $entry['brand'], $said === null);
+    } catch (JgMarketingInputError $error) {
+        if ($listed || $said !== null) throw $error;
+        $set['links'] = []; // the campaign list was emptied, so nobody could correct them on the screen
+    }
+    if ($bucket === 'ad_cost' && $set['links'] === [] && $set['exempt'] === null && $listed) {
         throw new JgMarketingInputError('Choose a campaign for this ad spend, or mark it as not for a campaign.', 'campaign_allocations');
     }
     return jg_marketing_same_links($set, $stored) ? null : $set;
@@ -419,6 +431,7 @@ function jg_marketing_check_links(PDO $pdo, array $links, int $entryAmount, stri
     $brand = jg_marketing_brand_key($entryBrand);
     foreach (array_keys($links) as $code) {
         $campaign = $campaigns[$code] ?? null;
+        if ($campaign === null && $stored) $campaign = ['brand_key' => jg_marketing_code_brand($code), 'name' => $code]; // it was in the list before
         if ($campaign === null) throw new JgMarketingInputError('Executive does not know campaign ' . $code . '. Choose another one.', 'campaign_allocations');
         // An entry for one brand cannot pay for a campaign of another. A shared entry may be split over all brands.
         if ($brand !== '' && $campaign['brand_key'] !== $brand) {
@@ -452,13 +465,12 @@ function jg_marketing_store_links(PDO $pdo, string $entityType, int $entityId, a
     $pdo->prepare('DELETE FROM marketing_spend_marks WHERE entity_type = :entity_type AND entity_id = :entity_id')->execute($key);
     $now = jg_marketing_now();
     if ($set['links'] !== []) {
-        $campaigns = jg_marketing_campaigns_by_code($pdo, array_keys($set['links']));
         $insert = $pdo->prepare(
             'INSERT INTO accounting_campaign_allocations (entity_type, entity_id, campaign_code, brand_key, amount, created_at)
              VALUES (:entity_type, :entity_id, :campaign_code, :brand_key, :amount, :created_at)'
         );
         foreach ($set['links'] as $code => $amount) {
-            $insert->execute([...$key, ':campaign_code' => $code, ':brand_key' => $campaigns[$code]['brand_key'], ':amount' => $amount, ':created_at' => $now]);
+            $insert->execute([...$key, ':campaign_code' => $code, ':brand_key' => jg_marketing_code_brand($code), ':amount' => $amount, ':created_at' => $now]);
         }
     } elseif ($set['exempt'] !== null) {
         $pdo->prepare('INSERT INTO marketing_spend_marks (entity_type, entity_id, state, note, updated_at) VALUES (:entity_type, :entity_id, "no_campaign", :note, :updated_at)')
@@ -558,7 +570,7 @@ function jg_marketing_campaign_fields(PDO $pdo, string $entityType, array $ids):
             $allocations = [];
             foreach ($set['links'] as $code => $amount) {
                 $allocations[] = ['campaign_code' => (string) $code, 'campaign_name' => $campaigns[$code]['name'] ?? (string) $code,
-                    'brand_key' => $campaigns[$code]['brand_key'] ?? '', 'amount' => $amount];
+                    'brand_key' => jg_marketing_code_brand($code), 'amount' => $amount];
             }
             $fields[(int) $row['id']] = [
                 'campaign_allocations' => $allocations,

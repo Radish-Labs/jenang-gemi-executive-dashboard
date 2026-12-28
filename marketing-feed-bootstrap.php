@@ -544,7 +544,7 @@ function jg_marketing_feed_allocations(array $links): array
 {
     $allocations = [];
     foreach ($links as $code => $amount) {
-        $allocations[] = ['campaign' => (string) $code, 'brand' => JG_MARKETING_CODE_BRANDS[strstr((string) $code, '-', true)] ?? '', 'amount' => $amount];
+        $allocations[] = ['campaign' => (string) $code, 'brand' => jg_marketing_code_brand($code), 'amount' => $amount];
     }
     return $allocations;
 }

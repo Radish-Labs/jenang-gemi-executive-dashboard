@@ -75,6 +75,7 @@ $row = $stored($order['order_id']);
 lab_same(['k7m2qd', 'ZERO-0012', '', null, null], [$row['link_code'], $row['campaign'], $row['first_link'], $row['touched_at'], $row['first_at']], 'Codes in one form, wrong codes and moments left out.');
 lab_same([64, 'bio x-header: 1', '<script>alert(1)</script>', 120], [mb_strlen($row['source']), $row['medium'], $row['content'], mb_strlen($row['term'])], 'Cut to size and without control characters.');
 lab_same(['/p/kopi/', 'l.instagram.com'], [$row['landing'], $row['referrer']], 'A path and a host name, never a full address with personal details.');
+lab_same([null, $now], array_values(array_intersect_key($stored($checkout(['attribution' => ['link' => 'k7m2qd', 'at' => $now + 10 * 86400000, 'first_at' => (string) $now]])['order_id']), ['touched_at' => 1, 'first_at' => 1])), 'A moment in the future is not kept.');
 foreach (['content' => 'somebody@example.com', 'term' => 'wa 0812-3456-7890', 'source' => '+62 812 3456 7890', 'medium' => 'a%40example.com', 'landing' => '/u/somebody@example.com/', 'campaign' => '6281234567890'] as $field => $personal) {
     $row = $stored($checkout(['attribution' => ['link' => 'k7m2qd', $field => $personal]])['order_id']);
     lab_same(['k7m2qd', ''], [$row['link_code'], $row[$field]], 'An email address or a phone number is not kept: ' . $personal);
