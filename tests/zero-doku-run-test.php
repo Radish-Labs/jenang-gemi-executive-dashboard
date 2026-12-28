@@ -117,6 +117,7 @@ jg_zero_payments_ensure_schema($pdo);
 $counts = $executive('counts', ['JG_ZERO_TEST_PAYMENTS_COUNT' => 'true']);   // a test installation: test payments behave like real ones
 $tests = $executive('tests');                                                  // sandbox on the real installation: they do not count
 $duitku = $executive('duitku', ['JG_ZERO_PAYMENT_PROVIDER' => 'duitku', 'JG_ZERO_TEST_PAYMENTS_COUNT' => 'true']);
+$wrong = $executive('wrong', ['JG_ZERO_COMMERCE_MODE' => 'production', 'JG_BITESHIP_API_TOKEN' => 'biteship_live.run']);   // live, with the addresses of the stand-in still set
 $closedShop = $executive('closed', ['JG_ZERO_COMMERCE_ENABLED' => 'false', 'JG_ZERO_TEST_PAYMENTS_COUNT' => 'true']);
 run_http('GET', "$counts/api/zero-store/?action=catalog");
 $boss->exec("UPDATE run_sku.zero_store_items SET is_active = 1, price_source = 'website', site_price = CASE product_slug WHEN 'syrup' THEN 45000 ELSE 39000 END");
@@ -276,6 +277,13 @@ $expect(false, $api($closedShop, 'GET', 'options')[1]['enabled'], 'options while
 $expect(['duitku', ''], array_values(array_intersect_key($api($duitku, 'GET', 'options')[1], ['provider' => 1, 'paid_through' => 1])), 'options with Duitku');
 $expect(403, run_http('GET', "$counts/api/zero-commerce/?action=options", null, ['Origin: https://example.com'])[0], 'another website may not ask');
 
+$case('a wrong setting closes the checkout, and customers do not read about settings');
+$orders = $one('SELECT COUNT(*) FROM website_orders');
+$expect([200, false], [($answer = $api($wrong, 'GET', 'options'))[0], $answer[1]['enabled'] ?? null], 'options');
+$expect([500, ['ok' => false, 'error' => 'ZERO commerce service is unavailable.']], array_slice($api($wrong, 'GET', 'areas', null, '&q=Jakarta'), 0, 2), 'delivery areas');
+$expect([503, ['ok' => false, 'error' => 'The payment page could not be opened. Please try again in a moment.', 'code' => 'payment_unavailable', 'start_again' => false]], array_slice($api($wrong, 'POST', 'checkout', ['idempotency_key' => 'x']), 0, 2), 'checkout');
+$expect($orders, $one('SELECT COUNT(*) FROM website_orders'), 'no order was made');
+
 $case('checkout opens a payment page');
 $order = $buy($counts);
 $expect(['doku', 'EZkart', 'waiting', 'sandbox'], [$order['answer']['provider'], $order['answer']['paid_through'], $order['answer']['state'], $order['answer']['mode']], 'the answer of the checkout');
@@ -334,6 +342,14 @@ $seen = $status($counts, $order);
 $expect(['failed', $order['url'], true, 'PENDING'], [$seen['state'], $seen['payment_url'], $seen['can_pay_again'], $seen['payment_status']], 'the customer can try again');
 $press($order['url'], 'pay');
 $expect([true, ['failed', 'paid'], ['paid']], [$isPaid($order['order']), $outcomes($order['order']), $states($order['order'])], 'paid on the same page');
+
+$case('failed, then paid on the same page, and the message did not arrive');
+$order = $buy($counts);
+$press($order['url'], 'fail');
+$press($order['url'], 'pay', ['quiet' => 1]);
+$expect('failed', $status($counts, $order)['state'], 'we only know that it failed');
+$letTimePass($order['order'], 2);
+$expect(['paid', true], [$status($counts, $order)['state'], $shipped($order['order'])], 'the status page asks and finds the payment');
 
 $case('failed, then a new page');
 $order = $buy($counts);
@@ -463,6 +479,16 @@ $order = $buy($counts);
 $letTimePass($order['order'], 70);
 $expect(['expired', false], [($seen = $status($duitku, $order))['state'], $seen['can_pay_again']], 'no new page at DOKU');
 $expect(['start_again', true], [$again($duitku, $order)[1]['code'] ?? '', $api($duitku, 'POST', 'checkout', $order['body'])[1]['start_again'] ?? null], 'the customer orders again');
+$order = $buy($counts);
+$press($order['url'], 'pay', ['quiet' => 1]);
+$letTimePass($order['order'], 70);
+$expect(['order_paid', true], [$again($duitku, $order)[1]['code'] ?? '', $isPaid($order['order'])], 'paid at DOKU before the change, and nobody knew: not "order again"');
+$expect([201, 'paid', "{$env['JG_ZERO_PUBLIC_SITE_URL']}/payment-status?order={$order['order']}&token={$order['token']}"], [($answer = $api($duitku, 'POST', 'checkout', $order['body']))[0], $answer[1]['checkout']['state'] ?? '', $answer[1]['checkout']['payment_url'] ?? ''], 'the same checkout again leads to the status page');
+$order = $buy($counts);
+$pdo->prepare('UPDATE zero_commerce_orders c JOIN website_orders o ON o.id = c.website_order_id SET c.payment_provider = "" WHERE o.order_id = ?')->execute([$order['order']]);
+$expect('start_again', $again($counts, $order)[1]['code'] ?? '', 'an order of Duitku gets no page at DOKU by "pay again"');
+jg_website_order_mark_paid($pdo, $order['order']);
+$expect('order_paid', $again($counts, $order)[1]['code'] ?? '', 'and a paid one is not ordered again');
 $order = $buy($counts);
 $expect(409, $api($closedShop, 'POST', 'checkout', $request($counts))[0], 'closed: no new orders');
 $expect([200, 'paid'], [$send($message($closedShop, $order['order'], 'SUCCESS', $order['total']))[0], $status($closedShop, $order)['state']], 'closed: an open page can be paid');

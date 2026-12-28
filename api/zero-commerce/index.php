@@ -167,8 +167,8 @@ try {
     ], static fn (mixed $value): bool => $value !== ''), $error->reason === 'payment_unavailable' ? 503 : 409);
 } catch (InvalidArgumentException $error) {
     jg_zero_commerce_json(['ok' => false, 'error' => $error->getMessage()], 422);
-} catch (PDOException $error) {
-    // A database error is a RuntimeException for PHP, but its text is not for customers.
+} catch (PDOException | JGZeroSettingException $error) {
+    // For PHP both are a RuntimeException like the refusals below, but their text is for us and not for customers.
     error_log('ZERO commerce API failed: ' . $error->getMessage());
     jg_zero_commerce_json(['ok' => false, 'error' => 'ZERO commerce service is unavailable.'], 500);
 } catch (RuntimeException $error) {

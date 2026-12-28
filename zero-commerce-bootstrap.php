@@ -565,9 +565,9 @@ function jg_zero_duitku_invoice(array $order, array $commerce): array
 
 function jg_zero_commerce_checkout(PDO $pdo, PDO $skuPdo, array $payload): array
 {
+    require_once __DIR__ . '/zero-doku-bootstrap.php';
     try {
         $provider = jg_zero_payment_provider();
-        require_once __DIR__ . '/zero-doku-bootstrap.php';
         if ($provider === 'doku') {
             // A wrong setting is found here, before there is an order that cannot be paid.
             jg_zero_doku_settings();

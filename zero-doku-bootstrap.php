@@ -962,17 +962,24 @@ function jg_zero_doku_next_step(string $state, bool $stillOpen, string $answer, 
  * The page where this order can be paid: the one that is still open, or a new one. The caller has the order, its zero_commerce_orders row and
  * the customer's own token (we only keep its hash, and DOKU needs it for the way back).
  *
+ * $mayOpenNew = false: DOKU was switched off in the meantime. A page that is still open can be used, but there will be no new one.
+ *
  * @return array{state:string,payment_url:string,expires_at:?string} state: open, or paid when there is nothing left to pay
  */
-function jg_zero_doku_open_page(PDO $pdo, array $order, array $commerce, string $publicToken, bool $alwaysAsk): array
+function jg_zero_doku_open_page(PDO $pdo, array $order, array $commerce, string $publicToken, bool $alwaysAsk, bool $mayOpenNew): array
 {
+    $orderId = (string) $order['order_id'];
+    $nothingToPay = ['state' => 'paid', 'payment_url' => '', 'expires_at' => null];
+    // Before everything else: whoever has paid may never read "please order again", whatever was changed in the settings since.
+    if (jg_zero_doku_refusal($pdo, $orderId, time()) === 'paid') {
+        return $nothingToPay;
+    }
     try {
         $settings = jg_zero_doku_settings();
     } catch (JGZeroSettingException $error) {
-        throw jg_zero_doku_unavailable($error->getMessage());
+        throw $mayOpenNew ? jg_zero_doku_unavailable($error->getMessage()) : jg_zero_doku_refused('other_provider');
     }
-    $orderId = (string) $order['order_id'];
-    return jg_zero_with_lock($pdo, 'payment ' . $orderId, static function () use ($pdo, $order, $orderId, $commerce, $publicToken, $alwaysAsk, $settings): array {
+    return jg_zero_with_lock($pdo, 'payment ' . $orderId, static function () use ($pdo, $order, $orderId, $commerce, $publicToken, $alwaysAsk, $mayOpenNew, $settings, $nothingToPay): array {
         $last = jg_zero_doku_last_attempt($pdo, $orderId);
         $answer = '';
         if ($last !== null) {
@@ -990,7 +997,7 @@ function jg_zero_doku_open_page(PDO $pdo, array $order, array $commerce, string 
         }
         $refusal = jg_zero_doku_refusal($pdo, $orderId, time());
         if ($refusal === 'paid') {
-            return ['state' => 'paid', 'payment_url' => '', 'expires_at' => null];
+            return $nothingToPay;
         }
         if ($refusal !== '') {
             throw jg_zero_doku_refused($refusal);
@@ -1001,11 +1008,14 @@ function jg_zero_doku_open_page(PDO $pdo, array $order, array $commerce, string 
                 return ['state' => 'open', 'payment_url' => (string) $last['payment_url'], 'expires_at' => (string) $last['expires_at']];
             }
             if ($step === 'paid') {
-                return ['state' => 'paid', 'payment_url' => '', 'expires_at' => null];
+                return $nothingToPay;
             }
             if ($step !== 'next') {
                 throw jg_zero_doku_refused($step);
             }
+        }
+        if (!$mayOpenNew) {
+            throw jg_zero_doku_refused('other_provider');
         }
         return jg_zero_doku_create_page($pdo, $order, $commerce, $publicToken, (int) ($last['attempt_no'] ?? 0) + 1, $settings);
     });
@@ -1139,14 +1149,7 @@ function jg_zero_doku_checkout(PDO $pdo, array $order, array $commerce, string $
     if (jg_zero_doku_order_differs($order, $commerce, $wanted)) {
         throw new JGZeroCheckoutException('checkout_changed', 'Your order changed since the last try. Please start the checkout again.', true);
     }
-    if ($provider !== 'doku') {
-        // DOKU was switched off in the meantime. Its open page can still be used, but it gets no new one.
-        $last = jg_zero_doku_last_attempt($pdo, (string) $order['order_id']);
-        if ($last === null || $last['state'] !== 'open' || jg_zero_doku_is_over($last)) {
-            throw jg_zero_doku_refused('other_provider');
-        }
-    }
-    $page = jg_zero_doku_open_page($pdo, $order, $commerce, $publicToken, false);
+    $page = jg_zero_doku_open_page($pdo, $order, $commerce, $publicToken, false, $provider === 'doku');
     return jg_zero_doku_checkout_answer($order['order_id'], $commerce, $publicToken, $page) + ['public_token' => $publicToken];
 }
 
@@ -1188,11 +1191,11 @@ function jg_zero_doku_checkout_answer(string $orderId, array $commerce, string $
 function jg_zero_doku_pay_again(PDO $pdo, string $orderId, string $publicToken): array
 {
     $row = jg_zero_commerce_row_for_customer($pdo, $orderId, $publicToken);
-    if (($row['payment_provider'] ?? '') !== 'doku' || jg_zero_payment_provider() !== 'doku') {
-        throw jg_zero_doku_refused('other_provider');
+    if (($row['payment_provider'] ?? '') !== 'doku') {
+        throw jg_zero_doku_refused(empty($row['website_paid_at']) ? 'other_provider' : 'paid');
     }
     $order = jg_website_order_by_id($pdo, (int) $row['website_order_id']);
-    $page = jg_zero_doku_open_page($pdo, $order, $row, $publicToken, true);
+    $page = jg_zero_doku_open_page($pdo, $order, $row, $publicToken, true, jg_zero_payment_provider() === 'doku');
     if ($page['state'] === 'paid') {
         throw jg_zero_doku_refused('paid');
     }
@@ -1246,7 +1249,8 @@ function jg_zero_doku_status_fields(PDO $pdo, array $row): array
     return [
         'state' => $state,
         'payment_url' => $isOpen ? (string) $attempt['payment_url'] : '',
-        'expires_at' => $attempt !== null && !in_array($state, ['paid', 'test_paid'], true) ? jg_zero_iso((string) $attempt['expires_at']) : null,
+        // Only for a page that was really there: not after a refusal of DOKU, and not when nothing is left to pay.
+        'expires_at' => !$isPaid && in_array($attempt['state'] ?? '', ['open', 'failed', 'expired'], true) ? jg_zero_iso((string) $attempt['expires_at']) : null,
         'can_pay_again' => in_array($state, ['expired', 'failed'], true)
             && $options['enabled'] && $options['provider'] === 'doku'
             && (int) ($attempt['attempt_no'] ?? 0) < JG_ZERO_DOKU_MAX_ATTEMPTS
@@ -1263,13 +1267,15 @@ function jg_zero_doku_status_fields(PDO $pdo, array $row): array
 /** Takes the turn to ask, so that ten open tabs still ask only once a minute. */
 function jg_zero_doku_may_ask(PDO $pdo, array $attempt): bool
 {
-    if ($attempt['state'] !== 'open' || $attempt['mode'] !== jg_zero_commerce_mode() || !jg_zero_doku_configured()) {
+    // After a failed payment the customer can still pay on the same page, until it closes and DOKU has booked the payments of the last minute.
+    $canBringMoney = $attempt['state'] === 'open' || ($attempt['state'] === 'failed' && !jg_zero_doku_is_over($attempt, 300));
+    if (!$canBringMoney || $attempt['mode'] !== jg_zero_commerce_mode() || !jg_zero_doku_configured()) {
         return false;
     }
     $latest = gmdate('Y-m-d H:i:s', time() - JG_ZERO_DOKU_CHECK_SECONDS);
     $turn = $pdo->prepare(
         'UPDATE zero_payment_attempts SET last_checked_at = :now
-         WHERE id = :id AND state = "open" AND created_at <= :latest_start AND (last_checked_at IS NULL OR last_checked_at <= :latest_check)'
+         WHERE id = :id AND state IN ("open", "failed") AND created_at <= :latest_start AND (last_checked_at IS NULL OR last_checked_at <= :latest_check)'
     );
     $turn->execute([':now' => jg_website_now(), ':id' => $attempt['id'], ':latest_start' => $latest, ':latest_check' => $latest]);
     return $turn->rowCount() === 1;
