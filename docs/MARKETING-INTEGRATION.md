@@ -68,7 +68,7 @@ address or IP address.
 A period is `from` and `to`, at most 400 days or 36 months. `POST ?action=campaigns` with the write token stores campaigns.
 A lower version never replaces a higher one, and a list with one mistake is not saved at all.
 
-The database refuses every change while the feed reads.
+The databases of Executive, of the products and of the partners refuse every change while the feed reads.
 
 ### How the figures fit together
 
@@ -99,9 +99,11 @@ Topping up an ad account is a deposit, not a cost (`kind: "deposit"`, `counted: 
 Shopee ads and affiliate fees that were paid from the shop balance are only in Profit and Loss when somebody books them. The
 feed lists the ones that are not booked with `counted: false` and the reason, and `gaps` names the amount per month. One is
 seen as booked when Accounting has its transaction number, when a cost of the same amount and brand is at most two days
-away, or when the Shopee costs of that brand in that month cover the whole amount. TikTok ads from the shop balance are not
-imported at all; `gaps` says so. Days on which nothing of a Shopee wallet was imported (seven or more in a row) are in
-`gaps` too.
+away, or when the Shopee costs of that brand in that month cover the whole amount.
+
+`gaps` looks at every shop that has orders. TikTok ads from the shop balance are not imported at all, so every TikTok shop is
+named. Another shop is named when its wallet was never imported, and for every month with seven or more days in a row without
+an import.
 
 ## Switching it off
 

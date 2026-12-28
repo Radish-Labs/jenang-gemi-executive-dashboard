@@ -347,6 +347,11 @@ lab_same(['payment-fees', 'sales-history', 'tiktok-ads:zero-tiktok', 'wallet-ads
 lab_same(['shopee' => true, 'month' => '2026-11', 'brand' => 'zero', 'days' => true], ['shopee' => $gaps['wallet:zero-shopee:2026-11']['source'] === 'Shopee wallet', 'month' => $gaps['wallet:zero-shopee:2026-11']['month'], 'brand' => $gaps['wallet:zero-shopee:2026-11']['brand'],
     'days' => str_contains($gaps['wallet:zero-shopee:2026-11']['note'], 'from 10 Nov 2026 to 20 Nov 2026')], 'A hole in the wallet import.');
 lab_check(str_contains($gaps['wallet-ads:jenang-gemi-shopee:2026-11']['note'], 'Rp 350.000'), 'The amount that is not booked: ' . $gaps['wallet-ads:jenang-gemi-shopee:2026-11']['note']);
+// A shop that has orders is named too when nothing was ever imported from its wallet. Without that its ads would look like zero.
+foreach ([['shopee', 'zfit-shopee'], ['tiktok', 'jenang-gemi-tiktok']] as [$platform, $shop]) $mirror->execute([$shop, $platform, $shop, 'NEW-' . $shop, 'a', 'ZFIT-FIB-VAN', 'CANCELLED', '2026-11-03 02:00:00', 1, 1, 0, 50000, 50000, 50000, '', '']);
+$new = array_diff_key(array_column($statusAt('12:10')['gaps'], null, 'id'), $gaps);
+lab_same(['wallet:zfit-shopee' => ['zfit', 'Shopee wallet', ''], 'tiktok-ads:jenang-gemi-tiktok' => ['jenang-gemi', 'TikTok wallet', '']], array_map(static fn (array $gap): array => [$gap['brand'], $gap['source'], $gap['month']], $new), 'One gap for each shop without a wallet.');
+lab_same('This wallet was never imported. Ads that were paid from it are missing.', $new['wallet:zfit-shopee']['note'], 'What that means.');
 // A sale that never reached Profit and Loss is reported.
 $db->exec('UPDATE dashboard_order_mirror SET order_net_revenue = order_net_revenue + 70000 WHERE order_id = "T-2"');
 lab_check(!isset(array_column($statusAt('12:50')['gaps'], null, 'id')['sales:2026-11']), 'The comparison is kept for an hour.');
@@ -391,14 +396,32 @@ $everything = static function () use ($feed): array {
     foreach (['spend', 'company'] as $action) $answers[$action] = $feed($action, '&from=2026-10&to=2026-12');
     return $answers;
 };
+// The pages of Executive put this partner into class A whenever they open the partner database. The feed must not.
+$partner->exec("INSERT INTO partner_profiles (code, name, partner_slug, partner_class, created_at, updated_at) VALUES ('p1', 'Orezz', 'orezz', 'B', '$at', '$at')");
 $first = $everything();
 $markers = $lab->dir . '/tmp/jg-dashboard-schema';
 lab_check(count((array) glob($markers . '/*')) > 3, 'The checks are remembered in ' . $markers);
 array_map('unlink', (array) glob($markers . '/*'));
 lab_same($first, $everything(), 'The same answers after the checks have expired.');
 lab_same(1, count((array) glob($markers . '/*')), 'Only the campaign tables were checked again.');
-$refused = $lab->php('require "marketing-feed-bootstrap.php"; $db = jg_marketing_feed_db(); try { $db->exec("UPDATE website_orders SET customer_name = \"x\""); return "changed"; } catch (PDOException $error) { return $error->getMessage(); }');
-lab_check(str_contains($refused, 'READ ONLY'), 'The database refuses changes from the feed: ' . $refused);
+lab_same('B', $partner->query('SELECT partner_class FROM partner_profiles WHERE code = "p1"')->fetchColumn(), 'The partner database is only read.');
+foreach (['jg_marketing_feed_db' => 'website_orders SET customer_name', 'jg_marketing_feed_sku_db' => 'sku_skus SET tag', 'jg_marketing_feed_partner_db' => 'partner_profiles SET name'] as $connection => $change) {
+    $refused = $lab->php('require "marketing-feed-bootstrap.php"; try { ' . $connection . '()->exec("UPDATE ' . $change . ' = \\"x\\""); return "changed"; } catch (PDOException $error) { return $error->getMessage(); }');
+    lab_check(str_contains($refused, 'READ ONLY'), 'The database refuses changes from the feed, ' . $connection . ': ' . $refused);
+}
+
+// ---- A big shop ----
+// PHP stops a request that takes too much memory, and the first thing the dashboard asks for is the status.
+$db->exec('INSERT INTO dashboard_wallet_platform_transactions (platform, account_key, transaction_id, transaction_type, money_flow, amount, transaction_at, raw_json, synced_at)
+    SELECT "shopee", "zero-shopee", CONCAT("big-", seq), "ESCROW_VERIFIED_ADD", "MONEY_IN", 1000, DATE_ADD("2026-06-01 05:00:00", INTERVAL seq MOD 180 DAY), CONCAT("{\"buyer_name\":\"", REPEAT("x", 1500), "\"}"), UTC_TIMESTAMP(6) FROM seq_1_to_20000');
+$db->exec('INSERT INTO website_orders (id, platform, order_id, idempotency_key, status, era, customer_name, customer_address, customer_phone, gross_revenue, net_revenue, cogs, paid_at, created_at, updated_at)
+    SELECT 1000 + seq, "zero_website", CONCAT("BIG-", seq), CONCAT("BIG-", seq), "IS_LISTED", "manual", "SECRET NAME", "SECRET STREET 1", "", 100000, 100000, 25000, DATE_ADD("2025-01-01 05:00:00", INTERVAL seq MOD 360 DAY), "2025-01-01 05:00:00", "2025-01-01 05:00:00" FROM seq_1_to_20000');
+$db->exec('INSERT INTO website_order_items (website_order_id, item_key, sku, product_name, option_name, size_label, quantity, unit_gross_price, unit_net_price, unit_cogs, created_at)
+    SELECT id, "key", "010101010101", "ZERO Syrup", "Vanilla", "750 ml", 1, 100000, 100000, 25000, created_at FROM website_orders WHERE id > 1000');
+$enough = static fn (string $read): mixed => $lab->php('ini_set("memory_limit", "32M"); require "marketing-feed-bootstrap.php"; $db = jg_marketing_feed_db(); return ' . $read . ';');
+lab_same(false, in_array('sales-check', array_column($enough('jg_marketing_feed_status($db, new DateTimeImmutable("2026-12-05 14:00", new DateTimeZone("Asia/Jakarta")))')['gaps'], 'id'), true), 'The status of a big shop.');
+lab_same(5, count(array_filter($enough('jg_marketing_feed_spend($db, "2026-01", "2026-12")')['spend'], static fn (array $row): bool => $row['source'] === 'wallet')), 'The costs of a whole year.');
+lab_same([20000, 2000000000], array_map(static fn (string $key): int => array_sum(array_column($enough('jg_marketing_feed_sales($db, jg_marketing_feed_sku_db(), "2025-01-01", "2025-12-31")'), $key)), ['orders', 'net']), 'The sales of a whole year.');
 $errors = $lab->phpErrors();
 lab_check(!preg_match('/PHP (Warning|Notice|Fatal|Deprecated)|failed:/', $errors), "Unexpected PHP messages:\n" . $errors);
 

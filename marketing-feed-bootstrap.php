@@ -5,8 +5,8 @@ declare(strict_types=1);
 // Reads only. Every number comes from the same rows and rules as the pages of Executive, so both show the same amounts.
 // No answer contains a name, phone number, address, email address or IP address.
 //
-// Not used here on purpose, because they change data while reading: analyticsDb(), jg_sku_db(), jg_accounting_bills()
-// and the ensure-schema functions of other parts.
+// Not used here on purpose, because they change data while reading: analyticsDb(), jg_sku_db(), jg_partner_db(),
+// jg_accounting_bills() and the ensure-schema functions of other parts.
 
 defined('JG_ORDERS_API_NO_DISPATCH') || define('JG_ORDERS_API_NO_DISPATCH', true); // the orders API as a library
 require_once __DIR__ . '/accounting-bootstrap.php';
@@ -19,8 +19,7 @@ require_once __DIR__ . '/api/orders/index.php';
 const JG_MARKETING_FEED_PAGE = 1000;
 const JG_MARKETING_FEED_MAX_DAYS = 400;
 const JG_MARKETING_FEED_MAX_MONTHS = 36;
-/** Shopee is the only marketplace whose whole wallet is imported. The import starts on 20 May 2026. */
-const JG_MARKETING_SHOPEE_WALLETS = ['jenang-gemi-shopee' => 'jenang-gemi', 'zero-shopee' => 'zero'];
+/** Shopee is the only marketplace whose whole wallet is imported. The import starts on this day. */
 const JG_MARKETING_WALLET_START = '2026-05-20';
 /** Before this day the sales in Profit and Loss are historical totals that were typed in, without orders behind them. */
 const JG_MARKETING_ORDERS_START = '2026-05-20';
@@ -39,13 +38,34 @@ function jg_marketing_feed_db(): PDO
 /** The product database without the maintenance that jg_sku_db() does on every connection. */
 function jg_marketing_feed_sku_db(): PDO
 {
-    $config = jg_sku_db_config();
-    return new PDO(
+    return jg_marketing_feed_connect(jg_sku_db_config());
+}
+
+/** The same for the partner database, without jg_partner_db(). Null when it is not set up or does not answer. */
+function jg_marketing_feed_partner_db(): ?PDO
+{
+    $config = jg_partner_db_config();
+    if ($config['name'] === '' || $config['user'] === '' || $config['pass'] === '') return null;
+    foreach (jg_partner_db_host_candidates($config['host']) as $host) {
+        try {
+            return jg_marketing_feed_connect(['host' => $host] + $config);
+        } catch (PDOException) {
+        }
+    }
+    return null;
+}
+
+/** Another database that Executive reads. It refuses every change too. */
+function jg_marketing_feed_connect(array $config): PDO
+{
+    $db = new PDO(
         sprintf('mysql:host=%s;port=%s;dbname=%s;charset=%s', $config['host'], $config['port'], $config['name'], $config['charset']),
         $config['user'],
         $config['pass'],
         [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES => false, PDO::ATTR_TIMEOUT => 5]
     );
+    $db->exec('SET SESSION TRANSACTION READ ONLY');
+    return $db;
 }
 
 /** @return list<array<string,mixed>> nothing when the table was never created, for example wallets before their first import */
@@ -406,31 +426,7 @@ function jg_marketing_feed_sales(PDO $db, PDO $sku, string $from, string $to): a
     };
     $brandOf = static fn (mixed $code, mixed $fallback = ''): string => jg_marketing_brand_key(jg_marketing_feed_product($products, $code)['brand_name'] ?? $fallback);
 
-    // Websites: price and cost as saved with the order.
-    $website = [];
-    foreach (jg_website_paid_order_rows($db, $from, $to, false, false, ['zero_website', 'jenang_gemi_website']) as $row) $website[$row['order_id']][] = $row;
-    $fees = jg_marketing_feed_payment_fees($db, 'o.paid_at >= ? AND o.paid_at < ?', jg_orders_range_bounds($from, $to));
-    foreach ($website as $order => $lines) {
-        $variable = jg_marketing_feed_fee_parts($fees, (string) $order, array_column($lines, 'revenue'), array_column($lines, 'quantity'));
-        foreach ($lines as $index => $row) {
-            $add(jg_marketing_feed_day($row['paid_at']), $brandOf($row['sku']), 'website', (string) $order, $row['quantity'], $row['revenue'], $row['cogs'],
-                $row['cogs'] > 0, $variable[$index]);
-        }
-    }
-
-    // WhatsApp and walk-in: the total of the order, shared over its lines.
-    $direct = [];
-    foreach (jg_whatsapp_metric_order_rows($db, $from, $to, false, false) as $row) $direct[$row['order_id']][] = $row;
-    foreach ($direct as $order => $lines) {
-        $nets = jg_marketing_feed_split($lines[0]['order_net_revenue'], array_column($lines, 'revenue'), array_column($lines, 'quantity'));
-        foreach ($lines as $index => $row) {
-            $add(jg_marketing_feed_day($row['order_create_time']), $brandOf($row['sku'], $row['brand_name']), $row['platform'] === 'walk-in' ? 'walk_in' : 'whatsapp',
-                (string) $order, $row['quantity'], $nets[$index], $row['cogs'], $row['cogs'] > 0);
-        }
-    }
-
     // Marketplaces: what the seller receives per order, so their fees are already off. Same filter as the Daily page.
-    // Week by week, because a long period has very many rows. All lines of an order have the same moment.
     $stmt = $db->prepare(
         'SELECT CONCAT_WS("|", platform, account_key, COALESCE(NULLIF(order_id, ""), order_item_hash)) AS order_key, platform, sku, brand_name, quantity, cogs_quantity, is_free_gift,
                 revenue, order_net_revenue, COALESCE(NULLIF(CAST(order_create_date AS CHAR), ""), DATE(DATE_ADD(order_create_time, INTERVAL 7 HOUR))) AS day
@@ -438,8 +434,35 @@ function jg_marketing_feed_sales(PDO $db, PDO $sku, string $from, string $to): a
          WHERE deleted_at IS NULL AND ' . jg_orders_included_sale_status_sql('status') . ' AND ' . jg_orders_active_sale_status_sql('funds_release_status') . '
            AND order_create_time >= ? AND order_create_time < ?'
     );
+    // Week by week, because a long period has very many rows. All lines of an order have the same moment.
     for ($week = new DateTimeImmutable($from); $week->format('Y-m-d') <= $to; $week = $week->modify('+7 days')) {
-        $stmt->execute(jg_orders_range_bounds($week->format('Y-m-d'), min($to, $week->modify('+6 days')->format('Y-m-d'))));
+        $days = [$week->format('Y-m-d'), min($to, $week->modify('+6 days')->format('Y-m-d'))];
+        $bounds = jg_orders_range_bounds(...$days);
+
+        // Websites: price and cost as saved with the order.
+        $website = [];
+        foreach (jg_website_paid_order_rows($db, $days[0], $days[1], false, false, ['zero_website', 'jenang_gemi_website']) as $row) $website[$row['order_id']][] = $row;
+        $fees = jg_marketing_feed_payment_fees($db, 'o.paid_at >= ? AND o.paid_at < ?', $bounds);
+        foreach ($website as $order => $lines) {
+            $variable = jg_marketing_feed_fee_parts($fees, (string) $order, array_column($lines, 'revenue'), array_column($lines, 'quantity'));
+            foreach ($lines as $index => $row) {
+                $add(jg_marketing_feed_day($row['paid_at']), $brandOf($row['sku']), 'website', (string) $order, $row['quantity'], $row['revenue'], $row['cogs'],
+                    $row['cogs'] > 0, $variable[$index]);
+            }
+        }
+
+        // WhatsApp and walk-in: the total of the order, shared over its lines.
+        $direct = [];
+        foreach (jg_whatsapp_metric_order_rows($db, $days[0], $days[1], false, false) as $row) $direct[$row['order_id']][] = $row;
+        foreach ($direct as $order => $lines) {
+            $nets = jg_marketing_feed_split($lines[0]['order_net_revenue'], array_column($lines, 'revenue'), array_column($lines, 'quantity'));
+            foreach ($lines as $index => $row) {
+                $add(jg_marketing_feed_day($row['order_create_time']), $brandOf($row['sku'], $row['brand_name']), $row['platform'] === 'walk-in' ? 'walk_in' : 'whatsapp',
+                    (string) $order, $row['quantity'], $nets[$index], $row['cogs'], $row['cogs'] > 0);
+            }
+        }
+
+        $stmt->execute($bounds);
         $marketplace = [];
         while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) $marketplace[$row['order_key']][] = $row;
         foreach ($marketplace as $order => $lines) {
@@ -454,10 +477,10 @@ function jg_marketing_feed_sales(PDO $db, PDO $sku, string $from, string $to): a
             }
         }
     }
-    unset($marketplace);
+    unset($website, $direct, $marketplace);
 
     // Partners.
-    $partner = jg_partner_db();
+    $partner = jg_marketing_feed_partner_db();
     if (!$partner instanceof PDO) throw new RuntimeException('Partner sales are temporarily unavailable.');
     for ($year = (int) substr($from, 0, 4); $year <= (int) substr($to, 0, 4); $year++) {
         try {
@@ -614,6 +637,12 @@ function jg_marketing_feed_committed(PDO $db): array
     }, $bills);
 }
 
+/** The brand of a marketplace shop, as Accounting names its wallet. */
+function jg_marketing_feed_shop_brand(string $platform, string $account): string
+{
+    return jg_marketing_brand_key(trim((string) strstr(jg_accounting_wallet_label($platform, $account), '·'), ' ·'));
+}
+
 /**
  * Ads and affiliate fees that were paid from a marketplace wallet and that Accounting does not know yet. They are shown,
  * but not counted: Profit and Loss does not have them either, and somebody may still book them by hand.
@@ -627,8 +656,10 @@ function jg_marketing_feed_wallet_ads(PDO $db, string $fromMonth, string $toMont
     $ads = [];
     foreach (jg_marketing_feed_rows(
         $db,
+        // Only rows with one of the words below: a shop has very many others, and reading them all takes too much memory.
         'SELECT id, platform, account_key, transaction_id, order_id, transaction_type, money_flow, amount, transaction_at, raw_json FROM dashboard_wallet_platform_transactions
-         WHERE transaction_at >= ? AND transaction_at < ? ORDER BY transaction_at, id',
+         WHERE transaction_at >= ? AND transaction_at < ? AND LOWER(CONCAT_WS(" ", transaction_type, money_flow, order_id, raw_json)) REGEXP "ads|iklan|affiliate|spm"
+         ORDER BY transaction_at, id',
         [$start, $end]
     ) as $row) {
         $amount = -(int) round((float) $row['amount']); // a payment from the wallet is negative there
@@ -644,7 +675,7 @@ function jg_marketing_feed_wallet_ads(PDO $db, string $fromMonth, string $toMont
         $day = jg_accounting_source_local_date((string) $row['transaction_at']);
         $ads[] = [
             'id' => 'wallet:' . $row['id'], 'account' => (string) $row['account_key'], 'transaction_id' => trim((string) $row['transaction_id']), 'booked' => jg_accounting_is_august_2026_wallet_ads_payment($row),
-            'brand' => jg_marketing_brand_key(trim((string) strstr(jg_accounting_wallet_label((string) $row['platform'], (string) $row['account_key']), '·'), ' ·')),
+            'brand' => jg_marketing_feed_shop_brand((string) $row['platform'], (string) $row['account_key']),
             'platform' => (string) $row['platform'], 'day' => $day, 'month' => substr($day, 0, 7), 'amount' => $amount,
             'kind' => $kind, 'type' => jg_marketing_text($row['transaction_type'], 60),
         ];
@@ -665,8 +696,7 @@ function jg_marketing_feed_wallet_ads(PDO $db, string $fromMonth, string $toMont
             continue;
         }
         foreach ($entries as $key => $entry) {
-            $days = abs((strtotime($entry['date']) - strtotime($row['day'])) / 86400);
-            if ($entry['amount'] !== $row['amount'] || $days > 2 || !in_array($entry['brand'], ['', $row['brand']], true)
+            if ($entry['amount'] !== $row['amount'] || abs(strtotime($entry['date']) - strtotime($row['day'])) > 2 * 86400 || !in_array($entry['brand'], ['', $row['brand']], true)
                 || ($row['kind'] === 'ads' && $entry['bucket'] !== 'ad_cost')) continue;
             $ads[$index]['booked'] = true;
             unset($entries[$key]);
@@ -771,15 +801,27 @@ function jg_marketing_feed_gaps(PDO $db, DateTimeImmutable $now): array
     $firstMonth = max(substr(JG_MARKETING_WALLET_START, 0, 7), $now->modify('first day of this month')->modify('-11 months')->format('Y-m'));
     $day = static fn (string $date): string => (new DateTimeImmutable($date))->format('j M Y');
 
-    // Wallets that were not imported, or only in part.
-    foreach (JG_MARKETING_SHOPEE_WALLETS as $account => $brand) {
-        $source = 'Shopee wallet';
+    // Wallets that were not imported, or only in part. This looks at every shop that has orders or a wallet, because a shop
+    // that is not named here would look as if it had no ads.
+    $shops = [];
+    foreach (['dashboard_order_mirror', 'dashboard_wallet_platform_transactions'] as $table) {
+        foreach (jg_marketing_feed_rows($db, "SELECT DISTINCT platform, account_key FROM $table") as $row) $shops[$row['platform'] . '|' . $row['account_key']] = $row;
+    }
+    ksort($shops);
+    foreach ($shops as ['platform' => $platform, 'account_key' => $account]) {
+        if ($account === '') continue;
+        $brand = jg_marketing_feed_shop_brand($platform, $account);
+        if ($platform === 'tiktok') {
+            $gap('tiktok-ads:' . $account, $brand, 'TikTok wallet', '', 'TikTok ads that are paid from the shop balance are not imported. They only count when somebody books them in Accounting.');
+            continue;
+        }
+        $source = ucfirst($platform) . ' wallet';
         [$start] = jg_orders_range_bounds($firstMonth . '-01', $firstMonth . '-01');
         $days = array_column(jg_marketing_feed_rows(
             $db,
             'SELECT DISTINCT DATE(DATE_ADD(transaction_at, INTERVAL 7 HOUR)) AS day FROM dashboard_wallet_platform_transactions
-             WHERE platform = "shopee" AND account_key = ? AND transaction_at >= ? ORDER BY day',
-            [$account, $start]
+             WHERE platform = ? AND account_key = ? AND transaction_at >= ? ORDER BY day',
+            [$platform, $account, $start]
         ), 'day');
         if ($days === []) {
             $gap('wallet:' . $account, $brand, $source, '', 'This wallet was never imported. Ads that were paid from it are missing.');
@@ -811,10 +853,6 @@ function jg_marketing_feed_gaps(PDO $db, DateTimeImmutable $now): array
         $gap('wallet-' . $what . ':' . $open['account'] . ':' . $open['month'], $open['brand'], ucfirst($open['platform']) . ' wallet', $open['month'],
             jg_marketing_rupiah($open['amount']) . ' was paid for ' . $what . ' from the wallet and is not booked in Accounting yet, so it is not in the costs.'
             . ($open['booked'] > 0 ? ' Other ' . ucfirst($open['platform']) . ($what === 'ads' ? ' ads' : ' marketing') . ' booked in this month: ' . jg_marketing_rupiah($open['booked']) . '.' : ''));
-    }
-    foreach (jg_marketing_feed_rows($db, 'SELECT DISTINCT account_key FROM dashboard_wallet_platform_transactions WHERE platform = "tiktok" ORDER BY account_key') as $row) {
-        $gap('tiktok-ads:' . $row['account_key'], jg_marketing_brand_key(trim((string) strstr(jg_accounting_wallet_label('tiktok', (string) $row['account_key']), '·'), ' ·')), 'TikTok wallet', '',
-            'TikTok ads that are paid from the shop balance are not imported. They only count when somebody books them in Accounting.');
     }
 
     // Sales.
