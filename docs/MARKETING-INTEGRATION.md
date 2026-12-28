@@ -88,7 +88,9 @@ What cannot be equal, and why:
   Executive copied. When a copy is behind, the difference is in `gaps` (checked for the last two finished months, at most
   once an hour, from a difference of 0.1 percent).
 - **Product cost** can differ by a few rupiah when a cost per unit has cents, because the page rounds per product.
-- **The fee of the payment provider** is not recorded. For orders that were paid online `variable` is `null`.
+- **The fee of the payment provider** is in `variable` when Executive records it with the order (`payment_fee` in
+  `zero_commerce_orders`). Until then `variable` is `null` and `gaps` says so. When the fee is also booked in Accounting, it
+  is in `operations` of `company` too, so the two must not be added up.
 
 ### Ad wallets
 

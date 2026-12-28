@@ -13754,7 +13754,7 @@
     {
       "id": "marketing-feed-bootstrap.php:file_get_contents:0be8bc1e08facb47",
       "file": "marketing-feed-bootstrap.php",
-      "line": 839,
+      "line": 856,
       "reader": "jg_marketing_feed_sales_gaps",
       "call": "file_get_contents",
       "classification": "output_or_lock_not_business_source"

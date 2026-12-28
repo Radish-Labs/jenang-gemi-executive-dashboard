@@ -219,7 +219,7 @@ function jg_marketing_feed_orders(PDO $db, PDO $sku, string $from, string $to, s
          WHERE event_type = "checkout_click" AND TRIM(affiliate_code) <> "" AND order_code IN (' . jg_marketing_feed_in($codes) . ')',
         $codes
     ), 'order_code', 'order_code');
-    $online = jg_marketing_feed_paid_online($db, $ids);
+    $fees = jg_marketing_feed_payment_fees($db, 'o.id IN (' . jg_marketing_feed_in($ids) . ')', $ids);
     $customers = jg_marketing_feed_customers($db, $orders);
     $returned = [];
     foreach (jg_marketing_feed_rows(
@@ -237,6 +237,7 @@ function jg_marketing_feed_orders(PDO $db, PDO $sku, string $from, string $to, s
         $orderLines = $lines[(int) $order['id']] ?? [];
         $nets = jg_marketing_feed_whole(array_map(static fn (array $line): float => (float) $line['unit_net_price'] * (int) $line['quantity'], $orderLines));
         $touch = $attribution[$order['order_id']] ?? null;
+        $variable = array_map(static fn (?float $part): ?int => $part === null ? null : (int) $part, jg_marketing_feed_fee_parts($fees, (string) $order['order_id'], $nets, array_column($orderLines, 'quantity')));
         $result[] = [
             'order_id' => (string) $order['order_id'],
             'platform' => (string) $order['platform'],
@@ -252,7 +253,7 @@ function jg_marketing_feed_orders(PDO $db, PDO $sku, string $from, string $to, s
                 'first_at' => $touch['first_at'] === null ? null : (int) $touch['first_at'],
             ],
             'returned_units' => $returned[$order['platform'] . '|' . $order['order_id']] ?? 0,
-            'lines' => array_map(static function (array $line, int $net) use ($products, $online, $order): array {
+            'lines' => array_map(static function (array $line, int $net, ?int $variable) use ($products): array {
                 $quantity = (int) $line['quantity'];
                 $cost = (float) $line['unit_cogs'] * $quantity; // the cost that was saved with the order, like Profit and Loss
                 return [
@@ -263,25 +264,38 @@ function jg_marketing_feed_orders(PDO $db, PDO $sku, string $from, string $to, s
                     'net' => $net,
                     'cost' => $cost > 0 ? (int) round($cost) : null,
                     'packing' => $quantity * JG_PROFIT_SHARE_PACKING_COST_PER_SOLD_UNIT,
-                    // Nobody records what the online payment provider keeps, so for those orders it is unknown and not zero.
-                    'variable' => isset($online[(int) $order['id']]) ? null : 0,
+                    'variable' => $variable,
                 ];
-            }, $orderLines, $nets),
+            }, $orderLines, $nets, $variable),
         ];
     }
     return ['orders' => $result, 'next' => $next];
 }
 
-/** @param array<int,int|string> $websiteOrderIds @return array<int,true> orders that were paid through the online payment provider */
-function jg_marketing_feed_paid_online(PDO $db, array $websiteOrderIds): array
+/**
+ * What the online payment provider keeps, for the website orders that were paid online. null when nobody recorded it (yet),
+ * so it is unknown and not zero. The column is only there on an installation that records these fees.
+ * @return array<string,?float> by order id
+ */
+function jg_marketing_feed_payment_fees(PDO $db, string $where, array $params): array
 {
-    $online = [];
-    foreach (array_chunk($websiteOrderIds, 1000) as $ids) {
-        foreach (jg_marketing_feed_rows($db, 'SELECT website_order_id FROM zero_commerce_orders WHERE paid_at IS NOT NULL AND website_order_id IN (' . jg_marketing_feed_in($ids) . ')', $ids) as $row) {
-            $online[(int) $row['website_order_id']] = true;
-        }
-    }
-    return $online;
+    $fee = jg_accounting_table_has_column($db, 'zero_commerce_orders', 'payment_fee') ? 'z.payment_fee' : 'NULL';
+    $fees = [];
+    foreach (jg_marketing_feed_rows(
+        $db,
+        'SELECT o.order_id, ' . $fee . ' AS fee FROM zero_commerce_orders z INNER JOIN website_orders o ON o.id = z.website_order_id
+         WHERE z.paid_at IS NOT NULL AND ' . $where,
+        $params
+    ) as $row) $fees[(string) $row['order_id']] = $row['fee'] === null ? null : round((float) $row['fee']);
+    return $fees;
+}
+
+/** The payment fee of one order in whole rupiah, shared over its lines. @return list<?float> */
+function jg_marketing_feed_fee_parts(array $fees, string $order, array $nets, array $units): array
+{
+    $fee = array_key_exists($order, $fees) ? $fees[$order] : 0.0; // not paid online, so there is no fee
+    if (!$fee || $nets === []) return array_fill(0, count($nets), $fee);
+    return array_map(floatval(...), jg_marketing_feed_whole(jg_marketing_feed_split($fee, $nets, $units)));
 }
 
 /**
@@ -380,27 +394,28 @@ function jg_marketing_feed_sales(PDO $db, PDO $sku, string $from, string $to): a
 {
     $products = jg_marketing_feed_products($sku);
     $groups = [];
-    $add = static function (string $day, string $brand, string $channel, string $order, int $units, float $net, float $cost, bool $costKnown = true, ?int $variable = 0) use (&$groups): void {
+    $add = static function (string $day, string $brand, string $channel, string $order, int $units, float $net, float $cost, bool $costKnown = true, ?float $variable = 0.0) use (&$groups): void {
         $group = &$groups[$channel . '|' . $brand . '|' . $day];
-        $group ??= ['day' => $day, 'brand' => $brand, 'channel' => $channel, 'orders' => [], 'units' => 0, 'net' => 0.0, 'cost' => 0.0, 'variable' => 0, 'units_without_cost' => 0];
+        $group ??= ['day' => $day, 'brand' => $brand, 'channel' => $channel, 'orders' => [], 'units' => 0, 'net' => 0.0, 'cost' => 0.0, 'variable' => 0.0, 'units_without_cost' => 0];
         if ($order !== '') $group['orders'][$order] = true;
         $group['units'] += $units;
         $group['net'] += $net;
         $group['cost'] += $cost;
         if (!$costKnown) $group['units_without_cost'] += $units;
-        if ($variable === null) $group['variable'] = null;
+        $group['variable'] = $variable === null || $group['variable'] === null ? null : $group['variable'] + $variable;
     };
     $brandOf = static fn (mixed $code, mixed $fallback = ''): string => jg_marketing_brand_key(jg_marketing_feed_product($products, $code)['brand_name'] ?? $fallback);
 
     // Websites: price and cost as saved with the order.
-    $website = jg_website_paid_order_rows($db, $from, $to, false, false, ['zero_website', 'jenang_gemi_website']);
-    $online = [];
-    [$start, $end] = jg_orders_range_bounds($from, $to);
-    foreach (jg_marketing_feed_rows($db, 'SELECT o.order_id FROM zero_commerce_orders z INNER JOIN website_orders o ON o.id = z.website_order_id
-        WHERE z.paid_at IS NOT NULL AND o.paid_at >= ? AND o.paid_at < ?', [$start, $end]) as $row) $online[(string) $row['order_id']] = true;
-    foreach ($website as $row) {
-        $add(jg_marketing_feed_day($row['paid_at']), $brandOf($row['sku']), 'website', $row['order_id'], $row['quantity'], $row['revenue'], $row['cogs'],
-            $row['cogs'] > 0, isset($online[$row['order_id']]) ? null : 0);
+    $website = [];
+    foreach (jg_website_paid_order_rows($db, $from, $to, false, false, ['zero_website', 'jenang_gemi_website']) as $row) $website[$row['order_id']][] = $row;
+    $fees = jg_marketing_feed_payment_fees($db, 'o.paid_at >= ? AND o.paid_at < ?', jg_orders_range_bounds($from, $to));
+    foreach ($website as $order => $lines) {
+        $variable = jg_marketing_feed_fee_parts($fees, (string) $order, array_column($lines, 'revenue'), array_column($lines, 'quantity'));
+        foreach ($lines as $index => $row) {
+            $add(jg_marketing_feed_day($row['paid_at']), $brandOf($row['sku']), 'website', (string) $order, $row['quantity'], $row['revenue'], $row['cogs'],
+                $row['cogs'] > 0, $variable[$index]);
+        }
     }
 
     // WhatsApp and walk-in: the total of the order, shared over its lines.
@@ -483,7 +498,7 @@ function jg_marketing_feed_sales(PDO $db, PDO $sku, string $from, string $to): a
                 'net' => $nets[$index],
                 'cost' => $group['units'] > 0 && $group['units_without_cost'] === $group['units'] && $group['cost'] <= 0 ? null : $costs[$index],
                 'packing' => $group['units'] * JG_PROFIT_SHARE_PACKING_COST_PER_SOLD_UNIT,
-                'variable' => $group['variable'], 'units_without_cost' => $group['units_without_cost'],
+                'variable' => $group['variable'] === null ? null : (int) $group['variable'], 'units_without_cost' => $group['units_without_cost'],
             ];
         }
     }
@@ -811,8 +826,10 @@ function jg_marketing_feed_gaps(PDO $db, DateTimeImmutable $now): array
         $updated = new DateTimeImmutable((string) ($sales['meta']['snapshot_at'] ?? '@0'));
         if ($updated < $now->modify('-1 day')) $gap('sales-summary', '', 'Profit and Loss', '', 'The sales in Profit and Loss were last updated on ' . $updated->setTimezone($now->getTimezone())->format('j M Y H:i') . '.');
     }
-    if (jg_marketing_feed_rows($db, 'SELECT 1 FROM zero_commerce_orders WHERE paid_at IS NOT NULL LIMIT 1') !== []) {
-        $gap('payment-fees', 'zero', 'Online payments', '', 'What the payment provider keeps from each order is not recorded in Executive, so it is not in the costs.');
+    [$start] = jg_orders_range_bounds($firstMonth . '-01', $firstMonth . '-01');
+    $unknown = count(array_filter(jg_marketing_feed_payment_fees($db, 'o.paid_at >= ?', [$start]), is_null(...)));
+    if ($unknown > 0) {
+        $gap('payment-fees', 'zero', 'Online payments', '', 'What the payment provider keeps is not recorded for ' . $unknown . ' online ' . ($unknown === 1 ? 'order' : 'orders') . ', so it is not in the costs of ' . ($unknown === 1 ? 'that order' : 'those orders') . '.');
     }
     if ($now->modify('first day of this month')->modify('-11 months')->format('Y-m') <= substr(JG_MARKETING_ORDERS_START, 0, 7)) {
         $gap('sales-history', '', 'Sales per day', substr(JG_MARKETING_ORDERS_START, 0, 7),

@@ -364,6 +364,21 @@ $book($expense(['amount' => 350000, 'transaction_date' => '2026-11-30', 'categor
 $later = $feed('spend', '&from=2026-11&to=2026-11')['spend'];
 lab_same(['Accounting already has these costs of the wallet for the month as other entries.'], array_values(array_unique(array_column(array_filter($later, static fn (array $row): bool => $row['source'] === 'wallet' && $row['brand'] === 'jenang-gemi'), 'why'))), 'Covered by one entry for the month.');
 lab_check(!in_array('wallet-ads:jenang-gemi-shopee:2026-11', array_column($feed('status')['gaps'], 'id'), true), 'Then it is no gap any more.');
+// Where the payment fee is recorded with the order, the lines carry it, and it is a gap no longer.
+$fees = static function () use ($feed): array {
+    $lines = array_column($feed('orders', '&from=2026-11-01&to=2026-11-30')['orders'], 'lines', 'order_id')['ZEROWEB-3'];
+    $sales = array_filter($feed('sales', '&from=2026-11-01&to=2026-11-30')['sales'], static fn (array $row): bool => $row['day'] === '2026-11-10' && $row['channel'] === 'website');
+    return [array_column($lines, 'variable'), array_column($sales, 'variable')];
+};
+$db->exec('ALTER TABLE zero_commerce_orders ADD COLUMN IF NOT EXISTS payment_fee DECIMAL(14,2) NULL DEFAULT NULL');
+[$onLines, $inSales] = $fees();
+lab_same([[null], [null]], [array_values(array_unique($onLines)), array_values(array_unique($inSales))], 'A fee that is not known yet stays unknown.');
+lab_same('What the payment provider keeps is not recorded for 1 online order, so it is not in the costs of that order.', $gaps['payment-fees']['note'] ?? null, 'The gap says how many.');
+$db->exec('UPDATE zero_commerce_orders SET payment_fee = 4000 WHERE website_order_id = 3');
+[$onLines, $inSales] = $fees();
+lab_same([4000, 4000], [array_sum($onLines), array_sum($inSales)], 'The fee of the order, shared over its lines.');
+lab_check(!in_array(null, [...$onLines, ...$inSales], true) && count($onLines) > 1, 'Every line has its part.');
+lab_check(!in_array('payment-fees', array_column($statusAt('13:20')['gaps'], 'id'), true), 'Nothing is unknown any more.');
 // The current month is never complete, and a month that did not start is not there.
 $running = $lab->php('require "marketing-feed-bootstrap.php"; return jg_marketing_feed_company(jg_marketing_feed_db(), "2026-10", "2026-12", new DateTimeImmutable("2026-11-15 12:00:00", new DateTimeZone("Asia/Jakarta")));');
 lab_same([['2026-10', true, ''], ['2026-11', false, 'This month is not over yet.']], array_map(static fn (array $row): array => [$row['month'], $row['complete'], $row['why']], $running), 'Complete months only when they are over.');
