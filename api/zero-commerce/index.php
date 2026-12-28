@@ -43,9 +43,7 @@ function jg_zero_commerce_raw_body(): string
 
 function jg_zero_commerce_body(): array
 {
-    $raw = jg_zero_commerce_raw_body();
-    $decoded = is_string($raw) ? json_decode($raw, true) : null;
-    return is_array($decoded) ? $decoded : [];
+    return jg_website_json_body(jg_zero_commerce_raw_body());
 }
 
 function jg_zero_commerce_check_origin(string $origin, array $allowedOrigins): void

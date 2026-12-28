@@ -488,6 +488,115 @@ function jg_website_customer_address_has_content(string $address): bool
     return preg_match('/[\p{L}\p{N}]/u', $address) === 1;
 }
 
+/** A check of its own, so a problem with this table can never stop the website orders. */
+function jg_website_attribution_ensure_schema(PDO $pdo): void
+{
+    if (jg_schema_checked_recently($pdo, 'website_attribution', __FILE__)) return;
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS website_order_attribution (
+            order_id VARCHAR(40) NOT NULL PRIMARY KEY,
+            platform VARCHAR(40) NOT NULL,
+            link_code VARCHAR(12) NOT NULL DEFAULT "",
+            campaign VARCHAR(64) NOT NULL DEFAULT "",
+            source VARCHAR(64) NOT NULL DEFAULT "",
+            medium VARCHAR(64) NOT NULL DEFAULT "",
+            content VARCHAR(120) NOT NULL DEFAULT "",
+            term VARCHAR(120) NOT NULL DEFAULT "",
+            landing VARCHAR(255) NOT NULL DEFAULT "",
+            referrer VARCHAR(190) NOT NULL DEFAULT "",
+            touched_at BIGINT NULL DEFAULT NULL,
+            first_link VARCHAR(12) NOT NULL DEFAULT "",
+            first_at BIGINT NULL DEFAULT NULL,
+            created_at DATETIME(6) NOT NULL,
+            KEY idx_website_order_attribution_link (link_code),
+            KEY idx_website_order_attribution_campaign (campaign)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+    jg_schema_mark_checked($pdo, 'website_attribution', __FILE__);
+}
+
+/**
+ * The campaign link that brought the customer, as the website sent it. Only known fields, cleaned and cut to size.
+ * Everything in it comes from an address that anybody can type, so nothing is trusted and nothing personal is kept.
+ *
+ * @return array<string,int|string|null>|null null when there is nothing worth saving
+ */
+function jg_website_clean_attribution(mixed $attribution): ?array
+{
+    if (!is_array($attribution)) return null;
+    $text = static function (string $key, int $max, array $cutOff = []) use ($attribution): string {
+        $value = $attribution[$key] ?? '';
+        if (!is_string($value) && !is_int($value)) return '';
+        $value = trim(preg_replace('/[\p{C}\s]+/u', ' ', mb_scrub(substr((string) $value, 0, 4000), 'UTF-8')) ?? '');
+        $value = preg_replace($cutOff, '', $value) ?? '';
+        // Somebody may put an email address or an Indonesian phone number in a link. Those are not kept.
+        $personal = preg_match('/[^\s@\/]+(?:@|%40)[^\s@\/]+\.[a-z]{2,}/i', $value) === 1
+            || preg_match('/(?<![0-9])(?:\+?62|0)[ .-]?8[0-9]{1,2}(?:[ .-]?[0-9]{2,4}){2,3}(?![0-9])/', $value) === 1;
+        return $personal ? '' : trim(mb_substr($value, 0, $max));
+    };
+    $link = static function (string $key) use ($text): string {
+        $code = strtolower($text($key, 20));
+        return preg_match('/^[a-hjkmnp-z2-9]{6}$/D', $code) === 1 ? $code : '';
+    };
+    $moment = static function (string $key) use ($attribution): ?int {
+        $value = $attribution[$key] ?? null;
+        if (is_string($value) && preg_match('/^[0-9]{12,14}$/D', $value) === 1) $value = (int) $value;
+        if (is_float($value) && $value > 0 && $value < 1e14) $value = (int) $value;
+        return is_int($value) && $value >= 1577836800000 && $value <= (time() + 86400) * 1000 ? $value : null; // from 2020 to now
+    };
+    $campaign = $text('campaign', 64);
+    if (preg_match('/^(?:ZERO|JG|ZFIT)-[0-9]{4,8}$/iD', $campaign) === 1) $campaign = strtoupper($campaign);
+    $landing = $text('landing', 255, ['/^https?:\/\/[^\/?#]*/i', '/[?#].*$/s']); // only the path
+    $referrer = strtolower($text('referrer', 190, ['/^[a-z][a-z0-9+.-]*:\/\//i', '/[\/?#:].*$/s'])); // only the host name
+    $clean = [
+        'link_code' => $link('link'),
+        'campaign' => $campaign,
+        'source' => strtolower($text('source', 64)),
+        'medium' => strtolower($text('medium', 64)),
+        'content' => $text('content', 120),
+        'term' => $text('term', 120),
+        'landing' => str_starts_with($landing, '/') ? $landing : '',
+        'referrer' => preg_match('/^[a-z0-9.-]{1,190}$/D', $referrer) === 1 ? $referrer : '',
+        'touched_at' => $moment('at'),
+        'first_link' => $link('first_link'),
+        'first_at' => $moment('first_at'),
+    ];
+    foreach (['link_code', 'campaign', 'source', 'medium', 'first_link'] as $key) if ($clean[$key] !== '') return $clean;
+    return null;
+}
+
+/**
+ * The JSON body of a checkout. A website can cut a campaign text in the middle of an emoji, and PHP refuses the whole body
+ * because of that. Only the half emoji is replaced then, so the customer can still order.
+ */
+function jg_website_json_body(string $raw): array
+{
+    $body = json_decode($raw, true);
+    if ($body === null && json_last_error() === JSON_ERROR_UTF16) {
+        $whole = '\\\\u[dD][89abAB][0-9a-fA-F]{2}\\\\u[dD][c-fC-F][0-9a-fA-F]{2}';
+        $body = json_decode(preg_replace('/(?:' . $whole . '|\\\\[^u])(*SKIP)(*FAIL)|\\\\u[dD][89a-fA-F][0-9a-fA-F]{2}/', '\\\\ufffd', $raw) ?? '', true);
+    }
+    return is_array($body) ? $body : [];
+}
+
+/** Best effort, after the order is saved: a problem here never stops a checkout. What was saved first stays. */
+function jg_website_save_order_attribution(PDO $pdo, string $platform, string $orderId, mixed $attribution): void
+{
+    try {
+        $clean = jg_website_clean_attribution($attribution);
+        if ($clean === null || $orderId === '') return;
+        jg_website_attribution_ensure_schema($pdo);
+        $row = ['order_id' => $orderId, 'platform' => $platform, ...$clean, 'created_at' => jg_website_now()];
+        $pdo->prepare(
+            'INSERT INTO website_order_attribution (' . implode(', ', array_keys($row)) . ')
+             VALUES (:' . implode(', :', array_keys($row)) . ')
+             ON DUPLICATE KEY UPDATE order_id = website_order_attribution.order_id'
+        )->execute($row);
+    } catch (Throwable $error) {
+        error_log('The campaign link of website order ' . $orderId . ' was not saved: ' . $error->getMessage());
+    }
+}
+
 function jg_website_create_order(PDO $pdo, PDO $skuPdo, array $payload): array
 {
     jg_website_ensure_schema($pdo);
@@ -508,7 +617,9 @@ function jg_website_create_order(PDO $pdo, PDO $skuPdo, array $payload): array
     $existing->execute([':platform' => $platform, ':idempotency_key' => $idempotencyKey]);
     $existingId = (int) $existing->fetchColumn();
     if ($existingId > 0) {
-        return jg_website_order_by_id($pdo, $existingId);
+        $existingOrder = jg_website_order_by_id($pdo, $existingId);
+        jg_website_save_order_attribution($pdo, $platform, $existingOrder['order_id'], $payload['attribution'] ?? null);
+        return $existingOrder;
     }
     $requestedItems = is_array($payload['items'] ?? null) ? $payload['items'] : [];
     if ($requestedItems === [] || count($requestedItems) > 50) {
@@ -607,11 +718,14 @@ function jg_website_create_order(PDO $pdo, PDO $skuPdo, array $payload): array
             $existing->execute([':platform' => $platform, ':idempotency_key' => $idempotencyKey]);
             $existingId = (int) $existing->fetchColumn();
             if ($existingId > 0) {
-                return jg_website_order_by_id($pdo, $existingId);
+                $existingOrder = jg_website_order_by_id($pdo, $existingId);
+                jg_website_save_order_attribution($pdo, $platform, $existingOrder['order_id'], $payload['attribution'] ?? null);
+                return $existingOrder;
             }
         }
         throw $error;
     }
+    jg_website_save_order_attribution($pdo, $platform, $orderId, $payload['attribution'] ?? null);
     analyticsTouchLiveState('website_order_created');
     return jg_website_order_by_id($pdo, $websiteOrderId);
 }

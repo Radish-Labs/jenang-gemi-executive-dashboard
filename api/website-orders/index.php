@@ -39,9 +39,7 @@ function jg_website_orders_json(array $payload, int $status = 200): never
 
 function jg_website_orders_body(): array
 {
-    $raw = file_get_contents('php://input');
-    $decoded = is_string($raw) ? json_decode($raw, true) : null;
-    return is_array($decoded) ? $decoded : [];
+    return jg_website_json_body((string) file_get_contents('php://input'));
 }
 
 function jg_website_orders_require_token(): void
