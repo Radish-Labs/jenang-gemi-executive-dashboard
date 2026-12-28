@@ -20,6 +20,7 @@ declare(strict_types=1);
  *     paid            the money is with zero_payment_attempts.held_by
  *     test_paid       paid in the sandbox while test payments do not count
  *     amount_differs  DOKU received another amount than we asked for; a person has to look at it
+ *     settled         that person is done with it, so the customer can open a new page
  *
  *   zero_commerce_orders
  *     payment_provider, payment_mode, payment_expires_at   from the moment the first page is opened
@@ -518,7 +519,7 @@ function jg_zero_doku_outcome(array $message, array $facts): string
         return 'refund_reported';
     }
     if (in_array($status, ['FAILED', 'EXPIRED'], true)) {
-        return $facts['known'] && $facts['order'] && !$done && $facts['state'] !== 'amount_differs' ? 'failed' : 'ignored';
+        return $facts['known'] && $facts['order'] && !$done && !in_array($facts['state'], ['amount_differs', 'settled'], true) ? 'failed' : 'ignored';
     }
     if ($status !== 'SUCCESS') {
         return 'ignored';
@@ -527,7 +528,7 @@ function jg_zero_doku_outcome(array $message, array $facts): string
         return 'order_missing';
     }
     if ($message['amount'] === null || $message['amount'] !== jg_zero_doku_amount((string) $facts['amount'])) {
-        return 'amount_differs';
+        return $facts['state'] === 'settled' ? 'ignored' : 'amount_differs';
     }
     if ($facts['state'] === 'paid') {
         return 'already_paid';
@@ -1062,8 +1063,8 @@ function jg_zero_doku_next_step(string $state, bool $stillOpen, string $answer, 
     return match (true) {
         in_array($state, ['paid', 'test_paid'], true) => 'paid',
         $state === 'amount_differs', in_array($answer, ['paid', 'refunded'], true) => 'help',
-        // Nobody ever got the address of such a page, so nobody can have paid there.
-        in_array($state, ['error', 'unsure', 'creating'], true) => 'next',
+        // Nobody ever got the address of such a page, so nobody can have paid there. Or a person has dealt with the money.
+        in_array($state, ['error', 'unsure', 'creating', 'settled'], true) => 'next',
         in_array($answer, ['failed', 'expired'], true) => 'next',
         $stillOpen => 'reuse',
         $answer === 'unknown', $state === 'expired' => 'next',
@@ -1101,7 +1102,7 @@ function jg_zero_doku_open_page(PDO $pdo, array $order, array $commerce, string 
         $usable = $last !== null && $last['state'] === 'open' && !jg_zero_doku_is_over($last);
         foreach ($alwaysAsk || !$usable ? $pages : [] as $index => $page) {
             // An older page can still be paid as well, for example after a failed payment. Whoever paid there gets no other page.
-            if ($index === 0 ? in_array($page['state'], ['error', 'paid', 'test_paid', 'amount_differs'], true) : !jg_zero_doku_can_bring_money($page)) {
+            if ($index === 0 ? in_array($page['state'], ['error', 'paid', 'test_paid', 'amount_differs', 'settled'], true) : !jg_zero_doku_can_bring_money($page)) {
                 continue;
             }
             $check = jg_zero_doku_check($pdo, (string) $page['invoice_number'], false);
@@ -1344,7 +1345,7 @@ function jg_zero_doku_customer_state(bool $isPaid, ?array $attempt, int $now): s
         // The money is there but does not fit. The customer must not pay again, so there is no button either.
         in_array($state, ['paid', 'amount_differs'], true) => 'waiting',
         $state === 'open' => $isOver ? 'expired' : 'waiting',
-        $state === 'expired' => 'expired',
+        in_array($state, ['expired', 'settled'], true) => 'expired',
         $state === 'creating' && jg_zero_doku_time((string) $attempt['created_at']) + 60 > $now => 'waiting',
         default => 'failed',
     };

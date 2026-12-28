@@ -280,6 +280,9 @@ foreach ([
     ['ignored', $says('SOMETHING_NEW')],
     ['refund_reported', $says('REFUNDED', ['state' => 'paid'])],
     ['refund_reported', $says('VOIDED', ['state' => 'paid'], null)],
+    ['ignored', $says('SUCCESS', ['state' => 'settled'], 59999)],
+    ['ignored', $says('FAILED', ['state' => 'settled'])],
+    ['paid', $says('SUCCESS', ['state' => 'settled'])],
     ['ignored', $says('SUCCESS', ['other_mode' => true])],
     ['ignored', $says('REFUNDED', ['other_mode' => true, 'state' => 'paid'])],
 ] as $index => [$expected, $actual]) {
@@ -301,6 +304,7 @@ foreach ([
     ['next', 'open', false, 'unknown'],
     ['next', 'unsure', true, 'silent'],
     ['next', 'error', true, ''],
+    ['next', 'settled', true, ''],
     ['wait', 'open', false, 'silent'],
     ['wait', 'open', false, 'waiting'],
     ['next', 'open', false, 'waiting', true],
@@ -323,6 +327,7 @@ foreach ([
     ['failed', false, null],
     ['test_paid', false, $attempt('test_paid', '2026-12-28 02:00:00')],
     ['waiting', false, $attempt('amount_differs', '2026-12-28 02:00:00')],
+    ['expired', false, $attempt('settled', '2026-12-28 03:30:00')],
     ['paid', true, $attempt('open', '2026-12-28 03:30:00')],
     ['paid', true, null],
 ] as [$expected, $isPaid, $page]) {

@@ -196,6 +196,9 @@ Some payments wait for a person under Finance > Online payments:
 | `paid_twice` | The order was already paid, on another page or by hand. |
 | `refund_reported` | DOKU gave the money back or cancelled it. |
 
+Each of them says what to do and has a "Done" button. After "Done" on another
+amount, the customer can pay the order again.
+
 ### What the website can ask
 
 All answers are JSON with `ok`. The first two work with Duitku too.
@@ -210,7 +213,7 @@ All answers are JSON with `ok`. The first two work with Duitku too.
 - `payment_url` is empty when the page can no longer be used.
 - `can_pay_again` tells whether to show "Pay again".
 - `needs_help` means that another amount came in. The customer must not pay
-  again and should contact us.
+  again and should contact us. It ends when staff press "Done".
 
 When `checkout` or `pay_again` is refused, `code` says why. `start_again: true`
 means that this order cannot be continued: the website has to use a new

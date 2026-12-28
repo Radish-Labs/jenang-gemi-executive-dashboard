@@ -708,7 +708,9 @@ function jg_zero_payments_attention(PDO $pdo): array
     $events = $pdo->query(
         'SELECT e.id, e.provider, e.invoice_number, e.order_id, e.status, e.amount, e.outcome, e.received_at,
                 a.amount AS asked, a.mode, a.held_by, o.customer_name, o.paid_at AS order_paid_at,
-                z.payment_total, z.payment_mode, z.payment_held_by, z.paid_at AS online_paid_at
+                z.payment_total, z.payment_mode, z.payment_held_by, z.paid_at AS online_paid_at,
+                EXISTS (SELECT 1 FROM zero_payment_events p WHERE p.provider = e.provider AND p.invoice_number = e.invoice_number AND p.outcome = "paid") AS was_counted,
+                EXISTS (SELECT 1 FROM zero_payment_attempts b WHERE b.provider = e.provider AND b.order_id = e.order_id AND b.invoice_number <> e.invoice_number AND b.state = "paid") AS paid_on_another_page
          FROM zero_payment_events e
          LEFT JOIN zero_payment_attempts a ON a.provider = e.provider AND a.invoice_number = e.invoice_number
          LEFT JOIN website_orders o ON o.order_id = e.order_id
@@ -768,6 +770,7 @@ function jg_zero_payments_event_words(array $event): array
     $second = (string) $event['invoice_number'] !== (string) $event['order_id'] ? ' (payment ' . $event['invoice_number'] . ')' : '';
     // A person marked the order as paid before the online money came in. That may be the same money, seen by two people.
     $byHand = !empty($event['order_paid_at']) && (empty($event['online_paid_at']) || (string) $event['order_paid_at'] < (string) $event['online_paid_at']);
+    $refund = '“Customer refund paid”, paid from “Money held by ' . $holder . '”, with this order number under “More details”';
     return match ((string) $event['outcome']) {
         // Seen only when jg_zero_doku_finish_payments() could not mark the order.
         'paid' => [
@@ -778,7 +781,7 @@ function jg_zero_payments_event_words(array $event): array
         'amount_differs' => [
             'title' => 'Different amount paid',
             'happened' => 'The customer paid ' . $amount . ($asked !== null ? ' for an order of ' . jg_zero_payments_rupiah((int) round((float) $asked)) : '') . '. The order is not marked as paid.',
-            'to_do' => 'Ask ' . $holder . ' to pay it back, then let the customer pay the right amount. There is nothing to record in Accounting.',
+            'to_do' => 'Ask ' . $holder . ' to pay it back, then press Done. From then on the customer can press “Pay again” for this order, or order again when it is more than a day old. There is nothing to record in Accounting.',
         ],
         'order_missing' => [
             'title' => 'Paid, but the order is gone',
@@ -788,7 +791,8 @@ function jg_zero_payments_event_words(array $event): array
         'paid_twice' => $byHand ? [
             'title' => 'Paid online after it was marked as paid',
             'happened' => 'Somebody marked this order as paid by hand. Later ' . $amount . ' arrived at ' . $holder . $second . '.',
-            'to_do' => 'Is it the same money? Then nothing is missing. Did the customer pay twice? Then ask ' . $holder . ' to pay one back.',
+            'to_do' => 'Is it the same money? Then nothing is missing. Did the customer pay twice? Then ask ' . $holder . ' to pay this one back, and record a transfer of '
+                . $amount . ' for only this order, without a fee: the first payment is already in our bank.',
         ] : [
             'title' => 'Paid twice',
             'happened' => 'The customer paid this order again: ' . $amount . $second . '.',
@@ -797,7 +801,13 @@ function jg_zero_payments_event_words(array $event): array
         'refund_reported' => [
             'title' => (string) $event['status'] === 'VOIDED' ? 'Card payment cancelled' : 'Paid back to the customer',
             'happened' => 'DOKU says that ' . $amount . ' went back to the customer.',
-            'to_do' => 'Record it in Accounting: “Customer refund paid”, paid from “Money held by ' . $holder . '”, with this order number under “More details”.',
+            // Only money that was counted can go off again: not a second payment, another amount, or the payment of a removed order.
+            'to_do' => match (true) {
+                $byHand, ($event['was_counted'] ?? false) && ($event['paid_on_another_page'] ?? false)
+                    => 'Did the customer pay twice, and get one payment back? Then there is nothing to record. If not, record it in Accounting: ' . $refund . '.',
+                (bool) ($event['was_counted'] ?? false) => 'Record it in Accounting: ' . $refund . '.',
+                default => 'That payment was never counted here, so there is nothing to record in Accounting.',
+            },
         ],
         default => [
             'title' => 'Payment to check',
@@ -823,6 +833,12 @@ function jg_zero_payments_resolve(PDO $pdo, int $eventId, string $note): void
         ':resolved_at' => jg_website_now(), ':note' => $note, ':provider' => $event['provider'],
         ':invoice_number' => $event['invoice_number'], ':outcome' => $event['outcome'],
     ]);
+    if ((string) $event['outcome'] === 'amount_differs') {
+        $pdo->prepare(
+            'UPDATE zero_payment_attempts SET state = "settled", updated_at = :updated_at
+             WHERE provider = :provider AND invoice_number = :invoice_number AND state = "amount_differs"'
+        )->execute([':updated_at' => jg_website_now(), ':provider' => $event['provider'], ':invoice_number' => $event['invoice_number']]);
+    }
 }
 
 /** Staff sent a paid order without the courier booking of Executive. From then on nothing here books a courier for it. */

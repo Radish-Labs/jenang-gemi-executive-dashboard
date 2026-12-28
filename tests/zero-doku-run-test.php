@@ -114,7 +114,7 @@ $executive = static function (string $name, array $more = []) use ($start, $free
 };
 
 foreach ($env as $key => $value) putenv("$key=$value");
-require "$copy/zero-doku-bootstrap.php";
+require "$copy/zero-payments-bootstrap.php";
 require "$copy/storefront-catalog-read.php";
 run_seed(jg_sku_db());
 $pdo = analyticsDb();
@@ -395,6 +395,11 @@ $expect([false, ['amount_differs'], ['amount_differs'], 1], [$isPaid($order['ord
 $seen = $status($counts, $order);
 $expect(['waiting', '', false, true], [$seen['state'], $seen['payment_url'], $seen['can_pay_again'], $seen['needs_help']], 'the customer is not asked to pay again');
 $expect(['needs_help', 'needs_help'], [$again($counts, $order)[1]['code'] ?? '', $api($counts, 'POST', 'checkout', $order['body'])[1]['code'] ?? ''], 'and gets no new page');
+jg_zero_payments_resolve($pdo, (int) $one('SELECT id FROM zero_payment_events WHERE order_id = ?', [$order['order']]), 'EZkart paid it back');
+$seen = $status($counts, $order);
+$expect(['expired', true, false], [$seen['state'], $seen['can_pay_again'], $seen['needs_help']], 'after "Done" the customer may pay again');
+$press($again($counts, $order)[1]['checkout']['payment_url'] ?? '', 'pay');
+$expect([true, ['settled', 'paid']], [$isPaid($order['order']), $states($order['order'])], 'and does');
 
 $case('ran out, then paid again, then the first page is paid as well');
 $order = $buy($counts);

@@ -77,7 +77,7 @@ foreach ([
         payment_channel TEXT DEFAULT "", payment_fee REAL NULL, payment_transfer_id INTEGER NULL, paid_at TEXT NULL, biteship_order_id TEXT DEFAULT "",
         biteship_status TEXT DEFAULT "", shipment_error TEXT DEFAULT "", updated_at TEXT)',
     'zero_payment_attempts (id INTEGER PRIMARY KEY, order_id TEXT, provider TEXT, mode TEXT, invoice_number TEXT, amount REAL, held_by TEXT, state TEXT,
-        channel TEXT DEFAULT "", expires_at TEXT NULL, created_at TEXT)',
+        channel TEXT DEFAULT "", expires_at TEXT NULL, created_at TEXT, updated_at TEXT NULL)',
     'zero_payment_events (id INTEGER PRIMARY KEY, provider TEXT, invoice_number TEXT, order_id TEXT, status TEXT, amount REAL, outcome TEXT,
         needs_attention INTEGER, received_at TEXT, resolved_at TEXT NULL, resolved_note TEXT DEFAULT "")',
     'zero_payment_transfers (id INTEGER PRIMARY KEY, transfer_key TEXT UNIQUE, held_by TEXT, received_on TEXT, bank_account_key TEXT, gross REAL, provider_fee REAL,
@@ -339,11 +339,44 @@ same(
 refused(static fn () => jg_zero_payments_resolve($pdo, $attention[0]['id'], ' '), 'note', 'Done needs a note.');
 jg_zero_payments_resolve($pdo, $attention[0]['id'], 'EZkart paid it back');
 same(2, count(jg_zero_payments_attention($pdo)), 'Done must close the message and its repeats.');
+$pdo->exec("UPDATE zero_payment_attempts SET state = 'amount_differs' WHERE order_id = 'ZEROWEB-20260324-DDD'");
+jg_zero_payments_resolve($pdo, $attention[0]['id'], 'EZkart paid it back');
+same('settled', $pdo->query("SELECT state FROM zero_payment_attempts WHERE order_id = 'ZEROWEB-20260324-DDD'")->fetchColumn(), 'After Done, the customer must be able to pay this order again.');
+$pdo->exec("UPDATE zero_payment_attempts SET state = 'open' WHERE order_id = 'ZEROWEB-20260324-DDD'");
+
+// Money that goes back to a customer comes off the books only when it was in the books.
+$pdo->exec("INSERT INTO zero_payment_events (provider, invoice_number, order_id, status, amount, outcome, needs_attention, received_at) VALUES
+    ('doku', 'ZEROWEB-20260310-AAA', 'ZEROWEB-20260310-AAA', 'SUCCESS', 220000, 'paid', 0, '2026-03-10 02:05:00'),
+    ('doku', 'ZEROWEB-20260310-AAA', 'ZEROWEB-20260310-AAA', 'REFUNDED', 220000, 'refund_reported', 1, '2026-03-25 02:05:00'),
+    ('doku', 'ZEROWEB-20260310-AAA-2', 'ZEROWEB-20260310-AAA', 'REFUNDED', 220000, 'refund_reported', 1, '2026-03-25 02:06:00')");
+$toDo = array_column(array_slice(jg_zero_payments_attention($pdo), 1, 2), 'to_do');
+same(true, str_starts_with($toDo[0], 'Record it in Accounting'), 'The refund of a counted payment must be recorded.');
+same('That payment was never counted here, so there is nothing to record in Accounting.', $toDo[1], 'The refund of a second payment must not be recorded.');
+$byHand = ['outcome' => 'refund_reported', 'amount' => 1, 'invoice_number' => 'A', 'order_id' => 'A', 'status' => 'REFUNDED', 'was_counted' => 0, 'order_paid_at' => '2026-03-01 01:00:00', 'online_paid_at' => '2026-03-01 02:00:00'];
+foreach ([$byHand, ['was_counted' => 1, 'paid_on_another_page' => 1, 'order_paid_at' => null] + $byHand] as $event) {
+    same(true, str_starts_with(jg_zero_payments_event_words($event)['to_do'], 'Did the customer pay twice, and get one payment back? Then there is nothing to record.'), 'When there may be two payments, one of them going back is no refund in the books.');
+}
+$pdo->exec("DELETE FROM zero_payment_events WHERE order_id = 'ZEROWEB-20260310-AAA'");
 same(['held' => 0, 'transferred' => 3, 'waiting' => 1, 'refunded' => 0, 'test' => 1], jg_zero_payments_counts($pdo), 'Every payment must be in one list.');
 same(['ZEROWEB-20260320-CCC', 'ZEROWEB-20260312-BBB', 'ZEROWEB-20260310-AAA'], array_column(jg_zero_payments_list($pdo, 'transferred')['rows'], 'order_id'), 'Payments must be listed newest first.');
 same([1, 41000, 6612], [($found = jg_zero_payments_list($pdo, 'transferred', '-bbb'))['total'], $found['rows'][0]['refunded'], $found['rows'][0]['fee']], 'A search must find an order by a part of its number.');
 same(0, jg_zero_payments_list($pdo, 'transferred', '%')['total'], 'A percent sign is a letter, not "everything".');
 same(['BCA virtual account', 'QRIS', 'Card', 'OVO', 'Mandiri virtual account', ''], array_map('jg_zero_payments_method', ['VIRTUAL_ACCOUNT_BCA', 'QRIS', 'CREDIT_CARD', 'EMONEY_OVO', 'VIRTUAL_ACCOUNT_BANK_MANDIRI', '']), 'Payment methods must read like words.');
+
+// Paid into our bank and marked by hand, then paid online as well. What the page tells staff to do must lead to the right numbers.
+$start = $books();
+$order('ZEROWEB-20260326-HND', 100000, 15000, '2026-03-26 03:00:00', '');
+$pdo->exec("UPDATE zero_commerce_orders SET payment_provider = 'doku', payment_mode = 'production', payment_held_by = 'EZkart', paid_at = '2026-03-26 09:00:00'
+    WHERE website_order_id = (SELECT id FROM website_orders WHERE order_id = 'ZEROWEB-20260326-HND')");
+$pdo->exec("INSERT INTO zero_payment_events (provider, invoice_number, order_id, status, amount, outcome, needs_attention, received_at) VALUES
+    ('doku', 'ZEROWEB-20260326-HND', 'ZEROWEB-20260326-HND', 'SUCCESS', 115000, 'paid_twice', 1, '2026-03-26 09:00:00')");
+$toDo = array_column(jg_zero_payments_attention($pdo), 'to_do', 'order_id')['ZEROWEB-20260326-HND'];
+same(true, str_contains($toDo, 'record a transfer of Rp 115.000 for only this order, without a fee'), 'Staff must be told how to put both payments right.');
+jg_zero_payments_record_transfer($pdo, $transfer([
+    'transfer_key' => 'march-transfer-hand', 'received_on' => '2026-03-26', 'order_ids' => ['ZEROWEB-20260326-HND'], 'amount_received' => 115000, 'provider_fee' => 0, 'other_deduction' => 0,
+]));
+$end = $books();
+same([$start['bank'] + 115000, $start['there'], $start['fees'], $start['refunds']], [$end['bank'], $end['there'], $end['fees'], $end['refunds']], 'One payment is in our bank, and EZkart owes nothing for this order.');
 
 $normal = $books();
 putenv('JG_ZERO_TEST_PAYMENTS_COUNT=true');
