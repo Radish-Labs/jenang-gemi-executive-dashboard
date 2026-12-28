@@ -197,7 +197,8 @@ Some payments wait for a person under Finance > Online payments:
 | `refund_reported` | DOKU gave the money back or cancelled it. |
 
 Each of them says what to do and has a "Done" button. After "Done" on another
-amount, the customer can pay the order again.
+amount, the customer can pay the order again. A paid order without a courier is
+listed there as well, with "Book the courier" and "Sent another way".
 
 ### What the website can ask
 

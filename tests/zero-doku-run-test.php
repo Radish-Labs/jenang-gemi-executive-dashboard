@@ -469,6 +469,16 @@ $stopHalfWay($order);
 jg_website_order_remove($pdo, $order['order']);
 jg_zero_doku_finish_payments($pdo);
 $expect(['order_missing'], $openItems($order['order']), 'somebody removed the order that looked unpaid: the money waits for a person');
+[$broken, $order] = [$buy($counts), $buy($counts)];
+$stopHalfWay($broken);
+$stopHalfWay($order);
+$pdo->exec('CREATE TRIGGER run_broken BEFORE UPDATE ON website_orders FOR EACH ROW BEGIN IF NEW.order_id = "' . $broken['order'] . '" THEN SIGNAL SQLSTATE "45000"; END IF; END');
+$log = ini_set('error_log', "$home/log/test-errors.log"); // This one is on purpose.
+jg_zero_doku_finish_payments($pdo);
+ini_set('error_log', (string) $log);
+$expect([true, false, ['paid']], [$isPaid($order['order']), $isPaid($broken['order']), $openItems($broken['order'])], 'an order that cannot be marked waits for a person and does not hold up the others');
+$expect('paid', $status($counts, $broken)['state'], 'its customer still sees that the money arrived');
+$pdo->exec('DROP TRIGGER run_broken');
 
 $case('the message never arrives and the customer does not come back either');
 $openPages = 'SELECT COUNT(*) FROM zero_payment_attempts WHERE state IN ("creating", "unsure", "open", "failed")';

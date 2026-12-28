@@ -658,8 +658,13 @@ function jg_zero_doku_finish_payments(PDO $pdo, string $orderId = ''): void
     );
     $find->execute([':before' => gmdate('Y-m-d H:i:s', time() - 10)] + ($orderId !== '' ? [':order_id' => $orderId] : []));
     foreach ($find->fetchAll(PDO::FETCH_COLUMN) as $unfinished) {
-        if (jg_zero_doku_mark_order_paid($pdo, (string) $unfinished)) {
-            jg_zero_courier_queue((string) $unfinished);
+        try {
+            if (jg_zero_doku_mark_order_paid($pdo, (string) $unfinished)) {
+                jg_zero_courier_queue((string) $unfinished);
+            }
+        } catch (Throwable $error) {
+            // This one stays under "Needs attention". The others do not have to wait for it.
+            error_log('Paid ZERO order could not be marked as paid: ' . $unfinished . ' - ' . $error->getMessage());
         }
     }
 }
