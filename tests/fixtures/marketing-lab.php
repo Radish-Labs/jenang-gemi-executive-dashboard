@@ -60,14 +60,16 @@ final class MarketingLab
         self::copyCode(dirname(__DIR__, 2), $this->root);
 
         $asRoot = function_exists('posix_geteuid') && posix_geteuid() === 0 ? ['--user=root'] : [];
+        // Its own folder for temporary files, because two databases that are made at the same moment would use the same names.
+        $temp = '--tmpdir=' . $this->dir . '/tmp';
         $install = $this->run('install', [self::program('mariadb-install-db'), '--no-defaults', '--auth-root-authentication-method=normal', '--skip-test-db',
-            '--datadir=' . $this->dir . '/db', ...$asRoot]);
+            '--datadir=' . $this->dir . '/db', $temp, ...$asRoot]);
         while (($state = proc_get_status($install))['running']) usleep(50000);
         lab_check($state['exitcode'] === 0, 'MariaDB could not be prepared: ' . file_get_contents($this->dir . '/install.log'));
 
         $this->dbPort = self::freePort();
         $this->run('mariadb', [self::program('mariadbd'), '--no-defaults', '--datadir=' . $this->dir . '/db', '--socket=' . $this->dir . '/m.sock',
-            '--port=' . $this->dbPort, '--bind-address=127.0.0.1', '--sql-mode=STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION', '--innodb-flush-log-at-trx-commit=0', ...$asRoot]);
+            '--port=' . $this->dbPort, '--bind-address=127.0.0.1', '--sql-mode=STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION', '--innodb-flush-log-at-trx-commit=0', $temp, ...$asRoot]);
         $admin = self::waitFor(fn (): PDO => new PDO('mysql:unix_socket=' . $this->dir . '/m.sock', 'root', '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]), 'MariaDB did not start');
         $admin->exec("CREATE USER 'lab'@'127.0.0.1' IDENTIFIED BY 'lab-only'");
         foreach ($this->databases as $name) {
