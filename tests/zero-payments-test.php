@@ -311,6 +311,11 @@ $pdo->exec("UPDATE website_orders SET status = 'AWAITING_FULFILLMENT_SETUP' WHER
 $attention = jg_zero_payments_attention($pdo);
 same(['Different amount paid', 'Paid, but the order is gone', 'No courier booked'], array_column($attention, 'title'), 'A repeated message must be one item, and a paid order without a courier must be listed.');
 same(true, str_contains($attention[0]['happened'], 'Rp 140.000 for an order of Rp 150.000'), 'A different amount must show both amounts.');
+same(
+    'Rp 150.000 arrived at EZkart, but Executive could not mark the order as paid.',
+    jg_zero_payments_event_words(['outcome' => 'paid', 'amount' => 150000, 'held_by' => 'EZkart', 'invoice_number' => 'A', 'order_id' => 'A', 'status' => 'SUCCESS'])['happened'],
+    'A payment that stopped half way must be named.'
+);
 refused(static fn () => jg_zero_payments_resolve($pdo, $attention[0]['id'], ' '), 'note', 'Done needs a note.');
 jg_zero_payments_resolve($pdo, $attention[0]['id'], 'EZkart paid it back');
 same(2, count(jg_zero_payments_attention($pdo)), 'Done must close the message and its repeats.');

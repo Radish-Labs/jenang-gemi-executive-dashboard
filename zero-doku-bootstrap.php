@@ -28,7 +28,8 @@ declare(strict_types=1);
  *                                                          came another way and was never with the holder.
  *     payment_status                                       PENDING, PAID, or TEST_PAID (a test that does not count: paid_at stays empty)
  *
- *   zero_payment_events.outcome: see JG_ZERO_DOKU_OUTCOMES. needs_attention = 1 waits for a person until resolved_at is filled.
+ *   zero_payment_events.outcome: see JG_ZERO_DOKU_OUTCOMES. needs_attention = 1 waits for a person until resolved_at is filled. With the
+ *                                outcome "paid" it means that the order itself still has to be marked as paid (jg_zero_doku_finish_payments).
  *
  *   jg_zero_doku_check($pdo, $invoiceNumber) asks DOKU now and applies the answer.
  */
@@ -539,7 +540,7 @@ function jg_zero_doku_record_event(PDO $pdo, array $message, string $source, str
          VALUES
             (:event_key, "doku", :source, :invoice_number, :order_id, :status, :channel, :amount, :outcome, :needs_attention, :payload_json, :received_at)
          ON DUPLICATE KEY UPDATE
-            needs_attention = IF(VALUES(outcome) = "paid", 0, needs_attention),
+            needs_attention = IF(VALUES(outcome) = "paid", 1, needs_attention),
             outcome = IF(VALUES(outcome) = "paid", VALUES(outcome), outcome)'
     )->execute([
         ':event_key' => jg_zero_doku_event_key($message, $requestId),
@@ -550,7 +551,8 @@ function jg_zero_doku_record_event(PDO $pdo, array $message, string $source, str
         ':channel' => $message['channel'],
         ':amount' => $message['amount'],
         ':outcome' => $outcome,
-        ':needs_attention' => (JG_ZERO_DOKU_OUTCOMES[$outcome] ?? true) ? 1 : 0,
+        // "paid" stays open until the order itself is marked as well. If the server stops in between, somebody or something still finds it.
+        ':needs_attention' => $outcome === 'paid' || (JG_ZERO_DOKU_OUTCOMES[$outcome] ?? true) ? 1 : 0,
         ':payload_json' => json_encode($message, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE),
         ':received_at' => jg_website_now(),
     ]);
@@ -597,20 +599,10 @@ function jg_zero_doku_apply(PDO $pdo, array $message, string $source, string $re
             throw $error;
         }
     }
-    if ($isPaid) {
-        // The money is saved. The order itself is marked by the function that Executive uses for every website order. If this step is ever
-        // interrupted, DOKU gets no answer, sends the message again, and it is done then.
-        try {
-            jg_website_order_mark_paid($pdo, $orderId);
-        } catch (PDOException $error) {
-            throw $error;
-        } catch (RuntimeException) {
-            // Somebody removed the order in the same second.
-            $outcome = 'order_missing';
-            $ship = false;
-            $pdo->prepare('UPDATE zero_payment_events SET outcome = :outcome, needs_attention = 1 WHERE event_key = :event_key')
-                ->execute([':outcome' => $outcome, ':event_key' => jg_zero_doku_event_key($message, $requestId)]);
-        }
+    // The money is saved. If the server stops right here, jg_zero_doku_finish_payments() does the rest later.
+    if ($isPaid && !jg_zero_doku_mark_order_paid($pdo, $orderId)) {
+        $outcome = 'order_missing';
+        $ship = false;
     }
     return [
         'outcome' => $outcome,
@@ -619,6 +611,49 @@ function jg_zero_doku_apply(PDO $pdo, array $message, string $source, string $re
         'needs_attention' => JG_ZERO_DOKU_OUTCOMES[$outcome],
         'ship' => $ship,
     ];
+}
+
+/**
+ * The second half of a payment: the order itself, with the function that Executive uses for every website order. It works in a transaction
+ * of its own, so it cannot be a part of ours.
+ *
+ * @return bool false = somebody removed the order in the meantime. The money then waits for a person.
+ */
+function jg_zero_doku_mark_order_paid(PDO $pdo, string $orderId): bool
+{
+    $close = static fn (string $change): bool => $pdo->prepare(
+        'UPDATE zero_payment_events SET ' . $change . ' WHERE order_id = :order_id AND outcome = "paid" AND needs_attention = 1'
+    )->execute([':order_id' => $orderId]);
+    try {
+        jg_website_order_mark_paid($pdo, $orderId);
+    } catch (PDOException $error) {
+        throw $error;
+    } catch (RuntimeException) {
+        $close('outcome = "order_missing"');
+        return false;
+    }
+    $close('needs_attention = 0');
+    return true;
+}
+
+/**
+ * Finishes payments that were saved just before the server stopped, so that their order still looks unpaid. Usually there are none. The
+ * last ten seconds are left out, because somebody else is still busy with those.
+ *
+ * $orderId = '' looks at all orders. Their couriers are booked after the answer, see jg_zero_courier_queue().
+ */
+function jg_zero_doku_finish_payments(PDO $pdo, string $orderId = ''): void
+{
+    $find = $pdo->prepare(
+        'SELECT DISTINCT order_id FROM zero_payment_events
+         WHERE outcome = "paid" AND needs_attention = 1 AND resolved_at IS NULL AND received_at < :before' . ($orderId !== '' ? ' AND order_id = :order_id' : '')
+    );
+    $find->execute([':before' => gmdate('Y-m-d H:i:s', time() - 10)] + ($orderId !== '' ? [':order_id' => $orderId] : []));
+    foreach ($find->fetchAll(PDO::FETCH_COLUMN) as $unfinished) {
+        if (jg_zero_doku_mark_order_paid($pdo, (string) $unfinished)) {
+            jg_zero_courier_queue((string) $unfinished);
+        }
+    }
 }
 
 /** @return array{0:string,1:bool,2:bool} outcome, the order must be marked as paid, the courier can be booked */
@@ -874,10 +909,18 @@ function jg_zero_courier_queue(string $orderId = ''): array
     return array_values($queue);
 }
 
+/** Does everything that nobody has to wait for. Called after the answer was sent. */
+function jg_zero_do_work_left(PDO $pdo): void
+{
+    foreach (jg_zero_courier_queue() as $orderId) {
+        jg_zero_ship_paid_order($pdo, $orderId);
+    }
+}
+
 /** Sends the answer now. PHP goes on working, but the other side already has everything it waits for. */
 function jg_zero_answer_and_continue(array $payload, int $status): void
 {
-    $body = (string) json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    $body = (string) json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
     ignore_user_abort(true);
     http_response_code($status);
     header('Content-Type: application/json; charset=utf-8');
@@ -1230,6 +1273,10 @@ function jg_zero_doku_customer_state(bool $isPaid, ?array $attempt, int $now): s
 function jg_zero_doku_status_fields(PDO $pdo, array $row): array
 {
     $orderId = (string) $row['order_id'];
+    if ($row['payment_status'] === 'PAID' && empty($row['website_paid_at'])) {
+        jg_zero_doku_finish_payments($pdo, $orderId);
+        $row = jg_zero_commerce_row($pdo, $orderId);
+    }
     $attempt = jg_zero_doku_last_attempt($pdo, $orderId);
     if ($attempt !== null && empty($row['website_paid_at']) && jg_zero_doku_may_ask($pdo, $attempt)) {
         $check = jg_zero_doku_check($pdo, (string) $attempt['invoice_number'], false, 8);

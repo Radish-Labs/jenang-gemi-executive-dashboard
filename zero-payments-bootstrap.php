@@ -766,6 +766,12 @@ function jg_zero_payments_event_words(array $event): array
     // A person marked the order as paid before the online money came in. That may be the same money, seen by two people.
     $byHand = !empty($event['order_paid_at']) && (empty($event['online_paid_at']) || (string) $event['order_paid_at'] < (string) $event['online_paid_at']);
     return match ((string) $event['outcome']) {
+        // Seen only when jg_zero_doku_finish_payments() could not mark the order.
+        'paid' => [
+            'title' => 'Paid, but the order still looks unpaid',
+            'happened' => $amount . ' arrived at ' . $holder . ', but Executive could not mark the order as paid.',
+            'to_do' => 'Reload this page, then Executive tries again. If this stays here, ask the person who looks after Executive.',
+        ],
         'amount_differs' => [
             'title' => 'Different amount paid',
             'happened' => 'The customer paid ' . $amount . ($asked !== null ? ' for an order of ' . jg_zero_payments_rupiah((int) round((float) $asked)) : '') . '. The order is not marked as paid.',

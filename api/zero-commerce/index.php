@@ -25,13 +25,10 @@ if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'OPTIONS') {
 
 function jg_zero_commerce_json(array $payload, int $status = 200): never
 {
-    $toShip = jg_zero_courier_queue();
-    if ($toShip !== []) {
+    if (jg_zero_courier_queue() !== []) {
         // Our question to DOKU found a payment. The customer gets the answer first, then the courier is booked.
         jg_zero_answer_and_continue($payload, $status);
-        foreach ($toShip as $orderId) {
-            jg_zero_ship_paid_order(analyticsDb(), $orderId);
-        }
+        jg_zero_do_work_left(analyticsDb());
         exit;
     }
     header('Content-Type: application/json; charset=utf-8');

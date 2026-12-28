@@ -412,6 +412,34 @@ $behave([]);
 $expect([2, true, 'paid'], [$asked(), $isPaid($order['order']), $status($counts, $order)['state']], 'five open tabs ask once and find the payment');
 $expect([true, 1, 'status'], [$shipped($order['order']), $courierCalls($order['order']), $one('SELECT source FROM zero_payment_events WHERE order_id = ?', [$order['order']])], 'the courier is booked after the answer');
 
+$case('the server stops after the money was saved and before the order is marked as paid');
+/** Everything up to that moment, and nothing after it. */
+$stopHalfWay = static function (array $order) use ($pdo, $press, $isPaid, $expect, $row): void {
+    $press($order['url'], 'pay', ['quiet' => 1]);
+    putenv('JG_ZERO_TEST_PAYMENTS_COUNT=true');
+    jg_zero_doku_apply_locked($pdo, jg_zero_doku_ask($order['order'])['message'], 'status', 'status', $order['order']);
+    putenv('JG_ZERO_TEST_PAYMENTS_COUNT');
+    $pdo->prepare('UPDATE zero_payment_events SET received_at = received_at - INTERVAL 1 MINUTE WHERE order_id = ?')->execute([$order['order']]);
+    $expect([false, 'PAID'], [$isPaid($order['order']), $row('SELECT c.payment_status FROM zero_commerce_orders c JOIN website_orders o ON o.id = c.website_order_id WHERE o.order_id = ?', [$order['order']])['payment_status']], 'the money is saved, the order still looks unpaid');
+};
+$openItems = static fn (string $order): array => $column('SELECT outcome FROM zero_payment_events WHERE order_id = ? AND needs_attention = 1 AND resolved_at IS NULL', [$order]);
+$order = $buy($counts);
+$stopHalfWay($order);
+$expect(['paid', true, true, 1, []], [$status($counts, $order)['state'], $isPaid($order['order']), $shipped($order['order']), $courierCalls($order['order']), $openItems($order['order'])], 'the status page finishes it');
+$order = $buy($counts);
+$stopHalfWay($order);
+$expect(['paid'], $openItems($order['order']), 'until then it is marked as unfinished');
+jg_zero_doku_finish_payments($pdo);
+$expect([true, []], [$isPaid($order['order']), $openItems($order['order'])], 'the page Online payments finishes it');
+$order = $buy($counts);
+$stopHalfWay($order);
+$expect([200, true, true], [$send($message($counts, $order['order'], 'SUCCESS', $order['total']))[0], $isPaid($order['order']), $shipped($order['order'])], 'DOKU\'s next message finishes it');
+$order = $buy($counts);
+$stopHalfWay($order);
+jg_website_order_remove($pdo, $order['order']);
+jg_zero_doku_finish_payments($pdo);
+$expect(['order_missing'], $openItems($order['order']), 'somebody removed the order that looked unpaid: the money waits for a person');
+
 $case('DOKU gets its answer before the courier company is asked');
 $order = $buy($counts);
 $behave(['courier' => 'slow']);
