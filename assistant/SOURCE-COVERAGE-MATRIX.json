@@ -30,9 +30,9 @@
     "organizational_sources": "Only marketplace_sync_runs and marketplace_fulfillment_runtime accept account_key=global. Each requires the current owner-confirmed source binding to this exact client/subject/grant plus a valid dashboard-read token and enabled deployment policy. Personal approval remains in /assistant/settings/. Authorization is rechecked before and after reads, including approval revision; no automatic grant is created. The separate global-source release gate is false; no global row was requested and hosted global-query availability remains unverified. Account-source release does not enable these diagnostics."
   },
   "counts": {
-    "database_sources": 140,
+    "database_sources": 143,
     "database_by_repository": {
-      "dashboard": 115,
+      "dashboard": 118,
       "store_ops_pinned_contract": 3,
       "ingest": 22
     },
@@ -40,12 +40,12 @@
       "mapped": 118,
       "intentionally_excluded": 14,
       "external_reader_blocked": 2,
-      "projection_needs_semantic": 6
+      "projection_needs_semantic": 9
     },
     "database_by_family": {
-      "accounting": 26,
+      "accounting": 27,
       "ads": 12,
-      "website": 24,
+      "website": 26,
       "customer_aggregates": 1,
       "sales": 31,
       "wallets": 7,
@@ -54,17 +54,17 @@
       "purchasing": 5,
       "catalog": 6
     },
-    "dashboard_declared_tables": 107,
+    "dashboard_declared_tables": 110,
     "dashboard_referenced_external_tables": 8,
     "ingest_declared_tables": 22,
     "typed_database_views": 99,
     "typed_file_views": 1,
     "semantic_sales_views": 3,
-    "api_consumers": 45,
+    "api_consumers": 47,
     "ingest_api_routes": 59,
-    "dashboard_page_entrypoints": 35,
+    "dashboard_page_entrypoints": 36,
     "file_snapshot_families": 14,
-    "file_readsites": 103,
+    "file_readsites": 105,
     "canonical_reports": 36,
     "canonical_reports_by_status": {
       "implemented": 36
@@ -662,19 +662,19 @@
           },
           {
             "file": "marketing-bootstrap.php",
-            "line": 464
+            "line": 468
           },
           {
             "file": "marketing-bootstrap.php",
-            "line": 688
+            "line": 686
           },
           {
             "file": "marketing-bootstrap.php",
-            "line": 709
+            "line": 707
           },
           {
             "file": "marketing-bootstrap.php",
-            "line": 831
+            "line": 832
           }
         ]
       }
@@ -3237,7 +3237,7 @@
           },
           {
             "file": "marketing-bootstrap.php",
-            "line": 465
+            "line": 469
           }
         ]
       }
@@ -6548,7 +6548,7 @@
         "read_at": [
           {
             "file": "marketing-feed-bootstrap.php",
-            "line": 228
+            "line": 248
           }
         ]
       }
@@ -6576,7 +6576,7 @@
         "read_at": [
           {
             "file": "marketing-feed-bootstrap.php",
-            "line": 228
+            "line": 248
           }
         ]
       }
@@ -6758,7 +6758,7 @@
         "read_at": [
           {
             "file": "marketing-feed-bootstrap.php",
-            "line": 215
+            "line": 235
           }
         ]
       }
@@ -7604,6 +7604,173 @@
           {
             "file": "zero-commerce-bootstrap.php",
             "line": 741
+          }
+        ]
+      }
+    },
+    {
+      "id": "dashboard:zero_payment_attempts",
+      "repository": "dashboard",
+      "source_kind": "database",
+      "physical_source": "zero_payment_attempts",
+      "database_binding": "analytics",
+      "family": "website",
+      "classification": "projection_needs_semantic",
+      "coverage_level": "not_projected",
+      "interfaces": [],
+      "projected_fields": {},
+      "scope": {
+        "kind": "existing_dashboard_grant"
+      },
+      "row_scope": null,
+      "date_basis": "created_at, paid_at and expires_at are UTC.",
+      "freshness": "Stored timestamp is not upstream sync evidence; no production availability asserted.",
+      "reason": "One row per payment page of a website order. The state of an order is in zero_commerce_orders; the address of the page and its token stay excluded.",
+      "evidence": {
+        "declared_at": [
+          {
+            "file": "zero-payments-schema.php",
+            "line": 36
+          }
+        ],
+        "read_at": [
+          {
+            "file": "zero-doku-bootstrap.php",
+            "line": 680
+          },
+          {
+            "file": "zero-doku-bootstrap.php",
+            "line": 878
+          },
+          {
+            "file": "zero-doku-bootstrap.php",
+            "line": 886
+          },
+          {
+            "file": "zero-doku-bootstrap.php",
+            "line": 948
+          },
+          {
+            "file": "zero-payments-bootstrap.php",
+            "line": 732
+          },
+          {
+            "file": "zero-payments-bootstrap.php",
+            "line": 734
+          },
+          {
+            "file": "zero-payments-bootstrap.php",
+            "line": 894
+          },
+          {
+            "file": "zero-payments-bootstrap.php",
+            "line": 908
+          },
+          {
+            "file": "zero-payments-bootstrap.php",
+            "line": 953
+          }
+        ]
+      }
+    },
+    {
+      "id": "dashboard:zero_payment_events",
+      "repository": "dashboard",
+      "source_kind": "database",
+      "physical_source": "zero_payment_events",
+      "database_binding": "analytics",
+      "family": "website",
+      "classification": "projection_needs_semantic",
+      "coverage_level": "not_projected",
+      "interfaces": [],
+      "projected_fields": {},
+      "scope": {
+        "kind": "existing_dashboard_grant"
+      },
+      "row_scope": null,
+      "date_basis": "received_at and resolved_at are UTC.",
+      "freshness": "Stored timestamp is not upstream sync evidence; no production availability asserted.",
+      "reason": "Messages of the payment company, with their raw content. Only for the page Online payments; the raw content stays excluded.",
+      "evidence": {
+        "declared_at": [
+          {
+            "file": "zero-payments-schema.php",
+            "line": 64
+          }
+        ],
+        "read_at": [
+          {
+            "file": "zero-doku-bootstrap.php",
+            "line": 656
+          },
+          {
+            "file": "zero-payments-bootstrap.php",
+            "line": 731
+          },
+          {
+            "file": "zero-payments-bootstrap.php",
+            "line": 733
+          },
+          {
+            "file": "zero-payments-bootstrap.php",
+            "line": 846
+          }
+        ]
+      }
+    },
+    {
+      "id": "dashboard:zero_payment_transfers",
+      "repository": "dashboard",
+      "source_kind": "database",
+      "physical_source": "zero_payment_transfers",
+      "database_binding": "analytics",
+      "family": "accounting",
+      "classification": "projection_needs_semantic",
+      "coverage_level": "not_projected",
+      "interfaces": [],
+      "projected_fields": {},
+      "scope": {
+        "kind": "existing_dashboard_grant"
+      },
+      "row_scope": null,
+      "date_basis": "received_on is the calendar day of the bank; created_at and voided_at are UTC.",
+      "freshness": "Stored timestamp is not upstream sync evidence; no production availability asserted.",
+      "reason": "Money that reached the bank from whoever held it, with the fee. The fee is also booked in Accounting, so raw rows would count it twice.",
+      "evidence": {
+        "declared_at": [
+          {
+            "file": "zero-payments-schema.php",
+            "line": 88
+          }
+        ],
+        "read_at": [
+          {
+            "file": "accounting-bootstrap.php",
+            "line": 3433
+          },
+          {
+            "file": "zero-payments-bootstrap.php",
+            "line": 191
+          },
+          {
+            "file": "zero-payments-bootstrap.php",
+            "line": 299
+          },
+          {
+            "file": "zero-payments-bootstrap.php",
+            "line": 369
+          },
+          {
+            "file": "zero-payments-bootstrap.php",
+            "line": 580
+          },
+          {
+            "file": "zero-payments-bootstrap.php",
+            "line": 665
+          },
+          {
+            "file": "zero-payments-bootstrap.php",
+            "line": 946
           }
         ]
       }
@@ -10229,6 +10396,38 @@
       "evidence": [
         {
           "file": "api/marketing/index.php",
+          "line": 1
+        }
+      ],
+      "implemented_finance_reports": []
+    },
+    {
+      "id": "/api/zero-commerce/doku/",
+      "source_kind": "api_consumer",
+      "classification": "intentionally_excluded",
+      "file": "api/zero-commerce/doku/index.php",
+      "implemented_reports": [],
+      "reason": "Receives the messages of DOKU. Every message is checked with a signature. It adds no source: orders are read through the website order views.",
+      "release_gate": "Local implementation is not proof of deployed/callable client schema.",
+      "evidence": [
+        {
+          "file": "api/zero-commerce/doku/index.php",
+          "line": 1
+        }
+      ],
+      "implemented_finance_reports": []
+    },
+    {
+      "id": "/api/zero-payments/",
+      "source_kind": "api_consumer",
+      "classification": "intentionally_excluded",
+      "file": "api/zero-payments/index.php",
+      "implemented_reports": [],
+      "reason": "Private page for the money of online payments: transfers, fees and payments that need a look. It needs a sign-in and changes the books, so the assistant has no access.",
+      "release_gate": "Local implementation is not proof of deployed/callable client schema.",
+      "evidence": [
+        {
+          "file": "api/zero-payments/index.php",
           "line": 1
         }
       ],
@@ -12932,7 +13131,8 @@
     "whatsapp-order/index.php",
     "whatsapp-order-history/index.php",
     "whatsapp-orders/index.php",
-    "accounting-campaigns/index.php"
+    "accounting-campaigns/index.php",
+    "online-payments/index.php"
   ],
   "file_readsites": [
     {
@@ -13754,10 +13954,26 @@
     {
       "id": "marketing-feed-bootstrap.php:file_get_contents:0be8bc1e08facb47",
       "file": "marketing-feed-bootstrap.php",
-      "line": 856,
+      "line": 886,
       "reader": "jg_marketing_feed_sales_gaps",
       "call": "file_get_contents",
       "classification": "output_or_lock_not_business_source"
+    },
+    {
+      "id": "api/zero-commerce/doku/index.php:file_get_contents:6ac35e96de578785",
+      "file": "api/zero-commerce/doku/index.php",
+      "line": 13,
+      "reader": "message of the payment company",
+      "call": "file_get_contents",
+      "classification": "request_input_not_stored_business_source"
+    },
+    {
+      "id": "api/zero-payments/index.php:file_get_contents:d8f0820db40b0ef6",
+      "file": "api/zero-payments/index.php",
+      "line": 55,
+      "reader": "form of the page",
+      "call": "file_get_contents",
+      "classification": "request_input_not_stored_business_source"
     }
   ],
   "scan_files": {
@@ -13898,7 +14114,13 @@
       "api/marketing/index.php",
       "marketing-bootstrap.php",
       "marketing-feed-bootstrap.php",
-      "accounting-campaigns/index.php"
+      "accounting-campaigns/index.php",
+      "zero-payments-schema.php",
+      "zero-payments-bootstrap.php",
+      "zero-doku-bootstrap.php",
+      "api/zero-commerce/doku/index.php",
+      "api/zero-payments/index.php",
+      "online-payments/index.php"
     ],
     "ingest": [
       "bin/ads-history.php",
