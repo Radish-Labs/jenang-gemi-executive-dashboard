@@ -1356,6 +1356,12 @@ function jg_accounting_insert_audit(PDO $pdo, string $entityType, int $entityId,
 
 function jg_accounting_add_review(PDO $pdo, string $entityType, int $entityId, string $severity, string $issueKey, string $message, string $suggestedAction = ''): void
 {
+    // The table keeps one resolved row for an issue. When the issue comes back, that row goes, or nobody could resolve it again.
+    $earlier = $pdo->prepare('SELECT id FROM accounting_review_queue WHERE entity_type = :entity_type AND entity_id = :entity_id AND issue_key = :issue_key AND status = "resolved"');
+    $earlier->execute([':entity_type' => $entityType, ':entity_id' => $entityId, ':issue_key' => $issueKey]);
+    foreach ($earlier->fetchAll(PDO::FETCH_COLUMN) as $id) {
+        $pdo->prepare('DELETE FROM accounting_review_queue WHERE id = :id')->execute([':id' => $id]);
+    }
     $stmt = $pdo->prepare(
         'INSERT IGNORE INTO accounting_review_queue
             (entity_type, entity_id, severity, issue_key, issue_message, suggested_action, status, created_at)

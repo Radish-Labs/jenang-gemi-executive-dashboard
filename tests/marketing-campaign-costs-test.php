@@ -233,6 +233,21 @@ lab_same([['void', false, ['ZERO-0001' => 250000]], ['posted', true, ['ZERO-0001
     array_map(static fn (array $cost): array => [$cost['status'], $cost['counted'], $cost['links']], array_values(array_filter($costs($month, $month), static fn (array $cost): bool => $cost['entity_type'] === 'bill' && $cost['entity_id'] === $twice))),
     'A removed payment takes nothing away from the next one.');
 
+// The same with a correction in between. The bill is late, so its warning comes back, and the next payment closes it again.
+$warnings = static fn (string $kind, int $id): array => array_column($db->query('SELECT status FROM accounting_review_queue WHERE entity_type = "' . $kind . '" AND entity_id = ' . $id . ' ORDER BY id')->fetchAll(), 'status');
+$remove('transaction', (int) $db->query('SELECT MAX(transaction_id) FROM accounting_bill_payments WHERE bill_id = ' . $twice)->fetchColumn());
+$post(201, ['action' => 'update_bill', 'bill_id' => $twice, 'notes' => 'From the other account']);
+lab_check(in_array('open', $warnings('bill', $twice), true), 'The bill is late again.');
+$pay($twice, 400000, $month . '-24');
+lab_same(['paid', ['resolved']], [$row('bill', $twice)['status'], $warnings('bill', $twice)], 'A bill can be paid as often as its payment was removed.');
+$large = (int) $post(201, $expense(['amount' => 10000000, 'campaign_allocations' => [['campaign_code' => 'ZERO-0001']]]))['id'];
+foreach (['A first look', 'A second look'] as $note) {
+    $post(201, ['action' => 'mark_review_resolved', 'review_id' => (int) $db->query('SELECT id FROM accounting_review_queue WHERE entity_type = "transaction" AND status = "open" AND entity_id = ' . $large)->fetchColumn()]);
+    $post(201, ['action' => 'update_transaction', 'transaction_id' => $large, 'notes' => $note]);
+}
+$remove('transaction', $large);
+lab_same(['resolved'], $warnings('transaction', $large), 'A large ad cost that was checked twice can still be removed.');
+
 // An open bill that is corrected.
 $open = (int) $post(201, $bill(['campaign_allocations' => [['campaign_code' => 'ZERO-0001']]]))['id'];
 $post(201, ['action' => 'update_bill', 'bill_id' => $open, 'total_amount' => 1300000] + $bill());
