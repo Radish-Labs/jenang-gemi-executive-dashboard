@@ -59,6 +59,8 @@ if (root) {
     error.field = answer?.field || '';
     throw error;
   };
+  /** What was kept back, in one word: only the fee, or the fee and more. */
+  const keptWord = (transfer) => (transfer.other_deduction ? 'cost' : 'fee');
   const say = (title, message = '', tone = 'success') => window.edToast?.({ title, message, tone });
   /** One click, one request: the button waits for the answer. */
   const busy = async (button, work) => {
@@ -118,7 +120,7 @@ if (root) {
     part('help').innerHTML = [
       `A customer pays on the website, and the money first lands with ${escapeHtml(holder.held_by)}. It is our sale from that day. It counts as money in the bank on the day it arrives there.`,
       'When it arrives, record the transfer on this page. The fee then goes into Profit &amp; loss by itself, so do not type it in again in Accounting.',
-      `When ${escapeHtml(holder.held_by)} pays a customer back, record it in <a href="../profit-loss/">Accounting</a> as “Customer refund paid”, paid from “${escapeHtml(holder.account)}”, with the order number. It comes off what ${escapeHtml(holder.held_by)} still owes us, and the bank does not change.`
+      `When ${escapeHtml(holder.held_by)} pays a customer back, record it in <a href="../profit-loss/">Accounting</a>: “Customer refund paid”, paid from “${escapeHtml(holder.account)}”, category “Refund Paid”, and the order number under “More details”. It comes off what ${escapeHtml(holder.held_by)} still owes us, and the bank does not change.`
     ].map((line) => `<li>${line}</li>`).join('');
   };
 
@@ -209,7 +211,7 @@ if (root) {
         <td class="fin-online-covers"><button type="button" aria-expanded="false" data-online-open="${transfer.id}">${count(transfer.payments.length, 'payment')}</button></td>
         <td class="is-num fin-online-fee">${money(transfer.gross)}</td>
         <td class="is-num fin-online-fee">${money(kept)}${transfer.other_deduction ? `<span class="fin-online-under">${money(transfer.other_deduction)} ${escapeHtml(transfer.other_reason)}</span>` : ''}</td>
-        <td class="is-num fin-ledger-amount"><span class="admin-accounting-ledger-amount">${money(transfer.amount_received)}</span><span class="fin-online-under fin-online-phone">Fee ${money(kept)}</span></td>
+        <td class="is-num fin-ledger-amount"><span class="admin-accounting-ledger-amount">${money(transfer.amount_received)}</span><span class="fin-online-under fin-online-phone">Kept back ${money(kept)}</span></td>
         <td class="fin-online-act">${isVoid ? '' : `<button type="button" class="ed-btn is-small is-quiet" data-online-void="${transfer.id}">Void</button>`}</td>
       </tr>
       <tr class="fin-online-inside" data-online-inside="${transfer.id}" hidden><td colspan="7"><ul>
@@ -358,7 +360,7 @@ if (root) {
       } });
       recordDialog.close();
       const kept = transfer.provider_fee + transfer.other_deduction;
-      say('Transfer saved', `${money(transfer.amount_received)} counts in ${transfer.bank} now.${kept ? ` The fee of ${money(kept)} is in Profit & loss.` : ''}`);
+      say('Transfer saved', `${money(transfer.amount_received)} counts in ${transfer.bank} now.${kept ? ` The ${keptWord(transfer)} of ${money(kept)} is in Profit & loss.` : ''}`);
       await load();
     } catch (error) {
       showError(recordForm, error.message, error.field);
@@ -384,7 +386,7 @@ if (root) {
     const kept = transfer.provider_fee + transfer.other_deduction;
     openAsk({
       title: 'Void this transfer?',
-      text: `${count(transfer.payments.length, 'payment')} ${transfer.payments.length === 1 ? 'goes' : 'go'} back to “At ${transfer.held_by}”. ${money(transfer.amount_received)} no longer counts in ${transfer.bank}${kept ? `, and the fee of ${money(kept)} leaves Profit & loss` : ''}. The transfer stays in the list.`,
+      text: `${count(transfer.payments.length, 'payment')} ${transfer.payments.length === 1 ? 'goes' : 'go'} back to “At ${transfer.held_by}”. ${money(transfer.amount_received)} no longer counts in ${transfer.bank}${kept ? `, and the ${keptWord(transfer)} of ${money(kept)} leaves Profit & loss` : ''}. The transfer stays in the list.`,
       label: 'Why?',
       save: 'Void transfer',
       danger: true,

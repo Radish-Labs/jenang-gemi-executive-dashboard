@@ -3423,6 +3423,7 @@ function jg_accounting_website_transfer_cash_records(PDO $pdo, array $bounds = [
         );
         $stmt->execute($params);
         $rows = $stmt->fetchAll();
+        $bankNames = $rows === [] ? [] : $pdo->query('SELECT account_key, name FROM accounting_accounts')->fetchAll(PDO::FETCH_KEY_PAIR);
     } catch (Throwable $error) {
         if ($strict) throw $error;
         return [];
@@ -3457,6 +3458,7 @@ function jg_accounting_website_transfer_cash_records(PDO $pdo, array $bounds = [
             'business_month' => jg_accounting_business_month((string) $row['received_on']),
             'platform' => 'zero_website',
             'account_key' => (string) $row['bank_account_key'],
+            'account_name' => (string) ($bankNames[$row['bank_account_key']] ?? ''),
             'order_id' => 'Transfer ' . (int) $row['id'],
             'counterparty' => (string) $row['held_by'],
             'gross_amount' => $gross,

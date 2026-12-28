@@ -51,7 +51,7 @@ function jg_accounting_cash_flow_read(PDO $pdo, string $month, array $automaticR
             'transaction' => $source[1],
             'category' => $source[2],
             'counterparty' => (string) ($record['counterparty'] ?? ''),
-            'account' => (string) ($record['account_key'] ?? ''),
+            'account' => (string) (($record['account_name'] ?? '') ?: ($record['account_key'] ?? '')),
             'reference' => (string) (($record['order_id'] ?? '') ?: ($record['source_key'] ?? '')),
             'amount' => $amount,
             'status' => 'received',
