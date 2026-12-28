@@ -1645,6 +1645,10 @@ function jg_accounting_save_account(PDO $pdo, array $body): array
         if ((string) ($old['type'] ?? '') === 'marketplace_wallet') {
             jg_accounting_error('Marketplace wallets are managed automatically and cannot become payment accounts.', 422, 'account_id');
         }
+        if ((string) ($old['type'] ?? '') === 'receivable') {
+            // Made by the page Online payments. As the account for automatic deposits it would swallow money that does reach our bank.
+            jg_accounting_error('This is money that somebody else still holds for us. The page Online payments looks after it, so it cannot become a payment account.', 422, 'account_id');
+        }
         if ((string) ($old['balance_class'] ?? '') !== $balanceClass) {
             $activity = $pdo->prepare(
                 'SELECT

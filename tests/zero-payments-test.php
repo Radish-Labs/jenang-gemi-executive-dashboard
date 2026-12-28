@@ -289,17 +289,22 @@ $account = jg_zero_payments_holding_account($pdo, 'EZkart');
 same(['receivable', 'other', 0, 0, 1], [$account['type'], $account['balance_class'], (int) $account['is_spendable'], (int) $account['can_receive'], (int) $account['is_active']], 'The holding account must never become a bank account.');
 same(1, (int) $pdo->query("SELECT COUNT(*) FROM accounting_accounts WHERE account_key LIKE 'held-by-%'")->fetchColumn(), 'There must be one account per holder.');
 same($holding, (int) jg_accounting_account_for_role($pdo, $holding, 'pay', 'refund')['id'], 'Money held by others can pay a customer back.');
-foreach (['expense', 'transfer', 'bill_payment'] as $type) {
-    // Accounting answers a refusal itself and stops, so this runs in a PHP of its own.
+// Accounting answers a refusal itself and stops, so this runs in a PHP of its own.
+$inAccounting = static function (string $call): string {
     $code = 'require ' . var_export(dirname(__DIR__) . '/accounting-bootstrap.php', true) . ';
         $pdo = new PDO("sqlite::memory:", null, null, [PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
         $pdo->exec("CREATE TABLE accounting_accounts (id INTEGER, account_key TEXT, name TEXT, type TEXT, balance_class TEXT, can_pay INTEGER, can_receive INTEGER, receives_automatic INTEGER, is_active INTEGER)");
         $pdo->exec("INSERT INTO accounting_accounts VALUES (7, \'held-by-ezkart\', \'Money held by EZkart\', \'receivable\', \'other\', 1, 0, 0, 1)");
-        jg_accounting_account_for_role($pdo, 7, "pay", ' . var_export($type, true) . ');
+        ' . $call . ';
         echo "allowed";';
-    $answer = (string) shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($code) . ' 2>&1');
+    return (string) shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($code) . ' 2>&1');
+};
+foreach (['expense', 'transfer', 'bill_payment'] as $type) {
+    $answer = $inAccounting('jg_accounting_account_for_role($pdo, 7, "pay", ' . var_export($type, true) . ')');
     same(true, str_contains($answer, 'recorded under Online payments'), 'Money held by others must not pay anything but refunds (' . $type . '): ' . $answer);
 }
+$answer = $inAccounting('jg_accounting_save_account($pdo, ["account_id" => 7, "name" => "Our bank", "balance_class" => "bank", "can_receive" => 1, "receives_automatic" => 1])');
+same(true, str_contains($answer, 'cannot become a payment account'), 'Nobody can make a bank account of it, or let automatic deposits land there: ' . $answer);
 
 // ------------------------------------------------------------------------------- needs attention, lists, a test installation
 
