@@ -179,6 +179,14 @@ lab_same([600000, 300001], [$paid[0]['links']['ZERO-0001'] + $paid[1]['links']['
 lab_same($paid[1], array_values(array_filter($costs($nextMonth, $nextMonth), static fn (array $row): bool => $row['entity_id'] === $agency && $row['entity_type'] === 'bill'))[0], 'A month on its own gives the same parts as both months together.');
 lab_same(0, count(array_filter($costs($month, $nextMonth), static fn (array $cost): bool => $cost['entity_type'] === 'transaction' && $row('transaction', $cost['entity_id'])['type'] === 'bill_payment')), 'The payment entry itself never appears.');
 
+// Every month that has open entries is named with their number, also when the list itself is cut. This bill is open in both months.
+foreach ([500, 1] as $limit) {
+    $list = jg_marketing_unmatched($db, null, $limit);
+    ksort($list['months']);
+    lab_same([min(3, $limit), 3, [$month => 3, $nextMonth => 1]], [count($list['items']), count($list['items']) + $list['more'], $list['months']], 'The open entries of every month.');
+}
+foreach ([$month => 3, $nextMonth => 1] as $each => $number) lab_same([[$each => $number], $number], [$get('marketing_unmatched', '&month=' . $each)['months'], count($get('marketing_unmatched', '&month=' . $each)['items'])], 'The same number when only ' . $each . ' is read.');
+
 // A paid bill cannot change its total, but its campaigns can change.
 $refused(['action' => 'save_campaign_allocations', 'entity_type' => 'bill', 'entity_id' => $agency, 'allocations' => [['campaign_code' => 'ZERO-0001', 'amount' => 1000002]]], 'Rp 1.000.002');
 $post(201, ['action' => 'save_campaign_allocations', 'entity_type' => 'bill', 'entity_id' => $agency, 'allocations' => [['campaign_code' => 'JG-0001', 'amount' => 1000001]]]);

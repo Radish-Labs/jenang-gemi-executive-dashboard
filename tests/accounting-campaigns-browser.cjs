@@ -482,6 +482,78 @@ const tests = {
     assert.deepEqual(links('transaction', store.wallet), { 'ZERO-0012': 950000 });
   },
 
+  'the page: every month with open charges can be chosen, also when the list does not reach it': async () => {
+    const { page, openPage, store } = await visit();
+    store.cut = 2;
+    await openPage();
+    const months = async () => (await page.locator('[data-campaigns-month] option').allInnerTexts()).join(' / ');
+    const rows = page.locator('[data-campaigns-row]');
+    const late = () => { let release; store.hold = { marketing_unmatched: new Promise((resolve) => { release = resolve; }) }; return release; };
+    assert.equal(await months(), 'All months / December 2026 · 3 open / November 2026 · 2 open');
+
+    let release = late();
+    await page.locator('[data-campaigns-month]').selectOption('2026-11');
+    assert.equal(await page.locator('.fin-ledger-skeleton').count(), 1, 'It is not known yet what is in that month.');
+    release();
+    await rows.first().waitFor();
+    assert.equal(await rows.count(), 2);
+    release = late();
+    await page.locator(`[data-campaigns-row="transaction:${store.wallet.id}"] [data-campaigns-accept]`).click();
+    await until(async () => /November 2026 · 1 open/.test(await months()), 'The month still counts a charge that has a campaign now.');
+    release();
+
+    await openPage();
+    store.offline = ['marketing_unmatched'];
+    await page.locator('[data-campaigns-month]').selectOption('2026-11');
+    await page.getByText('This month did not load').waitFor();
+    assert.equal(await page.locator('[data-campaigns-month]').inputValue(), 'all', 'It must not look as if nothing is open there.');
+    store.offline = [];
+    await page.locator('[data-campaigns-month]').selectOption('2026-11');
+    await page.locator(`[data-campaigns-row="bill:${store.halfBill.id}"]`).waitFor();
+    assert.equal(await rows.count(), 1);
+  },
+
+  'the page: what somebody else settled meanwhile stays, and nobody is told otherwise': async () => {
+    const { page, openPage, store, links, posts } = await visit();
+    const row = (kind, entry) => page.locator(`[data-campaigns-row="${kind}:${entry.id}"]`);
+    const give = (kind, entry, code, amount) => store.links.set(`${kind}:${entry.id}`, [{ campaign_code: code, amount }]);
+    const dialog = page.locator('[data-campaigns-dialog]');
+    const note = page.locator('[data-campaigns-bulk-note]');
+    await openPage();
+    give('transaction', store.meta, 'ZERO-0014', 1100000);
+    await row('transaction', store.meta).locator('[data-campaigns-accept]').click();
+    await page.getByText('Somebody already gave this charge a campaign. The list is loading again.').waitFor();
+    assert.equal(await page.getByText('Assigned to', { exact: false }).count(), 0, 'It was not assigned to the suggestion.');
+    await row('transaction', store.meta).waitFor({ state: 'detached' });
+    store.marks.set(`transaction:${store.wallet.id}`, 'A test');
+    await row('transaction', store.wallet).locator('[data-campaigns-accept]').click();
+    await page.getByText('Somebody already marked this charge as not for a campaign. The list is loading again.').waitFor();
+    await row('transaction', store.wallet).waitFor({ state: 'detached' });
+    assert.equal(posts().length, 0, 'Nothing was sent.');
+
+    // Several at once: the others are still saved.
+    store.links.clear();
+    store.marks.clear();
+    await openPage();
+    for (const entry of [store.meta, store.wallet]) await row('transaction', entry).locator('[data-campaigns-pick]').check();
+    await page.locator('[data-campaigns-bulk-assign]').click();
+    await chooseCampaign(page, dialog, 'ramadan');
+    give('transaction', store.meta, 'ZERO-0014', 1100000);
+    await dialog.locator('[data-campaigns-dialog-save]').click();
+    await until(async () => /1 charge not saved\. Somebody already gave this charge a campaign\./.test(await note.innerText()), 'It must say that one was not saved.');
+    assert.deepEqual([links('transaction', store.meta), links('transaction', store.wallet)], [{ 'ZERO-0014': 1100000 }, { 'ZERO-0012': 950000 }]);
+
+    store.links.clear();
+    await openPage();
+    for (const entry of [store.meta, store.wallet]) await row('transaction', entry).locator('[data-campaigns-pick]').check();
+    await page.locator('[data-campaigns-bulk-none]').click();
+    await dialog.getByText('Before campaigns').click();
+    give('transaction', store.meta, 'ZERO-0014', 200000);
+    await dialog.locator('[data-campaigns-dialog-save]').click();
+    await until(async () => /1 charge not saved\. Somebody already gave this charge a campaign\./.test(await note.innerText()), 'A part that has a campaign now must not lose it.');
+    assert.deepEqual([links('transaction', store.meta), [...store.marks.keys()]], [{ 'ZERO-0014': 200000 }, [`transaction:${store.wallet.id}`]]);
+  },
+
   'the page: a suggestion only takes the open rest, also of a bill that is partly paid': async () => {
     const { page, openPage, store, links } = await visit();
     store.links.set(`bill:${store.halfBill.id}`, [{ campaign_code: 'JG-0003', amount: 1000000 }]);

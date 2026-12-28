@@ -751,11 +751,13 @@ function jg_marketing_bill_payments(PDO $pdo, array $billIds): array
 /**
  * Ad costs in Profit and Loss that still need a campaign: spend = allocated + exempt + unassigned.
  * One item per entry. A bill has one item, with the payments of the chosen month (or all of them without a month).
+ * `months` counts every open entry, also the ones beyond the limit, so that each month can be found.
  */
 function jg_marketing_unmatched(PDO $pdo, ?string $month = null, int $limit = 500): array
 {
     $totals = ['spend' => 0, 'allocated' => 0, 'exempt' => 0, 'unassigned' => 0];
     $items = [];
+    $months = [];
     foreach (jg_marketing_cost_rows($pdo, $month ?? '2000-01', $month ?? '9999-12') as $row) {
         if (!$row['counted'] || $row['bucket'] !== 'ad_cost') continue;
         $linked = (int) array_sum($row['links']);
@@ -769,6 +771,7 @@ function jg_marketing_unmatched(PDO $pdo, ?string $month = null, int $limit = 50
         $totals['unassigned'] += $open;
         if ($open <= 0) continue;
         $key = $row['entity_type'] . ':' . $row['entity_id'];
+        $months[$row['month']][$key] = true;
         $items[$key] ??= [
             'entity_type' => $row['entity_type'], 'entity_id' => $row['entity_id'], 'date' => $row['date'], 'month' => $row['month'],
             'label' => '', 'category' => $row['category'], 'brand' => $row['brand_name'], 'amount' => 0, 'allocated' => 0, 'unassigned' => 0,
@@ -783,7 +786,7 @@ function jg_marketing_unmatched(PDO $pdo, ?string $month = null, int $limit = 50
     $total = count($items);
     $items = jg_marketing_suggest(jg_marketing_label($pdo, array_slice($items, 0, $limit)), $pdo);
     return ['items' => array_map(static fn (array $item): array => array_diff_key($item, ['vendor_id' => 1, 'text' => 1]), $items),
-        'totals' => $totals, 'more' => $total - count($items)];
+        'totals' => $totals, 'more' => $total - count($items), 'months' => array_map(count(...), $months)];
 }
 
 /** Gives the items the words that staff know them by. For the screens of Accounting only, never for the feed. */

@@ -16,8 +16,9 @@ if (root && window.CampaignPicker) {
     bulk: find('bulk'), bulkCount: find('bulk-count'), bulkNote: find('bulk-note'), bulkAccept: find('bulk-accept'), bulkAssign: find('bulk-assign'), bulkNone: find('bulk-none'), bulkClear: find('bulk-clear'),
     dialog: find('dialog'), form: find('form'), dialogTitle: find('dialog-title'), dialogCopy: find('dialog-copy'), dialogPicker: find('dialog-picker'), dialogSave: find('dialog-save')
   };
-  // One set per month and one for 'all', each as the server answered it: { items, totals, more }.
+  // One set per month and one for 'all', each as the server answered it: { items, totals, more, months }.
   const state = { campaigns: [], sets: new Map(), month: 'all', search: '', page: 1, picked: new Set(), busy: new Set(), saving: false, message: null };
+  const loading = refs.body.innerHTML; // the grey lines that the page comes with
   let dialog = null;
   let loadNumber = 0;
   let refreshTimer = 0;
@@ -52,7 +53,7 @@ if (root && window.CampaignPicker) {
   };
   const readSet = async (month) => {
     const data = await request({ action: 'marketing_unmatched', ...(month === 'all' ? {} : { month }) });
-    return { items: Array.isArray(data.items) ? data.items : [], totals: data.totals || {}, more: Number(data.more || 0) };
+    return { items: Array.isArray(data.items) ? data.items : [], totals: data.totals || {}, more: Number(data.more || 0), months: { ...data.months } };
   };
 
   // ---------- what is on screen ----------
@@ -67,8 +68,7 @@ if (root && window.CampaignPicker) {
   const picked = () => everything().filter((item) => state.picked.has(keyOf(item)));
 
   const drawMonths = () => {
-    const counts = new Map([[thisMonth(), 0]]);
-    (state.sets.get('all')?.items || []).forEach((item) => counts.set(item.month, (counts.get(item.month) || 0) + 1));
+    const counts = new Map(Object.entries({ [thisMonth()]: 0, ...state.sets.get('all')?.months }));
     if (state.month !== 'all' && !counts.has(state.month)) counts.set(state.month, 0);
     refs.month.innerHTML = [`<option value="all">All months</option>`, ...[...counts].sort(([a], [b]) => b.localeCompare(a))
       .map(([month, open]) => `<option value="${escapeHtml(month)}">${escapeHtml(monthName(month))}${open ? ` · ${open} open` : ''}</option>`)].join('');
@@ -133,7 +133,9 @@ if (root && window.CampaignPicker) {
       </tr>`;
   };
   const emptyMarkup = () => {
-    const others = state.month !== 'all' && (state.sets.get('all')?.items || []).length;
+    const all = state.sets.get('all');
+    if (all?.more && !state.sets.has(state.month)) return loading; // an older month is on its way, and nobody knows yet what is in it
+    const others = state.month !== 'all' && all ? all.items.length + all.more : 0;
     const [title, copy] = state.search.trim()
       ? ['No ad charge matches', 'Try another word.']
       : [`Every ad charge${state.month === 'all' ? '' : ` in ${monthName(state.month)}`} has a campaign`, others ? `${count(others, 'charge')} in other months ${others === 1 ? 'is' : 'are'} still open.` : 'New ones show up here.'];
@@ -267,6 +269,12 @@ if (root && window.CampaignPicker) {
     const amount = Number(item.entity_type === 'bill' ? entry.total_amount : entry.amount);
     return { amount, links, open: Math.max(0, amount - sum(links, 'amount')), note: entry.campaign_state === 'exempt' ? String(entry.campaign_note || '') : undefined };
   };
+  // Somebody else may have done it since this list was read. Then there is nothing left to give away, and saying "Assigned" would
+  // be wrong. The list is loaded again after every save.
+  const mustBeOpen = ({ open, links, note }, whole = false) => {
+    if (note !== undefined) throw new Error('Somebody already marked this charge as not for a campaign. The list is loading again.');
+    if (!open || (whole && links.length)) throw new Error('Somebody already gave this charge a campaign. The list is loading again.');
+  };
   const together = (links, more) => {
     const amounts = new Map(links.map((row) => [row.campaign_code, row.amount]));
     more.forEach((row) => amounts.set(row.campaign_code, (amounts.get(row.campaign_code) || 0) + row.amount));
@@ -275,6 +283,7 @@ if (root && window.CampaignPicker) {
   // Shows the result at once. The server's own numbers follow with refreshSoon(). A bill is listed with what was paid,
   // while its campaigns are for the whole bill, so its paid part gets the same share.
   const settle = (key, part, exempt) => {
+    const done = new Set();
     state.sets.forEach((set) => {
       const item = set.items.find((other) => keyOf(other) === key);
       if (!item) return;
@@ -283,7 +292,10 @@ if (root && window.CampaignPicker) {
       const closed = Number(item.unassigned) - left;
       set.totals = { ...set.totals, allocated: Number(set.totals.allocated || 0) + (exempt ? 0 : closed), exempt: Number(set.totals.exempt || 0) + (exempt ? closed : 0), unassigned: Number(set.totals.unassigned || 0) - closed };
       set.items = left > 0 ? set.items.map((other) => (other === item ? { ...item, allocated, unassigned: left } : other)) : set.items.filter((other) => other !== item);
+      if (left <= 0) done.add(item.month);
     });
+    const { months = {} } = state.sets.get('all') || {};
+    done.forEach((month) => { if (months[month]) months[month] -= 1; });
     state.picked.delete(key);
   };
   // One request per charge, so a refused one never holds up the others. plan() gives the complete new set.
@@ -320,8 +332,10 @@ if (root && window.CampaignPicker) {
     if (failed) toast('Not everything was put back', { message: failed, tone: 'error' });
     await load({ quiet: true });
   };
-  const useSuggestions = (items) => save(items, (entry, item) => ({ allocations: together(entry.links, [{ campaign_code: item.suggested, amount: entry.open }]) }),
-    items.length === 1 ? `Assigned to ${nameOf(state.campaigns, items[0].suggested)}` : 'Assigned to the suggested campaigns');
+  const useSuggestions = (items) => save(items, (entry, item) => {
+    mustBeOpen(entry);
+    return { allocations: together(entry.links, [{ campaign_code: item.suggested, amount: entry.open }]) };
+  }, items.length === 1 ? `Assigned to ${nameOf(state.campaigns, items[0].suggested)}` : 'Assigned to the suggested campaigns');
 
   // ---------- the dialog: one charge, or several at once ----------
   const openDialog = async (items, exempt = false) => {
@@ -358,6 +372,7 @@ if (root && window.CampaignPicker) {
     const affected = several && note !== undefined ? items.filter((item) => !(Number(item.allocated || 0) > 0)) : items;
     if (several) refs.dialog.close();
     const failed = await inTurn(() => save(affected, (entry) => {
+      if (several) mustBeOpen(entry, note !== undefined);
       if (note !== undefined) return { allocations: [], note };
       if (!several) return { allocations: chosen };
       const parts = share(entry.open, [...chosen.map((row) => row.amount), rest]);
@@ -379,7 +394,11 @@ if (root && window.CampaignPicker) {
     if (month === 'all') url.searchParams.delete('month'); else url.searchParams.set('month', month);
     window.history.replaceState(window.history.state, '', url);
     draw();
-    if (!state.sets.has(month)) readSet(month).then((set) => { state.sets.set(month, set); if (state.month === month) draw(true); }).catch((error) => toast('This month did not load', { message: error.message, tone: 'error' }));
+    if (state.sets.has(month)) return;
+    readSet(month).then((set) => { state.sets.set(month, set); if (state.month === month) draw(true); }).catch((error) => {
+      toast('This month did not load', { message: error.message, tone: 'error' });
+      if (state.month === month && !inView().length) setMonth('all'); // nothing is known about it, so it can be chosen again
+    });
   };
   const pick = (items, on) => {
     items.forEach((item) => { if (on) state.picked.add(keyOf(item)); else state.picked.delete(keyOf(item)); });

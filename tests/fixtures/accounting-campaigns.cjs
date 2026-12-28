@@ -109,7 +109,9 @@ const readAction = (store, params) => {
       const sum = (name) => all.reduce((carry, item) => carry + item[name], 0);
       const open = all.filter((item) => item.unassigned > 0).sort((a, b) => b.date.localeCompare(a.date));
       const shown = month ? open : open.slice(0, store.cut || 500);
-      return { items: shown, more: open.length - shown.length, totals: { spend: sum('amount'), allocated: sum('allocated'), exempt: sum('exempt'), unassigned: sum('unassigned') } };
+      const months = {};
+      open.forEach((item) => { months[item.month] = (months[item.month] || 0) + 1; });
+      return { items: shown, more: open.length - shown.length, months, totals: { spend: sum('amount'), allocated: sum('allocated'), exempt: sum('exempt'), unassigned: sum('unassigned') } };
     }
     case 'transactions': return { transactions: store.transactions.filter((row) => inMonth(row.transaction_date)).map((row) => store.view('transaction', row)) };
     case 'transaction': return { transaction: store.view('transaction', store.transactions.find((row) => row.id === Number(params.get('transaction_id')))) };
