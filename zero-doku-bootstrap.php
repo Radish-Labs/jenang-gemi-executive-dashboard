@@ -976,16 +976,25 @@ function jg_zero_do_work_left(PDO $pdo): void
     foreach (jg_zero_courier_queue() as $orderId) {
         jg_zero_ship_paid_order($pdo, $orderId);
     }
-    foreach (jg_zero_doku_forgotten_pages() as $invoice) {
-        try {
-            $pdo = analyticsEnsureLiveDb($pdo);
-            $attempt = jg_zero_doku_attempt($pdo, $invoice);
-            if ($attempt !== null && jg_zero_doku_take_turn($pdo, $attempt, 3600)) {
-                jg_zero_doku_check($pdo, $invoice, true, 8);
+    $pages = jg_zero_doku_forgotten_pages();
+    if ($pages === []) {
+        return;
+    }
+    try {
+        // One visit at a time does this. A slow DOKU then never keeps more than one process of the server busy.
+        jg_zero_with_lock($pdo, 'forgotten pages', static function () use ($pdo, $pages): void {
+            foreach ($pages as $invoice) {
+                $pdo = analyticsEnsureLiveDb($pdo);
+                $attempt = jg_zero_doku_attempt($pdo, $invoice);
+                if ($attempt !== null && jg_zero_doku_take_turn($pdo, $attempt, 3600)) {
+                    jg_zero_doku_check($pdo, $invoice, true, 8);
+                }
             }
-        } catch (Throwable $error) {
-            error_log('DOKU could not be asked about a closed payment page: ' . $invoice . ' - ' . $error->getMessage());
-        }
+        }, 0);
+    } catch (JGZeroCheckoutException) {
+        // Another visit is busy with it.
+    } catch (Throwable $error) {
+        error_log('DOKU could not be asked about closed payment pages: ' . $error->getMessage());
     }
 }
 
