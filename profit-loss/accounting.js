@@ -2143,7 +2143,8 @@ if (root) {
     });
   };
 
-  const editableAccounts = () => state.accounts.filter((account) => String(account.type || '') !== 'marketplace_wallet');
+  // Marketplace wallets and money that somebody else holds for us are looked after elsewhere.
+  const editableAccounts = () => state.accounts.filter((account) => !['marketplace_wallet', 'receivable'].includes(String(account.type || '')));
 
   const settingsListMeta = {
     entry_types: ['Entry types', 'The workflows shown under “What happened?”'],

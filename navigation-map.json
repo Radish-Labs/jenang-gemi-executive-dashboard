@@ -299,6 +299,17 @@
       "icon": "wallet"
     },
     {
+      "id": "online-payments",
+      "title": "Online payments",
+      "source": "/online-payments/",
+      "description": "See which website payments are still on their way to our bank.",
+      "area": "finance",
+      "section": "MONEY MANAGEMENT",
+      "href": "/online-payments/",
+      "view": null,
+      "icon": "globe"
+    },
+    {
       "id": "wallet",
       "title": "Marketplace wallets",
       "source": "/dashboard/?view=wallet",
