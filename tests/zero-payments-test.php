@@ -199,6 +199,8 @@ same(
     [count($record), $record[0]['source_key'], $record[0]['source_type'], $record[0]['record_date'], $record[0]['business_month'], $record[0]['account_key'], $record[0]['usable_cash_amount'], $record[0]['kept_back_amount']],
     'The transfer must be one cash record, on the day it arrived, in the account it arrived in.'
 );
+$bankName = (string) $pdo->query('SELECT name FROM accounting_accounts WHERE account_key = "bca-main"')->fetchColumn();
+same([true, $bankName], [$bankName !== '', $record[0]['account_name']], 'Cash flow shows the name of the bank account, not its key.');
 foreach ([['2026-03', 1], ['2026-02', 0], ['2026-04', 0]] as [$month, $count]) {
     same($count, count(jg_accounting_website_transfer_cash_records($pdo, ['month' => $month])), 'The transfer must count in its own month only: ' . $month);
 }
