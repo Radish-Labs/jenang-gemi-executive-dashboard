@@ -25,8 +25,8 @@ if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')) === 'OPTIONS') {
 
 function jg_zero_commerce_json(array $payload, int $status = 200): never
 {
-    if (jg_zero_courier_queue() !== []) {
-        // Our question to DOKU found a payment. The customer gets the answer first, then the courier is booked.
+    if (jg_zero_has_work_left()) {
+        // The customer gets the answer first. Nobody waits for the courier company, or for our questions to DOKU about other payments.
         jg_zero_answer_and_continue($payload, $status);
         jg_zero_do_work_left(analyticsDb());
         exit;
@@ -87,6 +87,7 @@ try {
     $pdo = analyticsDb();
     if (jg_zero_doku_configured()) {
         jg_zero_payments_ensure_schema($pdo);
+        jg_zero_doku_look_for_work($pdo);
     } else {
         jg_zero_commerce_ensure_schema($pdo);
     }

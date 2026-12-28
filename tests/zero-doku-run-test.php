@@ -440,6 +440,38 @@ jg_website_order_remove($pdo, $order['order']);
 jg_zero_doku_finish_payments($pdo);
 $expect(['order_missing'], $openItems($order['order']), 'somebody removed the order that looked unpaid: the money waits for a person');
 
+$case('the message never arrives and the customer does not come back either');
+$openPages = 'SELECT COUNT(*) FROM zero_payment_attempts WHERE state IN ("creating", "unsure", "open", "failed")';
+$pdo->exec('UPDATE zero_payment_attempts SET state = "expired" WHERE state IN ("creating", "unsure", "open", "failed")');   // left open by the cases above
+$lost = $buy($counts);
+$press($lost['url'], 'pay', ['quiet' => 1]);
+$gone = $buy($counts);
+$failed = $buy($counts);
+$press($failed['url'], 'fail');
+$removed = $buy($counts);
+jg_website_order_remove($pdo, $removed['order']);
+$press($removed['url'], 'pay', ['quiet' => 1]);
+$visit = static fn (): array => $api($counts, 'GET', 'areas', null, '&q=Jakarta');   // another customer in the checkout
+$visit();
+$expect(4, (int) $one($openPages), 'nobody is asked before the pages close');
+foreach ([$lost, $gone, $failed, $removed] as $order) $letTimePass($order['order'], 70);
+for ($i = 0; $i < 60 && (int) $one($openPages) > 0; $i++) {
+    $visit();
+    usleep(100000);
+}
+$expect([true, true, 1], [$isPaid($lost['order']), $shipped($lost['order']), $courierCalls($lost['order'])], 'the payment is found, and the order is sent');
+$expect([['expired'], ['expired']], [$states($gone['order']), $states($failed['order'])], 'pages without a payment are closed');
+$expect(['order_missing'], $openItems($removed['order']), 'money for a removed order waits for a person');
+$behave(['status' => 'broken']);
+$order = $buy($counts);
+$letTimePass($order['order'], 70);
+for ($i = 0; $i < 6; $i++) {
+    $visit();
+    usleep(100000);
+}
+$expect([1, ['open']], [count(array_filter(file("$home/stand-in/requests.log") ?: [], static fn (string $line): bool => str_contains($line, '"path":"/orders/v1/status/' . $order['order'] . '"'))), $states($order['order'])], 'DOKU does not answer: asked once an hour, not at every visit');
+$behave([]);
+
 $case('DOKU gets its answer before the courier company is asked');
 $order = $buy($counts);
 $behave(['courier' => 'slow']);

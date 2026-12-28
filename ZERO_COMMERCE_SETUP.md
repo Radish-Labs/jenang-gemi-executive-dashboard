@@ -176,6 +176,12 @@ or six times within a week.
    "Check with DOKU" in Executive asks at once.
 4. The courier is booked after that, once.
 
+When a message never arrives and the customer does not come back either,
+Executive asks DOKU itself, from five minutes after the payment page closed. No
+scheduled task is needed: every visit does a little of it, after its own answer.
+A visit is a customer in the checkout, a message from DOKU, or staff who open
+Finance > Online payments. On a quiet day, opening that page is enough.
+
 DOKU gets the products, the amount, and the customer's name, email and phone
 number, but not the delivery address. From DOKU's messages we keep the invoice
 number, the status, the amount, the way of paying and the date, but no names and

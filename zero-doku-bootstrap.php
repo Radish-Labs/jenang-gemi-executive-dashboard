@@ -49,6 +49,8 @@ const JG_ZERO_DOKU_MAX_ATTEMPTS = 20;
 const JG_ZERO_DOKU_PRICE_HOURS = 24;
 /** DOKU asks not to be questioned more often. */
 const JG_ZERO_DOKU_CHECK_SECONDS = 60;
+/** So long after its closing time a page is really closed: DOKU may still be booking a payment of the last second. */
+const JG_ZERO_DOKU_CLOSED_SECONDS = 300;
 
 /** What we did with a message. true = a person has to look at it. */
 const JG_ZERO_DOKU_OUTCOMES = [
@@ -827,8 +829,9 @@ function jg_zero_doku_check(PDO $pdo, string $invoiceNumber, bool $bookCourier =
         if ($bookCourier && $result['ship']) {
             jg_zero_ship_paid_order($pdo, $result['order_id']);
         }
-    } elseif (in_array($reply['answer'], ['unknown', 'waiting'], true) && jg_zero_doku_is_over($attempt, $reply['answer'] === 'waiting' ? 300 : 0)) {
-        // Nobody paid before the page closed. "waiting" gets five more minutes, because DOKU may still be booking a payment of the last second.
+    }
+    if (in_array($reply['answer'], ['unknown', 'waiting', 'failed'], true) && jg_zero_doku_is_over($attempt, $reply['answer'] === 'unknown' ? 0 : JG_ZERO_DOKU_CLOSED_SECONDS)) {
+        // Nobody paid before the page closed.
         $pdo->prepare('UPDATE zero_payment_attempts SET state = "expired", updated_at = :updated_at WHERE id = :id AND state IN ("creating", "unsure", "open", "failed")')
             ->execute([':updated_at' => $now, ':id' => $attempt['id']]);
         $result['answer'] = 'expired';
@@ -909,11 +912,66 @@ function jg_zero_courier_queue(string $orderId = ''): array
     return array_values($queue);
 }
 
+/**
+ * Payment pages that closed without any news: DOKU's message did not arrive and the customer did not come back to the status page. DOKU is
+ * asked about them, two at a time and each at most once an hour, for a week.
+ *
+ * With a database it looks for them now, without one it tells what was found.
+ *
+ * @return list<string> invoice numbers
+ */
+function jg_zero_doku_forgotten_pages(?PDO $pdo = null): array
+{
+    static $found = [];
+    if ($pdo !== null && jg_zero_doku_configured()) {
+        $ago = static fn (int $seconds): string => gmdate('Y-m-d H:i:s', time() - $seconds);
+        $find = $pdo->prepare(
+            'SELECT invoice_number FROM zero_payment_attempts
+             WHERE provider = "doku" AND mode = :mode AND state IN ("creating", "unsure", "open", "failed")
+               AND created_at > :oldest AND expires_at < :closed AND (last_checked_at IS NULL OR last_checked_at <= :asked)
+             ORDER BY last_checked_at, id LIMIT 2'
+        );
+        $find->execute([':mode' => jg_zero_commerce_mode(), ':oldest' => $ago(7 * 86400), ':closed' => $ago(JG_ZERO_DOKU_CLOSED_SECONDS), ':asked' => $ago(3600)]);
+        $found = array_map('strval', $find->fetchAll(PDO::FETCH_COLUMN));
+    }
+    return $found;
+}
+
+/**
+ * Looks for what was left behind. Executive has no clock of its own, so every visit does a little of it: a customer in the checkout, a
+ * message of DOKU, or staff who open the page Online payments. A problem here never disturbs that visit.
+ */
+function jg_zero_doku_look_for_work(PDO $pdo): void
+{
+    try {
+        jg_zero_doku_finish_payments($pdo);
+        jg_zero_doku_forgotten_pages($pdo);
+    } catch (Throwable $error) {
+        error_log('Looking for forgotten DOKU payments failed: ' . $error->getMessage());
+    }
+}
+
+function jg_zero_has_work_left(): bool
+{
+    return jg_zero_courier_queue() !== [] || jg_zero_doku_forgotten_pages() !== [];
+}
+
 /** Does everything that nobody has to wait for. Called after the answer was sent. */
 function jg_zero_do_work_left(PDO $pdo): void
 {
     foreach (jg_zero_courier_queue() as $orderId) {
         jg_zero_ship_paid_order($pdo, $orderId);
+    }
+    foreach (jg_zero_doku_forgotten_pages() as $invoice) {
+        try {
+            $pdo = analyticsEnsureLiveDb($pdo);
+            $attempt = jg_zero_doku_attempt($pdo, $invoice);
+            if ($attempt !== null && jg_zero_doku_take_turn($pdo, $attempt, 3600)) {
+                jg_zero_doku_check($pdo, $invoice, true, 8);
+            }
+        } catch (Throwable $error) {
+            error_log('DOKU could not be asked about a closed payment page: ' . $invoice . ' - ' . $error->getMessage());
+        }
     }
 }
 
@@ -1046,7 +1104,7 @@ function jg_zero_doku_open_page(PDO $pdo, array $order, array $commerce, string 
             throw jg_zero_doku_refused($refusal);
         }
         if ($last !== null) {
-            $step = jg_zero_doku_next_step((string) $last['state'], !jg_zero_doku_is_over($last), $answer, jg_zero_doku_is_over($last, 300));
+            $step = jg_zero_doku_next_step((string) $last['state'], !jg_zero_doku_is_over($last), $answer, jg_zero_doku_is_over($last, JG_ZERO_DOKU_CLOSED_SECONDS));
             if ($step === 'reuse') {
                 return ['state' => 'open', 'payment_url' => (string) $last['payment_url'], 'expires_at' => (string) $last['expires_at']];
             }
@@ -1311,20 +1369,21 @@ function jg_zero_doku_status_fields(PDO $pdo, array $row): array
     ];
 }
 
-/** Takes the turn to ask, so that ten open tabs still ask only once a minute. */
+/** May the status page ask DOKU about this page now? Not in its first minute, and at most once a minute. */
 function jg_zero_doku_may_ask(PDO $pdo, array $attempt): bool
 {
-    // After a failed payment the customer can still pay on the same page, until it closes and DOKU has booked the payments of the last minute.
-    $canBringMoney = $attempt['state'] === 'open' || ($attempt['state'] === 'failed' && !jg_zero_doku_is_over($attempt, 300));
-    if (!$canBringMoney || $attempt['mode'] !== jg_zero_commerce_mode() || !jg_zero_doku_configured()) {
-        return false;
-    }
-    $latest = gmdate('Y-m-d H:i:s', time() - JG_ZERO_DOKU_CHECK_SECONDS);
-    $turn = $pdo->prepare(
-        'UPDATE zero_payment_attempts SET last_checked_at = :now
-         WHERE id = :id AND state IN ("open", "failed") AND created_at <= :latest_start AND (last_checked_at IS NULL OR last_checked_at <= :latest_check)'
-    );
-    $turn->execute([':now' => jg_website_now(), ':id' => $attempt['id'], ':latest_start' => $latest, ':latest_check' => $latest]);
+    // After a failed payment the customer can still pay on the same page until it closes.
+    $canBringMoney = $attempt['state'] === 'open' || ($attempt['state'] === 'failed' && !jg_zero_doku_is_over($attempt, JG_ZERO_DOKU_CLOSED_SECONDS));
+    return $canBringMoney && $attempt['mode'] === jg_zero_commerce_mode() && jg_zero_doku_configured()
+        && jg_zero_doku_time((string) $attempt['created_at']) + JG_ZERO_DOKU_CHECK_SECONDS <= time()
+        && jg_zero_doku_take_turn($pdo, $attempt, JG_ZERO_DOKU_CHECK_SECONDS);
+}
+
+/** Takes the turn to ask about a page. Of several requests at the same moment, for example ten open tabs, only one gets it. */
+function jg_zero_doku_take_turn(PDO $pdo, array $attempt, int $seconds): bool
+{
+    $turn = $pdo->prepare('UPDATE zero_payment_attempts SET last_checked_at = :now WHERE id = :id AND (last_checked_at IS NULL OR last_checked_at <= :latest)');
+    $turn->execute([':now' => jg_website_now(), ':id' => $attempt['id'], ':latest' => gmdate('Y-m-d H:i:s', time() - $seconds)]);
     return $turn->rowCount() === 1;
 }
 

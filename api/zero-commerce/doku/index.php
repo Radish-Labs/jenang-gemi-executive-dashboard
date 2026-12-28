@@ -20,7 +20,11 @@ try {
     $result = null;
 }
 
-// DOKU has its answer. Booking the courier can take a while.
-if (!empty($result['ship'])) {
-    jg_zero_ship_paid_order(analyticsDb(), $result['order_id']);
+// DOKU has its answer. The rest can take a while: the courier, and questions about other payments whose message never came.
+if ($result !== null) {
+    if ($result['ship']) {
+        jg_zero_courier_queue($result['order_id']);
+    }
+    jg_zero_doku_look_for_work(analyticsDb());
+    jg_zero_do_work_left(analyticsDb());
 }

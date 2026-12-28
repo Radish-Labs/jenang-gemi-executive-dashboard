@@ -16,8 +16,8 @@ require_once dirname(__DIR__, 2) . '/zero-payments-bootstrap.php';
 
 function jg_zero_payments_answer(array $payload, int $status = 200): never
 {
-    if (jg_zero_courier_queue() !== []) {
-        // A payment was finished just now. The page gets its answer first, then the courier is booked.
+    if (jg_zero_has_work_left()) {
+        // The page gets its answer first. Couriers and questions to DOKU can take a while.
         jg_zero_answer_and_continue($payload, $status);
         jg_zero_do_work_left(analyticsDb());
         exit;
@@ -36,7 +36,7 @@ try {
 
     if ($method === 'GET') {
         if ($action === 'overview') {
-            jg_zero_doku_finish_payments($pdo);
+            jg_zero_doku_look_for_work($pdo);
             jg_zero_payments_answer(['ok' => true, 'data' => jg_zero_payments_overview($pdo)]);
         }
         if ($action === 'payments') {
