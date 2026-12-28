@@ -379,6 +379,13 @@ for ($round = 0; $round < 30; $round++) {
     sort($answers);
     lab_same([201, 422], $answers, 'A bill is paid or removed, never both.');
 }
+$both = (int) $post(201, $expense($ads(500000)))['id'];
+for ($round = 1; $round <= 30; $round++) {
+    $change = static fn (array $what): array => ['action' => 'update_transaction', 'transaction_id' => $both] + $what;
+    lab_same([201, 201], $lab->together([$change(['amount' => 500000 + $round]), $change(['notes' => 'Note ' . $round])]), 'One corrects the amount of an entry, the other one its note.');
+    $saved = $row('transaction', $both);
+    lab_same([500000 + $round, 'Note ' . $round, ['ZERO-0001' => 500000 + $round]], [$saved['amount'], $saved['notes'], $links($saved)], 'Neither of them takes back what the other one corrected.');
+}
 $tries = 0;
 $again = static function (int $code) use ($db, &$tries): int {
     $tries = 0;
