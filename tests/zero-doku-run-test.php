@@ -12,6 +12,12 @@ declare(strict_types=1);
  * setting can be used. Everything in the databases is made up.
  */
 
+// This folder may end up on a web server. Nothing here is for visitors.
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+
 $root = dirname(__DIR__);
 foreach (['mariadbd', 'mariadb-install-db', 'curl_multi_init'] as $needed) {
     if ($needed === 'curl_multi_init' ? !function_exists($needed) : trim((string) shell_exec('command -v ' . $needed)) === '') {
@@ -251,10 +257,11 @@ $outcomes = static fn (string $order): array => $column('SELECT outcome FROM zer
 $states = static fn (string $order): array => $column('SELECT state FROM zero_payment_attempts WHERE order_id = ? ORDER BY attempt_no', [$order]);
 $isPaid = static fn (string $order): bool => $one('SELECT paid_at FROM website_orders WHERE order_id = ?', [$order]) > '';
 $courierCalls = static fn (string $order): int => count(array_filter(file("$home/stand-in/requests.log") ?: [], static fn (string $line): bool => str_contains($line, '"path":"/v1/orders"') && str_contains($line, '"reference_id":"' . $order . '"')));
-$shipped = static function (string $order, bool $wanted = true) use ($one): bool {
+$courierOrder = static fn (string $order): string => (string) $one('SELECT c.biteship_order_id FROM zero_commerce_orders c JOIN website_orders o ON o.id = c.website_order_id WHERE o.order_id = ?', [$order]);
+$shipped = static function (string $order, bool $wanted = true) use ($courierOrder): bool {
     // The courier is booked after the answer, so it can take a moment.
     for ($i = 0; $i < ($wanted ? 100 : 8); $i++) {
-        if ($one('SELECT c.biteship_order_id FROM zero_commerce_orders c JOIN website_orders o ON o.id = c.website_order_id WHERE o.order_id = ?', [$order]) > '') return true;
+        if ($courierOrder($order) !== '') return true;
         usleep(150000);
     }
     return false;
@@ -397,13 +404,21 @@ $behave(['status' => 'broken']);
 $expect(['waiting', 'waiting', 1], [$status($counts, $order)['state'], $status($counts, $order)['state'], $asked()], 'DOKU does not answer: still waiting, asked once');
 $behave([]);
 $letTimePass($order['order'], 2);
+$behave(['courier' => 'slow']);
 $many = run_together(array_fill(0, 5, ['GET', "$counts/api/zero-commerce/?action=status&order={$order['order']}&token={$order['token']}", null, []]));
+$expect('', $courierOrder($order['order']), 'the customer does not wait for the courier company');
+$behave([]);
 $expect([2, true, 'paid'], [$asked(), $isPaid($order['order']), $status($counts, $order)['state']], 'five open tabs ask once and find the payment');
 $expect([true, 1, 'status'], [$shipped($order['order']), $courierCalls($order['order']), $one('SELECT source FROM zero_payment_events WHERE order_id = ?', [$order['order']])], 'the courier is booked after the answer');
 
-$case('ten messages at the same moment');
+$case('DOKU gets its answer before the courier company is asked');
 $order = $buy($counts);
 $behave(['courier' => 'slow']);
+$expect([200, ''], [$send($message($counts, $order['order'], 'SUCCESS', $order['total']))[0], $courierOrder($order['order'])], 'answered, and the courier company is still busy');
+$expect([true, 1], [$shipped($order['order']), $courierCalls($order['order'])], 'booked a moment later');
+
+$case('ten messages at the same moment');
+$order = $buy($counts);
 $answers = run_together(array_map(static fn (): array => $message($counts, $order['order'], 'SUCCESS', $order['total']), range(1, 10)));
 $expect(array_fill(0, 10, 200), array_column($answers, 0), 'all accepted');
 $found = array_count_values($outcomes($order['order']));

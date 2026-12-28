@@ -17,6 +17,12 @@ declare(strict_types=1);
  *   {"create": "late" | "silent" | "refuse" | "broken", "status": "late" | "broken", "courier": "slow" | "broken", "channel": "QRIS"}
  */
 
+// This folder may end up on a web server. Nothing here is for visitors.
+if (PHP_SAPI !== 'cli-server') {
+    http_response_code(404);
+    exit;
+}
+
 const FAKE_SECONDS_TOO_LATE = 7;
 
 $home = rtrim((string) getenv('FAKE_PAYMENT_HOME'), '/');
@@ -188,6 +194,22 @@ $notify = static function (array $payment, string $status, int $amount) use ($be
     return [(int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE), $reply === false ? curl_error($curl) : (string) $reply];
 };
 
+$page = static function (string $content) use ($html): bool {
+    header('Content-Type: text/html; charset=utf-8');
+    echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Test payment page</title><style>
+        body{margin:0;font:16px/1.5 system-ui,sans-serif;background:#f4f4f2;color:#161616}main{max-width:460px;margin:0 auto;padding:24px 20px 40px}
+        .test{background:#ffd84d;padding:18px 20px;margin:0 0 24px;border-radius:10px}.test b{display:block;font-size:30px;line-height:1.15}
+        table{width:100%;border-collapse:collapse;margin:16px 0 24px}td{padding:7px 0;border-bottom:1px solid #ddd;vertical-align:top}td:last-child{text-align:right;white-space:nowrap;padding-left:16px}
+        h1{font-size:28px;margin:0}p{margin:6px 0}button,a.next{display:block;box-sizing:border-box;width:100%;min-height:48px;margin:0 0 10px;border-radius:10px;border:1px solid #161616;background:#fff;font:inherit;color:inherit;text-align:center;text-decoration:none;line-height:46px;cursor:pointer}
+        button.main{background:#161616;color:#fff}</style></head><body><main><p class="test"><b>TEST PAGE</b>This is not DOKU. No real money is paid here.</p>' . $content . '</main></body></html>';
+    return true;
+};
+
+if (str_starts_with($path, '/shop/')) {
+    // Where customers come back to when no real website runs next to this. The run test uses it.
+    return $page('<h1>Back at the shop</h1><p>The real website asks Executive here whether order ' . $html($_GET['order'] ?? '') . ' was paid.</p>');
+}
+
 if (preg_match('~^/pay/([a-f0-9]{32})$~', $path, $match)) {
     $payment = null;
     foreach (glob($home . '/payments/*.json') ?: [] as $file) {
@@ -196,16 +218,6 @@ if (preg_match('~^/pay/([a-f0-9]{32})$~', $path, $match)) {
             $payment = $found;
         }
     }
-    header('Content-Type: text/html; charset=utf-8');
-    $page = static function (string $content) use ($html): bool {
-        echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Test payment page</title><style>
-            body{margin:0;font:16px/1.5 system-ui,sans-serif;background:#f4f4f2;color:#161616}main{max-width:460px;margin:0 auto;padding:24px 20px 40px}
-            .test{background:#ffd84d;padding:18px 20px;margin:0 0 24px;border-radius:10px}.test b{display:block;font-size:30px;line-height:1.15}
-            table{width:100%;border-collapse:collapse;margin:16px 0 24px}td{padding:7px 0;border-bottom:1px solid #ddd;vertical-align:top}td:last-child{text-align:right;white-space:nowrap;padding-left:16px}
-            h1{font-size:28px;margin:0}p{margin:6px 0}button,a.next{display:block;box-sizing:border-box;width:100%;min-height:48px;margin:0 0 10px;border-radius:10px;border:1px solid #161616;background:#fff;font:inherit;color:inherit;text-align:center;text-decoration:none;line-height:46px;cursor:pointer}
-            button.main{background:#161616;color:#fff}</style></head><body><main><p class="test"><b>TEST PAGE</b>This is not DOKU. No real money is paid here.</p>' . $content . '</main></body></html>';
-        return true;
-    };
     if ($payment === null) {
         http_response_code(404);
         return $page('<h1>This payment does not exist</h1>');

@@ -3,6 +3,12 @@ declare(strict_types=1);
 
 // The parts of the DOKU payment that need no database and no server. The whole way is tested by zero-doku-run-test.php.
 
+// This folder may end up on a web server. Nothing here is for visitors.
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+
 foreach ([
     'JG_ZERO_COMMERCE_ENABLED=true',
     'JG_ZERO_COMMERCE_MODE=sandbox',
