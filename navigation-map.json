@@ -310,6 +310,17 @@
       "icon": "credit"
     },
     {
+      "id": "accounting-campaigns",
+      "title": "Ads without a campaign",
+      "source": "/accounting-campaigns/",
+      "description": "Give every ad charge the campaign it belongs to.",
+      "area": "finance",
+      "section": "MONEY MANAGEMENT",
+      "href": "/accounting-campaigns/",
+      "view": null,
+      "icon": "megaphone"
+    },
+    {
       "id": "cash-flow",
       "title": "Cash flow",
       "source": "/cash-flow/",
