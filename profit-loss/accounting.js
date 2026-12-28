@@ -5,6 +5,7 @@ if (root) {
   const endpoint = root.dataset.accountingEndpoint || '../api/accounting/';
   const ACCOUNTING_CACHE_PREFIX = 'jg-accounting-page-cache-v7';
   const ACCOUNTING_LOOKUPS_CACHE_KEY = 'jg-accounting-lookups-cache-v4';
+  const ACCOUNTING_CAMPAIGNS_CACHE_KEY = 'jg-accounting-campaigns-cache-v1';
   const ACCOUNTING_CACHE_MAX_AGE_MS = 12 * 60 * 60 * 1000;
   const escapeHtml = (value) => String(value ?? '')
     .replaceAll('&', '&amp;')
@@ -83,10 +84,10 @@ if (root) {
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok || payload.ok === false) {
-      const apiMessage = Array.isArray(payload.errors) && payload.errors[0]?.message
-        ? payload.errors[0].message
-        : '';
-      throw new Error(apiMessage || payload.error || `HTTP ${response.status}`);
+      const detail = Array.isArray(payload.errors) ? payload.errors[0] : null;
+      const error = new Error(detail?.message || payload.error || `HTTP ${response.status}`);
+      error.field = String(detail?.field || '');
+      throw error;
     }
     return payload;
   };
@@ -152,6 +153,9 @@ if (root) {
     flowWeeksError: false,
     highlightedLedgerId: '',
     billAllocations: {},
+    campaigns: [],
+    adCategoryIds: [],
+    marketingCategoryIds: [],
     preferences: JSON.parse(JSON.stringify(defaultPreferences))
   };
   let lookupRequestId = 0;
@@ -263,6 +267,9 @@ if (root) {
     billMenu: root.querySelector('[data-accounting-bill-menu]'),
     billLabel: root.querySelector('[data-accounting-bill-label]'),
     billResults: root.querySelector('[data-accounting-bill-results]'),
+    campaignField: root.querySelector('[data-accounting-campaign]'),
+    billCampaigns: root.querySelector('[data-accounting-bill-campaigns]'),
+    campaignsLink: root.querySelector('[data-accounting-campaigns-link]'),
     brandSelect: root.querySelector('[data-accounting-brand-select]'),
     channelSelect: root.querySelector('[data-accounting-channel-select]'),
     incomeType: root.querySelector('[data-accounting-income-type]'),
@@ -1145,6 +1152,7 @@ if (root) {
         `;
       }).join('')
       : '<p class="admin-accounting-category-empty">No matching categories</p>';
+    if (combobox === refs.categoryCombobox) syncEntryCampaign(); else syncDrawerCampaign();
   };
 
   const renderCategoryOptions = () => {
@@ -1207,6 +1215,81 @@ if (root) {
     });
   };
 
+  // ---------- campaigns on ad spend ----------
+  // The list comes from Marketing. Until Executive received one, nothing about campaigns shows on this page.
+  // Which categories are ad spend is the Profit & loss setting of the category, never its name.
+  const campaignBucket = (categoryId) => {
+    if (!state.campaigns.length || !window.CampaignPicker || !categoryId) return '';
+    if (state.adCategoryIds.includes(String(categoryId))) return 'ads';
+    return state.marketingCategoryIds.includes(String(categoryId)) ? 'marketing' : '';
+  };
+  const savedCampaigns = (item) => ({
+    allocations: Array.isArray(item?.campaign_allocations) ? item.campaign_allocations : [],
+    exempt: item?.campaign_state === 'exempt',
+    note: item?.campaign_note || ''
+  });
+
+  let entryPicker = null;
+  const syncEntryCampaign = () => {
+    if (!refs.campaignField) return;
+    const bucket = ['expense_paid', 'bill_received'].includes(state.mode) ? campaignBucket(refs.categoryValue?.value) : '';
+    refs.campaignField.hidden = !bucket;
+    if (!bucket) return;
+    const amount = Number(amountInputToRaw(refs.amountInput?.value) || 0);
+    const brand = refs.brandSelect?.value || '';
+    if (!entryPicker) {
+      entryPicker = window.CampaignPicker.create(refs.campaignField, { campaigns: state.campaigns, brand, amount, required: bucket === 'ads' });
+      return;
+    }
+    entryPicker.setCampaigns(state.campaigns);
+    entryPicker.setRequired(bucket === 'ads');
+    entryPicker.setBrand(brand);
+    entryPicker.setAmount(amount);
+  };
+
+  // Paying a bill for ads: the campaign belongs to the bill, not to the payment, so it is saved on the bill.
+  const billPickers = new Map();
+  const syncBillCampaigns = () => {
+    if (!refs.billCampaigns) return;
+    const bills = state.mode === 'pay_bill' ? selectedBillRows().filter((bill) => campaignBucket(bill.category_id)) : [];
+    billPickers.forEach((entry, id) => {
+      if (bills.some((bill) => String(bill.id) === id)) return;
+      entry.picker.destroy();
+      entry.host.remove();
+      billPickers.delete(id);
+    });
+    bills.forEach((bill) => {
+      const id = String(bill.id);
+      if (billPickers.has(id)) return;
+      const host = document.createElement('div');
+      refs.billCampaigns.append(host);
+      const entry = { host, touched: false };
+      entry.picker = window.CampaignPicker.create(host, {
+        label: `Campaign for ${bill.bill_no || bill.bill_key || 'this bill'}`,
+        campaigns: state.campaigns,
+        brand: bill.brand,
+        amount: bill.total_amount,
+        allowEmpty: true,
+        value: savedCampaigns(bill),
+        onChange: () => { entry.touched = true; }
+      });
+      billPickers.set(id, entry);
+    });
+    refs.billCampaigns.hidden = !bills.length;
+  };
+
+  const saveCampaigns = (kind, id, choice) => requestJson(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'save_campaign_allocations',
+      entity_type: kind,
+      entity_id: Number(id),
+      allocations: choice.campaign_allocations || [],
+      ...(choice.campaign_exempt ? { no_campaign: true, note: choice.campaign_exempt.note } : {})
+    })
+  });
+
   const activeChoices = (key) => {
     const rows = Array.isArray(state.preferences?.lists?.[key]) ? state.preferences.lists[key] : defaultPreferences.lists[key];
     return rows.filter((row) => row && row.value !== undefined && row.label && row.active !== false && Number(row.active) !== 0);
@@ -1268,6 +1351,7 @@ if (root) {
       `;
     }).join('') : '<p class="admin-accounting-category-empty">No open bills to pay.</p>';
     syncBillPaymentTotal();
+    syncBillCampaigns();
   };
 
   const applyTerminology = () => {
@@ -1428,7 +1512,7 @@ if (root) {
       refs.amountInput.setAttribute('aria-readonly', nextMode === 'pay_bill' ? 'true' : 'false');
     }
     if (nextMode === 'pay_bill') renderBillPicker();
-    if (nextMode !== 'pay_bill') closeBillPicker();
+    if (nextMode !== 'pay_bill') { closeBillPicker(); syncBillCampaigns(); }
     const canUploadReceipt = ['expense_paid', 'pay_bill', 'customer_refund'].includes(nextMode);
     refs.receiptDetails.forEach((field) => { field.hidden = nextMode === 'bill_received'; });
     if (refs.moreSummary) {
@@ -1477,6 +1561,7 @@ if (root) {
       if (refs.brandSelect) refs.brandSelect.value = 'General / Shared';
       if (refs.channelSelect) refs.channelSelect.value = 'Internal';
       if (refs.receiptFile) clearSelectedReceiptPreviews(refs.receiptFile, refs.receiptSelection);
+      entryPicker?.reset();
       renderLookups();
       setMode(state.mode);
     } finally {
@@ -2005,7 +2090,7 @@ if (root) {
     const title = kind === 'scheduled' ? 'Scheduled supplier bills' : (kind === 'overdue' ? 'Overdue bills' : 'Bills due in 7 days');
     const rows = bills.map((bill) => `
       <button type="button" class="admin-accounting-breakdown-row" data-accounting-breakdown-bill="${escapeHtml(String(bill.id))}">
-        <span><strong>${escapeHtml(bill.vendor_name || 'Supplier')}</strong><small>${escapeHtml(bill.bill_no || bill.bill_key || 'No reference')}</small></span>
+        <span><strong>${escapeHtml(bill.vendor_name || 'Supplier')}</strong><small>${escapeHtml(bill.bill_no || bill.bill_key || 'No reference')}${openCampaign(bill) ? ` · ${openCampaign(bill)}` : ''}</small></span>
         <span><small>Due</small><strong>${escapeHtml(formatHistoryDate(bill.due_date || ''))}</strong></span>
         <span><small>Outstanding</small><strong>${formatCurrency(bill.outstanding_amount || 0)}</strong></span>
       </button>
@@ -2628,6 +2713,8 @@ if (root) {
     if (String(row.receipt_status || '') === 'missing') return '<span class="is-warn">receipt missing</span>';
     return '';
   };
+  // Ad spend that no campaign has claimed yet, or only in part.
+  const openCampaign = (row) => (state.campaigns.length && !isVoided(row) ? ({ none: 'no campaign', part: 'part without campaign' })[row.campaign_state] || '' : '');
   const ledgerSortValue = (row, key) => {
     if (key === 'amount') return Number(row.amount || 0) * (row.impact === 'cash_out' ? -1 : 1);
     if (key === 'date') return String(row.date || '');
@@ -2639,6 +2726,7 @@ if (root) {
       const impact = String(row.impact || '');
       const impactMatches = state.ledgerImpact === 'all'
         || impact === state.ledgerImpact
+        || (state.ledgerImpact === 'no_campaign' && openCampaign(row) !== '')
         || (state.ledgerImpact === 'transfer' && /transfer/i.test(`${row.title || ''} ${row.subtitle || ''}`));
       if (!impactMatches) return false;
       if (!query) return true;
@@ -2667,14 +2755,16 @@ if (root) {
     const canOpen = ['transaction', 'bill'].includes(String(row.kind || ''));
     const statusWord = ledgerStatusWords[String(row.status || '')] || '';
     const statusMarkup = statusWord ? `<span class="fin-ledger-status is-${escapeHtml(String(row.status || ''))}">${escapeHtml(isBillRecord ? statusWord.toLowerCase() : statusWord)}</span>` : '';
-    const sub = [escapeHtml(ledgerSubtitle(row)), statusMarkup, ledgerReceiptMarkup(row)].filter(Boolean).join('<i aria-hidden="true"> · </i>');
+    const campaignText = openCampaign(row);
+    const campaignMarkup = campaignText ? `<button type="button" class="fin-ledger-receipt" data-accounting-campaign-open="${escapeHtml(ledgerId)}" title="Choose the campaign for this ad spend">${campaignText}</button>` : '';
+    const sub = [escapeHtml(ledgerSubtitle(row)), statusMarkup, ledgerReceiptMarkup(row), campaignMarkup].filter(Boolean).join('<i aria-hidden="true"> · </i>');
     const phoneSub = [dayMonth(row.date || ''), row.category, row.account].filter(Boolean).map((part) => escapeHtml(part)).join(' · ');
     const title = escapeHtml(row.title || 'Accounting entry');
     return `
       <tr class="admin-accounting-ledger-row${isBillRecord ? ' is-bill-record' : ''}${isPaidBill ? ' is-paid-bill' : ''}${isBillPayment ? ' is-bill-payment' : ''}${voided ? ' is-void' : ''}${canOpen ? ' is-openable' : ''}${state.highlightedLedgerId === ledgerId ? ' is-highlighted' : ''}" data-accounting-ledger-row="${escapeHtml(ledgerId)}" tabindex="-1" style="--fin-row-delay:${(index * 0.02).toFixed(2)}s">
         <td class="fin-ledger-date"><time datetime="${escapeHtml(row.date || '')}" title="${escapeHtml(formatHistoryDate(row.date || ''))}">${escapeHtml(formatLedgerDate(row.date || ''))}</time></td>
         <td class="fin-ledger-what">
-          <${canOpen ? 'button' : 'span'} class="admin-accounting-ledger-copy" ${canOpen ? `type="button" data-accounting-ledger-open="${escapeHtml(row.kind)}:${escapeHtml(String(row.source_id || ''))}"` : ''}><span class="fin-ledger-title" title="${title}">${title}</span><small class="fin-ledger-phone-sub">${phoneSub}${statusWord && !isBillRecord ? ` · ${escapeHtml(statusWord.toLowerCase())}` : ''}${String(row.receipt_status || '') === 'missing' && !receiptItems(row).length && !voided ? ' · <span class="is-warn">receipt missing</span>' : ''}</small></${canOpen ? 'button' : 'span'}>
+          <${canOpen ? 'button' : 'span'} class="admin-accounting-ledger-copy" ${canOpen ? `type="button" data-accounting-ledger-open="${escapeHtml(row.kind)}:${escapeHtml(String(row.source_id || ''))}"` : ''}><span class="fin-ledger-title" title="${title}">${title}</span><small class="fin-ledger-phone-sub">${phoneSub}${statusWord && !isBillRecord ? ` · ${escapeHtml(statusWord.toLowerCase())}` : ''}${String(row.receipt_status || '') === 'missing' && !receiptItems(row).length && !voided ? ' · <span class="is-warn">receipt missing</span>' : ''}${campaignText ? ` · ${campaignText}` : ''}</small></${canOpen ? 'button' : 'span'}>
           ${sub ? `<small class="fin-ledger-sub">${sub}</small>` : ''}
         </td>
         <td class="fin-ledger-account"><span title="${escapeHtml(row.account || '')}">${escapeHtml(row.account || '—')}</span></td>
@@ -2704,6 +2794,7 @@ if (root) {
         ? `${pageRows.length.toLocaleString('id-ID')} of ${rows.length.toLocaleString('id-ID')} ${filtering ? 'matching ' : ''}${rows.length === 1 ? 'entry' : 'entries'} in ${monthLabel(state.month)}`
         : `No ${filtering ? 'matching ' : ''}entries in ${monthLabel(state.month)}`;
     }
+    if (refs.campaignsLink) refs.campaignsLink.hidden = state.ledgerImpact !== 'no_campaign';
     if (refs.ledgerPager) {
       refs.ledgerPager.hidden = phoneList || rows.length <= LEDGER_PAGE_SIZE;
       if (refs.ledgerPageText) refs.ledgerPageText.textContent = `${state.ledgerPage} / ${pages}`;
@@ -2718,8 +2809,9 @@ if (root) {
     refs.ledgerSortHeads[0]?.closest('table')?.classList.toggle('is-default-sort', !state.ledgerSortChosen);
     refs.ledgerClear?.classList.toggle('is-visible', Boolean(filtering || state.month !== getMonthKey()));
     if (!rows.length) {
-      const title = state.ledger.length ? 'No matching entries' : `No entries in ${monthLabel(state.month)}`;
-      const copy = state.ledger.length ? 'Try another search, or show all activity.' : 'Entries saved for this month show here.';
+      const allAssigned = state.ledger.length && state.ledgerImpact === 'no_campaign' && !state.ledgerSearch.trim();
+      const title = allAssigned ? `Every ad charge in ${monthLabel(state.month)} has a campaign` : (state.ledger.length ? 'No matching entries' : `No entries in ${monthLabel(state.month)}`);
+      const copy = allAssigned ? 'Other months can still have open ones.' : (state.ledger.length ? 'Try another search, or show all activity.' : 'Entries saved for this month show here.');
       refs.ledgerBody.innerHTML = `<tr class="fin-ledger-empty"><td colspan="5"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2M8.5 11h5"/></svg><strong>${escapeHtml(title)}</strong><span>${escapeHtml(copy)}</span></td></tr>`;
       return;
     }
@@ -2899,7 +2991,114 @@ if (root) {
     `).join('');
   };
 
-  const openDrawer = async (kind, id) => {
+  // The Campaign part of a bill or transaction. It reads like a list and opens into the picker. "Save campaign"
+  // saves only the campaign, so it also works for paid bills and for rows that cannot be corrected here.
+  let drawerEntry = null;
+  let drawerCampaign = null;
+  const closeDrawerCampaign = () => {
+    drawerCampaign?.picker.destroy();
+    drawerCampaign = null;
+  };
+  const drawDrawerCampaign = () => {
+    const { host, item, picker, editing, bucket } = drawerCampaign;
+    const choice = picker.payload();
+    const allocations = choice.campaign_allocations || [];
+    const saved = String(item.category_id || '') === drawerCampaign.categoryId;
+    const settled = Boolean(choice.campaign_exempt) || allocations.length > 0;
+    host.hidden = !bucket;
+    host.classList.toggle('is-editing', editing);
+    host.querySelector('[data-accounting-campaign-view]').hidden = editing;
+    host.querySelector('[data-accounting-campaign-picker]').hidden = !editing;
+    host.querySelector('[data-accounting-campaign-edit]').textContent = settled ? 'Change' : 'Assign campaign';
+    host.querySelector('[data-accounting-campaign-edit]').hidden = isVoided(item);
+    host.querySelector('[data-accounting-campaign-now]').innerHTML = choice.campaign_exempt
+      ? `<p>Not for a campaign${choice.campaign_exempt.note ? `: ${escapeHtml(choice.campaign_exempt.note)}` : ''}</p>`
+      : (allocations.length ? window.CampaignPicker.summary(state.campaigns, allocations, picker.total()) : `<p>${bucket === 'ads' ? 'This ad spend has no campaign yet.' : 'No campaign. That is fine for this category.'}</p>`);
+    // A category that is only chosen, not saved yet: the campaign goes along with "Save correction".
+    host.querySelector('[data-accounting-campaign-actions]').hidden = !saved;
+  };
+  const syncDrawerCampaign = () => {
+    if (!drawerCampaign) {
+      if (drawerEntry && !refs.drawer?.hidden) mountDrawerCampaign(drawerEntry.kind, drawerEntry.item, drawerEntry.campaign);
+      return;
+    }
+    const { form, item, picker } = drawerCampaign;
+    const categoryId = form.querySelector('[data-accounting-category-value]')?.value || '';
+    const bucket = campaignBucket(categoryId);
+    const appeared = bucket && !drawerCampaign.bucket && categoryId !== String(item.category_id || '');
+    drawerCampaign.categoryId = categoryId;
+    drawerCampaign.bucket = bucket;
+    if (appeared) drawerCampaign.editing = true;
+    picker.setCampaigns(state.campaigns);
+    picker.setRequired(bucket === 'ads');
+    drawDrawerCampaign();
+  };
+  const mountDrawerCampaign = (kind, item, editing = false) => {
+    closeDrawerCampaign();
+    const form = refs.drawerBody?.querySelector('[data-accounting-edit-form]');
+    const host = form?.querySelector('[data-accounting-drawer-campaign]');
+    if (!host || !state.campaigns.length || !window.CampaignPicker) return;
+    host.innerHTML = `
+      <div data-accounting-campaign-view>
+        <div class="fin-campaign-head"><span>Campaign</span><button type="button" class="ed-btn is-small" data-accounting-campaign-edit>Assign campaign</button></div>
+        <div class="fin-campaign-now" data-accounting-campaign-now></div>
+      </div>
+      <div data-accounting-campaign-picker hidden>
+        <div data-accounting-campaign-host></div>
+        <div class="fin-campaign-save" data-accounting-campaign-actions><button type="button" class="ed-btn is-small is-quiet" data-accounting-campaign-cancel>Cancel</button><button type="button" class="ed-btn is-small" data-accounting-campaign-save>Save campaign</button></div>
+      </div>
+    `;
+    const categoryId = String(item.category_id || '');
+    const bucket = campaignBucket(categoryId);
+    drawerCampaign = { kind, item, form, host, editing: editing && Boolean(bucket), touched: false, categoryId, bucket };
+    drawerCampaign.picker = window.CampaignPicker.create(host.querySelector('[data-accounting-campaign-host]'), {
+      campaigns: state.campaigns,
+      brand: item.brand,
+      amount: kind === 'bill' ? item.total_amount : item.amount,
+      required: bucket === 'ads',
+      allowEmpty: true,
+      value: savedCampaigns(item),
+      onChange: () => { if (drawerCampaign) drawerCampaign.touched = true; }
+    });
+    drawDrawerCampaign();
+    if (drawerCampaign.editing) window.requestAnimationFrame(() => drawerCampaign?.picker.focus());
+  };
+  // What "Save correction" sends along. null means: the choice is not complete, and the picker says why.
+  const drawerCampaignPayload = () => {
+    if (!drawerCampaign?.bucket) return {};
+    const { picker, touched } = drawerCampaign;
+    const problem = picker.mode() === 'none' && !touched ? '' : picker.problem();
+    if (!problem) return picker.payload();
+    showDrawerCampaignError(problem);
+    return null;
+  };
+  const showDrawerCampaignError = (message) => {
+    drawerCampaign.editing = true;
+    drawDrawerCampaign();
+    drawerCampaign.picker.showError(message);
+    drawerCampaign.picker.focus();
+  };
+  const saveDrawerCampaign = async (button) => {
+    const { kind, item, picker } = drawerCampaign;
+    const problem = picker.isEmpty() && ['assigned', 'part', 'exempt'].includes(item.campaign_state) ? '' : (picker.problem() || (picker.isEmpty() ? window.CampaignPicker.NEEDED : ''));
+    if (problem) { showDrawerCampaignError(problem); return; }
+    button.disabled = true;
+    try {
+      const { campaign_allocations, campaign_state, campaign_note } = (await saveCampaigns(kind, item.id, picker.payload())).data?.result || {};
+      // No money moved, so only this row changes.
+      [item, ...(kind === 'bill' ? state.bills : state.transactions).filter((row) => Number(row.id) === Number(item.id)), ...state.ledger.filter((row) => row.kind === kind && Number(row.source_id) === Number(item.id))]
+        .forEach((row) => Object.assign(row, { campaign_allocations, campaign_state, campaign_note }));
+      renderLedger();
+      showToast('Campaign saved');
+      if (drawerCampaign?.item === item) mountDrawerCampaign(kind, item);
+    } catch (error) {
+      if (drawerCampaign?.item === item) showDrawerCampaignError(error?.message || 'Unable to save the campaign.');
+    } finally {
+      button.disabled = false;
+    }
+  };
+
+  const openDrawer = async (kind, id, { campaign = false } = {}) => {
     const collection = kind === 'bill' ? state.bills : state.transactions;
     let item = collection.find((row) => Number(row.id) === Number(id));
     if (!item) {
@@ -2925,6 +3124,8 @@ if (root) {
         .map((row) => option(row.value, row.label, String(row.value) === item.receipt_status)).join('');
       const existingReceipts = receiptItems(item);
       const remainingReceiptSlots = Math.max(0, 5 - existingReceipts.length);
+      closeDrawerCampaign();
+      drawerEntry = null;
       refs.drawerBody.innerHTML = kind === 'bill' ? `
         <form class="admin-accounting-edit-form" data-accounting-edit-form data-kind="bill" data-id="${escapeHtml(String(item.id))}">
           <label><span>Bill / invoice no.</span><input name="bill_no" value="${escapeHtml(item.bill_no || '')}"></label>
@@ -2932,6 +3133,7 @@ if (root) {
           <label><span>Due date</span><input type="date" name="due_date" value="${escapeHtml(item.due_date || '')}"></label>
           <label><span>Total</span><input name="total_amount" inputmode="numeric" value="${escapeHtml(String(item.total_amount || ''))}" ${Number(item.paid_amount || 0) > 0 ? 'disabled' : ''} required></label>
           <label><span>Category</span>${categoryComboboxMarkup(item.category_id)}</label>
+          <div class="admin-accounting-form-wide fin-campaign-field fin-campaign-block" data-accounting-drawer-campaign hidden></div>
           <label><span>Expected account</span><select name="expected_account_id">${accountOptions}</select></label>
           <label><span>Bill / invoice URL</span><input type="url" name="attachment_url" value="${escapeHtml(item.attachment_url || '')}"></label>
           <label class="admin-accounting-form-wide"><span>Notes</span><textarea name="notes" rows="4">${escapeHtml(item.notes || '')}</textarea></label>
@@ -2944,6 +3146,7 @@ if (root) {
           <label><span>Amount</span><input name="amount" inputmode="numeric" value="${escapeHtml(String(item.amount || ''))}" required></label>
           <label><span>Account</span><select name="account_id" required>${accountOptions}</select></label>
           <label><span>Category</span>${categoryComboboxMarkup(item.category_id)}</label>
+          ${['expense', 'adjustment'].includes(String(item.type || '')) && item.direction === 'money_out' ? '<div class="admin-accounting-form-wide fin-campaign-field fin-campaign-block" data-accounting-drawer-campaign hidden></div>' : ''}
           <label><span>Receipt status</span><select name="receipt_status">${receiptOptions}</select></label>
           ${existingReceipts.length ? `<div class="admin-accounting-existing-receipts"><span>Proofs of payment (${existingReceipts.length}/5)</span>${receiptButtonsMarkup(item)}${receiptManagementMarkup(item)}</div>` : ''}
           <label class="admin-accounting-receipt-upload"><span>Add proof of payment <small>${remainingReceiptSlots ? `Up to ${remainingReceiptSlots} more · ` : 'Limit reached · '}PDF or image · max 10 MB each</small></span><input type="file" name="receipt_files[]" data-accounting-edit-receipt-file data-accounting-receipt-capacity="${remainingReceiptSlots}" accept="application/pdf,image/png,image/jpeg,image/webp" multiple ${remainingReceiptSlots ? '' : 'disabled'}></label>
@@ -2958,6 +3161,8 @@ if (root) {
       refs.drawerBody.querySelectorAll('[data-accounting-category-combobox]').forEach(renderCategoryCombobox);
     }
     refs.drawer.hidden = false;
+    drawerEntry = { kind, item, campaign };
+    mountDrawerCampaign(kind, item, campaign);
   };
 
   const focusLedgerEntry = async (kind, id) => {
@@ -3082,6 +3287,35 @@ if (root) {
     }
   };
 
+  const applyCampaigns = (data) => {
+    state.campaigns = Array.isArray(data?.campaigns) ? data.campaigns : [];
+    state.adCategoryIds = (Array.isArray(data?.ad_category_ids) ? data.ad_category_ids : []).map(String);
+    state.marketingCategoryIds = (Array.isArray(data?.marketing_category_ids) ? data.marketing_category_ids : []).map(String);
+    const filter = refs.ledgerImpact?.querySelector('option[value="no_campaign"]');
+    if (state.campaigns.length && !filter) refs.ledgerImpact?.insertAdjacentHTML('beforeend', option('no_campaign', 'No campaign'));
+    if (!state.campaigns.length && filter) {
+      filter.remove();
+      if (state.ledgerImpact === 'no_campaign') state.ledgerImpact = 'all';
+    }
+    syncEntryCampaign();
+    syncBillCampaigns();
+    syncDrawerCampaign();
+    if (state.ledger.length) renderLedger(); // before the entries are here, this would say that there are none
+  };
+  const loadCampaigns = async () => {
+    if (!state.campaigns.length) {
+      const cached = readCacheEntry(ACCOUNTING_CAMPAIGNS_CACHE_KEY);
+      if (cached) applyCampaigns(cached.data);
+    }
+    try {
+      const { data } = await requestJson(buildUrl('marketing_campaigns', { cacheBust: true }));
+      applyCampaigns(data);
+      writeCacheEntry(ACCOUNTING_CAMPAIGNS_CACHE_KEY, data);
+    } catch (_error) {
+      // Without the list the page works as it did before campaigns.
+    }
+  };
+
   const loadAccounting = async (force = false) => {
     const options = rangeOptions();
     const cacheKey = accountingCacheKey(options);
@@ -3111,6 +3345,7 @@ if (root) {
     }
     if (refs.status) refs.status.textContent = renderedCache ? 'Refreshing accounting data' : 'Loading accounting data';
     const billOptions = { month: options.month, status: 'open', limit: '200' };
+    loadCampaigns(); // on its own: the page never waits for it
     try {
       const [summary, bills, transactions, ledger, review] = await Promise.all([
         requestJson(buildUrl('summary', { ...options, cacheBust: force })),
@@ -3131,6 +3366,7 @@ if (root) {
       };
       applyAccountingPayload(payload);
       restorePendingEntry();
+      syncEntryCampaign();
       writeCacheEntry(cacheKey, payload);
       if (force || !state.flowWeeks || state.flowWeeksError) loadFlowWeeks(force);
     } catch (error) {
@@ -3213,6 +3449,7 @@ if (root) {
       payload.total_amount = amount;
       payload.action = 'create_bill';
     }
+    if (refs.campaignField && !refs.campaignField.hidden) Object.assign(payload, entryPicker?.payload() || {});
     if (state.mode === 'pay_bill') {
       payload.action = 'mark_bill_paid';
       payload.payment_date = payload.transaction_date;
@@ -3270,11 +3507,30 @@ if (root) {
       setFormError('Each proof-of-payment file must be 10 MB or smaller.');
       return;
     }
+    const openPickers = state.mode === 'pay_bill'
+      ? [...billPickers.values()].filter((entry) => entry.touched).map((entry) => entry.picker)
+      : (refs.campaignField && !refs.campaignField.hidden && entryPicker ? [entryPicker] : []);
+    const incomplete = openPickers.find((picker) => picker.problem());
+    if (incomplete) {
+      incomplete.showError(incomplete.problem());
+      incomplete.focus();
+      return;
+    }
     entrySubmissionPending = true;
     if (submitter instanceof HTMLButtonElement) submitter.disabled = true;
     if (refs.formStatus) refs.formStatus.textContent = 'Saving...';
     try {
       try {
+        if (state.mode === 'pay_bill') {
+          for (const [billId, entry] of billPickers) {
+            if (!entry.touched) continue;
+            await saveCampaigns('bill', billId, entry.picker.payload()).catch((error) => {
+              error.picker = entry.picker;
+              throw error;
+            });
+            entry.touched = false;
+          }
+        }
         if (receiptFiles.length) {
           const multipartBody = new FormData();
           Object.entries(payload).forEach(([key, value]) => multipartBody.append(
@@ -3293,8 +3549,15 @@ if (root) {
         }
       } catch (error) {
         const message = error?.message || 'Unable to save Accounting entry.';
-        setFormError(message);
         if (refs.formStatus) refs.formStatus.textContent = 'Needs attention';
+        const picker = error?.picker || (/^campaign/.test(error?.field || '') ? entryPicker : null);
+        if (picker?.element.isConnected && !picker.element.closest('[hidden]')) {
+          picker.showError(message);
+          picker.focus();
+          return;
+        }
+        setFormError(message);
+        if (/^campaign/.test(error?.field || '')) loadCampaigns(); // the list arrived after this page was opened
         return;
       }
       if (refs.formStatus) refs.formStatus.textContent = 'Saved';
@@ -3421,7 +3684,9 @@ if (root) {
   });
   refs.amountInput?.addEventListener('input', () => {
     refs.amountInput.value = amountDigits(refs.amountInput.value);
+    syncEntryCampaign();
   });
+  refs.brandSelect?.addEventListener('change', syncEntryCampaign);
   refs.transferFeeInput?.addEventListener('input', () => {
     refs.transferFeeInput.value = normalizeAmountInput(refs.transferFeeInput.value);
   });
@@ -3572,6 +3837,12 @@ if (root) {
     const receipt = event.target instanceof Element ? event.target.closest('[data-accounting-receipt-open]') : null;
     if (receipt instanceof HTMLElement) {
       openReceiptFromButton(receipt);
+      return;
+    }
+    const campaign = event.target instanceof Element ? event.target.closest('[data-accounting-campaign-open]') : null;
+    if (campaign instanceof HTMLElement) {
+      const [entryKind, entryId] = String(campaign.dataset.accountingCampaignOpen || '').split(':');
+      openDrawer(entryKind, entryId, { campaign: true });
       return;
     }
     let target = event.target instanceof Element ? event.target.closest('[data-accounting-ledger-open]') : null;
@@ -3936,6 +4207,8 @@ if (root) {
       ? Array.from(receiptInput.files || [])
       : [];
     data.delete('receipt_files[]');
+    const campaigns = drawerCampaignPayload();
+    if (!campaigns) return;
     const payload = Object.fromEntries(data.entries());
     payload.action = kind === 'bill' ? 'update_bill' : 'update_transaction';
     payload[`${kind}_id`] = form.dataset.id || '';
@@ -3949,11 +4222,12 @@ if (root) {
       payload.total_amount = amountInputToRaw(payload.total_amount);
       payload.vendor_id = original.vendor_id || '';
     }
+    Object.assign(payload, campaigns);
     const errorNode = form.querySelector('[data-accounting-edit-error]');
     try {
       if (receiptFiles.length) {
         const multipartBody = new FormData();
-        Object.entries(payload).forEach(([key, value]) => multipartBody.append(key, String(value ?? '')));
+        Object.entries(payload).forEach(([key, value]) => multipartBody.append(key, value && typeof value === 'object' ? JSON.stringify(value) : String(value ?? '')));
         multipartBody.set('receipt_status', 'attached');
         receiptFiles.forEach((receiptFile) => multipartBody.append('receipt_files[]', receiptFile, receiptFile.name));
         await requestJson(endpoint, { method: 'POST', body: multipartBody });
@@ -3968,11 +4242,36 @@ if (root) {
       refs.drawer.hidden = true;
       await loadSafely(true);
     } catch (error) {
+      if (/^campaign/.test(error?.field || '') && drawerCampaign?.bucket) {
+        showDrawerCampaignError(error.message);
+        return;
+      }
       if (errorNode) {
         errorNode.hidden = false;
         errorNode.textContent = error?.message || 'Unable to save correction.';
       }
     }
+  });
+  refs.drawerBody?.addEventListener('click', (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!drawerCampaign || !target) return;
+    if (target.closest('[data-accounting-campaign-edit]')) {
+      drawerCampaign.editing = true;
+      drawDrawerCampaign();
+      drawerCampaign.picker.focus();
+    } else if (target.closest('[data-accounting-campaign-cancel]')) {
+      mountDrawerCampaign(drawerCampaign.kind, drawerCampaign.item);
+      refs.drawerBody.querySelector('[data-accounting-campaign-edit]')?.focus();
+    } else {
+      const save = target.closest('[data-accounting-campaign-save]');
+      if (save instanceof HTMLButtonElement) saveDrawerCampaign(save);
+    }
+  });
+  refs.drawerBody?.addEventListener('input', (event) => {
+    const input = event.target;
+    if (!drawerCampaign || !(input instanceof HTMLInputElement) || !['amount', 'total_amount'].includes(input.name)) return;
+    drawerCampaign.picker.setAmount(amountInputToRaw(input.value));
+    if (!drawerCampaign.editing) drawDrawerCampaign();
   });
 
   resetForm();
@@ -3999,9 +4298,20 @@ if (root) {
     if (refs.formStatus) refs.formStatus.textContent = `${category.name || 'Category'} chosen`;
   };
 
+  // "Open in Accounting" from Ads without a campaign: ?open=bill:12 opens that entry.
+  const openRequestedEntry = (params) => {
+    const [, kind, id] = String(params.get('open') || '').match(/^(transaction|bill):(\d+)$/) || [];
+    if (!kind) return;
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete('open');
+    window.history.replaceState(window.history.state, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+    openDrawer(kind, id);
+  };
+
   loadSafely(false).then(() => {
     const params = new URLSearchParams(window.location.search);
     applyEntryCategory(params);
+    openRequestedEntry(params);
     if (params.get('settings') !== 'categories') return;
     const requestedId = params.get('category_id') || '';
     const requestedCategory = state.categories.find((category) => String(category.id) === requestedId && category.parent_id !== null);

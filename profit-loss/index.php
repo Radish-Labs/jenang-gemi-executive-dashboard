@@ -223,6 +223,8 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/accounting.js');
                                 </select>
                                 <div class="fin-seg" role="radiogroup" aria-labelledby="accounting-brand-label" data-accounting-seg="brand"></div>
                             </div>
+                            <div class="admin-accounting-form-wide fin-campaign-field" data-accounting-campaign hidden></div>
+                            <div class="admin-accounting-form-wide fin-campaign-field" data-accounting-bill-campaigns hidden></div>
                             <div class="fin-entry-seg admin-accounting-form-wide" data-accounting-seg-field data-accounting-receipt-detail>
                                 <span id="accounting-receipt-label" data-accounting-term="receipt_status">Receipt</span>
                                 <select name="receipt_status" hidden tabindex="-1" aria-hidden="true">
@@ -326,6 +328,7 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/accounting.js');
                         </div>
                         <div class="ed-table-foot fin-ledger-foot">
                             <span data-accounting-ledger-meta role="status">Loading entries…</span>
+                            <a class="fin-ledger-action" href="../accounting-campaigns/" data-accounting-campaigns-link hidden>All months</a>
                             <div class="ed-pager" data-accounting-ledger-pager hidden>
                                 <button type="button" data-accounting-ledger-page="-1" aria-label="Previous page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
                                 <span data-accounting-ledger-page-text>1 / 1</span>
@@ -685,6 +688,7 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/accounting.js');
 <?php render_admin_notification_drawer(); ?>
 <?php render_admin_chrome_script('../'); ?>
 <script defer src="../growth-charts.js?v=<?php echo urlencode((string) @filemtime(dirname(__DIR__) . '/growth-charts.js')); ?>"></script>
+<script defer src="../accounting-campaigns/campaign-picker.js?v=<?php echo urlencode((string) @filemtime(dirname(__DIR__) . '/accounting-campaigns/campaign-picker.js')); ?>"></script>
 <script type="module" src="./accounting.js?v=<?php echo urlencode($pageJsVersion ?: '1'); ?>"></script>
 </body>
 </html>

@@ -417,6 +417,91 @@ body > .admin-liquidity-tooltip-portal .admin-liquidity-tooltip-row b { color: v
 .fin-accounting .admin-accounting-bill-option b { font-family: var(--ed-mono); font-size: 0.75rem; font-weight: 500; }
 .fin-accounting .admin-accounting-bill-allocation small { color: var(--ed-ink3); font-size: 0.7188rem; }
 
+/* campaigns on ad spend (accounting-campaigns/campaign-picker.js): the segments, fields and menus of this form */
+.fin-accounting .fin-campaign-field { min-width: 0; }
+.fin-accounting .fin-campaign-field[hidden] { display: none; }
+/* "backwards", not "both": a finished animation that still holds would trap the menu under the next fields */
+.fin-accounting .fin-campaign-field:not([hidden]) { animation: ed-in 0.35s var(--ed-ease) backwards; }
+.fin-accounting .fin-campaign { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.fin-accounting .fin-campaign + .fin-campaign { margin-top: 12px; }
+.fin-accounting .fin-campaign-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; color: var(--ed-ink2); font-size: 0.7813rem; }
+.fin-accounting .fin-campaign-head > small { flex: none; color: var(--ed-ink3); font-size: 0.75rem; }
+.fin-accounting .fin-campaign-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.fin-accounting .fin-campaign-combo { min-width: 0; }
+.fin-accounting .fin-campaign-combo > button[aria-invalid='true'], .fin-accounting .fin-campaign-body > input[aria-invalid='true'] { box-shadow: 0 0 0 1px var(--ed-red); }
+.fin-accounting .admin-accounting-category-trigger > .fin-campaign-pick { display: flex; flex: 1; align-items: baseline; justify-content: space-between; gap: 2px 10px; min-width: 0; }
+.fin-accounting .fin-campaign-pick > strong { min-width: 0; font-size: 0.8125rem; font-weight: 400; overflow-wrap: anywhere; }
+.fin-accounting .fin-campaign-pick > small { flex: none; color: var(--ed-ink3); font-family: var(--ed-mono); font-size: 0.7188rem; }
+.fin-accounting .fin-campaign-pick.is-empty > strong { color: var(--ed-ink3); }
+.fin-accounting .fin-campaign-menu .admin-accounting-category-search input { width: 100%; min-height: 38px; padding: 0 12px 0 32px !important; }
+.fin-accounting .fin-campaign-menu [role='listbox'] { border: 0; box-shadow: none; background: transparent; padding: 0; animation: none; }
+.fin-accounting .fin-campaign-menu [role='group'] { display: flex; flex-direction: column; gap: 1px; }
+.fin-accounting .fin-campaign-menu [role='group'] + [role='group'] { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--ed-line); }
+.fin-accounting .fin-campaign-menu [role='group'] > p { margin: 0; padding: 6px 10px 3px; color: var(--ed-ink3); font-size: 0.7188rem; }
+.fin-accounting .fin-campaign-menu button[role='option'] { width: 100%; cursor: pointer; }
+.fin-accounting .fin-campaign-menu button[role='option'].is-active { background: var(--ed-card2); }
+.fin-accounting .fin-campaign-menu button[role='option'][aria-selected='true'] { position: relative; padding-right: 34px; font-weight: 600; }
+.fin-accounting .fin-campaign-menu button[role='option'][aria-selected='true']::after { content: ''; position: absolute; top: 50%; right: 11px; width: 14px; height: 14px; margin-top: -7px; background: currentColor; -webkit-mask: var(--ed-tick) center / contain no-repeat; mask: var(--ed-tick) center / contain no-repeat; }
+.fin-accounting .fin-campaign-menu .admin-accounting-category-empty { margin: 0; padding: 10px; }
+.fin-accounting .fin-campaign-rows { display: flex; flex-direction: column; gap: 6px; }
+.fin-accounting .fin-campaign-row { display: grid; grid-template-columns: minmax(0, 1fr) 140px 32px; gap: 6px; align-items: stretch; }
+.fin-accounting .fin-campaign-row .fin-campaign-pick { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; padding: 4px 0; line-height: 1.25; }
+.fin-accounting .fin-campaign-row .fin-campaign-pick > strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.fin-accounting .fin-campaign-row .fin-campaign-pick > small { font-size: 0.6875rem; }
+.fin-accounting .fin-campaign-row .admin-accounting-category-trigger { height: 100%; }
+.fin-accounting .fin-campaign-amount { display: flex; }
+.fin-accounting .fin-campaign-amount > input { width: 100%; min-height: 40px; height: 100%; padding: 0 12px 0 36px !important; font-family: var(--ed-mono); text-align: right; }
+.fin-accounting .is-percent > .fin-campaign-row { grid-template-columns: minmax(0, 1fr) 96px 32px; }
+.fin-accounting .is-percent .fin-campaign-amount > b { right: 12px; left: auto; }
+.fin-accounting .is-percent .fin-campaign-amount > input { padding: 0 30px 0 12px !important; }
+.fin-accounting .fin-campaign-remove { display: grid; place-items: center; align-self: center; width: 32px; height: 32px; min-height: 0; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--ed-ink3); cursor: pointer; }
+.fin-accounting .fin-campaign-remove:hover { background: var(--ed-card2); color: var(--ed-ink); }
+.fin-accounting .fin-campaign-remove:disabled { opacity: 0.35; cursor: default; }
+.fin-accounting .fin-campaign-remove svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.fin-accounting .fin-campaign-rest { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 2px 0 0; padding: 0 50px 0 12px; color: var(--ed-ink2); font-size: 0.7813rem; }
+.fin-accounting .fin-campaign-rest > b { color: var(--ed-ink); font-family: var(--ed-mono); font-size: 0.7813rem; font-weight: 500; }
+.fin-accounting .fin-campaign-rest.is-done { color: var(--ed-ink3); }
+.fin-accounting .fin-campaign-rest.is-over, .fin-accounting .fin-campaign-rest.is-over > b { color: var(--ed-red); }
+.fin-accounting .fin-campaign-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
+.fin-accounting .fin-campaign-tools > .fin-campaign-unit { flex-wrap: nowrap; margin-left: auto; padding: 2px; border-radius: 10px; }
+.fin-accounting .fin-campaign-unit > button { flex: none; min-width: 34px; min-height: 28px; padding: 2px 8px; border-radius: 8px; }
+.fin-accounting .fin-campaign-unit > .fin-seg-pill { height: 28px; border-radius: 8px; }
+.fin-accounting .fin-campaign-reasons { display: flex; flex-wrap: wrap; gap: 6px; }
+.fin-accounting .fin-campaign-note { margin: 0; color: var(--ed-ink2); font-size: 0.75rem; }
+.fin-accounting .fin-campaign-note:empty { display: none; }
+.fin-accounting .fin-campaign .admin-form-error { margin: 0; padding: 9px 12px; border: 1px solid var(--ed-redl); border-radius: 11px; color: var(--ed-red); font-size: 0.7813rem; }
+/* the same facts to read: campaign, amount, and what is left */
+.fin-accounting .fin-campaign-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.fin-accounting .fin-campaign-list > li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--ed-line); font-size: 0.8125rem; }
+.fin-accounting .fin-campaign-list > li:first-child { border-top: 0; }
+.fin-accounting .fin-campaign-list strong { display: block; font-weight: 500; overflow-wrap: anywhere; }
+.fin-accounting .fin-campaign-list small { color: var(--ed-ink3); font-family: var(--ed-mono); font-size: 0.7188rem; }
+.fin-accounting .fin-campaign-list b { flex: none; font-family: var(--ed-mono); font-size: 0.7813rem; font-weight: 500; }
+.fin-accounting .fin-campaign-list > .is-rest { color: var(--ed-ink2); }
+.fin-accounting .fin-campaign-block { grid-column: 1 / -1; padding: 12px 14px; border: 1px solid var(--ed-line); border-radius: 14px; }
+.fin-accounting .fin-campaign-block .fin-campaign-head { align-items: center; }
+.fin-accounting .fin-campaign-now > p { margin: 4px 0 0; color: var(--ed-ink3); font-size: 0.8125rem; }
+.fin-accounting .fin-campaign-save { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
+.fin-accounting .fin-campaign-save[hidden] { display: none; }
+/* phones: right after the category, and a split gets a line for the name and a line for the amount */
+@media (max-width: 767px) {
+  .fin-accounting .admin-accounting-form > [data-accounting-campaign] { order: 5; }
+  .fin-accounting .fin-seg.fin-campaign-modes { grid-template-columns: auto auto auto; }
+  .fin-accounting .fin-campaign-menu { width: 100%; }
+  .fin-accounting .fin-campaign-body > input { min-height: 44px; }
+  .fin-accounting .fin-campaign-pick > strong { font-size: 1rem; }
+  .fin-accounting .fin-campaign-rows { gap: 14px; }
+  .fin-accounting :is(.fin-campaign-rows, .is-percent) > .fin-campaign-row { grid-template-columns: minmax(0, 1fr) 44px; }
+  .fin-accounting .fin-campaign-row > .fin-campaign-remove { grid-column: 2; grid-row: 1; width: 44px; height: 44px; }
+  .fin-accounting .fin-campaign-row > .fin-campaign-amount { grid-column: 1; grid-row: 2; }
+  .fin-accounting .fin-campaign-amount > input { min-height: 44px; }
+  .fin-accounting .fin-campaign-rest { padding-right: 62px; }
+  .fin-accounting .fin-campaign-rest > b { font-size: 1rem; }
+  .fin-accounting .fin-seg.fin-campaign-unit { display: flex; }
+  .fin-accounting .fin-campaign-unit > button { min-width: 42px; min-height: 40px; }
+  .fin-accounting .fin-campaign-unit > .fin-seg-pill { height: 40px; }
+}
+
 /* the activity ledger: the board's table card */
 .fin-accounting .admin-accounting-ledger { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 .fin-accounting .fin-ledger-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 14px 16px 12px 18px; }
@@ -566,6 +651,10 @@ body > .admin-liquidity-tooltip-portal .admin-liquidity-tooltip-row b { color: v
 .admin-accounting-edit-actions .admin-accounting-ledger-remove { color: var(--ed-red); }
 .admin-accounting-edit-actions .admin-accounting-ledger-remove:hover { background: var(--ed-reds); color: var(--ed-red); }
 
+/* "No campaign" is the longest choice of Show: the search box gives way, so that the clear button stays in the line */
+@media (min-width: 901px) {
+  .fin-accounting .fin-ledger-head:has(option[value='no_campaign']) .fin-ledger-search { flex-basis: 104px; min-width: 104px; }
+}
 @media (max-width: 1299px) {
   .fin-accounting .admin-accounting-workspace { grid-template-columns: minmax(0, 1fr); }
   .fin-acc-bottom { grid-template-columns: minmax(0, 1fr); }
@@ -669,6 +758,9 @@ body > .admin-liquidity-tooltip-portal .admin-liquidity-tooltip-row b { color: v
   .fin-accounting .fin-ledger-table tr:is(.fin-ledger-empty, .fin-ledger-skeleton) { display: block; }
   .fin-accounting .fin-ledger-table tr:is(.fin-ledger-empty, .fin-ledger-skeleton) > td { display: block; }
   .fin-accounting .fin-ledger-foot { min-height: 52px; padding: 0 14px; }
+  .fin-accounting .fin-ledger-foot:has(> a:not([hidden])) { flex-wrap: wrap; gap: 4px 10px; padding-block: 8px; }
+  .fin-accounting .fin-ledger-foot:has(> a:not([hidden])) > :first-child { flex: 1 1 0; min-width: 0; }
+  .fin-accounting .fin-ledger-foot > a:not([hidden]) { flex: 1 1 100%; order: 1; justify-content: center; }
 
   .fin-accounting .fin-acc-bottom { display: none; }
   .fin-accounting .admin-accounting-review > summary { flex-direction: row; align-items: center; padding: 10px 14px; }
@@ -1018,9 +1110,9 @@ dialog.pnl-allocation-dialog.fin-dialog::backdrop { background: var(--ed-scrim);
 .is-cash-flow .fin-cash-flow { gap: 12px; width: auto; max-width: none; padding: 20px 22px 26px; }
 .is-cash-flow .cash-flow-period-controls button { min-height: 40px; padding: 0 16px; }
 /* one month picker on the frame: calendar icon, "November 2026", chevron */
-.is-cash-flow .fin-topbar-actions label.fin-frame-select { position: relative; display: inline-flex; align-items: center; min-width: 0; }
-.is-cash-flow .fin-frame-select > svg { position: absolute; top: 50%; left: 15px; z-index: 1; width: 15px; height: 15px; margin-top: -7.5px; fill: none; stroke: var(--ed-fink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
-.is-cash-flow .fin-frame-select select { padding-left: 39px; }
+:is(.is-cash-flow, .is-accounting-campaigns) .fin-topbar-actions label.fin-frame-select:not([hidden]) { position: relative; display: inline-flex; align-items: center; min-width: 0; }
+:is(.is-cash-flow, .is-accounting-campaigns) .fin-frame-select > svg { position: absolute; top: 50%; left: 15px; z-index: 1; width: 15px; height: 15px; margin-top: -7.5px; fill: none; stroke: var(--ed-fink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+:is(.is-cash-flow, .is-accounting-campaigns) .fin-frame-select select { padding-left: 39px; }
 .fin-cash-flow { --cash-flow-ghost: #4a4a4a; }
 :root[data-admin-theme='light'] .fin-cash-flow { --cash-flow-ghost: #c4c4c4; }
 .fin-cash-flow .cash-flow-section { box-sizing: border-box; min-width: 0; margin: 0; padding: 16px 18px; border: 0; border-radius: var(--ed-r-card); background: var(--ed-card); box-shadow: none; }
@@ -1197,8 +1289,8 @@ dialog.pnl-allocation-dialog.fin-dialog::backdrop { background: var(--ed-scrim);
 }
 @media (max-width: 767px) {
   .is-cash-flow .fin-cash-flow { padding: 14px 12px 20px; }
-  .is-cash-flow .admin-finance-page-head > .fin-topbar-actions:has(select) { grid-template-columns: minmax(0, 1fr) auto; }
-  .is-cash-flow .fin-topbar-actions label.fin-frame-select { width: 100%; }
+  :is(.is-cash-flow, .is-accounting-campaigns) .admin-finance-page-head > .fin-topbar-actions:has(select) { grid-template-columns: minmax(0, 1fr) auto; }
+  :is(.is-cash-flow, .is-accounting-campaigns) .fin-topbar-actions label.fin-frame-select { width: 100%; }
   .fin-cash-flow .cash-flow-table td::before { content: none; display: none; }
   .fin-cash-flow .cash-flow-table tbody tr > td[data-label='Flow'][data-label] { display: none; }
   .fin-cash-flow .ed-kpis { gap: 8px; }
@@ -1497,6 +1589,100 @@ dialog.pnl-allocation-dialog.fin-dialog::backdrop { background: var(--ed-scrim);
   .fin-flow .rule-row > i::after { top: auto; bottom: 4px; right: auto; left: 50%; transform: translateX(-50%) rotate(135deg); }
   .fin-flow .flow-hero { font-size: 0.875rem; }
   .fin-flow .flow-guide-link { display: inline-flex; align-items: center; min-height: 44px; }
+}
+
+/* =========================================================================================
+   Ads without a campaign: the ledger's table card, with a campaign to accept on every row
+   ========================================================================================= */
+.is-accounting-campaigns .fin-topbar-actions label.fin-frame-select[hidden] { display: none; }
+.is-accounting-campaigns .admin-shell { z-index: auto; }
+.fin-campaigns .fin-campaigns-connect { margin: 0; color: var(--ed-ink2); font-size: 0.8125rem; }
+.fin-campaigns .fin-campaigns-connect[hidden], .fin-campaigns .ed-kpis[hidden], .fin-campaigns .fin-campaigns-board[hidden] { display: none; }
+.fin-campaigns .ed-kpis { margin: 0; padding: 0; border: 0; }
+.fin-campaigns .ed-kpi.is-warn .ed-kpi-dot { display: block; }
+.fin-campaigns .fin-campaigns-title { min-width: 0; }
+.fin-campaigns .fin-campaigns-title p { margin: 3px 0 0; color: var(--ed-ink3); font-size: 0.75rem; text-wrap: pretty; }
+.fin-campaigns .fin-campaigns-check { width: 1%; }
+.fin-campaigns .fin-campaigns-check > input { margin: 0; vertical-align: middle; }
+.fin-campaigns .fin-campaigns-table td.fin-campaigns-check { position: relative; }
+/* the whole cell is the target, not only the 15 pixels of the box */
+.fin-campaigns td.fin-campaigns-check > input::after { content: ''; position: absolute; inset: 0; }
+.fin-campaigns .admin-accounting-ledger-row.is-picked > td { background: var(--ed-card2); }
+.fin-campaigns .admin-accounting-ledger-row:is(.is-picked, :hover, :focus-within) .ed-btn:not(.is-quiet) { background: var(--ed-raise); }
+.fin-campaigns .admin-accounting-ledger-row .ed-btn.is-quiet:hover { background: var(--ed-raise); }
+.fin-campaigns tbody.is-still > tr.admin-accounting-ledger-row { animation: none; }
+.fin-campaigns .fin-campaigns-open { color: var(--ed-ink); text-decoration: none; overflow-wrap: anywhere; }
+.fin-campaigns .fin-campaigns-open:hover { text-decoration: underline; text-decoration-color: var(--ed-line2); text-underline-offset: 3px; }
+.fin-campaigns :is(.fin-campaigns-phone, .fin-campaigns-narrow) { display: none; }
+.fin-campaigns .fin-campaigns-brand { min-width: 90px; }
+.fin-campaigns .fin-ledger-amount > small { display: block; margin-top: 2px; color: var(--ed-ink3); font-size: 0.7188rem; }
+.fin-campaigns .fin-campaigns-do { width: 34%; min-width: 230px; }
+.fin-campaigns .fin-campaigns-do > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.fin-campaigns .fin-campaigns-do small { color: var(--ed-ink3); font-size: 0.7188rem; }
+.fin-campaigns .fin-campaigns-accept { min-width: 0; height: auto; padding: 5px 12px 5px 9px; line-height: 1.3; text-align: left; white-space: normal; }
+.fin-campaigns .fin-campaigns-accept > span { overflow-wrap: anywhere; }
+.fin-campaigns .fin-campaigns-accept > svg { fill: none; stroke: var(--ed-mint); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.fin-campaigns .fin-campaigns-accept.is-loading > svg { display: none; }
+.fin-campaigns .fin-campaigns-month > :is(td, th) { height: 40px; padding: 8px 10px; border-bottom: 1px solid var(--ed-line); background: transparent; color: var(--ed-ink); white-space: normal; }
+.fin-campaigns .fin-campaigns-month > th > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; }
+.fin-campaigns .fin-campaigns-month strong { font-size: 0.8125rem; font-weight: 600; }
+.fin-campaigns .fin-campaigns-month p { display: flex; flex-wrap: wrap; gap: 2px 16px; margin: 0; color: var(--ed-ink3); font-size: 0.75rem; font-weight: 400; }
+.fin-campaigns .fin-campaigns-month b { margin-left: 4px; color: var(--ed-ink2); font-family: var(--ed-mono); font-weight: 400; white-space: nowrap; }
+.fin-campaigns .fin-ledger-empty .ed-btn { margin-top: 12px; }
+/* several charges at once: a bar that stays in reach while the list scrolls */
+.fin-campaigns .fin-campaigns-bulk { position: sticky; bottom: 14px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 8px 8px 16px; border: 1px solid var(--ed-line2); border-radius: 16px; background: var(--ed-sheet); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28); animation: ed-in 0.3s var(--ed-ease) both; }
+.fin-campaigns .fin-campaigns-bulk[hidden] { display: none; }
+.fin-campaigns .fin-campaigns-bulk > p { display: flex; flex: 1 1 260px; flex-wrap: wrap; align-items: baseline; gap: 0 10px; min-width: 0; margin: 0; color: var(--ed-ink3); font-size: 0.75rem; }
+.fin-campaigns .fin-campaigns-bulk strong { color: var(--ed-ink); font-size: 0.8125rem; font-weight: 600; }
+.fin-campaigns .fin-campaigns-bulk.is-error > p > span { color: var(--ed-red); }
+.fin-campaigns .fin-campaigns-bulk > [hidden] { display: none; }
+/* the dialog scrolls as a whole, so the campaign list can hang out of its card */
+.fin-campaigns-dialog { box-sizing: border-box; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 16px; border: 0; background: transparent; color: var(--ed-ink); overflow-y: auto; }
+.fin-campaigns-dialog[open] { display: grid; }
+.fin-campaigns-dialog::backdrop { animation: ed-fade 0.3s var(--ed-ease) both; }
+.fin-campaigns-dialog > form { width: min(520px, 100%); margin: auto; padding: 20px 22px; }
+.fin-accounting .fin-campaigns-dialog h2 { font-size: 1rem; font-weight: 650; overflow-wrap: anywhere; }
+.fin-campaigns-dialog > form > p { margin: 4px 0 16px; color: var(--ed-ink3); font-size: 0.7813rem; }
+.fin-accounting .fin-campaigns-dialog .fin-campaign-field { animation: none; }
+.fin-campaigns-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+@media (max-width: 1100px) {
+  .fin-campaigns .ed-kpi { height: auto; min-height: 112px; }
+  .fin-campaigns .ed-kpi-meta { height: auto; padding-top: 6px; white-space: normal; text-wrap: pretty; }
+}
+@media (max-width: 900px) {
+  .fin-campaigns .ed-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .fin-campaigns :is(td, th).fin-campaigns-brand { display: none; }
+  .fin-campaigns .fin-campaigns-narrow { display: inline; }
+  .fin-campaigns .fin-campaigns-do { width: 42%; }
+  .fin-campaigns .fin-campaigns-do > div { flex-wrap: nowrap; }
+}
+@media (max-width: 767px) {
+  .fin-campaigns .ed-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .fin-campaigns .ed-kpi { min-height: 96px; padding: 13px 14px; }
+  .fin-campaigns .ed-kpi[data-campaigns-open-card] { grid-column: 1 / -1; order: -1; }
+  .fin-campaigns .admin-accounting-ledger:not(.is-expanded) :is(.fin-ledger-search, .fin-ledger-foot) { display: flex !important; }
+  .fin-campaigns .fin-ledger-search { flex: 1 1 100%; max-width: none; height: 44px; margin-top: 4px; }
+  .fin-campaigns .fin-campaigns-table tr:is(.admin-accounting-ledger-row, .fin-campaigns-month) { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 0; align-items: start; margin: 0 14px; border-top: 1px solid var(--ed-line); }
+  .fin-campaigns .fin-campaigns-table tr > :is(td, th) { display: block; width: auto; min-width: 0; max-width: none; height: auto; padding: 0 !important; border: 0; background: transparent !important; text-align: left; }
+  .fin-campaigns .fin-campaigns-table tr > td.fin-campaigns-check { align-self: stretch; padding: 13px 0 0 !important; }
+  .fin-campaigns .fin-campaigns-table tr > :is(.fin-ledger-date, .fin-campaigns-brand) { display: none; }
+  .fin-campaigns .fin-campaigns-table tr > td.fin-ledger-what { padding: 11px 10px 0 0 !important; font-size: 0.875rem; }
+  .fin-campaigns .fin-campaigns-table tr > td.fin-ledger-amount { align-self: start; padding: 11px 0 0 !important; text-align: right; }
+  .fin-campaigns .fin-campaigns-table tr > td.fin-campaigns-do { grid-column: 2 / -1; padding: 8px 0 12px !important; }
+  .fin-campaigns .fin-campaigns-table tr.fin-campaigns-month > th { grid-column: 2 / -1; padding: 12px 0 !important; }
+  .fin-campaigns .fin-campaigns-month p { display: grid; flex: 1 1 100%; gap: 1px; margin-top: 3px; }
+  .fin-campaigns .fin-campaigns-month p > span { display: flex; justify-content: space-between; gap: 10px; }
+  .fin-campaigns .fin-ledger-sub { display: block; font-size: 0.75rem; }
+  .fin-campaigns .fin-campaigns-phone { display: inline; }
+  /* fixed, because the page body is its own scroll box on phones and nothing sticks inside it */
+  .fin-campaigns .fin-campaigns-bulk { position: fixed; right: 12px; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); left: 12px; padding: 10px; }
+  .fin-campaigns:has(> .fin-campaigns-bulk:not([hidden])) { padding-bottom: 170px; }
+  .fin-campaigns .fin-campaigns-bulk > p { flex: 1 1 60%; padding-left: 4px; }
+  .fin-campaigns .fin-campaigns-bulk > [data-campaigns-bulk-clear] { order: 1; }
+  .fin-campaigns .fin-campaigns-bulk > button { order: 2; }
+  .fin-campaigns-dialog { padding: 12px; }
+  .fin-campaigns-dialog > form { padding: 16px; }
+  .fin-campaigns-dialog-actions > button { flex: 1; }
 }
 
 /* =========================================================================================
