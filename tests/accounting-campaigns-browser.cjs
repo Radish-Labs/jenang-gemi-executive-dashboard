@@ -298,6 +298,24 @@ const tests = {
     assert.equal(posts()[0].notes, 'Checked');
   },
 
+  'a refund asks for its order up front, other entries keep it among the details': async () => {
+    const { page, accounting, errors } = await visit();
+    await accounting();
+    const order = form(page).locator('[name="order_no"]');
+    const mode = (name) => page.locator('[data-accounting-mode-select]').selectOption(name);
+    assert.equal(await order.isVisible(), false);
+    await mode('customer_refund');
+    assert.equal(await order.isVisible(), true, 'The order number is not hidden for a refund.');
+    assert.match(await text(order.locator('xpath=ancestor::label')), /^Order number/);
+    await order.fill('ZERO-1');
+    if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/refund.png` });
+    await mode('expense_paid');
+    assert.equal(await order.isVisible(), false, 'Back among the details.');
+    assert.equal(await order.inputValue(), 'ZERO-1');
+    assert.equal(await form(page).locator('[name="order_no"]').count(), 1);
+    assert.deepEqual(errors, []);
+  },
+
   'the activity marks ad spend without a campaign and can show only that': async () => {
     const { page, accounting, store } = await visit();
     await accounting();

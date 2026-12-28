@@ -1471,6 +1471,18 @@ if (root) {
     renderAccountSettings();
   };
 
+  // A refund only lowers the result of its own order and campaign when somebody writes down the order, so that field is not among
+  // the details then.
+  const orderField = refs.form?.querySelector('[name="order_no"]')?.closest('label');
+  const orderHome = document.createComment('order');
+  orderField?.before(orderHome);
+  const placeOrderField = (isRefund) => {
+    if (!orderField || !refs.counterpartyInput) return;
+    (isRefund ? refs.counterpartyInput.closest('label') : orderHome).after(orderField);
+    orderField.querySelector('span').textContent = isRefund ? 'Order number' : 'Order / SKU';
+    orderField.querySelector('input').placeholder = isRefund ? 'The order that is refunded' : '';
+  };
+
   const setMode = (mode) => {
     const nextMode = modeConfig[mode] ? mode : 'expense_paid';
     const previousMode = state.mode;
@@ -1511,6 +1523,7 @@ if (root) {
       refs.amountInput.readOnly = nextMode === 'pay_bill';
       refs.amountInput.setAttribute('aria-readonly', nextMode === 'pay_bill' ? 'true' : 'false');
     }
+    placeOrderField(nextMode === 'customer_refund');
     if (nextMode === 'pay_bill') renderBillPicker();
     if (nextMode !== 'pay_bill') { closeBillPicker(); syncBillCampaigns(); }
     const canUploadReceipt = ['expense_paid', 'pay_bill', 'customer_refund'].includes(nextMode);
