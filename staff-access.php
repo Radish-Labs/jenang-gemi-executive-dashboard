@@ -4,10 +4,16 @@ declare(strict_types=1);
 /*
  * Access tiers: what somebody may see and do.
  *
- * Master: everything. Admin: everything except what is behind the Master passcode; invites Staff and sets their levels.
+ * Master: everything. Admin: everything except the trusted steps, unless they are ticked; invites Staff and sets their
+ * levels.
  * Staff: one level for each area below, and nothing where there is none. The accounts page shows this list, and
  * jg_access_guard() enforces it for every page and every API of Executive. The other dashboards get the levels with the
  * sign-in and look at their own area.
+ */
+
+/*
+ * A trusted step is a permission of its own: removing orders, approving SKUs, pickup rules, partner passwords. So nobody has
+ * to become a Master for one of them. Only somebody who has it can give it to others, and each step asks for the password.
  */
 
 /** Each area with its levels, from least to most. One more area is one more entry here, and its addresses below. */
@@ -24,33 +30,56 @@ function jg_access_areas(): array
         'finance' => ['app' => 'executive', 'name' => 'Finance', 'what' => 'Accounting, wallets, cash flow, profit', 'about' => ['read' => 'Open accounting, wallets, cash flow and profit. Cannot change anything.', 'edit' => 'Add and edit entries, expense categories and wallet balances.']] + $view,
         'blogs' => ['app' => 'executive', 'name' => 'Blogs', 'what' => 'Articles on zerofoods.id', 'levels' => ['read' => 'Read', 'write' => 'Write drafts', 'publish' => 'Write and publish'], 'ticks' => ['read' => 'Read', 'write' => 'Write', 'publish' => 'Publish'], 'about' => ['read' => 'Open all articles. Cannot change anything.', 'write' => 'Write and edit drafts, and send them for review. Cannot publish.', 'publish' => 'Schedule, publish and take down articles.']],
         'growth' => ['app' => 'executive', 'name' => 'Ads & websites', 'what' => 'Shopee ads, campaigns, storefronts, affiliates', 'about' => ['read' => 'Open Shopee ads, campaigns, websites and affiliates. Cannot change anything.', 'edit' => 'Record ad changes, edit the storefronts and vouchers, and manage affiliates.']] + $view,
-        'partners' => ['app' => 'executive', 'name' => 'Partners', 'what' => 'Partner sales, bills, stock orders', 'about' => ['read' => 'Open partner profiles, sales, bills and stock orders. Cannot change anything.', 'edit' => 'Edit partners, bills and stock orders. Some steps also ask for the Master passcode.']] + $view,
+        'partners' => ['app' => 'executive', 'name' => 'Partners', 'what' => 'Partner sales, bills, stock orders', 'about' => ['read' => 'Open partner profiles, sales, bills and stock orders. Cannot change anything.', 'edit' => 'Edit partners, bills and stock orders. Cannot set their passwords.']] + $view,
         'store' => ['app' => 'store', 'name' => 'Store Ops', 'what' => 'Orders, packing, shipments', 'levels' => ['pack' => 'Pack orders', 'lead' => 'Pack and take over orders'], 'ticks' => ['pack' => 'Pack orders', 'lead' => 'Take over orders'], 'about' => ['pack' => 'Open Store Ops, pack orders and arrange shipments. Cannot take over an order that somebody else is packing.', 'lead' => 'Take over an order that somebody else is packing.']],
     ];
+    // 'with' is the area that a permission stands beside, 'from' the level that it needs there.
+    $trusted = static fn (string $app, string $with, string $from, string $name, string $tick, string $about): array => ['app' => $app, 'name' => $name, 'what' => '', 'levels' => ['allow' => $name], 'ticks' => ['allow' => $tick], 'about' => ['allow' => $about], 'with' => $with, 'from' => $from, 'trusted' => true];
+    $areas['sales-rules'] = $trusted('executive', 'sales', 'edit', 'Pickup rules', 'Pickup rules', 'Change the automatic pickup rules, and change a pickup that is booked already.');
+    $areas['products-approve'] = $trusted('executive', 'products', 'edit', 'Approve SKUs', 'Approve SKUs', 'Approve new SKU mappings, hide, restore and delete SKUs, and change locked fields and past costs.');
+    $areas['partners-passwords'] = $trusted('executive', 'partners', 'edit', 'Partner passwords', 'Partner passwords', 'Set the password of a partner and create reset keys. Asks for their own password first.');
+    $areas['store-remove'] = $trusted('store', 'store', 'pack', 'Remove orders', 'Remove orders', 'Remove an order from the list, and repair the history of a finished order. Asks for their own password each time.');
     // Marketing keeps its brands apart. Profit is a right of its own there: somebody may write without seeing it.
     foreach (['zero' => 'ZERO', 'jenang-gemi' => 'Jenang Gemi', 'zfit' => 'ZFIT'] as $id => $brand) {
-        $areas['marketing-' . $id] = ['app' => 'marketing', 'name' => $brand, 'what' => '', 'levels' => ['read' => 'Look', 'write' => 'Write drafts', 'publish' => 'Approve and publish', 'manage' => 'Manage everything'], 'ticks' => ['read' => 'Look', 'write' => 'Write', 'publish' => 'Publish', 'manage' => 'Social accounts'], 'about' => ['read' => 'Open posts, pages, campaigns and results of this brand. Cannot change anything.', 'write' => 'Write posts, pages and campaigns, and send them for review. Cannot publish.', 'publish' => 'Approve posts and pages, send them back, schedule them and publish them.', 'manage' => 'Add and remove the social media accounts of this brand.']];
+        $areas['marketing-' . $id] = ['app' => 'marketing', 'name' => $brand, 'what' => '', 'levels' => ['read' => 'Look', 'write' => 'Write drafts', 'publish' => 'Approve and publish', 'manage' => 'Manage everything'], 'ticks' => ['read' => 'Look', 'write' => 'Write', 'publish' => 'Publish', 'manage' => 'Social accounts'], 'about' => ['read' => 'Open posts, pages, campaigns and results of this brand. Cannot change anything.', 'write' => 'Write posts, pages and campaigns, and send them for review. Cannot publish.', 'publish' => 'Approve posts and pages, send them back, schedule them and publish them.', 'manage' => 'Add and remove the social media accounts of this brand, and switch automatic publishing on or off.']];
         $areas['marketing-' . $id . '-profit'] = ['app' => 'marketing', 'name' => $brand . ' profit', 'what' => '', 'levels' => ['read' => 'See profit'], 'ticks' => ['read' => 'See profit'], 'about' => ['read' => 'See margins, product costs and campaign profit of this brand. This is separate: tick it with any of the others.'], 'with' => 'marketing-' . $id];
     }
     $areas['website'] = ['app' => 'website', 'name' => 'Website admin', 'what' => 'Visits and affiliates of jenanggemi.com', 'about' => ['read' => 'Open the visits, campaigns and affiliates of jenanggemi.com. Cannot change anything.', 'edit' => 'Add, edit and delete affiliates, and leave out visits from chosen IP addresses.']] + $view;
     return $areas;
 }
 
-/** Only areas and levels that exist. */
-function jg_access_clean(mixed $access): array
+/** Only areas and levels that exist. Admins have every area already, so a trusted step needs nothing beside it there. */
+function jg_access_clean(mixed $access, string $tier = 'staff'): array
 {
     $clean = [];
     foreach (jg_access_areas() as $id => $area) {
         $level = is_array($access) ? ($access[$id] ?? '') : '';
-        if (is_string($level) && isset($area['levels'][$level]) && (!isset($area['with']) || isset($clean[$area['with']]))) $clean[$id] = $level;
+        if (is_string($level) && isset($area['levels'][$level]) && (!isset($area['with']) || ($tier !== 'staff' && !empty($area['trusted'])) || JgStaffPass::reaches($clean[$area['with']] ?? '', $area['from'] ?? 'read'))) $clean[$id] = $level;
     }
     return $clean;
 }
 
-/** What Admins have: the top level everywhere. */
-function jg_access_full(): array
+/** The top level everywhere: what Admins have, and with the trusted steps what Masters have. */
+function jg_access_full(bool $trusted = false): array
 {
-    return array_map(static fn (array $area): string => (string) array_key_last($area['levels']), jg_access_areas());
+    return array_map(static fn (array $area): string => (string) array_key_last($area['levels']), array_filter(jg_access_areas(), static fn (array $area): bool => $trusted || empty($area['trusted'])));
+}
+
+/** The trusted steps among some levels. */
+function jg_access_trusted(array $access): array
+{
+    return array_filter($access, static fn (string $id): bool => !empty(jg_access_areas()[$id]['trusted']), ARRAY_FILTER_USE_KEY);
+}
+
+/** Nobody gives a trusted step that they do not have, or takes it away. It stays as it was. */
+function jg_access_given_by(array $person, array $before, array $wanted): array
+{
+    foreach (jg_access_trusted(jg_access_full(true)) as $id => $level) {
+        if ($person['master'] || isset($person['access'][$id])) continue;
+        unset($wanted[$id]);
+        if (isset($before[$id])) $wanted[$id] = $level;
+    }
+    return $wanted;
 }
 
 function jg_access_apps(array $access): array
@@ -94,7 +123,7 @@ function jg_access_apis(): array
         'context' => [['sales'], 'sales'],
         'customer-profiles' => [['sales'], 'sales'],
         'daily-columns' => [['sales'], 'sales'],
-        // Who enters the Master passcode there works with it in the shipment arrangements.
+        // A Master who types the password there opens the pickup rules on this screen too.
         'hard-set' => [['admin', 'sales'], 'admin', 'look' => ['unlock']],
         'inventory-recap' => [['products'], 'products'],
         'jenang-gemi-store' => [['growth', 'sales', 'products'], 'growth'],
@@ -154,7 +183,8 @@ function jg_access_view(string $view): string
 /** Whether one of the pairs is fulfilled. */
 function jg_access_has(?array $person, ?array $need): bool
 {
-    if ($person === null || $person['master'] || $person['admin']) return true;
+    if ($person === null || $person['master']) return true;
+    if ($person['admin'] && array_filter($need ?? [], static fn (array $pair): bool => !empty(jg_access_areas()[$pair[0]]['trusted'])) === []) return true;
     foreach ($need ?? [] as [$area, $level]) {
         if ($area === 'any' || ($area !== 'admin' && JgStaffPass::reaches($person['access'][$area] ?? '', $level))) return true;
     }

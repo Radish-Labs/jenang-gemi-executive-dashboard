@@ -40,8 +40,9 @@ jg_staff_schema(jg_staff_db());
 jg_staff_new_key();
 jg_staff_setting('nobody', password_hash('x', PASSWORD_DEFAULT, ['cost' => 4]));
 $now = time();
-jg_staff_run('INSERT INTO jg_staff_accounts (id, email, name, employee, tier, access, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [JG_STAFF_MASTER, 'owner@example.test', 'Master', 'branch-vincent', 'master', '{}', $now]);
-$master = jg_staff_person(jg_staff_account(JG_STAFF_MASTER)) + ['sid' => '', 'until' => 0];
+jg_staff_run('INSERT INTO jg_staff_accounts (id, email, name, employee, tier, access, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', ['ratna', 'owner@example.test', 'Ratna', JG_STAFF_OWNER_EMPLOYEE, 'master', '{}', $now]);
+$master = jg_staff_person(jg_staff_account('ratna')) + ['sid' => '', 'until' => 0];
+staff_expect(jg_staff_ready() && $master['master'] && $master['name'] === 'Ratna' && $master['access'] === jg_access_full(true), 'A Master is a person with the Master tier');
 
 // Invitations: an email address belongs to one person, and the link works once.
 $rina = jg_staff_create('Rina', ' Rina@Example.test ', 'staff', ['marketing-zero' => 'write', 'marketing-zfit-profit' => 'read', 'finance' => 'steal', 'nonsense' => 'read']);
@@ -91,16 +92,51 @@ $save($master, 'rina', 'admin', ['marketing-zero' => 'write']);
 $person = $ask(['op' => 'check', 'pass' => $pass])['body']['person'];
 staff_expect($person['admin'] && !$person['master'] && $person['access'] === jg_access_full() && $person['apps'] === array_keys(jg_staff_apps()), 'The same pass now belongs to an Admin with everything');
 $admin = $person + ['sid' => '', 'until' => 0];
-staff_refused(static fn () => $save($admin, 'rina', 'staff', ['blogs' => 'read']), 'is an Admin', 'An Admin changes an Admin');
-staff_refused(static fn () => jg_staff_page_action($admin, ['action' => 'mode', 'on' => true]), 'Only the Master', 'An Admin uses the switch');
-staff_refused(static fn () => jg_staff_page_action($admin, ['action' => 'create', 'name' => 'Budi', 'email' => 'budi@example.test', 'tier' => 'admin']), 'makes Admins', 'An Admin makes an Admin');
+staff_refused(static fn () => $save($admin, 'rina', 'staff', ['blogs' => 'read']), 'Only a Master can change', 'An Admin changes an Admin');
+staff_refused(static fn () => jg_staff_page_action($admin, ['action' => 'mode', 'on' => true]), 'Only a Master', 'An Admin uses the switch');
+staff_refused(static fn () => jg_staff_page_action($admin, ['action' => 'create', 'name' => 'Budi', 'email' => 'budi@example.test', 'tier' => 'admin']), 'Only a Master can make', 'An Admin makes an Admin');
+staff_refused(static fn () => $save($admin, 'ratna', 'staff', ['blogs' => 'read']), 'Only a Master can change', 'An Admin changes a Master');
 jg_staff_page_action($admin, ['action' => 'create', 'name' => 'Budi', 'email' => 'budi@example.test', 'access' => ['blogs' => 'write']]);
 $save($admin, 'budi', 'staff', ['blogs' => 'publish']);
 staff_expect(jg_staff_levels(jg_staff_account('budi')) === ['blogs' => 'publish'], 'An Admin changes the levels of Staff');
 $budi = jg_staff_person(jg_staff_account('budi')) + ['sid' => '', 'until' => 0];
-staff_refused(static fn () => $save($budi, 'budi', 'admin', []), 'Only the Master and Admins', 'Staff raise the own level');
+staff_refused(static fn () => $save($budi, 'budi', 'admin', []), 'Only Masters and Admins', 'Staff raise the own level');
 $save($master, 'rina', 'staff', ['marketing-zero' => 'write']);
 staff_expect($ask(['op' => 'check', 'pass' => $pass])['body']['person']['access'] === ['marketing-zero' => 'write'], 'Back to Staff');
+
+// Master is a tier: several people can have it, each with their own password, and one of them always stays.
+jg_staff_set_password(jg_staff_account('ratna'), 'kopi susu gula aren');
+staff_refused(static fn () => jg_staff_page_action($master, ['action' => 'archive', 'id' => 'ratna']), 'your own account', 'A Master archives the own account');
+$save($master, 'ratna', 'staff', ['blogs' => 'read']);
+staff_expect(jg_staff_tier(jg_staff_account('ratna')) === 'master', 'Nobody takes the Master tier from themselves');
+staff_expect($ask(['op' => 'confirm', 'pass' => $pass, 'passcode' => 'hujan di sore'])['body']['confirmed'] === 'yes' && $ask(['op' => 'confirm', 'pass' => $pass, 'passcode' => 'kopi susu gula aren'])['body']['confirmed'] === 'no', 'A step is confirmed with the own password only');
+$save($master, 'rina', 'master', []);
+$person = $ask(['op' => 'check', 'pass' => $pass])['body']['person'];
+staff_expect($person['master'] && !$person['admin'] && $person['name'] === 'Rina' && count(jg_staff_masters()) === 2, 'The same account of Rina has the Master tier now');
+$second = $person + ['sid' => '', 'until' => 0];
+$save($second, 'ratna', 'admin', []);
+staff_refused(static fn () => jg_staff_archive(jg_staff_account('rina')), 'the only Master', 'The last Master goes to the archive');
+$save($second, 'ratna', 'master', []);
+$save($master, 'rina', 'staff', ['marketing-zero' => 'write']);
+
+// A trusted step is a tick of its own. Nobody has to become a Master for it, and nobody gives one that they do not have.
+staff_expect(jg_access_clean(['store-remove' => 'allow']) === [] && jg_access_clean(['store' => 'pack', 'store-remove' => 'allow']) === ['store' => 'pack', 'store-remove' => 'allow'], 'Removing orders goes with Store Ops');
+staff_expect(jg_access_clean(['products' => 'read', 'products-approve' => 'allow']) === ['products' => 'read'] && isset(jg_access_clean(['products' => 'edit', 'products-approve' => 'allow'])['products-approve']), 'Whoever approves SKUs may also change them');
+$levels = static fn (string $id): array => jg_staff_person(jg_staff_account($id))['access'];
+$save($master, 'budi', 'staff', ['store' => 'pack', 'store-remove' => 'allow']);
+staff_expect($levels('budi') === ['store' => 'pack', 'store-remove' => 'allow'] && jg_staff_tier(jg_staff_account('budi')) === 'staff', 'Staff can remove orders without being a Master');
+$save($master, 'rina', 'admin', ['marketing-zero' => 'write']);
+staff_expect(!isset($levels('rina')['store-remove']) && $levels('rina')['store'] === 'lead', 'An Admin has no trusted step without a tick');
+$admin = jg_staff_person(jg_staff_account('rina')) + ['sid' => '', 'until' => 0];
+staff_expect(!jg_access_has($admin, [['products-approve', 'allow']]) && jg_access_has($admin, [['products', 'edit']]), 'The same in Executive');
+$save($admin, 'budi', 'staff', ['store' => 'lead', 'products' => 'edit', 'products-approve' => 'allow']);
+staff_expect($levels('budi') === ['products' => 'edit', 'store' => 'lead', 'store-remove' => 'allow'], 'An Admin without it neither gives a trusted step nor takes it away');
+$save($master, 'rina', 'admin', ['store-remove' => 'allow']);
+$admin = jg_staff_person(jg_staff_account('rina')) + ['sid' => '', 'until' => 0];
+staff_expect(isset($admin['access']['store-remove']), 'An Admin gets it with a tick');
+$save($admin, 'budi', 'staff', ['blogs' => 'publish', 'store' => 'pack']);
+staff_expect($levels('budi') === ['blogs' => 'publish', 'store' => 'pack'], 'and may then give it or take it away');
+$save($master, 'rina', 'staff', ['marketing-zero' => 'write']);
 
 // Archive ends it at once, and Restore does not bring an old sign-in back.
 $watch = jg_staff_watch('marketing', 'rina');

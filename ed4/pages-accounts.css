@@ -46,8 +46,9 @@
 .ac-apps { display: flex; flex-wrap: wrap; gap: 4px; }
 .ac-app { padding: 1px 7px; border-radius: 6px; background: var(--ed-card2); color: var(--ed-ink2); font-size: 0.7188rem; line-height: 1.5; }
 .ac-app b { color: var(--ed-ink); font-weight: 550; }
-.ac-app.is-admin { background: var(--ed-ink); color: var(--ed-bg); font-weight: 600; }
-.ac-person:hover .ac-app:not(.is-admin) { background: var(--ed-raise); }
+/* The tiers above Staff */
+.ac-app.is-admin, .ac-app.is-master { background: var(--ed-ink); color: var(--ed-card); font-weight: 600; }
+.ac-person:hover .ac-app:not(.is-admin, .is-master) { background: var(--ed-raise); }
 .ac-person-side { display: grid; justify-items: end; gap: 5px; }
 .ac-person-side small { color: var(--ed-ink3); font-size: 0.75rem; }
 .ac-person .ed-pill { white-space: nowrap; }
@@ -90,7 +91,7 @@ details.ac-people { padding: 6px 8px; }
 .ac-device-mark { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: var(--ed-card2); color: var(--ed-ink2); }
 .ac-device-copy { display: grid; gap: 2px; min-width: 0; }
 .ac-device-copy strong { font-size: 0.8125rem; font-weight: 500; }
-.ac-device-copy em { margin-left: 4px; color: var(--ed-mint); font-style: normal; font-size: 0.75rem; }
+.ac-device-copy em, .ac-person-main em { margin-left: 4px; color: var(--ed-mint); font-style: normal; font-size: 0.75rem; }
 .ac-device-copy small, .ac-log small { color: var(--ed-ink3); font-size: 0.75rem; line-height: 1.45; }
 .ac-log li { display: grid; gap: 1px; padding: 8px 0; border-top: 1px solid var(--ed-line); }
 .ac-log strong { font-size: 0.8125rem; font-weight: 500; }
@@ -113,7 +114,7 @@ dialog.ac-dialog.is-small { width: min(430px, calc(100vw - 24px)); }
 .ac-field input { width: 100%; min-height: 44px; font-size: 1rem; }
 .ac-fields { display: grid; gap: 2px; margin: 0; padding: 0; border: 0; }
 .ac-fields legend { margin: 0 0 6px; padding: 0; color: var(--ed-ink2); font-size: 0.7813rem; }
-.ac-tiers { grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 16px; }
+.ac-tiers { grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 16px; }
 .ac-tiers legend { grid-column: 1 / -1; }
 .ac-tier { position: relative; display: block; padding: 12px; border: 1px solid var(--ed-line2); border-radius: 13px; cursor: pointer; transition: background-color 0.2s, border-color 0.2s; }
 .ac-tier:hover { background: var(--ed-card2); }
@@ -148,6 +149,12 @@ dialog.ac-dialog.is-small { width: min(430px, calc(100vw - 24px)); }
 .ac-tick input { flex: none; }
 .ac-inside { min-width: 0; min-height: 0; overflow: hidden; margin: 0 12px 0 39px; padding: 0; border: 0; }
 .ac-area:last-child { padding-bottom: 8px; }
+.ac-trusted { display: grid; gap: 4px; }
+.ac-trusted[hidden] { display: none; }
+.ac-trusted .ac-hint { margin: 0; }
+.ac-trusted .ac-tick { align-items: flex-start; padding: 6px 0; }
+.ac-trusted .ac-tick span { display: grid; gap: 1px; }
+.ac-ticks .ac-tick:has(input[data-locked]) { opacity: 0.5; cursor: not-allowed; }
 .ac-dash.is-off .ac-area-head p, .ac-dash.is-off .ac-ticks .ac-tick span { opacity: 0.38; }
 .ac-dash.is-off .ac-ticks .ac-tick { cursor: not-allowed; }
 .ac-area { padding: 8px 0 2px; border-top: 1px solid var(--ed-line); }

@@ -39,7 +39,7 @@ try {
 ?>
 <!doctype html><html lang="en"><meta charset="utf-8"><title>Connect Jenang Gemi reporting</title>
 <h1>Connect Jenang Gemi reporting</h1>
-<?php if ($authenticated && $guest()): ?><p>Only the Master account can connect an assistant. You are signed in as <?= $e(JgStaffPass::person()['name']) ?>.</p>
+<?php if ($authenticated && $guest()): ?><p>Only a Master can connect an assistant. You are signed in as <?= $e(JgStaffPass::person()['name']) ?>.</p>
 <?php elseif (!$authenticated): ?><p>Sign in directly to your dashboard here.</p><p><?= $e($loginError ?? '') ?></p>
 <form method="post"><input type="hidden" name="intent" value="<?= $e($intent) ?>"><input type="hidden" name="csrf" value="<?= $e($csrf) ?>"><input type="hidden" name="action" value="login"><label>Dashboard login code <input type="password" name="code" required autocomplete="current-password"></label><button>Sign in</button></form>
 <?php else: ?><p>Connect ChatGPT as <?= $e($c['subject']) ?> with these capabilities:</p>

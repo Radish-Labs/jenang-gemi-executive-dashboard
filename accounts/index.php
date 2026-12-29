@@ -1,13 +1,13 @@
 <?php
 declare(strict_types=1);
 
-/* Master and Admins look after the accounts here. Staff find their own access, password, devices and dashboards. */
+/* Masters and Admins look after the accounts here. Staff find their own access, password, devices and dashboards. */
 
 require_once __DIR__ . '/frame.php';
 require_once dirname(__DIR__) . '/staff-accounts-page.php';
 
 try {
-    $installed = jg_staff_installed() && jg_staff_account(JG_STAFF_MASTER) !== null;
+    $installed = jg_staff_ready();
     if (!$installed) {
         jg_staff_card_start('Accounts | Zero Foods Dashboards', 'Zero Foods<br>Dashboards', 'Personal accounts: one for every person, for all dashboards.');
         ?>

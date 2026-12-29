@@ -20,7 +20,7 @@ $way = array_filter($asked ? ['app' => $app, 'state' => $state, 'challenge' => $
 $self = '/accounts/sign-in/' . ($way === [] ? '' : '?' . http_build_query($way));
 
 try {
-    if (!jg_staff_installed() || jg_staff_account(JG_STAFF_MASTER) === null) JgStaffPass::go('/accounts/');
+    if (!jg_staff_ready()) JgStaffPass::go('/accounts/');
     $here = JgStaffPass::state();
     if ($here['status'] === 'unknown') JgStaffPass::wait();
     $problem = '';

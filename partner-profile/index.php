@@ -143,13 +143,13 @@ $adminJsVersion = (string) @filemtime(dirname(__DIR__) . '/partner-admin.js');
         <div class="g-modal-scrim" data-close-branch-tier-modal></div>
         <div class="g-modal-card partner-branch-tier-card" role="dialog" aria-modal="true" aria-labelledby="branch-tier-modal-title">
             <header class="g-dialog-head">
-                <div><h2 id="branch-tier-modal-title">Unlock password controls</h2><p>Portal passwords and reset keys need the Master passcode.</p></div>
+                <div><h2 id="branch-tier-modal-title">Unlock password controls</h2><p>For portal passwords and reset keys.</p></div>
                 <button type="button" class="g-icon-close" data-close-branch-tier-modal aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
             </header>
             <form class="g-form partner-branch-tier-form" data-branch-tier-form autocomplete="on">
                 <input type="hidden" name="username" value="<?php echo htmlspecialchars(jg_sku_branch_username(), ENT_QUOTES, 'UTF-8'); ?>">
                 <label class="g-field">
-                    <span>Master passcode</span>
+                    <span><?php echo jg_sku_password_label('partners-passwords'); ?></span>
                     <input name="branch_password" maxlength="255" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore style="-webkit-text-security:disc" required data-branch-tier-password>
                 </label>
                 <p class="admin-form-error" data-branch-tier-error hidden></p>

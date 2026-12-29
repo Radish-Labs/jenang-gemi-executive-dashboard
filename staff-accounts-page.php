@@ -31,7 +31,7 @@ function jg_staff_end_device(string $account, mixed $device): void
     throw new JgStaffProblem('This device is signed out already.');
 }
 
-/** Master and Admins look after the accounts. Admins do that for Staff; other Admins belong to the Master. */
+/** Masters and Admins look after the accounts: Admins those of Staff, Masters all of them. */
 function jg_staff_manages(array $person): bool
 {
     return $person['master'] || $person['admin'];
@@ -39,14 +39,14 @@ function jg_staff_manages(array $person): bool
 
 function jg_staff_may_change(array $person, array $account): bool
 {
-    return $account['id'] !== JG_STAFF_MASTER && ($person['master'] || ($person['admin'] && !jg_staff_is_admin($account)));
+    return $person['master'] || ($person['admin'] && jg_staff_tier($account) === 'staff');
 }
 
 function jg_staff_change_text(array $before, array $after): string
 {
     $lines = [];
     foreach (jg_access_areas() as $id => $area) {
-        if (($before[$id] ?? '') !== ($after[$id] ?? '')) $lines[] = ($area['app'] === 'marketing' ? 'Marketing ' : '') . $area['name'] . ': ' . ($area['levels'][$after[$id] ?? ''] ?? 'No access');
+        if (($before[$id] ?? '') !== ($after[$id] ?? '')) $lines[] = ($area['app'] === 'marketing' ? 'Marketing ' : '') . $area['name'] . ': ' . (!empty($area['trusted']) ? (isset($after[$id]) ? 'Yes' : 'No') : ($area['levels'][$after[$id] ?? ''] ?? 'No access'));
     }
     return implode(', ', $lines);
 }
@@ -60,7 +60,7 @@ function jg_staff_page_state(array $person): array
         'now' => $now,
         'me' => ['id' => $person['id'], 'name' => $person['name'], 'master' => $person['master'], 'admin' => $person['admin'], 'access' => $person['access'], 'email' => (string) ($me['email'] ?? ''), 'until' => $person['until'], 'devices' => jg_staff_devices($person['id'], $person['sid'])],
         'apps' => array_values(array_map(static fn (string $id, array $app): array => ['id' => $id, 'name' => $app['name'], 'what' => $app['what'], 'url' => $id === 'executive' ? jg_access_home($person) : $app['url'], 'mine' => in_array($id, $person['apps'], true)], array_keys(jg_staff_apps()), jg_staff_apps())),
-        'areas' => array_map(static fn (string $id, array $area): array => ['id' => $id, 'app' => $area['app'], 'name' => $area['name'], 'what' => $area['what'], 'with' => $area['with'] ?? '', 'levels' => array_map(static fn (string $level, string $label): array => [$level, $label, $area['ticks'][$level], $area['about'][$level]], array_keys($area['levels']), $area['levels'])], array_keys(jg_access_areas()), jg_access_areas()),
+        'areas' => array_map(static fn (string $id, array $area): array => ['id' => $id, 'app' => $area['app'], 'name' => $area['name'], 'what' => $area['what'], 'with' => $area['with'] ?? '', 'from' => $area['from'] ?? '', 'trusted' => !empty($area['trusted']), 'levels' => array_map(static fn (string $level, string $label): array => [$level, $label, $area['ticks'][$level], $area['about'][$level]], array_keys($area['levels']), $area['levels'])], array_keys(jg_access_areas()), jg_access_areas()),
         'on' => jg_staff_setting('mode') === 'on',
     ];
     if (!jg_staff_manages($person)) return $state;
@@ -69,12 +69,12 @@ function jg_staff_page_state(array $person): array
     unset($app);
     $links = array_column(jg_staff_run('SELECT account_id, expires_at FROM jg_staff_links WHERE expires_at>?', [$now])->fetchAll(), 'expires_at', 'account_id');
     $state['people'] = array_map(static fn (array $row): array => [
-        'id' => $row['id'], 'name' => $row['name'], 'email' => $row['email'], 'admin' => jg_staff_is_admin($row), 'access' => (object) jg_staff_levels($row), 'mine' => jg_staff_may_change($person, $row), 'ready' => $row['password'] !== null,
+        'id' => $row['id'], 'name' => $row['name'], 'email' => $row['email'], 'tier' => jg_staff_tier($row), 'access' => (object) jg_staff_levels($row), 'mine' => jg_staff_may_change($person, $row), 'ready' => $row['password'] !== null,
         'link' => (int) ($links[$row['id']] ?? 0), 'seen' => (int) $row['seen_at'], 'archived' => (int) $row['archived_at'], 'devices' => $row['archived_at'] === null ? jg_staff_devices($row['id']) : [],
-    ], jg_staff_run('SELECT * FROM jg_staff_accounts WHERE id<>? ORDER BY name', [JG_STAFF_MASTER])->fetchAll());
+    ], jg_staff_run('SELECT * FROM jg_staff_accounts ORDER BY name')->fetchAll());
     $state['store'] = array_map(static fn (array $row): array => ['id' => $row['id'], 'name' => $row['display_name'], 'shared' => jg_staff_looks_shared($row['id'], $row['display_name'])],
-        array_values(array_filter(jg_staff_store_people(), static fn (array $row): bool => $row['id'] !== 'branch-vincent')));
-    $names = array_column($state['people'], 'name', 'id') + [JG_STAFF_MASTER => 'Master'];
+        array_values(array_filter(jg_staff_store_people(), static fn (array $row): bool => $row['id'] !== JG_STAFF_OWNER_EMPLOYEE)));
+    $names = array_column($state['people'], 'name', 'id');
     $state['log'] = array_map(static fn (array $row): array => ['at' => (int) $row['at'], 'who' => $row['who'], 'what' => $row['what'], 'name' => $names[$row['account_id']] ?? $row['account_id'], 'detail' => $row['detail']],
         jg_staff_run('SELECT * FROM jg_staff_log ORDER BY at DESC LIMIT 40')->fetchAll());
     return $state;
@@ -97,14 +97,16 @@ function jg_staff_page_action(array $person, array $ask): array
         return [];
     }
 
-    if (!jg_staff_manages($person)) throw new JgStaffProblem('Only the Master and Admins can do this.');
-    $tier = ($ask['tier'] ?? '') === 'admin' ? 'admin' : 'staff';
+    if (!jg_staff_manages($person)) throw new JgStaffProblem('Only Masters and Admins can do this.');
+    $tier = jg_staff_tier(['tier' => $ask['tier'] ?? '']);
+    if ($tier !== 'staff' && !$person['master']) throw new JgStaffProblem('Only a Master can make somebody Admin or Master.');
     if ($action === 'mode') {
-        if (!$person['master']) throw new JgStaffProblem('Only the Master account can do this.');
+        if (!$person['master']) throw new JgStaffProblem('Only a Master can do this.');
         $on = ($ask['on'] ?? null) === true;
         jg_staff_setting('mode', $on ? 'on' : 'old');
         JgStaffPass::remember(['mode' => $on ? 'on' : 'old', 'asked' => JgStaffPass::now()]);
-        jg_staff_log($on ? 'switched-on' : 'switched-back', JG_STAFF_MASTER);
+        if ($on) foreach (jg_staff_masters() as $master) jg_staff_store_follow($master['id']);
+        jg_staff_log($on ? 'switched-on' : 'switched-back', $person['id']);
         return [];
     }
     if ($action === 'bring-in') {
@@ -118,14 +120,16 @@ function jg_staff_page_action(array $person, array $ask): array
         return ['sent' => $sent];
     }
     if ($action === 'create') {
-        if ($tier === 'admin' && !$person['master']) throw new JgStaffProblem('Only the Master account makes Admins.');
-        $account = jg_staff_create($ask['name'] ?? null, $ask['email'] ?? null, $tier, $ask['access'] ?? []);
+        $account = jg_staff_create($ask['name'] ?? null, $ask['email'] ?? null, $tier, jg_access_given_by($person, [], (array) ($ask['access'] ?? [])));
         return ['sent' => [jg_staff_invite($account)]];
     }
 
     $account = jg_staff_account((string) ($ask['id'] ?? ''));
-    if ($account === null || $account['id'] === JG_STAFF_MASTER) throw new JgStaffProblem('This account is not here any more. Load the page again.');
-    if (!jg_staff_may_change($person, $account)) throw new JgStaffProblem($account['name'] . ' is an Admin. Only the Master account can change that.');
+    if ($account === null) throw new JgStaffProblem('This account is not here any more. Load the page again.');
+    if (!jg_staff_may_change($person, $account)) throw new JgStaffProblem('Only a Master can change the account of ' . $account['name'] . '.');
+    // Nobody takes the Master tier from themselves, so there is always one left.
+    $self = $account['id'] === $person['id'];
+    if ($self && $action === 'archive') throw new JgStaffProblem('This is your own account. Another Master can archive it.');
     if ($action === 'restore') {
         jg_staff_restore($account);
         return [];
@@ -134,8 +138,9 @@ function jg_staff_page_action(array $person, array $ask): array
     switch ($action) {
         case 'save':
             $name = jg_staff_read_name($ask['name'] ?? null);
-            if ($tier === 'admin' && !$person['master']) throw new JgStaffProblem('Only the Master account makes Admins.');
-            $access = jg_staff_read_access($ask['access'] ?? null, $tier);
+            if ($self) [$tier, $ask['access']] = [jg_staff_tier($account), jg_staff_levels($account)];
+            else $ask['access'] = jg_access_given_by($person, jg_staff_levels($account), (array) ($ask['access'] ?? []));
+            $access = jg_staff_read_access($ask['access'], $tier);
             $email = jg_staff_read_email($ask['email'] ?? null, $account['id']);
             jg_staff_name_is_free($name, $account['id']);
             jg_staff_run('UPDATE jg_staff_accounts SET name=?, email=?, tier=?, access=? WHERE id=?', [$name, $email, $tier, $access, $account['id']]);
@@ -146,8 +151,8 @@ function jg_staff_page_action(array $person, array $ask): array
                 jg_staff_log('email', $account['id'], $email);
             }
             if ($name !== $account['name']) jg_staff_log('renamed', $account['id'], $account['name'] . ' → ' . $name);
-            if ($tier !== $account['tier']) jg_staff_log('tier', $account['id'], $tier === 'admin' ? 'Admin' : 'Staff');
-            $changes = jg_staff_change_text(jg_staff_levels($account), jg_access_clean($ask['access'] ?? null));
+            if ($tier !== $account['tier']) jg_staff_log('tier', $account['id'], ucfirst($tier));
+            $changes = jg_staff_change_text(jg_staff_levels($account), jg_access_clean($ask['access'], $tier));
             if ($changes !== '') jg_staff_log('access', $account['id'], $changes);
             return [];
         case 'link':

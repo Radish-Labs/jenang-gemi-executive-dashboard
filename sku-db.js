@@ -1419,7 +1419,7 @@ document.addEventListener('DOMContentLoaded', () => {
               <button type="button" role="menuitem" class="admin-menu-item" data-change-sale-price="${escapeHtml(row.sku || '')}">Sale price</button>
               ${role === 'branch' ? `<i class="pp-menu-sep" role="separator"></i><button type="button" role="menuitem" class="admin-menu-item admin-menu-item-danger" data-delete-sku="${escapeHtml(row.sku || '')}"><span>Hide SKU</span><kbd>Branch</kbd></button>` : ''}
               <i class="pp-menu-sep" role="separator"></i>
-              <label class="pp-switch pp-menu-switch" title="${role === 'branch' ? 'Store Ops packs it without scanning' : 'Only the Master account can change Skip scan'}">
+              <label class="pp-switch pp-menu-switch" title="${role === 'branch' ? 'Store Ops packs it without scanning' : 'Changing Skip scan needs the permission to approve SKUs'}">
                 <span>Skip scan</span>
                 <input
                   type="checkbox"

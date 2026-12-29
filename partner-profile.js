@@ -777,7 +777,7 @@ document.addEventListener('DOMContentLoaded', () => {
       renderBranchProtection();
       closeBranchTierModal();
     } catch (error) {
-      setBranchError(error instanceof Error ? error.message : 'That passcode is not right.');
+      setBranchError(error instanceof Error ? error.message : 'That password is not right.');
     } finally {
       const submitButton = branchTierForm.querySelector('button[type="submit"]');
       if (submitButton instanceof HTMLButtonElement) {
@@ -788,7 +788,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   createPasswordResetKeyButton?.addEventListener('click', async () => {
-    // Reset keys need the Master passcode: ask for it first.
+    // Reset keys are a trusted step: ask for the password first.
     if (!state.branchUnlocked) {
       openBranchTierModal();
       return;
@@ -860,7 +860,7 @@ document.addEventListener('DOMContentLoaded', () => {
       submittedPortalPassword = savedPortalPassword;
       if (savedPortalPassword && !state.branchUnlockToken) {
         setSaving(false);
-        setError('Unlock the password controls with the Master passcode first.');
+        setError('Unlock the password controls first.');
         return;
       }
 

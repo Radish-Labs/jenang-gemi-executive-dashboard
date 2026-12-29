@@ -22,8 +22,9 @@ function jg_sku_config_value(string $envKey, string $configKey, string $default 
 
 /*
  * The SKU database has two steps. Everybody with Executive is on the first one (role "requester"). The second one (role
- * "branch", as it is called in the saved history) belongs to the Master account. Somebody else gets it for a working
- * day with the Master passcode. Until the accounts are switched on, the Branch login from before does the same.
+ * "branch", as it is called in the saved history) is for Masters and for people with the permission to approve SKUs. Somebody
+ * else gets it for a working day when a Master types their password there. The pickup rules and the partner passwords have a
+ * permission of their own, so each question here names its step. No step means: only for Masters. Until the accounts are switched on, the Branch login from before does the same.
  */
 const JG_SKU_MASTER_SECONDS = 12 * 3600;
 
@@ -60,12 +61,26 @@ function jg_sku_password_matches(string $password, string $storedHash): bool
     return hash_equals($stored, $candidate);
 }
 
-/** The Master passcode, asked for once more before a sensitive step. */
-function jg_sku_master_confirmed(string $password): bool
+/** Whether the person here has this trusted step for themselves. */
+function jg_sku_own_step(string $step): bool
+{
+    $person = JgStaffPass::person();
+    return $person !== null && ($person['master'] || isset($person['access'][$step]));
+}
+
+/** What stands at the field that asks for the password. */
+function jg_sku_password_label(string $step = ''): string
+{
+    if (!jg_staff_in_use()) return 'Branch password';
+    return jg_sku_own_step($step) ? 'Your password' : 'Password of a Master';
+}
+
+/** Asked for once more before a sensitive step: the own password, or that of a Master for somebody without this step. */
+function jg_sku_password_confirmed(string $password, string $step = ''): bool
 {
     if (!jg_staff_in_use()) return jg_sku_password_matches($password, jg_sku_branch_password_hash());
     $person = JgStaffPass::person();
-    return $person !== null && jg_staff_confirm([JG_STAFF_MASTER], $password, $person['sid']) === 'yes';
+    return $person !== null && jg_staff_confirm(jg_sku_own_step($step) ? [$person['id']] : array_column(jg_staff_masters(), 'id'), $password, $person['sid']) === 'yes';
 }
 
 function jg_sku_unlocked(): bool
@@ -87,33 +102,35 @@ function jg_sku_session_username(): string
     if (jg_staff_in_use()) {
         $person = JgStaffPass::person();
         if ($person === null) return '';
-        return !$person['master'] && jg_sku_unlocked() ? $person['name'] . ' (Master passcode)' : $person['name'];
+        return !$person['master'] && jg_sku_unlocked() ? $person['name'] . ' (Master access)' : $person['name'];
     }
     jg_admin_start_session();
     return trim((string) ($_SESSION['jg_sku_username'] ?? ''));
 }
 
-function jg_sku_session_role(): string
+function jg_sku_session_role(string $step = 'products-approve'): string
 {
     if (jg_staff_in_use()) {
         $person = JgStaffPass::person();
         if ($person === null) return '';
         jg_admin_start_session();
-        return jg_sku_unlocked() || ($person['master'] && empty($_SESSION['jg_sku_as_admin'])) ? 'branch' : 'requester';
+        // The button in the SKU database that switches it off for a while does not touch the other steps.
+        $resting = in_array($step, ['products-approve', ''], true) && !empty($_SESSION['jg_sku_as_admin']);
+        return jg_sku_unlocked() || (jg_sku_own_step($step) && !$resting) ? 'branch' : 'requester';
     }
     jg_admin_start_session();
     $role = (string) ($_SESSION['jg_sku_role'] ?? '');
     return in_array($role, ['branch', 'requester'], true) ? $role : '';
 }
 
-function jg_sku_is_branch(): bool
+function jg_sku_is_branch(string $step = 'products-approve'): bool
 {
-    return jg_sku_is_authenticated() && jg_sku_session_role() === 'branch';
+    return jg_sku_is_authenticated() && jg_sku_session_role($step) === 'branch';
 }
 
-function jg_sku_attempt_login(string $username, string $password): bool
+function jg_sku_attempt_login(string $username, string $password, string $step = 'products-approve'): bool
 {
-    if (jg_staff_in_use()) return jg_admin_is_authenticated() && jg_sku_unlock_branch_tier($password);
+    if (jg_staff_in_use()) return jg_admin_is_authenticated() && jg_sku_unlock_branch_tier($password, $step);
     // Not now: nobody can say whether the old login still counts.
     if (JgStaffPass::mode() !== 'old') return false;
     jg_admin_start_session();
@@ -175,13 +192,14 @@ function jg_sku_switch_to_admin_version(): void
     $_SESSION['jg_sku_login_at'] = gmdate(DATE_ATOM);
 }
 
-function jg_sku_unlock_branch_tier(string $key): bool
+function jg_sku_unlock_branch_tier(string $key, string $step = 'products-approve'): bool
 {
     jg_admin_start_session();
     if (jg_staff_in_use()) {
-        if (!jg_sku_master_confirmed($key)) return false;
+        if (!jg_sku_password_confirmed($key, $step)) return false;
         unset($_SESSION['jg_sku_as_admin']);
-        $_SESSION['jg_sku_master'] = ['sid' => JgStaffPass::person()['sid'], 'until' => time() + JG_SKU_MASTER_SECONDS];
+        // The own password opens only what somebody has. That of a Master opens the rest too, for a while.
+        if (!jg_sku_own_step($step)) $_SESSION['jg_sku_master'] = ['sid' => JgStaffPass::person()['sid'], 'until' => time() + JG_SKU_MASTER_SECONDS];
         return true;
     }
     if (empty($_SESSION['jg_sku_authenticated'])) {
@@ -234,7 +252,7 @@ function jg_sku_require_branch_json(): void
 
     http_response_code(403);
     header('Content-Type: application/json; charset=utf-8');
-    echo json_encode(['error' => 'Only the Master account can do this.'], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+    echo json_encode(['error' => 'This needs the permission to approve SKUs.'], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
     exit;
 }
 
@@ -243,12 +261,12 @@ function jg_sku_require_branch_password_json(mixed $password): void
     jg_sku_require_branch_json();
 
     $passwordValue = is_string($password) ? $password : '';
-    if (jg_sku_master_confirmed($passwordValue)) {
+    if (jg_sku_password_confirmed($passwordValue, 'products-approve')) {
         return;
     }
 
     http_response_code(403);
     header('Content-Type: application/json; charset=utf-8');
-    echo json_encode(['error' => 'The Master passcode is not right.'], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+    echo json_encode(['error' => 'That password is not right.'], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
     exit;
 }

@@ -77,12 +77,12 @@ function jg_admin_leave_page(string $address): void
     JgStaffPass::go($address);
 }
 
-/** One more look at who is there before something is removed: their own password, or the Master passcode. */
+/** One more look at who is there before something is removed: their own password, or that of a Master. */
 function jg_admin_code_matches(string $code): bool
 {
     if (jg_staff_in_use()) {
         $person = JgStaffPass::person();
-        return $person !== null && jg_staff_confirm([$person['id'], JG_STAFF_MASTER], $code, $person['sid']) === 'yes';
+        return $person !== null && jg_staff_confirm([$person['id'], ...array_column(jg_staff_masters(), 'id')], $code, $person['sid']) === 'yes';
     }
     return hash_equals(JG_ADMIN_CODE_HASH, hash('sha256', trim($code)));
 }

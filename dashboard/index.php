@@ -62,7 +62,7 @@ $sidebarSection = match (true) {
     in_array($requestedView ?? '', ['website', 'site', 'home', 'campaign', 'campaigns', 'landing', 'landing-pages'], true) => 'website',
     default => 'home',
 };
-$dashboardBuildVersion = 'exec4.0.3';
+$dashboardBuildVersion = 'exec4.2.0';
 $adminCssVersion = $dashboardBuildVersion . '-' . (string) @filemtime(dirname(__DIR__) . '/admin.css');
 $adminJsVersion = $dashboardBuildVersion . '-' . (string) @filemtime(dirname(__DIR__) . '/admin.js');
 $storeOpsJsVersion = $dashboardBuildVersion . '-' . (string) @filemtime(dirname(__DIR__) . '/store-ops.js');
@@ -1114,10 +1114,10 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                             </form>
                             <div class="sa-savebar sa-unlock" data-arrangement-unlock hidden>
                                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10.5h10a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5.5a2 2 0 0 1 2-2zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>
-                                <span class="sa-savebar-note">Read only. The Master passcode unlocks these rules, because they control the live arrangement worker.</span>
+                                <span class="sa-savebar-note">Read only. These rules need a permission of their own, because they control the live arrangement worker.</span>
                                 <form class="sa-unlock-form" data-arrangement-unlock-form>
                                     <?php if (jg_staff_in_use()): ?><input type="hidden" name="username" value="Master"><?php else: ?><label class="sa-fld"><span class="ed-sr">Username</span><input name="username" autocomplete="username" placeholder="Username" required></label><?php endif; ?>
-                                    <label class="sa-fld"><span class="ed-sr">Master passcode</span><input name="password" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore style="-webkit-text-security:disc" placeholder="Master passcode" required></label>
+                                    <label class="sa-fld"><span class="ed-sr"><?php echo jg_sku_password_label('sales-rules'); ?></span><input name="password" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore style="-webkit-text-security:disc" placeholder="<?php echo jg_sku_password_label('sales-rules'); ?>" required></label>
                                     <button type="submit" class="sa-pbtn">Unlock</button>
                                 </form>
                                 <p class="sa-error" data-arrangement-unlock-error role="alert" hidden></p>
@@ -1698,17 +1698,17 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                         <button type="button" class="ed-act-switch" role="switch" data-hard-set-switch aria-checked="false" aria-label="Turn on Big Set" disabled>
                             <span class="ed-act-knob" aria-hidden="true"><svg viewBox="0 0 24 24"><path data-hard-set-knob-icon d="M7 10.5h10a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5.5a2 2 0 0 1 2-2zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg></span>
                         </button>
-                        <span class="ed-act-note" data-hard-set-switch-note>Unlock with the Master passcode to use the switch</span>
+                        <span class="ed-act-note" data-hard-set-switch-note>Unlock this to use the switch</span>
                     </div>
                 </section>
                 <section class="ed-act-card ed-act-lock" data-hard-set-access aria-labelledby="ed-act-lock-title">
                     <div class="ed-act-lock-head">
                         <span class="ed-act-lock-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path data-hard-set-lock-icon d="M7 10.5h10a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5.5a2 2 0 0 1 2-2zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg></span>
-                        <div><h2 id="ed-act-lock-title" data-hard-set-access-title>Unlock the switch</h2><p data-hard-set-access-note>The same Master passcode as in the SKU database</p></div>
+                        <div><h2 id="ed-act-lock-title" data-hard-set-access-title>Unlock the switch</h2><p data-hard-set-access-note>Only a Master can use it</p></div>
                     </div>
                     <form class="ed-act-lock-form" data-hard-set-unlock-form>
                         <?php if (jg_staff_in_use()): ?><input type="hidden" name="username" value="Master"><?php else: ?><input name="username" autocomplete="username" placeholder="Username" aria-label="Username" required><?php endif; ?>
-                        <input name="password" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore style="-webkit-text-security:disc" placeholder="Master passcode" aria-label="Master passcode" required>
+                        <input name="password" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore style="-webkit-text-security:disc" placeholder="<?php echo jg_sku_password_label(); ?>" aria-label="<?php echo jg_sku_password_label(); ?>" required>
                         <button type="submit" class="ed-act-primary">Unlock controls</button>
                     </form>
                     <div class="ed-act-signed" data-hard-set-signed hidden><span>Signed in</span><b data-hard-set-user></b></div>

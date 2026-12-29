@@ -14,7 +14,8 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/staff-pass.php';
 require_once __DIR__ . '/staff-access.php';
 
-const JG_STAFF_MASTER = 'master';
+/** What the owner did in Store Ops before the accounts is saved under this id, so the history goes on. */
+const JG_STAFF_OWNER_EMPLOYEE = 'branch-vincent';
 const JG_STAFF_LINK_SECONDS = 7 * 86400;
 
 /** The dashboards that use these accounts. One more dashboard is one more entry here. */
@@ -170,33 +171,51 @@ function jg_staff_account(string $id): ?array
     return jg_staff_row('SELECT * FROM jg_staff_accounts WHERE id=?', [$id]);
 }
 
-/** The levels that an account has for itself. An Admin keeps them for the day on which they are Staff again. */
+/** The levels that are ticked for an account. An Admin keeps them for the day on which they are Staff again. */
 function jg_staff_levels(array $account): array
 {
-    return jg_access_clean(json_decode((string) $account['access'], true));
+    return jg_access_clean(json_decode((string) $account['access'], true), jg_staff_tier($account));
 }
 
-function jg_staff_is_admin(array $account): bool
+/** 'master', 'admin' or 'staff'. What an account may do hangs on this and on its levels, never on who it is. */
+function jg_staff_tier(array $account): string
 {
-    return $account['id'] !== JG_STAFF_MASTER && $account['tier'] === 'admin';
+    return in_array($account['tier'], ['master', 'admin'], true) ? $account['tier'] : 'staff';
+}
+
+/** Everybody with the Master tier who can sign in. */
+function jg_staff_masters(): array
+{
+    return jg_staff_run("SELECT * FROM jg_staff_accounts WHERE tier='master' AND archived_at IS NULL ORDER BY created_at")->fetchAll();
+}
+
+/** The accounts are set up as soon as somebody is a Master. */
+function jg_staff_ready(): bool
+{
+    return jg_staff_installed() && jg_staff_masters() !== [];
 }
 
 function jg_staff_app_list(array $account): array
 {
     $known = array_keys(jg_staff_apps());
-    return $account['id'] === JG_STAFF_MASTER || jg_staff_is_admin($account) ? $known : array_values(array_intersect($known, jg_access_apps(jg_staff_levels($account))));
+    return jg_staff_tier($account) !== 'staff' ? $known : array_values(array_intersect($known, jg_access_apps(jg_staff_levels($account))));
 }
 
 function jg_staff_person(array $account): array
 {
-    $master = $account['id'] === JG_STAFF_MASTER;
-    $access = $master || jg_staff_is_admin($account) ? jg_access_full() : jg_staff_levels($account);
+    $tier = jg_staff_tier($account);
+    $levels = jg_staff_levels($account);
+    $access = match ($tier) {
+        'master' => jg_access_full(true),
+        'admin' => jg_access_full() + jg_access_trusted($levels),
+        'staff' => $levels,
+    };
     return [
         'id' => $account['id'],
         'employee' => $account['employee'],
         'name' => $account['name'],
-        'master' => $master,
-        'admin' => jg_staff_is_admin($account),
+        'master' => $tier === 'master',
+        'admin' => $tier === 'admin',
         'lead' => ($access['store'] ?? '') === 'lead',
         'apps' => jg_staff_app_list($account),
         'access' => $access,
@@ -236,9 +255,18 @@ function jg_staff_name_is_free(string $name, string $except = ''): void
 /** The levels as they are saved. Staff without any level could open nothing at all. */
 function jg_staff_read_access(mixed $value, string $tier): string
 {
-    $access = jg_access_clean($value);
-    if ($access === [] && $tier !== 'admin') throw new JgStaffProblem('Give at least one access level.');
+    $access = jg_access_clean($value, $tier);
+    if ($access === [] && $tier === 'staff') throw new JgStaffProblem('Give at least one access level.');
     return (string) json_encode((object) $access);
+}
+
+function jg_staff_new_id(string $name): string
+{
+    $base = trim(substr(trim((string) preg_replace('/[^a-z0-9]+/', '-', strtolower((string) (iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $name) ?: ''))), '-'), 0, 48), '-') ?: 'person';
+    // An id that Store Ops has used stays with its person, also when that person is gone.
+    $taken = array_map('strtolower', array_merge(array_column(jg_staff_run('SELECT id FROM jg_staff_accounts')->fetchAll(), 'id'), array_column(jg_staff_store_people(true), 'id'), ['master', 'admin', 'shared-admin', JG_STAFF_OWNER_EMPLOYEE]));
+    for ($id = $base, $n = 2; in_array($id, $taken, true); $n++) $id = $base . '-' . $n;
+    return $id;
 }
 
 function jg_staff_create(mixed $name, mixed $email, string $tier, mixed $access, string $id = ''): array
@@ -248,13 +276,8 @@ function jg_staff_create(mixed $name, mixed $email, string $tier, mixed $access,
     $access = jg_staff_read_access($access, $tier);
     jg_staff_name_is_free($name);
     $fromStore = $id !== '';
-    if (!$fromStore) {
-        $base = trim(substr(trim((string) preg_replace('/[^a-z0-9]+/', '-', strtolower((string) (iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $name) ?: ''))), '-'), 0, 48), '-') ?: 'person';
-        // An id that Store Ops has used stays with its person, also when that person is gone.
-        $taken = array_map('strtolower', array_merge(array_column(jg_staff_run('SELECT id FROM jg_staff_accounts')->fetchAll(), 'id'), array_column(jg_staff_store_people(true), 'id'), [JG_STAFF_MASTER, 'admin', 'shared-admin', 'branch-vincent']));
-        for ($id = $base, $n = 2; in_array($id, $taken, true); $n++) $id = $base . '-' . $n;
-    }
-    jg_staff_run('INSERT INTO jg_staff_accounts (id, email, name, employee, tier, access, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [$id, $email, $name, $id, $tier === 'admin' ? 'admin' : 'staff', $access, JgStaffPass::now()]);
+    if (!$fromStore) $id = jg_staff_new_id($name);
+    jg_staff_run('INSERT INTO jg_staff_accounts (id, email, name, employee, tier, access, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [$id, $email, $name, $id, jg_staff_tier(['tier' => $tier]), $access, JgStaffPass::now()]);
     jg_staff_log($fromStore ? 'brought-in' : 'created', $id, $name);
     jg_staff_store_follow($id);
     return jg_staff_account($id) ?? throw new RuntimeException('The account was not saved.');
@@ -297,7 +320,9 @@ function jg_staff_bring_in(string $id, mixed $email): array
 function jg_staff_store_follow(string $id): void
 {
     $account = jg_staff_account($id);
-    if ($account === null || $id === JG_STAFF_MASTER) return;
+    if ($account === null) return;
+    // Until the switch the owner goes on with the old login, under the old name.
+    if ($account['employee'] === JG_STAFF_OWNER_EMPLOYEE && jg_staff_mode() !== 'on') return;
     try {
         $active = $account['archived_at'] === null && in_array('store', jg_staff_app_list($account), true) ? 1 : 0;
         jg_staff_run('UPDATE store_ops_employees_v2 SET display_name=?, active=? WHERE id=?', [$account['name'], $active, $account['employee']]);
@@ -363,7 +388,7 @@ function jg_staff_password_is(?array $account, string $password): bool
     return $right && $stored !== '';
 }
 
-/* ---- Set-up, and a forgotten Master passcode ---- */
+/* ---- Set-up, and a Master who forgot the password ---- */
 
 const JG_STAFF_SETUP_FILE = __DIR__ . '/data/setup-code.txt';
 
@@ -378,8 +403,11 @@ function jg_staff_setup_code(): string
     return jg_staff_installed() && hash_equals(jg_staff_setting('used-setup-code'), hash('sha256', $code)) ? '' : $code;
 }
 
-/** Makes the Master account, or gives it a new passcode. Nothing changes for anybody else. */
-function jg_staff_set_up(mixed $code, mixed $email, mixed $passcode, mixed $again): array
+/**
+ * Makes the first account: a person with a name and an email address, and the Master tier. Later it gives an account that
+ * exists a new password and the Master tier, for a Master who forgot the password. Nothing changes for anybody else.
+ */
+function jg_staff_set_up(mixed $code, mixed $name, mixed $email, mixed $password, mixed $again): array
 {
     $expected = jg_staff_setup_code();
     if ($expected === '') throw new JgStaffProblem('There is no set-up code on the server, or it was used already. Make the file first.');
@@ -387,19 +415,29 @@ function jg_staff_set_up(mixed $code, mixed $email, mixed $passcode, mixed $agai
         usleep(400000);
         throw new JgStaffProblem('This is not the code in the file.');
     }
-    if ($passcode !== $again) throw new JgStaffProblem('The two fields are not the same.');
-    $email = jg_staff_read_email($email, JG_STAFF_MASTER);
-    jg_staff_check_password($passcode, ['id' => JG_STAFF_MASTER, 'name' => 'Master', 'email' => $email]);
+    if ($password !== $again) throw new JgStaffProblem('The two passwords are not the same.');
+    $account = jg_staff_installed() && is_string($email) ? jg_staff_find($email) : null;
+    if ($account === null && jg_staff_ready()) {
+        throw new JgStaffProblem('No account has this email address. Masters are: ' . implode(', ', array_map(static fn (array $one): string => $one['name'] . ' (' . $one['email'] . ')', jg_staff_masters())) . '.');
+    }
+    $email = jg_staff_read_email($email, $account['id'] ?? '');
+    if ($account === null) {
+        $name = jg_staff_read_name($name);
+        if (jg_staff_installed()) jg_staff_name_is_free($name);
+    }
+    jg_staff_check_password($password, $account ?? ['id' => '', 'name' => $name, 'email' => $email]);
     jg_staff_schema(jg_staff_db());
     if (jg_staff_setting('public-key') === '') jg_staff_new_key();
     if (jg_staff_setting('nobody') === '') jg_staff_setting('nobody', password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT, ['cost' => 11]));
-    if (jg_staff_account(JG_STAFF_MASTER) === null) {
-        // What the owner did in Store Ops until now is saved under this id, so the history goes on.
-        jg_staff_run('INSERT INTO jg_staff_accounts (id, email, name, employee, tier, access, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [JG_STAFF_MASTER, $email, 'Master', 'branch-vincent', 'master', '{}', JgStaffPass::now()]);
+    $id = $account['id'] ?? jg_staff_new_id($name);
+    if ($account === null) {
+        jg_staff_run('INSERT INTO jg_staff_accounts (id, email, name, employee, tier, access, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [$id, $email, $name, JG_STAFF_OWNER_EMPLOYEE, 'master', '{}', JgStaffPass::now()]);
+    } elseif (jg_staff_tier($account) !== 'master' || $account['archived_at'] !== null) {
+        jg_staff_run("UPDATE jg_staff_accounts SET tier='master', archived_at=NULL WHERE id=?", [$id]);
+        jg_staff_log('tier', $id, 'Master', 'Set-up');
     }
-    jg_staff_run('UPDATE jg_staff_accounts SET email=? WHERE id=?', [$email, JG_STAFF_MASTER]);
-    $master = jg_staff_account(JG_STAFF_MASTER) ?? throw new RuntimeException('The Master account was not saved.');
-    jg_staff_set_password($master, $passcode, 'Set-up');
+    $master = jg_staff_account($id) ?? throw new RuntimeException('The account was not saved.');
+    jg_staff_set_password($master, $password, 'Set-up');
     jg_staff_setting('used-setup-code', hash('sha256', $expected));
     @unlink(JG_STAFF_SETUP_FILE);
     return $master;
@@ -456,7 +494,7 @@ function jg_staff_mail(string $to, string $subject, string $text): bool
 /** Ends every sign-in at once. The account stays, so the history keeps the name. */
 function jg_staff_archive(array $account): void
 {
-    if ($account['id'] === JG_STAFF_MASTER) throw new JgStaffProblem('The Master account cannot be archived.');
+    if (jg_staff_tier($account) === 'master' && count(jg_staff_masters()) < 2) throw new JgStaffProblem('This is the only Master. Make somebody else a Master first.');
     jg_staff_run('UPDATE jg_staff_accounts SET archived_at=? WHERE id=?', [JgStaffPass::now(), $account['id']]);
     jg_staff_end_all($account['id']);
     jg_staff_run('DELETE FROM jg_staff_links WHERE account_id=?', [$account['id']]);
@@ -656,7 +694,8 @@ function jg_staff_service(array $ask): array
         $found = jg_staff_signin($app, $row['signin_id']);
         if (is_string($found)) return $say(['error' => 'This sign-in has ended.'], 403);
         $claims = jg_staff_claims($app, $row['signin_id'], $found['account'], (int) $found['signin']['expires_at']);
-        return $say($base + ['pass' => jg_staff_sign($claims), 'person' => $claims['person'], 'until' => $claims['exp'], 'watch' => jg_staff_watch($app, $found['account']['id'])]);
+        return $say($base + ['pass' => jg_staff_sign($claims), 'person' => $claims['person'], 'until' => $claims['exp'], 'watch' => jg_staff_watch($app, $found['account']['id']), 'email' => (string) $found['account']['email'],
+            'owner' => $found['account']['employee'] === JG_STAFF_OWNER_EMPLOYEE]);
     }
 
     // Work without a browser, such as an assistant that somebody connected: does the person still belong here?
@@ -665,7 +704,7 @@ function jg_staff_service(array $ask): array
         if (!hash_equals(jg_staff_watch($app, $id), (string) $ask['watch'])) return $say(['error' => 'This is not known here.'], 403);
         $account = jg_staff_account($id);
         $reason = $account === null || $account['archived_at'] !== null ? 'archived' : (in_array($app, jg_staff_app_list($account), true) ? '' : 'no-access');
-        return $say($base + ['active' => $reason === '', 'reason' => $reason] + ($reason === '' ? ['person' => jg_staff_person($account)] : []));
+        return $say($base + ['active' => $reason === '', 'reason' => $reason] + ($reason === '' ? ['person' => jg_staff_person($account), 'email' => (string) $account['email']] : []));
     }
 
     $claims = JgStaffPass::read((string) ($ask['pass'] ?? '')) ?? jg_staff_read_own((string) ($ask['pass'] ?? ''));
@@ -687,7 +726,7 @@ function jg_staff_service(array $ask): array
     }
     if ($op === 'confirm') {
         if (is_string($found)) return $say($base + ['confirmed' => 'no']);
-        return $say($base + ['confirmed' => jg_staff_confirm([JG_STAFF_MASTER], (string) ($ask['passcode'] ?? ''), $sid)]);
+        return $say($base + ['confirmed' => jg_staff_confirm([$found['account']['id']], (string) ($ask['passcode'] ?? ''), $sid)]);
     }
     return $say(['error' => 'Nothing is known about this.'], 400);
 }

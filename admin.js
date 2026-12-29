@@ -4599,7 +4599,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
       const stamp = formatActivationStamp(value, fallback);
       return typeof stamp === 'string' ? stamp : `${stamp.date}${joiner}${stamp.time}`;
     };
-    const actorName = (actor) => String(actor || '').replace(/^(branch tier|master rights):\s*/i, '').trim();
+    const actorName = (actor) => String(actor || '').replace(/^(branch tier|master access):\s*/i, '').trim();
     const loaded = Boolean(state.hardSet.loadedAt);
     const delivering = enabled && delivery.required && !delivery.delivered;
     const ICONS = {
@@ -4648,7 +4648,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
       hardSetRefs.switchNote.textContent = state.hardSet.error && !loaded
         ? state.hardSet.error
         : !hasBranchAccess
-          ? 'Unlock with the Master passcode to use the switch'
+          ? 'Unlock this to use the switch'
           : delivering
             ? `Saved. Store Ops has not confirmed it yet${delivery.last_error ? `: ${delivery.last_error}` : ''}`
             : enabled
@@ -4674,7 +4674,7 @@ lines: document.querySelector('[data-purchase-plan-lines]'),
     if (hardSetRefs.accessNote) {
       hardSetRefs.accessNote.textContent = hasBranchAccess
         ? `${state.hardSet.access.username || 'Master'} can operate Big Set`
-        : 'Same Branch username and password as the SKU database';
+        : 'Only a Master can use it';
     }
     if (hardSetRefs.explanation) {
       hardSetRefs.explanation.textContent = enabled
