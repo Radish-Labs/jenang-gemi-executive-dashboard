@@ -62,7 +62,7 @@ try {
             if (!jg_sku_is_branch()) {
                 jg_shipment_arrangement_json([
                     'ok' => false,
-                    'error' => 'Branch-tier credentials are required to change a booked pickup.',
+                    'error' => 'Changing a booked pickup needs the Master passcode.',
                     'access' => $access,
                 ], 403);
             }
@@ -102,7 +102,7 @@ try {
         if (!jg_sku_is_branch()) {
             jg_shipment_arrangement_json([
                 'ok' => false,
-                'error' => 'Branch-tier credentials are required to change arrangement rules.',
+                'error' => 'Changing arrangement rules needs the Master passcode.',
                 'access' => $access,
             ], 403);
         }
@@ -116,7 +116,7 @@ try {
                 'package_id' => (string) ($body['package_id'] ?? ''),
                 'address_id' => (string) ($body['address_id'] ?? ''),
                 'pickup_time_id' => (string) ($body['pickup_time_id'] ?? ''),
-                'updated_by' => 'Branch tier: ' . jg_sku_session_username(),
+                'updated_by' => 'Master rights: ' . jg_sku_session_username(),
             ]);
             $result['access'] = $access;
             jg_shipment_arrangement_json($result);
@@ -124,7 +124,7 @@ try {
         $result = jg_shipment_arrangement_request('POST', '/fulfillment/arrangement-policy', [
             'policy' => is_array($body['policy'] ?? null) ? $body['policy'] : [],
             'expected_revision' => (int) ($body['expected_revision'] ?? 0),
-            'updated_by' => 'Branch tier: ' . jg_sku_session_username(),
+            'updated_by' => 'Master rights: ' . jg_sku_session_username(),
         ]);
         $result['access'] = $access;
         jg_shipment_arrangement_json($result);

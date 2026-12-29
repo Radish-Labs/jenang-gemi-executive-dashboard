@@ -27,9 +27,9 @@ try {
         } else {
             if(!jg_admin_is_authenticated())throw new InvalidArgumentException('Sign in first.');
             if(!JenangMcp\rateLimit($c,'connection_owner_confirmation',5))JenangMcp\jsonResponse(['error'=>'rate_limited'],429);
-            if(!is_string($_POST['owner_password'] ?? null)||!jg_sku_password_matches($_POST['owner_password'],jg_sku_branch_password_hash())){
+            if(!is_string($_POST['owner_password'] ?? null)||!jg_sku_master_confirmed($_POST['owner_password'])){
                 JenangMcp\state($c,function(array &$s) use($c): void {JenangMcp\audit($s,'owner_grant','confirmation_failed',$c['subject']);});
-                throw new InvalidArgumentException('Branch-tier owner password confirmation is required.');
+                throw new InvalidArgumentException('That is not the Master passcode.');
             }
             if(($_POST['confirm'] ?? '')!=='yes')throw new InvalidArgumentException('Confirm the selected action.');
             if($action==='approve'){
@@ -48,7 +48,7 @@ try {
                 $message=$sources===[]?'Organizational diagnostic access revoked. Existing account-scoped reporting is unchanged.':'Selected organizational diagnostic sources approved for this connection. No tokens or OAuth scopes were changed; source availability is checked separately.';
             } else throw new InvalidArgumentException('Unsupported action.');
             // Prevent replay of an owner confirmation form.
-            unset($_SESSION['jg_admin_csrf_token']);
+            $_SESSION['jg_admin_csrf_token']=bin2hex(random_bytes(32));
             $c=JenangMcp\withOwnerGrant($c);
         }
     }
@@ -95,7 +95,9 @@ $theme=($_COOKIE['jg-admin-theme'] ?? '')==='light'?'light':'dark';
 <header class="bar"><a class="back" href="../../dashboard/?view=settings"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>Settings</a><h1>Assistant connection</h1><?php if($authenticated): ?><span class="who">Signed in · Jenang Gemi</span><?php endif ?></header>
 <main class="<?= $authenticated?'grid':'solo' ?>">
 <?php if($error||$message): ?><div class="notices"><?php if($error): ?><p role="alert" class="notice is-error"><?= $e($error) ?></p><?php endif ?><?php if($message): ?><p role="status" class="notice"><?= $e($message) ?></p><?php endif ?></div><?php endif ?>
-<?php if($ready&&!$authenticated): ?>
+<?php if($ready&&!$authenticated&&JgStaffPass::mode()==='on'): ?>
+<section class="card"><div class="head"><h2>Sign in to review access</h2><p><a href="/accounts/sign-in/?next=/assistant/settings/">Sign in with your account</a> to see and change what the assistant can read.</p></div></section>
+<?php elseif($ready&&!$authenticated): ?>
 <section class="card"><div class="head"><h2>Sign in to review access</h2><p>Use the dashboard security code to see and change what the assistant can read.</p></div><form method="post" class="stack"><input type="hidden" name="csrf" value="<?= $e($csrf) ?>"><input type="hidden" name="action" value="login"><label class="field"><span class="sr">Dashboard security code</span><input type="password" name="code" required autocomplete="current-password" placeholder="Dashboard security code"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 10.5h10a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5.5a2 2 0 0 1 2-2zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg></label><div class="actions"><button class="primary">Sign in</button></div></form></section>
 <?php elseif($authenticated): ?>
 <div class="col">
@@ -103,7 +105,7 @@ $theme=($_COOKIE['jg-admin-theme'] ?? '')==='light'?'light':'dark';
 <form method="post" class="stack caps-form"><input type="hidden" name="csrf" value="<?= $e($csrf) ?>">
 <div class="checks"><?php foreach(JenangMcp\availableOwnerScopes($c) as $scope): [$title,$sub]=$capabilityCopy[$scope] ?? [$labels[$scope] ?? $scope,'']; ?><label class="check<?= $scope===JenangMcp\FINANCE_SCOPE?' is-finance':'' ?>"><input type="checkbox" name="scopes[]" value="<?= $e($scope) ?>" <?= in_array($scope,$grant['scopes'] ?? [],true)?'checked':'' ?>><i aria-hidden="true"></i><span><strong><?= $e($title) ?></strong><?php if($sub!==''): ?><small><?= $e($sub) ?></small><?php endif ?></span></label><?php endforeach ?></div>
 <label class="recipients"><span class="lab">Allocation recipients and categories <em>· one per line, up to 100</em></span><textarea name="allocation_recipients" rows="4" maxlength="12099"><?= $e(implode("\n",$grant['recipients'] ?? ['Branch'])) ?></textarea><small>Copy names exactly from the saved allocation tree. A group does not include its children, and renamed categories are not added for you.</small></label>
-<div class="confirm"><label class="field"><span class="sr">Branch owner password</span><input type="password" name="owner_password" required autocomplete="current-password" placeholder="Branch owner password"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 10.5h10a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5.5a2 2 0 0 1 2-2zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg></label>
+<div class="confirm"><label class="field"><span class="sr">Master passcode</span><input type="password" name="owner_password" required autocomplete="current-password" placeholder="Master passcode"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 10.5h10a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5.5a2 2 0 0 1 2-2zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg></label>
 <label class="check is-plain"><input type="checkbox" name="confirm" value="yes" required><i aria-hidden="true"></i><span>I personally approve these capabilities until I revoke them</span></label>
 <div class="actions"><button class="primary approve" name="action" value="approve">Approve <span class="count" aria-hidden="true"></span><span class="sr">the ticked</span> capabilities</button><button class="danger" name="action" value="revoke">Revoke all access</button></div></div></form></section>
 <?php if($grant&&(JenangMcp\organizationalSourceApprovalEnabled($c)||!empty($grant['organizational_sources']))): ?>
@@ -112,7 +114,7 @@ $theme=($_COOKIE['jg-admin-theme'] ?? '')==='light'?'light':'dark';
 <div class="checks"><?php foreach(JenangMcp\organizationalSourceDefinitions() as $source=>$label): $binding=$grant['organizational_sources'][$source]??null;$active=$binding&&empty($binding['revoked_at'])&&($binding['grant_id']??null)===$grant['id']; ?>
 <label class="check is-row" title="<?= $e($label) ?>"><input type="checkbox" name="organizational_sources[]" value="<?= $e($source) ?>" <?= $active?'checked':'' ?> <?= JenangMcp\organizationalSourceApprovalEnabled($c)?'':'disabled' ?>><i aria-hidden="true"></i><span><?= $e($sourceTitles[$source] ?? $label) ?></span><b class="<?= $active?'is-on':'' ?>"><?= $active?'Approved':'Off' ?></b></label>
 <?php endforeach ?></div>
-<div class="confirm"><label class="field"><span class="sr">Branch owner password for diagnostics</span><input type="password" name="owner_password" required autocomplete="current-password" placeholder="Branch owner password"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 10.5h10a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5.5a2 2 0 0 1 2-2zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg></label>
+<div class="confirm"><label class="field"><span class="sr">Master passcode for diagnostics</span><input type="password" name="owner_password" required autocomplete="current-password" placeholder="Master passcode"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 10.5h10a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5.5a2 2 0 0 1 2-2zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg></label>
 <label class="check is-plain"><input type="checkbox" name="confirm" value="yes" required><i aria-hidden="true"></i><span>I personally approve the ticked sources</span></label>
 <div class="actions"><?php if(JenangMcp\organizationalSourceApprovalEnabled($c)): ?><button class="secondary" name="action" value="organizational_sources">Save diagnostic access</button><?php endif ?><button class="danger" name="action" value="revoke_organizational_sources">Revoke diagnostics</button></div></div></form></section>
 <?php endif ?>

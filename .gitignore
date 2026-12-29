@@ -4,3 +4,5 @@ whatsapp-config.local.php
 config.runtime.php
 data/partners.runtime.json
 data/api-health-log.json
+data/staff-login.php*
+data/setup-code.txt

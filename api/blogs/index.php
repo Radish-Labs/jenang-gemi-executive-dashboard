@@ -10,7 +10,7 @@ if (!jg_admin_is_authenticated()) {
     echo json_encode(['ok' => false, 'error' => 'Unauthorized']);
     exit;
 }
-$csrfToken = (string) ($_SESSION['jg_blog_csrf'] ?? '');
+$csrfToken = jg_admin_csrf_token();
 jg_admin_release_session();
 
 require dirname(__DIR__, 2) . '/blog-builder-bootstrap.php';

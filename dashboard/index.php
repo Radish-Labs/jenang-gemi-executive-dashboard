@@ -31,6 +31,10 @@ function jg_dashboard_post_login_location(): string
 
 $hasError = false;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    // An old login page that was still open somewhere when the personal accounts were switched on.
+    if (JgStaffPass::mode() === 'on') {
+        JgStaffPass::go('/accounts/sign-in/');
+    }
     $submittedCode = (string) ($_POST['admin_code'] ?? '');
     if (jg_admin_attempt_login($submittedCode)) {
         header('Location: ' . jg_dashboard_post_login_location());
@@ -102,7 +106,7 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                     <input id="admin_code" name="admin_code" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="6 digits" autocomplete="current-password" required autofocus<?php echo $hasError ? ' aria-invalid="true" aria-describedby="admin-code-error"' : ''; ?>>
                     <button type="button" class="ed-signin-eye" data-ed-signin-eye aria-label="Show code" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg></button>
                 </span>
-                <p class="admin-login-error" id="admin-code-error" role="alert"><?php echo $hasError ? 'That security code is not right.' : ''; ?></p>
+                <p class="admin-login-error" id="admin-code-error" role="alert"><?php echo $hasError ? (JgStaffPass::mode() === 'old' ? 'That security code is not right.' : 'Sign-in is not possible right now. Try again in a minute.') : ''; ?></p>
                 <button type="submit" class="admin-primary-btn">Sign in</button>
             </form>
         </section>
@@ -1108,10 +1112,10 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                             </form>
                             <div class="sa-savebar sa-unlock" data-arrangement-unlock hidden>
                                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10.5h10a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5.5a2 2 0 0 1 2-2zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>
-                                <span class="sa-savebar-note">Read only. Branch-tier credentials unlock these rules, because they control the live arrangement worker.</span>
+                                <span class="sa-savebar-note">Read only. The Master passcode unlocks these rules, because they control the live arrangement worker.</span>
                                 <form class="sa-unlock-form" data-arrangement-unlock-form>
-                                    <label class="sa-fld"><span class="ed-sr">Username</span><input name="username" autocomplete="username" placeholder="Username" required></label>
-                                    <label class="sa-fld"><span class="ed-sr">Password</span><input name="password" type="password" autocomplete="current-password" placeholder="Password" required></label>
+                                    <?php if (jg_staff_in_use()): ?><input type="text" name="username" autocomplete="username" value="Master" hidden><?php else: ?><label class="sa-fld"><span class="ed-sr">Username</span><input name="username" autocomplete="username" placeholder="Username" required></label><?php endif; ?>
+                                    <label class="sa-fld"><span class="ed-sr">Master passcode</span><input name="password" type="password" autocomplete="current-password" placeholder="Master passcode" required></label>
                                     <button type="submit" class="sa-pbtn">Unlock</button>
                                 </form>
                                 <p class="sa-error" data-arrangement-unlock-error role="alert" hidden></p>
@@ -1692,17 +1696,17 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                         <button type="button" class="ed-act-switch" role="switch" data-hard-set-switch aria-checked="false" aria-label="Turn on Big Set" disabled>
                             <span class="ed-act-knob" aria-hidden="true"><svg viewBox="0 0 24 24"><path data-hard-set-knob-icon d="M7 10.5h10a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5.5a2 2 0 0 1 2-2zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg></span>
                         </button>
-                        <span class="ed-act-note" data-hard-set-switch-note>Unlock with Branch credentials to use the switch</span>
+                        <span class="ed-act-note" data-hard-set-switch-note>Unlock with the Master passcode to use the switch</span>
                     </div>
                 </section>
                 <section class="ed-act-card ed-act-lock" data-hard-set-access aria-labelledby="ed-act-lock-title">
                     <div class="ed-act-lock-head">
                         <span class="ed-act-lock-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path data-hard-set-lock-icon d="M7 10.5h10a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5.5a2 2 0 0 1 2-2zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg></span>
-                        <div><h2 id="ed-act-lock-title" data-hard-set-access-title>Unlock the switch</h2><p data-hard-set-access-note>Same Branch username and password as the SKU database</p></div>
+                        <div><h2 id="ed-act-lock-title" data-hard-set-access-title>Unlock the switch</h2><p data-hard-set-access-note>The same Master passcode as in the SKU database</p></div>
                     </div>
                     <form class="ed-act-lock-form" data-hard-set-unlock-form>
-                        <input name="username" autocomplete="username" placeholder="Branch username" aria-label="Branch username" required>
-                        <input name="password" type="password" autocomplete="current-password" placeholder="Branch password" aria-label="Branch password" required>
+                        <?php if (jg_staff_in_use()): ?><input type="text" name="username" autocomplete="username" value="Master" hidden><?php else: ?><input name="username" autocomplete="username" placeholder="Username" aria-label="Username" required><?php endif; ?>
+                        <input name="password" type="password" autocomplete="current-password" placeholder="Master passcode" aria-label="Master passcode" required>
                         <button type="submit" class="ed-act-primary">Unlock controls</button>
                     </form>
                     <div class="ed-act-signed" data-hard-set-signed hidden><span>Signed in</span><b data-hard-set-user></b></div>

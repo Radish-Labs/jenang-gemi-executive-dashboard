@@ -9,10 +9,7 @@ if (!jg_admin_is_authenticated()) {
     header('Location: ../dashboard/?view=overview');
     exit;
 }
-if (empty($_SESSION['jg_blog_csrf'])) {
-    $_SESSION['jg_blog_csrf'] = bin2hex(random_bytes(24));
-}
-$csrfToken = (string) $_SESSION['jg_blog_csrf'];
+$csrfToken = jg_admin_csrf_token();
 jg_admin_release_session();
 
 $adminCssVersion = (string) @filemtime(dirname(__DIR__) . '/admin.css');

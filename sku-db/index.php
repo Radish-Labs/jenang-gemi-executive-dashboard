@@ -68,14 +68,14 @@ $iconClose = $icon('<path d="M6 6l12 12M18 6 6 18"/>');
                 <span class="ed-signin-mark" aria-hidden="true"><?php echo $iconBox; ?></span>
                 <div>
                     <h1>SKU<br>database</h1>
-                    <p>Admin users build and push validated SKUs directly. New mappings need Branch approval.</p>
+                    <p>Admin users build and push validated SKUs directly. New mappings need the approval of the Master account.</p>
                 </div>
                 <a class="ed-signin-back" href="/dashboard/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>Executive Dashboard</a>
             </div>
             <form method="post" class="admin-login-form ed-signin-form" autocomplete="on">
                 <h2>Sign in to the SKU database</h2>
                 <label class="ed-signin-label" for="sku_username">Username</label>
-                <input id="sku_username" autocomplete="username" autocapitalize="none" spellcheck="false" name="username" type="text" maxlength="160" placeholder="Branch Vincent" required autofocus>
+                <input id="sku_username" autocomplete="username" autocapitalize="none" spellcheck="false" name="username" type="text" maxlength="160" placeholder="Username" required autofocus>
                 <label class="ed-signin-label" for="sku_password">Password</label>
                 <span class="ed-signin-code<?php echo $hasError ? ' is-invalid' : ''; ?>">
                     <input id="sku_password" autocomplete="current-password" name="password" type="password" maxlength="255" placeholder="Enter password" required<?php echo $hasError ? ' aria-invalid="true" aria-describedby="sku-login-error"' : ''; ?>>
@@ -116,10 +116,10 @@ $iconClose = $icon('<path d="M6 6l12 12M18 6 6 18"/>');
                                 <?php if ($isBranch): ?>
                                     <form method="post" class="admin-sku-tier-form">
                                         <input type="hidden" name="sku_action" value="switch_admin">
-                                        <button type="submit" class="admin-sku-tier-button pp-tier is-branch" aria-current="page" title="Branch tier is unlocked. Switch back to Admin.">Branch</button>
+                                        <button type="submit" class="admin-sku-tier-button pp-tier is-branch" aria-current="page" title="The Master rights are on. Switch back to Admin.">Master</button>
                                     </form>
                                 <?php else: ?>
-                                    <button type="button" class="admin-sku-tier-button pp-tier" data-branch-tier-open aria-haspopup="dialog" title="Unlock the Branch tier">Admin</button>
+                                    <button type="button" class="admin-sku-tier-button pp-tier" data-branch-tier-open aria-haspopup="dialog" title="Turn on the Master rights">Admin</button>
                                 <?php endif; ?>
                             </div>
                         <?php endif; ?>
@@ -354,19 +354,19 @@ $iconClose = $icon('<path d="M6 6l12 12M18 6 6 18"/>');
             <div class="admin-modal-card pp-dialog is-narrow" role="dialog" aria-modal="true" aria-labelledby="sku-tier-title">
                 <div class="admin-modal-head">
                     <div>
-                        <h3 id="sku-tier-title">Unlock Branch tier</h3>
-                        <p>Branch can approve mappings, hide or restore SKUs and change locked fields.</p>
+                        <h3 id="sku-tier-title">Turn on Master rights</h3>
+                        <p>For approving mappings, hiding or restoring SKUs and changing locked fields. They stay on for 12 hours.</p>
                     </div>
-                    <span class="pp-tier-switch" aria-hidden="true"><span>Admin</span><span class="is-on">Branch</span></span>
+                    <span class="pp-tier-switch" aria-hidden="true"><span>Admin</span><span class="is-on">Master</span></span>
                 </div>
                 <form method="post" class="admin-sku-form-grid pp-form-grid" autocomplete="on">
                     <input type="text" name="username" autocomplete="username" value="<?php echo htmlspecialchars(jg_sku_branch_username(), ENT_QUOTES, 'UTF-8'); ?>" hidden>
                     <input type="hidden" name="sku_action" value="unlock_branch_tier">
                     <label class="admin-sku-full-span">
-                        <span>Branch key</span>
-                        <input type="password" name="branch_key" maxlength="255" autocomplete="current-password" placeholder="Branch key" required data-branch-tier-key<?php echo $tierError ? ' aria-invalid="true"' : ''; ?>>
+                        <span>Master passcode</span>
+                        <input type="password" name="branch_key" maxlength="255" autocomplete="current-password" placeholder="Master passcode" required data-branch-tier-key<?php echo $tierError ? ' aria-invalid="true"' : ''; ?>>
                     </label>
-                    <p class="admin-form-error admin-sku-full-span" data-branch-tier-error<?php echo $tierError ? '' : ' hidden'; ?>>Key is not valid.</p>
+                    <p class="admin-form-error admin-sku-full-span" data-branch-tier-error<?php echo $tierError ? '' : ' hidden'; ?>>That passcode is not right.</p>
                     <div class="admin-sku-actions">
                         <button type="submit" class="admin-primary-btn">Unlock</button>
                         <button type="button" class="admin-ghost-btn" data-close-branch-tier-modal>Cancel</button>
@@ -472,7 +472,7 @@ $iconClose = $icon('<path d="M6 6l12 12M18 6 6 18"/>');
                                 <?php if ($isBranch): ?>
                                     <label class="admin-cogs-mode-option admin-cogs-mode-option-danger pp-option is-danger">
                                         <input type="radio" name="change_mode" value="retroactive">
-                                        <span><strong>Fully retroactive</strong><small>Branch only. Recalculates from the beginning.</small></span>
+                                        <span><strong>Fully retroactive</strong><small>Master only. Recalculates from the beginning.</small></span>
                                     </label>
                                 <?php endif; ?>
                             </fieldset>
@@ -745,8 +745,8 @@ $iconClose = $icon('<path d="M6 6l12 12M18 6 6 18"/>');
                 <form class="admin-sku-form-grid admin-delete-form-grid pp-form-grid" data-delete-form>
                     <input type="text" name="username" autocomplete="username" value="<?php echo htmlspecialchars(jg_sku_branch_username(), ENT_QUOTES, 'UTF-8'); ?>" hidden>
                     <label class="admin-sku-full-span">
-                        <span>Branch password</span>
-                        <input type="password" name="password" maxlength="255" placeholder="Enter password" autocomplete="current-password" required>
+                        <span>Master passcode</span>
+                        <input type="password" name="password" maxlength="255" placeholder="Enter passcode" autocomplete="current-password" required>
                     </label>
                     <div class="admin-sku-actions">
                         <button type="submit" class="admin-danger-btn" data-delete-submit>Delete</button>

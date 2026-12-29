@@ -1,0 +1,323 @@
+// The accounts page. The server sends one state; every part of the page is drawn from it, and every answer brings a new one.
+
+const start = JSON.parse(document.getElementById('accounts-state').textContent);
+const root = document.querySelector('[data-accounts]');
+let state = start.state;
+let busy = false;
+
+const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const app = (id) => state.apps.find((item) => item.id === id);
+const day = (at) => new Date(at * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const clock = (at) => new Date(at * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+const ago = (at) => {
+  if (!at) return 'never';
+  const seconds = Math.max(0, state.now - at);
+  if (seconds < 600) return 'just now';
+  if (seconds < 3600) return `${Math.round(seconds / 60)} min ago`;
+  if (seconds < 86400) return `${Math.round(seconds / 3600)} h ago`;
+  if (seconds < 172800) return 'yesterday';
+  if (seconds < 86400 * 14) return `${Math.round(seconds / 86400)} days ago`;
+  return day(at);
+};
+const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+
+const PATHS = {
+  phone: 'M8 3.5h8a1.5 1.5 0 0 1 1.5 1.5v14a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 19V5A1.5 1.5 0 0 1 8 3.5zM11 17.5h2',
+  computer: 'M4.5 5h15A1.5 1.5 0 0 1 21 6.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 14.5v-8A1.5 1.5 0 0 1 4.5 5zM9 20h6M12 16v4',
+  next: 'm10 8 4 4-4 4',
+  close: 'M6 6l12 12M18 6 6 18',
+  tick: 'm5 12.5 4.5 4.5L19 7.5',
+  out: 'M14 5h5v5M19 5l-8 8M17 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h4',
+};
+const icon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[name]}"/></svg>`;
+const face = (name) => `<i class="ac-face" aria-hidden="true">${esc([...name][0]?.toUpperCase() ?? '')}</i>`;
+
+const toast = (text, tone = 'success') => {
+  const holder = document.querySelector('[data-ac-toasts]');
+  const item = document.createElement('div');
+  item.className = 'ed-toast';
+  item.dataset.tone = tone;
+  item.innerHTML = `<span class="ed-toast-ring">${icon(tone === 'error' ? 'close' : 'tick')}</span><span class="ed-toast-text"><strong>${esc(text)}</strong></span>`;
+  holder.append(item);
+  setTimeout(() => item.remove(), 4500);
+};
+
+/** Sends one action. Gives the answer, or null after the problem was shown. */
+const send = async (body, problem) => {
+  if (busy) return null;
+  busy = true;
+  document.body.classList.add('ac-busy');
+  let answer = { error: 'No connection. Try again.' };
+  try {
+    const response = await fetch('/api/accounts/', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-JG-CSRF-Token': start.csrf }, body: JSON.stringify(body) });
+    answer = await response.json();
+  } catch { /* the text above says it */ }
+  busy = false;
+  document.body.classList.remove('ac-busy');
+  if (answer.signed_out) { location.href = '/accounts/sign-in/?next=/accounts/'; return null; }
+  if (answer.error) {
+    if (problem) problem.textContent = answer.error; else toast(answer.error, 'error');
+    return null;
+  }
+  state = answer.state;
+  draw();
+  return answer;
+};
+
+/* ---- Parts of the page ---- */
+
+const appChips = (ids) => ids.map((id) => `<span class="ac-app">${esc(app(id)?.name ?? id)}</span>`).join('');
+
+const status = (person) => {
+  if (person.archived) return `<span class="ed-pill">Archived ${esc(day(person.archived))}</span>`;
+  if (person.shared) return '<span class="ed-pill is-warn">Shared account</span>';
+  if (person.passcode) return '<span class="ed-pill is-good">Ready</span>';
+  if (person.old_pin) return `<span class="ed-pill is-info">Store Ops PIN until ${esc(day(person.old_pin))}</span>`;
+  return person.link ? '<span class="ed-pill is-warn">Link not opened yet</span>' : '<span class="ed-pill is-bad">Needs a link</span>';
+};
+
+const personRow = (person) => `
+  <button type="button" class="ac-person${person.archived ? ' is-archived' : ''}" data-ac="open" data-id="${esc(person.id)}">
+    ${face(person.name)}
+    <span class="ac-person-main"><strong>${esc(person.name)}</strong><span class="ac-apps">${appChips(person.apps)}</span></span>
+    <span class="ac-person-side">${status(person)}<small>${person.archived ? `Last here ${esc(ago(person.seen))}` : person.devices.length ? `${plural(person.devices.length, 'device', 'devices')} · ${esc(ago(person.seen))}` : 'Not signed in'}</small></span>
+    <span class="ac-go">${icon('next')}</span>
+  </button>`;
+
+const deviceRows = (devices, action, id = '') => devices.length === 0 ? '<p class="ac-empty">Not signed in anywhere.</p>' : `<ul class="ac-devices">${devices.map((device) => `
+  <li><span class="ac-device-mark">${icon(/iPhone|iPad|Android/.test(device.name) ? 'phone' : 'computer')}</span>
+    <span class="ac-device-copy"><strong>${esc(device.name)}${device.here ? ' <em>This one</em>' : ''}</strong><small>Used ${esc(ago(device.seen))} · signed in until ${esc(day(device.until))}</small></span>
+    ${device.here ? '' : `<button type="button" class="ed-btn is-small is-quiet" data-ac="${action}" data-id="${esc(id)}" data-device="${esc(device.id)}">Sign out</button>`}</li>`).join('')}</ul>`;
+
+const changeOver = () => {
+  const people = state.people.filter((person) => !person.archived);
+  const others = state.apps.filter((item) => item.id !== 'executive');
+  const fresh = (item) => item.asked > state.now - 86400;
+  const line = (done, title, text, button = '') => `<li class="${done ? 'is-done' : ''}"><i aria-hidden="true">${done ? icon('tick') : ''}</i><div><strong>${title}</strong><p>${text}</p></div>${button}</li>`;
+  const waiting = people.filter((person) => !person.passcode && !person.old_pin && !person.shared);
+  if (state.on) {
+    const missing = others.filter((item) => !fresh(item));
+    return `<details class="g-card ac-card ac-over is-on"><summary><span class="ed-pill is-good">On</span><strong>Everybody signs in with their own account</strong>${missing.length ? `<small>No sign yet from ${esc(missing.map((item) => item.name).join(', '))}</small>` : '<small>All dashboards follow</small>'}</summary>
+      <div class="ac-over-more"><p>Something is wrong? You can go back to the old login. All dashboards follow within a minute. Nobody loses their account, and you can switch on again at any time.</p><button type="button" class="ed-btn is-small" data-ac="switch-back">Go back to the old login</button></div></details>`;
+  }
+  return `<section class="g-card ac-card ac-over"><div class="g-card-head"><div><h2>Change over to personal accounts</h2><p>Until you switch on, everybody signs in as before.</p></div></div>
+    <ol class="ac-todo">
+      ${line(state.store.length === 0 && people.length > 0, 'Bring in the people from Store Ops', state.store.length ? `${esc(state.store.map((person) => person.name).join(', '))} ${state.store.length === 1 ? 'is' : 'are'} not in the list yet. They keep their name, their history and, for 30 days, their PIN.` : people.length ? 'Done. New people get an account with the button on top.' : 'There is nobody in the list of Store Ops. Add people with the button on top.', state.store.length ? '<button type="button" class="ed-btn is-small is-primary" data-ac="bring-in">Bring in</button>' : '')}
+      ${line(people.length > 0 && waiting.length === 0, 'Check who may open what', waiting.length ? `${esc(waiting.map((person) => person.name).join(', '))} still ${waiting.length === 1 ? 'needs' : 'need'} a link.` : 'Tap a name to choose the dashboards. People from Store Ops start with Store Ops only.')}
+      ${line(others.every(fresh), 'Dashboards that are ready', others.map((item) => `<span class="ac-ready${fresh(item) ? ' is-on' : ''}">${esc(item.name)}</span>`).join(' ') + (others.every(fresh) ? '' : '<br>A grey one keeps its old login until its new version is online.'))}
+      ${line(false, 'Switch on', 'Everybody signs in once with the own account, and then again after 90 days. You can go back with one button.', '<button type="button" class="ed-btn is-small is-primary" data-ac="switch-on">Switch on</button>')}
+    </ol></section>`;
+};
+
+const LOG = {
+  'signed-in': (e) => [`${e.name} signed in`, e.detail],
+  'signed-out': (e) => [`${e.name} was signed out`, e.detail],
+  created: (e) => [`${e.name} got an account`, ''],
+  'brought-in': (e) => [`${e.name} came in from Store Ops`, ''],
+  renamed: (e) => ['Renamed', e.detail],
+  dashboards: (e) => [`${e.name} now has other dashboards`, e.detail],
+  passcode: (e) => [e.who === e.name ? `${e.name} chose a passcode` : `New passcode for ${e.name}`, ''],
+  link: (e) => [`New link for ${e.name}`, ''],
+  archived: (e) => [`${e.name} was archived`, ''],
+  restored: (e) => [`${e.name} is back`, ''],
+  'switched-on': () => ['Personal accounts switched on', ''],
+  'switched-back': () => ['Back to the old login', ''],
+};
+const logRow = (entry) => {
+  const [title, detail] = (LOG[entry.what] ?? (() => [entry.what, entry.detail]))(entry);
+  return `<li><strong>${esc(title)}</strong><small>${esc([detail, `${ago(entry.at)}, ${clock(entry.at)}`].filter(Boolean).join(' · '))}</small></li>`;
+};
+
+const mine = () => `
+  <section class="g-card ac-card"><div class="g-card-head"><div><h2>${state.me.master ? 'Your sign-in' : esc(state.me.name)}</h2><p>You stay signed in until ${esc(day(state.me.until))}.</p></div><button type="button" class="ed-btn is-small" data-ac="own-passcode">Change passcode</button></div>
+    ${deviceRows(state.me.devices, 'own-device')}</section>`;
+
+const draw = () => {
+  const own = state.apps.filter((item) => item.mine);
+  const doors = `<section class="ac-doors" aria-label="Your dashboards">${own.map((item) => `<a class="g-card ac-door" href="${esc(item.url)}"><span><strong>${esc(item.name)}</strong><small>${esc(item.what)}</small></span>${icon('out')}</a>`).join('')}</section>`;
+  if (!state.me.master) {
+    root.innerHTML = `<div class="ac-one">${doors}${mine()}</div>`;
+    return;
+  }
+  const people = state.people.filter((person) => !person.archived);
+  const archived = state.people.filter((person) => person.archived);
+  const shared = people.filter((person) => person.shared);
+  const openArchive = root.querySelector('[data-ac-archive]')?.open;
+  const openOver = root.querySelector('.ac-over.is-on')?.open;
+  root.innerHTML = `
+    ${changeOver()}
+    ${shared.map((person) => `<section class="ac-note"><div><strong>${esc(person.name)} is a shared account</strong><p>Nobody can see who really did the work. Archive it as soon as everybody has their own.</p></div><button type="button" class="ed-btn is-small" data-ac="archive" data-id="${esc(person.id)}">Archive</button></section>`).join('')}
+    <div class="ac-columns"><div class="ac-main">
+      <section class="g-card ac-card ac-people"><div class="g-card-head"><div><h2>People</h2><p>${people.length ? `${plural(people.length, 'account', 'accounts')}. Tap a name to change something.` : 'Nobody yet.'}</p></div></div>
+        ${people.map(personRow).join('') || '<p class="ac-empty">Bring in the people from Store Ops, or press New account.</p>'}</section>
+      ${state.on && state.store.length ? `<section class="ac-note"><div><strong>${esc(state.store.map((person) => person.name).join(', '))}</strong><p>In the list of Store Ops, but without an account. They cannot sign in.</p></div><button type="button" class="ed-btn is-small" data-ac="bring-in">Bring in</button></section>` : ''}
+      ${archived.length ? `<details class="g-card ac-card ac-people" data-ac-archive><summary><strong>Archived</strong><small>${plural(archived.length, 'account', 'accounts')}</small></summary>${archived.map(personRow).join('')}</details>` : ''}
+    </div><div class="ac-side">${mine()}
+      <section class="g-card ac-card"><div class="g-card-head"><div><h2>What happened</h2></div></div><ul class="ac-log">${state.log.slice(0, 12).map(logRow).join('')}</ul></section>
+    </div></div>`;
+  for (const [was, part] of [[openArchive, '[data-ac-archive]'], [openOver, '.ac-over.is-on']]) if (was) root.querySelector(part)?.setAttribute('open', '');
+};
+
+/* ---- Dialogs ---- */
+
+const dialog = (title, text, body, className = '') => {
+  document.querySelector('dialog.ac-dialog')?.remove();
+  const box = document.createElement('dialog');
+  box.className = `ac-dialog ${className}`;
+  box.innerHTML = `<header><div><h2>${title}</h2>${text ? `<p>${text}</p>` : ''}</div><button type="button" class="ac-close" data-ac="close" aria-label="Close">${icon('close')}</button></header>${body}`;
+  document.body.append(box);
+  box.addEventListener('close', () => box.remove());
+  box.addEventListener('pointerdown', (event) => { if (event.target === box) box.close(); });
+  box.showModal();
+  return box;
+};
+const PROBLEM = '<p class="admin-form-error ac-problem" role="alert"></p>';
+const onSubmit = (box, work) => box.querySelector('form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const problem = box.querySelector('.ac-problem');
+  problem.textContent = '';
+  work(new FormData(event.target), problem);
+});
+
+const sure = (title, text, button, work, danger = true) => {
+  const box = dialog(title, text, `<form>${PROBLEM}<div class="ac-foot"><button type="button" class="ed-btn is-quiet" data-ac="close">Cancel</button><button type="submit" class="ed-btn ${danger ? 'is-danger' : 'is-primary'}">${button}</button></div></form>`, 'is-small');
+  onSubmit(box, async (_, problem) => { if (await work(problem)) box.close(); });
+};
+
+const appFields = (chosen, lead) => `
+  <fieldset class="ac-fields"><legend>Dashboards</legend>${state.apps.map((item) => `<label class="ac-check"><input type="checkbox" name="apps" value="${item.id}"${chosen.includes(item.id) ? ' checked' : ''}><span><strong>${esc(item.name)}</strong><small>${esc(item.what)}</small></span></label>`).join('')}
+  <label class="ac-check ac-lead"><input type="checkbox" role="switch" name="lead"${lead ? ' checked' : ''}><span><strong>Can take over orders in Store Ops</strong><small>May finish or release an order that somebody else is packing.</small></span></label></fieldset>`;
+const showLead = (box) => {
+  const store = box.querySelector('[name="apps"][value="store"]');
+  const sync = () => { box.querySelector('.ac-lead').hidden = !store.checked; };
+  store.addEventListener('change', sync);
+  sync();
+};
+const readFields = (form) => ({ name: form.get('name'), apps: form.getAll('apps'), lead: form.has('lead') && form.getAll('apps').includes('store') });
+
+const giveLink = (person, link) => {
+  const address = `${location.origin}/accounts/start/?k=${link}`;
+  const text = `Halo ${person.name}! Ini link pribadi kamu untuk ${person.apps.map((id) => app(id).name).join(', ')}. Buka link ini, lalu buat kode sandi sendiri. Berlaku 7 hari, jangan dibagikan ke orang lain.\n${address}`;
+  const box = dialog(`Link for ${esc(person.name)}`, 'With this link they choose their own passcode. It works once, for 7 days. Send it only to them.', `
+    <div class="ac-link"><input type="text" readonly value="${esc(address)}" aria-label="Personal link"><button type="button" class="ed-btn is-primary" data-copy>Copy</button></div>
+    <div class="ac-foot"><a class="ed-btn" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(text)}">Send with WhatsApp</a><button type="button" class="ed-btn is-quiet" data-ac="close">Done</button></div>`, 'is-small');
+  const field = box.querySelector('input');
+  box.querySelector('[data-copy]').addEventListener('click', async (event) => {
+    field.select();
+    try { await navigator.clipboard.writeText(address); } catch { document.execCommand('copy'); }
+    event.target.textContent = 'Copied';
+  });
+};
+
+const openPerson = (id) => {
+  const person = state.people.find((item) => item.id === id);
+  if (!person) return;
+  if (person.archived) {
+    dialog(esc(person.name), `Archived ${esc(day(person.archived))}. Cannot sign in anywhere. The name stays in the history.`, `<div class="ac-foot"><button type="button" class="ed-btn is-quiet" data-ac="close">Close</button><button type="button" class="ed-btn is-primary" data-ac="restore" data-id="${esc(id)}">Restore</button></div>`, 'is-small');
+    return;
+  }
+  const box = dialog(esc(person.name), person.passcode ? `Last here ${esc(ago(person.seen))}` : person.old_pin ? `Signs in with the PIN from Store Ops until ${esc(day(person.old_pin))}${person.shared ? '' : ', then chooses a passcode'}.` : 'Has no passcode yet. Send a link.', `
+    <form><label class="ac-field"><span>Name</span><input type="text" name="name" maxlength="60" required value="${esc(person.name)}" autocomplete="off"></label>
+      ${appFields(person.apps, person.lead)}${PROBLEM}
+      <button type="submit" class="ed-btn is-primary ac-wide" disabled>Save changes</button></form>
+    <section class="ac-part"><h3>Passcode</h3><div class="ac-row"><button type="button" class="ed-btn is-small" data-ac="link" data-id="${esc(id)}">${person.passcode ? 'Forgotten? Make a link' : 'Make a link'}</button><button type="button" class="ed-btn is-small is-quiet" data-ac="set-passcode" data-id="${esc(id)}">Type one yourself</button></div></section>
+    <section class="ac-part"><h3>Signed in on</h3>${deviceRows(person.devices, 'device', id)}${person.devices.length > 1 ? `<button type="button" class="ed-btn is-small is-quiet" data-ac="sign-out" data-id="${esc(id)}">Sign out everywhere</button>` : ''}</section>
+    <section class="ac-part ac-end"><button type="button" class="ed-btn is-danger ac-wide" data-ac="archive" data-id="${esc(id)}">Archive ${esc(person.name)}</button><p>Ends every sign-in within a minute. The history keeps the name.</p></section>`);
+  showLead(box);
+  const form = box.querySelector('form');
+  form.addEventListener('input', () => { form.querySelector('[type="submit"]').disabled = false; });
+  onSubmit(box, async (fields, problem) => {
+    if (await send({ action: 'save', id, ...readFields(fields) }, problem)) { box.close(); toast('Saved. The dashboards follow within a minute.'); }
+  });
+};
+
+const passcodeDialog = (title, text, name, body, current) => {
+  const field = (id, label, complete) => `<label class="ac-field"><span>${label}</span><input type="password" name="${id}" maxlength="72" required autocomplete="${complete}"></label>`;
+  const box = dialog(title, text, `<form><input type="text" name="username" autocomplete="username" value="${esc(name)}" hidden>
+    ${current ? field('current', 'Your passcode now', 'current-password') : ''}${field('passcode', 'New passcode', 'new-password')}${field('again', 'Once more', 'new-password')}
+    <p class="ac-hint">At least 8 characters. Nobody is signed out by this.</p>${PROBLEM}
+    <div class="ac-foot"><button type="button" class="ed-btn is-quiet" data-ac="close">Cancel</button><button type="submit" class="ed-btn is-primary">Save</button></div></form>`, 'is-small');
+  onSubmit(box, async (form, problem) => {
+    if (form.get('passcode') !== form.get('again')) { problem.textContent = 'The two passcodes are not the same.'; return; }
+    if (await send({ ...body, current: form.get('current'), passcode: form.get('passcode') }, problem)) { box.close(); toast('The new passcode works from now on.'); }
+  });
+};
+
+const actions = {
+  close: (button) => button.closest('dialog').close(),
+  open: (button) => openPerson(button.dataset.id),
+  new: () => {
+    const box = dialog('New account', 'You get a link to send. The person chooses the passcode.', `<form><label class="ac-field"><span>Name</span><input type="text" name="name" maxlength="60" required autocomplete="off" autofocus></label>${appFields([], false)}${PROBLEM}<div class="ac-foot"><button type="button" class="ed-btn is-quiet" data-ac="close">Cancel</button><button type="submit" class="ed-btn is-primary">Make the account</button></div></form>`);
+    showLead(box);
+    onSubmit(box, async (form, problem) => {
+      const answer = await send({ action: 'create', ...readFields(form) }, problem);
+      if (answer) giveLink(state.people.find((person) => person.id === answer.id), answer.link);
+    });
+  },
+  link: async (button) => {
+    const answer = await send({ action: 'link', id: button.dataset.id });
+    if (answer) giveLink(state.people.find((person) => person.id === answer.id), answer.link);
+  },
+  'set-passcode': (button) => {
+    const person = state.people.find((item) => item.id === button.dataset.id);
+    passcodeDialog(`Passcode for ${esc(person.name)}`, 'A link is better, because then only they know it.', person.name, { action: 'passcode', id: person.id }, false);
+  },
+  'own-passcode': () => passcodeDialog('Change your passcode', '', state.me.name, { action: 'own-passcode' }, state.me.passcode),
+  'own-device': async (button) => { if (await send({ action: 'own-device', device: button.dataset.device })) toast('That device is signed out.'); },
+  device: async (button) => { if (await send({ action: 'device', id: button.dataset.id, device: button.dataset.device })) { openPerson(button.dataset.id); toast('That device is signed out.'); } },
+  'sign-out': async (button) => { if (await send({ action: 'sign-out', id: button.dataset.id })) { openPerson(button.dataset.id); toast('Signed out everywhere.'); } },
+  archive: (button) => {
+    const person = state.people.find((item) => item.id === button.dataset.id);
+    sure(`Archive ${esc(person.name)}?`, 'Every dashboard closes for this account within a minute, on every device. The history keeps the name, and you can restore the account later.', 'Archive', async (problem) => {
+      const done = await send({ action: 'archive', id: person.id }, problem);
+      if (done) toast(`${person.name} is archived.`);
+      return done;
+    });
+  },
+  restore: async (button) => {
+    const name = state.people.find((item) => item.id === button.dataset.id)?.name;
+    if (await send({ action: 'restore', id: button.dataset.id })) { document.querySelector('dialog.ac-dialog')?.close(); toast(`${name} can sign in again.`); }
+  },
+  'bring-in': () => {
+    const box = dialog('Bring in people from Store Ops', 'They keep their name and history. For 30 days they can sign in with the PIN they have now, and then choose a passcode.', `<form><fieldset class="ac-fields">${state.store.map((person) => `<label class="ac-check"><input type="checkbox" name="ids" value="${esc(person.id)}" checked><span><strong>${esc(person.name)}</strong><small>${person.shared ? 'Shared account. Better to archive it soon.' : 'Gets Store Ops'}</small></span></label>`).join('')}</fieldset>${PROBLEM}<div class="ac-foot"><button type="button" class="ed-btn is-quiet" data-ac="close">Cancel</button><button type="submit" class="ed-btn is-primary">Bring in</button></div></form>`, 'is-small');
+    onSubmit(box, async (form, problem) => {
+      if (form.getAll('ids').length === 0) { problem.textContent = 'Choose at least one name.'; return; }
+      if (await send({ action: 'bring-in', ids: form.getAll('ids') }, problem)) { box.close(); toast('Done. Tap a name to add other dashboards.'); }
+    });
+  },
+  'switch-on': () => {
+    const locked = state.people.filter((person) => !person.archived && !person.passcode && !person.old_pin);
+    const outside = state.store.map((person) => person.name);
+    const warn = [locked.length ? `${locked.map((person) => person.name).join(', ')}: no passcode yet, so they need their link.` : '', outside.length ? `${outside.join(', ')}: no account, so they cannot sign in.` : ''].filter(Boolean);
+    sure('Switch on personal accounts?', `Within a minute every dashboard asks for the own account, once. The old codes stop working.${warn.length ? `<br><br>${warn.map(esc).join('<br>')}` : ''}`, 'Switch on', async (problem) => {
+      const done = await send({ action: 'mode', on: true }, problem);
+      if (done) toast('Personal accounts are on.');
+      return done;
+    }, false);
+  },
+  'switch-back': () => sure('Go back to the old login?', 'The old codes work again on every dashboard within a minute. Do this only when something is wrong.', 'Go back', async (problem) => {
+    const done = await send({ action: 'mode', on: false }, problem);
+    if (done) toast('The old login is back.');
+    return done;
+  }),
+};
+
+document.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-ac]');
+  if (button) actions[button.dataset.ac]?.(button);
+});
+
+draw();
+if (start.closed) toast(`Your account does not have ${app(start.closed)?.name}. Ask the owner.`, 'info');
+if (start.welcome) toast('You are signed in. Open one of your dashboards.');
+if (start.closed || start.welcome) history.replaceState(null, '', '/accounts/');
+// Somebody else may change something, and "2 h ago" grows old.
+setInterval(async () => {
+  if (document.hidden || busy || document.querySelector('dialog[open]')) return;
+  try {
+    const response = await fetch('/api/accounts/', { headers: { Accept: 'application/json' } });
+    const answer = await response.json();
+    if (answer.signed_out) location.href = '/accounts/sign-in/?next=/accounts/';
+    else if (answer.state && !busy && !document.querySelector('dialog[open]')) { state = answer.state; draw(); }
+  } catch { /* the next round tries again */ }
+}, 60000);

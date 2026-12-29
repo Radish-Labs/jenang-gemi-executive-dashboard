@@ -37,8 +37,8 @@ if ($method !== 'POST') {
 
 $request = jg_branch_tier_request();
 $password = (string) ($request['password'] ?? '');
-if (!jg_sku_password_matches($password, jg_sku_branch_password_hash())) {
-    jg_branch_tier_response(['error' => 'Branch Tier Access password is invalid.'], 403);
+if (!jg_sku_master_confirmed($password)) {
+    jg_branch_tier_response(['error' => 'That is not the Master passcode.'], 403);
 }
 
 $unlockToken = bin2hex(random_bytes(32));

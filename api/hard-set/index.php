@@ -29,7 +29,7 @@ try {
         );
         if (!$authenticated || !jg_sku_is_branch()) {
             jg_sku_logout();
-            jg_hard_set_json(['ok' => false, 'error' => 'Valid Branch-tier credentials are required.'], 403);
+            jg_hard_set_json(['ok' => false, 'error' => 'That is not the Master passcode.'], 403);
         }
         jg_hard_set_json([
             'ok' => true,
@@ -63,7 +63,7 @@ try {
 
     if ($method === 'POST' && in_array($action, ['pause', 'resume'], true)) {
         if (!jg_sku_is_branch()) {
-            jg_hard_set_json(['ok' => false, 'error' => 'Unlock Hard Set with Branch-tier credentials first.'], 403);
+            jg_hard_set_json(['ok' => false, 'error' => 'Unlock this with the Master passcode first.'], 403);
         }
         $paused = $action === 'pause';
         $expectedConfirmation = $paused ? 'PAUSE AUTOMATION' : 'RESUME AUTOMATION';
@@ -75,7 +75,7 @@ try {
             jg_hard_set_json(['ok' => false, 'error' => 'Big Set has not been activated yet.'], 409);
         }
         $readiness = jg_hard_set_readiness($pdo, $skuPdo);
-        $actor = 'Branch tier: ' . jg_sku_session_username();
+        $actor = 'Master rights: ' . jg_sku_session_username();
         $result = jg_hard_set_set_automation_paused($pdo, $paused, $actor);
         $delivery = jg_hard_set_deliver_outbox($pdo);
         $readiness = jg_hard_set_readiness($pdo, $skuPdo);
@@ -96,7 +96,7 @@ try {
     }
 
     if (!jg_sku_is_branch()) {
-        jg_hard_set_json(['ok' => false, 'error' => 'Unlock Hard Set with Branch-tier credentials first.'], 403);
+        jg_hard_set_json(['ok' => false, 'error' => 'Unlock this with the Master passcode first.'], 403);
     }
     if (!hash_equals('ACTIVATE BIG SET', trim((string) ($body['confirmation'] ?? '')))) {
         jg_hard_set_json(['ok' => false, 'error' => 'Type ACTIVATE BIG SET exactly.'], 422);
@@ -106,7 +106,7 @@ try {
     if (jg_hard_set_activation_requires_readiness($currentState) && empty($readiness['ready'])) {
         jg_hard_set_json(['ok' => false, 'error' => 'All readiness checks must pass before activation.', 'readiness' => $readiness], 409);
     }
-    $actor = 'Branch tier: ' . jg_sku_session_username();
+    $actor = 'Master rights: ' . jg_sku_session_username();
     $result = jg_hard_set_activate(
         $pdo,
         $actor,

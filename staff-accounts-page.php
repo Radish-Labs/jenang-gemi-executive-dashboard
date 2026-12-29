@@ -1,0 +1,135 @@
+<?php
+declare(strict_types=1);
+
+/* What the accounts page shows, and what its buttons do. accounts/index.php and api/accounts/ use it. */
+
+require_once __DIR__ . '/auth.php';
+
+/** A short name for a sign-in, so the page never sees the real one. */
+function jg_staff_device_id(string $sid): string
+{
+    return substr(hash('sha256', 'device|' . $sid), 0, 16);
+}
+
+function jg_staff_devices(string $account, string $here = ''): array
+{
+    $rows = jg_staff_run('SELECT * FROM jg_staff_signins WHERE account_id=? AND ended_at IS NULL AND expires_at>? ORDER BY seen_at DESC', [$account, JgStaffPass::now()])->fetchAll();
+    return array_map(static fn (array $row): array => [
+        'id' => jg_staff_device_id($row['id']), 'name' => $row['device'], 'since' => (int) $row['created_at'], 'seen' => (int) $row['seen_at'],
+        'until' => (int) $row['expires_at'], 'here' => $row['id'] === $here,
+    ], $rows);
+}
+
+function jg_staff_end_device(string $account, mixed $device): void
+{
+    foreach (jg_staff_run('SELECT id FROM jg_staff_signins WHERE account_id=? AND ended_at IS NULL', [$account])->fetchAll() as $row) {
+        if (is_string($device) && hash_equals(jg_staff_device_id($row['id']), $device)) {
+            jg_staff_end_signin($row['id']);
+            return;
+        }
+    }
+    throw new JgStaffProblem('This device is signed out already.');
+}
+
+/** Everything the page needs. Somebody other than the Master sees only the own account. */
+function jg_staff_page_state(array $person): array
+{
+    $now = JgStaffPass::now();
+    $me = jg_staff_account($person['id']);
+    $state = [
+        'now' => $now,
+        'me' => ['id' => $person['id'], 'name' => $person['name'], 'master' => $person['master'], 'passcode' => ($me['passcode'] ?? null) !== null, 'until' => $person['until'], 'devices' => jg_staff_devices($person['id'], $person['sid'])],
+        'apps' => array_values(array_map(static fn (string $id, array $app): array => ['id' => $id, 'name' => $app['name'], 'what' => $app['what'], 'url' => $app['url'], 'mine' => in_array($id, $person['apps'], true)], array_keys(jg_staff_apps()), jg_staff_apps())),
+        'on' => jg_staff_setting('mode') === 'on',
+    ];
+    if (!$person['master']) return $state;
+
+    foreach ($state['apps'] as &$app) $app['asked'] = $app['id'] === 'executive' ? $now : (int) jg_staff_setting('asked-' . $app['id']);
+    unset($app);
+    $links = array_column(jg_staff_run('SELECT account_id, expires_at FROM jg_staff_links WHERE expires_at>?', [$now])->fetchAll(), 'expires_at', 'account_id');
+    $state['people'] = array_map(static fn (array $row): array => [
+        'id' => $row['id'], 'name' => $row['name'], 'apps' => jg_staff_app_list($row), 'lead' => (int) $row['store_lead'] === 1, 'shared' => (int) $row['shared'] === 1,
+        'passcode' => $row['passcode'] !== null, 'old_pin' => $row['passcode'] === null && (int) $row['old_pin_until'] > $now ? (int) $row['old_pin_until'] : 0,
+        'link' => (int) ($links[$row['id']] ?? 0), 'seen' => (int) $row['seen_at'], 'archived' => (int) $row['archived_at'], 'devices' => $row['archived_at'] === null ? jg_staff_devices($row['id']) : [],
+    ], jg_staff_run('SELECT * FROM jg_staff_accounts WHERE id<>? ORDER BY name', [JG_STAFF_MASTER])->fetchAll());
+    $state['store'] = array_map(static fn (array $row): array => ['id' => $row['id'], 'name' => $row['display_name'], 'shared' => jg_staff_looks_shared($row['id'], $row['display_name'])],
+        array_values(array_filter(jg_staff_store_people(), static fn (array $row): bool => $row['id'] !== 'branch-vincent')));
+    $names = array_column($state['people'], 'name', 'id') + [JG_STAFF_MASTER => 'Master'];
+    $state['log'] = array_map(static fn (array $row): array => ['at' => (int) $row['at'], 'who' => $row['who'], 'what' => $row['what'], 'name' => $names[$row['account_id']] ?? $row['account_id'], 'detail' => $row['detail']],
+        jg_staff_run('SELECT * FROM jg_staff_log ORDER BY at DESC LIMIT 40')->fetchAll());
+    return $state;
+}
+
+/** Does what a button on the page asks for. Gives back what only this answer may show, such as a new link. */
+function jg_staff_page_action(array $person, array $ask): array
+{
+    $action = (string) ($ask['action'] ?? '');
+    if ($action === 'own-passcode') {
+        $me = jg_staff_account($person['id']) ?? throw new JgStaffProblem('This account is gone.');
+        if ($me['passcode'] !== null) {
+            $said = jg_staff_confirm([$me['id']], (string) ($ask['current'] ?? ''), $person['sid']);
+            if ($said === 'wait') throw new JgStaffProblem('Too many wrong tries. Wait 15 minutes.');
+            if ($said !== 'yes') throw new JgStaffProblem('Your passcode from now is not right.');
+        }
+        jg_staff_set_passcode($me, $ask['passcode'] ?? null);
+        return [];
+    }
+    if ($action === 'own-device') {
+        jg_staff_end_device($person['id'], $ask['device'] ?? null);
+        return [];
+    }
+
+    if (!$person['master']) throw new JgStaffProblem('Only the Master account can do this.');
+    if ($action === 'mode') {
+        $on = ($ask['on'] ?? null) === true;
+        jg_staff_setting('mode', $on ? 'on' : 'old');
+        JgStaffPass::remember(['mode' => $on ? 'on' : 'old', 'asked' => JgStaffPass::now()]);
+        jg_staff_log($on ? 'switched-on' : 'switched-back', JG_STAFF_MASTER);
+        return [];
+    }
+    if ($action === 'bring-in') {
+        foreach (array_slice((array) ($ask['ids'] ?? []), 0, 50) as $id) jg_staff_bring_in((string) $id);
+        return [];
+    }
+    if ($action === 'create') {
+        $account = jg_staff_create((string) ($ask['name'] ?? ''), $ask['apps'] ?? [], ($ask['lead'] ?? null) === true);
+        return ['id' => $account['id'], 'link' => jg_staff_link($account['id'])];
+    }
+
+    $account = jg_staff_account((string) ($ask['id'] ?? ''));
+    if ($account === null || $account['id'] === JG_STAFF_MASTER) throw new JgStaffProblem('This account is not here any more. Load the page again.');
+    if ($action === 'restore') {
+        jg_staff_restore($account);
+        return [];
+    }
+    if ($account['archived_at'] !== null) throw new JgStaffProblem('This account is archived. Restore it first.');
+    switch ($action) {
+        case 'save':
+            $name = jg_staff_read_name($ask['name'] ?? null);
+            $apps = jg_staff_read_apps($ask['apps'] ?? null);
+            jg_staff_name_is_free($name, $account['id']);
+            jg_staff_run('UPDATE jg_staff_accounts SET name=?, apps=?, store_lead=? WHERE id=?', [$name, $apps, ($ask['lead'] ?? null) === true ? 1 : 0, $account['id']]);
+            jg_staff_store_follow($account['id']);
+            if ($name !== $account['name']) jg_staff_log('renamed', $account['id'], $account['name'] . ' → ' . $name);
+            if ($apps !== $account['apps']) jg_staff_log('dashboards', $account['id'], implode(', ', array_map(static fn (string $id): string => jg_staff_apps()[$id]['name'], explode(',', $apps))));
+            return [];
+        case 'link':
+            jg_staff_log('link', $account['id']);
+            return ['id' => $account['id'], 'link' => jg_staff_link($account['id'])];
+        case 'passcode':
+            jg_staff_set_passcode($account, $ask['passcode'] ?? null);
+            return [];
+        case 'device':
+            jg_staff_end_device($account['id'], $ask['device'] ?? null);
+            jg_staff_log('signed-out', $account['id'], 'One device');
+            return [];
+        case 'sign-out':
+            $count = jg_staff_end_all($account['id']);
+            jg_staff_log('signed-out', $account['id'], $count . ($count === 1 ? ' device' : ' devices'));
+            return [];
+        case 'archive':
+            jg_staff_archive($account);
+            return [];
+    }
+    throw new JgStaffProblem('This button does nothing here. Load the page again.');
+}

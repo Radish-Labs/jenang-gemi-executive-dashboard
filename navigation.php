@@ -134,7 +134,9 @@ function render_executive_navigation(): void
         if ($area['id'] === 'settings') ed_navigation_group($area, $map, $root, $area['id'] === $page['area']);
     }
     echo '<a class="ed-foot-link ed-launcher" href="/" title="Launch Pad">' . ed_navigation_icon('grid') . '<span>Launch Pad</span></a>';
-    echo '<a class="ed-foot-link ed-lock" href="/logout/" title="Lock dashboard">' . ed_navigation_icon('lock') . '<span>Lock dashboard</span></a>';
+    $person = class_exists('JgStaffPass', false) ? JgStaffPass::person() : null;
+    $lock = $person === null ? 'Lock dashboard' : 'Sign out · ' . $person['name'];
+    echo '<a class="ed-foot-link ed-lock" href="/logout/" title="' . ed_navigation_escape($lock) . '">' . ed_navigation_icon('lock') . '<span>' . ed_navigation_escape($lock) . '</span></a>';
     echo '<p class="ed-build">BUILD ' . ed_navigation_escape(strtoupper(ed_navigation_build_version())) . '</p>';
     echo '</div></aside>';
     // Record pages (a page with a parent in the map) get a back button beside the title and the

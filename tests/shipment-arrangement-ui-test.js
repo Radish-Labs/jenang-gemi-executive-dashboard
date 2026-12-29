@@ -43,12 +43,12 @@ assert(
   'Shipment board must expose date/search/status controls, explicit stale state, and complete pagination with separate preparation/collection facts.'
 );
 assert(
-  dashboard.includes('Branch-tier credentials')
+  dashboard.includes('The Master passcode unlocks these rules')
     && endpoint.includes('jg_sku_is_branch()')
     && endpoint.includes('/fulfillment/pickup-options')
     && endpoint.includes('/fulfillment/pickup-reschedule')
-    && endpoint.includes("'updated_by' => 'Branch tier: '"),
-  'Only a Branch-tier session may save live worker rules.'
+    && endpoint.includes("'updated_by' => 'Master rights: '"),
+  'Only Master rights may save live worker rules.'
 );
 assert(
   shipmentMarkup.includes('data-arrangement-event-overlay')

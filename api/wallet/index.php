@@ -2486,6 +2486,10 @@ function jg_wallet_total_chunks(string $startDate, string $endDate, int $chunkDa
 
 function jg_wallet_actor(): string
 {
+    $person = JgStaffPass::person();
+    if ($person !== null) {
+        return mb_substr($person['name'], 0, 160);
+    }
     jg_admin_start_session();
     $skuUsername = trim((string) ($_SESSION['jg_sku_username'] ?? ''));
     if ($skuUsername !== '') {

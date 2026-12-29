@@ -45,7 +45,7 @@ function validateOwnerSelection(array $c,array $scopes,array $recipients): array
     if (in_array(FINANCE_SCOPE,$scopes,true)&&!$recipients) throw new \InvalidArgumentException('An exact allocation recipient is required.');
     return [explode(' ',canonicalGrantedScope(implode(' ',$scopes))),$recipients];
 }
-/** Called ONLY by the owner Settings POST after CSRF and Branch password confirmation. */
+/** Called ONLY by the owner Settings POST after CSRF and Master passcode confirmation. */
 function approveOwnerGrant(array $c,array $scopes,array $recipients): void {
     [$scopes,$recipients]=validateOwnerSelection($c,$scopes,$recipients);
     state($c,function(array &$s) use($c,$scopes,$recipients): void {

@@ -1,8 +1,27 @@
 <?php
 declare(strict_types=1);
 
-require dirname(__DIR__) . '/auth.php';
+/* Signs out of every dashboard in this browser. The other dashboards send people here after they closed their own part. */
 
+require_once dirname(__DIR__) . '/accounts/frame.php';
+
+$person = JgStaffPass::person();
+$site = (string) ($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin');
+$posted = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST';
+$app = isset(jg_staff_apps()[$_GET['app'] ?? '']) ? (string) $_GET['app'] : '';
+// A link on a strange page must not be able to sign anybody out.
+if ($person !== null && ($posted ? !jg_staff_own_form() : !in_array($site, ['same-origin', 'none'], true))) {
+    jg_staff_card_start('Sign out | Jenang Gemi', 'Sign out', 'This closes all dashboards in this browser.');
+    ?>
+            <form method="post" class="ed-signin-form">
+                <h2>You are signed in as <?php echo jg_staff_e($person['name']); ?></h2>
+                <button type="submit" class="admin-primary-btn">Sign out</button>
+                <a class="ed-btn is-quiet ac-wide" href="/accounts/">Stay signed in</a>
+            </form>
+    <?php
+    jg_staff_card_end();
+}
+
+$accounts = $person !== null || JgStaffPass::mode() === 'on';
 jg_admin_logout();
-header('Location: ../dashboard/?view=overview');
-exit;
+JgStaffPass::go($accounts ? '/accounts/sign-in/?' . http_build_query(array_filter(['out' => '1', 'to' => $app])) : '../dashboard/?view=overview');
