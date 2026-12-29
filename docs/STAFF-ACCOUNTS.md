@@ -48,15 +48,16 @@ Marketing turns the levels into its roles: Look = Viewer, Write = Creator, Publi
 
 ## Change over
 
-1. Put the new version of all four dashboards online: Executive first, then the others. Nothing changes yet. Everybody signs
-   in as before.
+1. Put the new versions online: Executive first, then Store Ops and Marketing. Nothing changes yet. Everybody signs in as
+   before. The website can follow at any time: it works with the new login without its new version too. After every update of
+   the website, open **Affiliate profiles** in Executive once. That writes the pages of the affiliates again.
 2. In Hostinger's File Manager, open the folder of Executive, then `data`. Make the file `setup-code.txt` with any sentence of
    your own, at least 12 characters.
 3. Open `https://admin.jenanggemi.com/accounts/setup/`. Type the sentence, your name, your email and a new password. This is
    your own account, with the Master tier. The file is deleted by itself.
 4. On the accounts page, invite the people from Store Ops with their email addresses, and everybody else with **Invite**. Each
    of them gets a login link and chooses a password. If an email does not arrive, copy the link and send it by WhatsApp.
-5. Wait until everybody has opened the link and all dashboards are green on the accounts page.
+5. Wait until everybody has opened the link and the dashboards that you use are green on the accounts page.
 6. **Switch on.** Within a minute, every dashboard asks for email and password, once. The old codes and PINs stop working.
    Shared logins such as Admin-All stop too.
 
@@ -102,7 +103,7 @@ All of them are optional, in `config.runtime.php`, which is not in Git:
 | `accounts_setup_code` | Instead of the file `data/setup-code.txt` |
 | `accounts_mail_from` | Sender of the invitations. Without it: `no-reply@jenanggemi.com` |
 | `accounts_url` | In Store Ops and the website: another address of Executive, for a test copy |
-| `staff_apps` | In Executive: other addresses of the dashboards, for a test copy |
+| `staff_apps` | In Executive: other addresses of the dashboards, for a test copy. The website's admin pages are not online, so the accounts page leaves them out. `'staff_apps' => ['website' => ['shown' => true]]` shows them |
 | `staff_accounts` | `'off'` brings the old login back on this dashboard alone |
 
 ## Test

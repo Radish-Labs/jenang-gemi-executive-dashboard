@@ -27,13 +27,21 @@ function jg_staff_apps(): array
         'executive' => ['name' => 'Executive', 'what' => 'Sales, stock, money and growth', 'url' => 'https://admin.jenanggemi.com/dashboard/', 'return' => ''],
         'store' => ['name' => 'Store Ops', 'what' => 'Orders, packing and shipments', 'url' => 'https://store.jenanggemi.com/', 'return' => 'https://store.jenanggemi.com/staff/'],
         'marketing' => ['name' => 'Marketing', 'what' => 'Posts, campaigns and profit', 'url' => 'https://marketing.zerofoods.id/', 'return' => 'https://marketing.zerofoods.id/api/staff/return'],
-        'website' => ['name' => 'Website admin', 'what' => 'Visits and affiliates of jenanggemi.com', 'url' => 'https://jenanggemi.com/admin/dashboard/', 'return' => 'https://jenanggemi.com/admin/staff/'],
+        'website' => ['name' => 'Website admin', 'what' => 'Visits and affiliates of jenanggemi.com', 'url' => 'https://jenanggemi.com/admin/dashboard/', 'return' => 'https://jenanggemi.com/admin/staff/', 'shown' => false],
     ];
+    // 'shown' => false: the accounts page leaves it out. The admin pages of the website are not online, only its addresses for Executive.
     // Another address, for a test copy: 'staff_apps' => ['store' => ['url' => …, 'return' => …]] in config.runtime.php.
     foreach ((array) (jg_dashboard_load_local_config()['staff_apps'] ?? []) as $id => $change) {
         if (isset($apps[$id]) && is_array($change)) $apps[$id] = $change + $apps[$id];
     }
     return $apps;
+}
+
+/** The names of the dashboards that an account opens. */
+function jg_staff_app_names(array $account): string
+{
+    $apps = array_filter(jg_staff_apps(), static fn (array $app): bool => $app['shown'] ?? true);
+    return implode(', ', array_column(array_intersect_key($apps, array_flip(jg_staff_app_list($account))), 'name'));
 }
 
 final class JgStaffProblem extends RuntimeException
@@ -462,7 +470,7 @@ function jg_staff_invite(array $account): array
     $first = $account['password'] === null;
     // Never from the Host header: a stranger could write that.
     $address = preg_replace('~^(https?://[^/]+).*$~', '$1', jg_staff_apps()['executive']['url']) . '/accounts/start/?k=' . jg_staff_link($account['id']);
-    $names = implode(', ', array_map(static fn (string $id): string => jg_staff_apps()[$id]['name'], jg_staff_app_list($account)));
+    $names = jg_staff_app_names($account);
     $text = $first
         ? "Halo {$account['name']}!\n\nKamu diundang ke Zero Foods Dashboards ($names).\n\nBuka link ini dan buat kata sandi kamu sendiri:\n$address\n\nSetelah itu kamu masuk dengan email {$account['email']} dan kata sandi itu.\n\nLink ini berlaku 7 hari dan hanya untuk kamu. Jangan dibagikan ke orang lain."
         : "Halo {$account['name']}!\n\nIni link untuk membuat kata sandi baru di Zero Foods Dashboards:\n$address\n\nLink ini berlaku 7 hari dan hanya untuk kamu. Jangan dibagikan ke orang lain.";

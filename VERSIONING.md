@@ -1,6 +1,6 @@
 # Jenang Gemi Dashboard Versioning
 
-Current dashboard version: `exec4.2.0`
+Current dashboard version: `exec4.2.1`
 
 Versioning rule for future changes:
 - Default behavior: increment the patch digit by `+1`.

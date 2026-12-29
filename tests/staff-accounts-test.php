@@ -125,6 +125,10 @@ staff_refused(static fn () => jg_staff_archive(jg_staff_account('rina')), 'the o
 $save($second, 'ratna', 'master', []);
 $save($master, 'rina', 'staff', ['marketing-zero' => 'write']);
 
+// The website's admin pages are not online, so the accounts page offers only what somebody can open.
+$state = jg_staff_page_state($master);
+staff_expect(array_column($state['apps'], 'id') === ['executive', 'store', 'marketing'] && !in_array('website', array_column($state['areas'], 'id'), true) && jg_staff_app_names(jg_staff_account('ratna')) === 'Executive, Store Ops, Marketing', 'No door to a page that is not there');
+
 // A trusted step is a tick of its own. Nobody has to become a Master for it, and nobody gives one that they do not have.
 staff_expect(jg_access_clean(['store-remove' => 'allow']) === [] && jg_access_clean(['store' => 'pack', 'store-remove' => 'allow']) === ['store' => 'pack', 'store-remove' => 'allow'], 'Removing orders goes with Store Ops');
 staff_expect(jg_access_clean(['products' => 'read', 'products-approve' => 'allow']) === ['products' => 'read'] && isset(jg_access_clean(['products' => 'edit', 'products-approve' => 'allow'])['products-approve']), 'Whoever approves SKUs may also change them');
