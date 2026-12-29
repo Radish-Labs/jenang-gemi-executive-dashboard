@@ -360,11 +360,11 @@ $iconClose = $icon('<path d="M6 6l12 12M18 6 6 18"/>');
                     <span class="pp-tier-switch" aria-hidden="true"><span>Admin</span><span class="is-on">Master</span></span>
                 </div>
                 <form method="post" class="admin-sku-form-grid pp-form-grid" autocomplete="on">
-                    <input type="text" name="username" autocomplete="username" value="<?php echo htmlspecialchars(jg_sku_branch_username(), ENT_QUOTES, 'UTF-8'); ?>" hidden>
+                    <input type="hidden" name="username" value="<?php echo htmlspecialchars(jg_sku_branch_username(), ENT_QUOTES, 'UTF-8'); ?>">
                     <input type="hidden" name="sku_action" value="unlock_branch_tier">
                     <label class="admin-sku-full-span">
                         <span>Master passcode</span>
-                        <input type="password" name="branch_key" maxlength="255" autocomplete="current-password" placeholder="Master passcode" required data-branch-tier-key<?php echo $tierError ? ' aria-invalid="true"' : ''; ?>>
+                        <input name="branch_key" maxlength="255" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore style="-webkit-text-security:disc" placeholder="Master passcode" required data-branch-tier-key<?php echo $tierError ? ' aria-invalid="true"' : ''; ?>>
                     </label>
                     <p class="admin-form-error admin-sku-full-span" data-branch-tier-error<?php echo $tierError ? '' : ' hidden'; ?>>That passcode is not right.</p>
                     <div class="admin-sku-actions">
@@ -743,10 +743,10 @@ $iconClose = $icon('<path d="M6 6l12 12M18 6 6 18"/>');
                     </div>
                 </div>
                 <form class="admin-sku-form-grid admin-delete-form-grid pp-form-grid" data-delete-form>
-                    <input type="text" name="username" autocomplete="username" value="<?php echo htmlspecialchars(jg_sku_branch_username(), ENT_QUOTES, 'UTF-8'); ?>" hidden>
+                    <input type="hidden" name="username" value="<?php echo htmlspecialchars(jg_sku_branch_username(), ENT_QUOTES, 'UTF-8'); ?>">
                     <label class="admin-sku-full-span">
                         <span>Master passcode</span>
-                        <input type="password" name="password" maxlength="255" placeholder="Enter passcode" autocomplete="current-password" required>
+                        <input name="password" maxlength="255" placeholder="Enter passcode" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore style="-webkit-text-security:disc" required>
                     </label>
                     <div class="admin-sku-actions">
                         <button type="submit" class="admin-danger-btn" data-delete-submit>Delete</button>

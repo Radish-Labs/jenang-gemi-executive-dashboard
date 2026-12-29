@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /*
- * One sign-in for every Jenang Gemi dashboard: the part that each dashboard carries.
+ * One sign-in for all Zero Foods Dashboards: the part that each dashboard carries.
  *
  * Executive, Store Ops and the website admin hold the same copy of this file (see docs/STAFF-ACCOUNTS.md).
  * Executive knows the accounts. A dashboard sends the browser there to sign in and gets a pass back: a cookie that
@@ -50,7 +50,7 @@ final class JgStaffPass
     /** 'on': personal accounts. 'old': the login from before. 'unknown': nobody could be asked yet. */
     public static function mode(): string
     {
-        if (self::$config['switch'] === 'off') return 'old';
+        if (self::$config['switch'] === 'off' || self::alone()) return 'old';
         $memory = self::memory();
         if (($memory['asked'] ?? 0) + 60 < self::now()) {
             $answer = self::ask(['op' => 'status']);
@@ -206,7 +206,7 @@ final class JgStaffPass
     }
 
     /** Nobody can say right now whether the pass is good. The pass stays, and the page tries again by itself. */
-    public static function wait(): never
+    public static function wait(string $text = 'You are still signed in. This page tries again by itself.'): never
     {
         http_response_code(503);
         header('Cache-Control: no-store');
@@ -219,7 +219,7 @@ final class JgStaffPass
         header('Content-Type: text/html; charset=utf-8');
         echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="5"><title>One moment</title>'
             . '<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0b0b;color:#ededed;font:15px/1.5 Geist,Inter,system-ui,sans-serif}main{max-width:320px;padding:24px;text-align:center}h1{font-size:19px;letter-spacing:-.02em;margin:0 0 6px}p{margin:0;color:#a8a8a8}</style></head>'
-            . '<body><main><h1>One moment</h1><p>You are still signed in. This page tries again by itself.</p></main></body></html>';
+            . '<body><main><h1>One moment</h1><p>' . $text . '</p></main></body></html>';
         exit;
     }
 
@@ -246,6 +246,7 @@ final class JgStaffPass
     private static function ask(array $fields, bool $now = false): array
     {
         $none = ['status' => 0, 'body' => []];
+        if (self::alone()) return $none;
         // After a failed try the next ones do not wait for a time-out again. A person who presses a button does.
         if (!$now && (self::memory()['pause'] ?? 0) > self::now()) return $none;
         $fields += ['app' => self::$config['app']];
@@ -269,6 +270,12 @@ final class JgStaffPass
             self::remember(['pause' => self::now() + self::PAUSE_SECONDS]);
         }
         return $answer;
+    }
+
+    /** On the command line nobody signs in. A test or a scheduled job never asks the live accounts. */
+    private static function alone(): bool
+    {
+        return PHP_SAPI === 'cli' && !is_callable(self::$config['ask']);
     }
 
     private static function request(array $fields): array

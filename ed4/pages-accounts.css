@@ -6,12 +6,6 @@
 .ac-signin .ed-signin-form input { min-height: 46px; font-size: 1rem; }
 .ac-signin .ed-signin-form .admin-login-error:empty { display: none; }
 .ac-signin .ed-signin-form .admin-primary-btn { margin-top: 10px; }
-.ac-known { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; }
-.ac-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px 0 6px; border: 1px solid var(--ed-line); border-radius: 999px; background: transparent; color: var(--ed-ink2); font-size: 0.8125rem; font-weight: 500; cursor: pointer; transition: background-color 0.2s, color 0.2s, border-color 0.2s; }
-.ac-chip i { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--ed-raise); color: var(--ed-ink); font-style: normal; font-size: 0.75rem; font-weight: 600; }
-.ac-chip:hover { color: var(--ed-ink); border-color: var(--ed-line2); }
-.ac-chip.is-on { background: var(--ed-card2); border-color: var(--ed-line2); color: var(--ed-ink); }
-.ac-chip.is-on i { background: var(--ed-ink); color: var(--ed-card); }
 .ac-hint { margin: 2px 0 0; color: var(--ed-ink3); font-size: 0.75rem; line-height: 1.45; }
 .ac-center { margin-top: 8px; text-align: center; }
 .ac-text { margin: 0 0 10px; color: var(--ed-ink2); font-size: 0.875rem; line-height: 1.5; }
@@ -47,6 +41,8 @@
 .ac-face { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: var(--ed-raise); font-style: normal; font-size: 0.875rem; font-weight: 600; }
 .ac-person-main { display: grid; gap: 5px; min-width: 0; }
 .ac-person-main strong { overflow: hidden; font-size: 0.875rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.ac-email { overflow: hidden; margin-top: -4px; color: var(--ed-ink3); font-size: 0.75rem; text-overflow: ellipsis; white-space: nowrap; }
+.ac-signin input[readonly] { color: var(--ed-ink2); }
 .ac-apps { display: flex; flex-wrap: wrap; gap: 4px; }
 .ac-app { padding: 1px 7px; border-radius: 6px; background: var(--ed-card2); color: var(--ed-ink2); font-size: 0.7188rem; line-height: 1.5; }
 .ac-person:hover .ac-app { background: var(--ed-raise); }
@@ -133,8 +129,10 @@ dialog.ac-dialog.is-small { width: min(430px, calc(100vw - 24px)); }
 .ac-part p { margin: 0; color: var(--ed-ink3); font-size: 0.7813rem; }
 .ac-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .ac-end .ac-wide { margin: 0; }
-.ac-link { display: flex; gap: 8px; }
-.ac-link input { flex: 1; min-width: 0; min-height: 44px; font: 0.8125rem var(--ed-mono); }
+.ac-sent { display: grid; gap: 16px; }
+.ac-link { display: flex; flex-wrap: wrap; gap: 8px; }
+.ac-link strong { flex: 1 0 100%; font-size: 0.875rem; font-weight: 600; }
+.ac-link input { flex: 1 0 100%; min-width: 0; min-height: 44px; font: 0.8125rem var(--ed-mono); }
 .ac-link .ed-btn { flex: none; min-height: 44px; }
 
 /* ---------- without the sidebar, for people who do not have Executive ---------- */
@@ -144,6 +142,10 @@ dialog.ac-dialog.is-small { width: min(430px, calc(100vw - 24px)); }
 
 @media (max-width: 1100px) {
   .ac-columns { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  /* There is no menu button to keep a place for. */
+  .ac-page.is-alone .admin-topbar > .g-titletab { padding-left: 16px; }
 }
 @media (max-width: 640px) {
   .ac-card { padding: 16px; }

@@ -24,18 +24,13 @@ try {
     $here = JgStaffPass::state();
     if ($here['status'] === 'unknown') JgStaffPass::wait();
     $problem = '';
-    $login = '';
+    $email = '';
 
     if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
-        $login = $read('username');
+        $email = $read('email');
         try {
             if (!jg_staff_own_form()) throw new JgStaffProblem('Please try once more.');
-            $found = jg_staff_check_login($login, $read('passcode'), (string) ($_SERVER['REMOTE_ADDR'] ?? ''), jg_staff_browser());
-            // The PIN from Store Ops was made for one tablet. It lets people in once, to choose something better.
-            if ($found['old_pin'] && (int) $found['account']['shared'] !== 1) {
-                JgStaffPass::go('/accounts/start/?' . http_build_query(['k' => jg_staff_link($found['account']['id'], 900)] + $way));
-            }
-            jg_staff_sign_in($found['account']);
+            jg_staff_sign_in(jg_staff_check_login($email, $read('password'), (string) ($_SERVER['REMOTE_ADDR'] ?? ''), jg_staff_browser()));
             JgStaffPass::go($self);
         } catch (JgStaffProblem $error) {
             $problem = $error->getMessage();
@@ -63,30 +58,21 @@ try {
         JgStaffPass::go($next !== '' ? $next : (count($person['apps']) === 1 && $person['apps'][0] !== 'executive' ? $apps[$person['apps'][0]]['url'] : (in_array('executive', $person['apps'], true) ? '/dashboard/' : '/accounts/')));
     }
 
-    $known = [];
-    foreach (jg_staff_browser()['people'] as $id) {
-        $account = jg_staff_account($id);
-        if ($account !== null && $account['archived_at'] === null) $known[] = $account['name'];
+    // The last person on this browser finds the own email there already.
+    if ($email === '' && $read('switch') === '') {
+        $last = jg_staff_account(jg_staff_browser()['people'][0] ?? '');
+        $email = $last !== null && $last['archived_at'] === null ? $last['email'] : '';
     }
-    if ($login === '') $login = $known[0] ?? '';
     $goal = $asked ? $apps[$app]['name'] : ($to !== '' ? $apps[$to]['name'] : '');
-    jg_staff_card_start('Sign in | Jenang Gemi', 'Jenang Gemi<br>dashboards', 'One account for every dashboard. You stay signed in for 90 days.');
+    jg_staff_card_start('Sign in | Zero Foods Dashboards', 'Zero Foods<br>Dashboards', 'One account for every dashboard. You stay signed in for 90 days.');
     ?>
-            <form method="post" action="<?php echo jg_staff_e($self); ?>" class="admin-login-form ed-signin-form" autocomplete="on" data-ac-signin>
+            <form method="post" action="<?php echo jg_staff_e($self); ?>" class="admin-login-form ed-signin-form" autocomplete="on">
                 <h2><?php echo $read('out') !== '' ? 'You are signed out' : ($goal !== '' ? 'Sign in to ' . jg_staff_e($goal) : 'Sign in'); ?></h2>
-                <?php if ($known !== []): ?>
-                <div class="ac-known" role="group" aria-label="People on this device">
-                    <?php foreach (array_slice($known, 0, 6) as $name): ?>
-                    <button type="button" class="ac-chip<?php echo $name === $login ? ' is-on' : ''; ?>" data-ac-name="<?php echo jg_staff_e($name); ?>" aria-pressed="<?php echo $name === $login ? 'true' : 'false'; ?>"><i aria-hidden="true"><?php echo jg_staff_e(mb_strtoupper(mb_substr($name, 0, 1))); ?></i><?php echo jg_staff_e($name); ?></button>
-                    <?php endforeach; ?>
-                </div>
-                <?php endif; ?>
-                <label class="ed-signin-label" for="username">Your name</label>
-                <input id="username" name="username" type="text" maxlength="80" autocomplete="username" autocapitalize="words" spellcheck="false" required value="<?php echo jg_staff_e($login); ?>"<?php echo $login === '' ? ' autofocus' : ''; ?>>
-                <?php jg_staff_passcode_field('passcode', 'Passcode', 'current-password', $problem !== '', $login !== ''); ?>
+                <?php jg_staff_email_field($email, false, $problem !== '', $email === ''); ?>
+                <?php jg_staff_password_field('password', 'Password', 'current-password', $problem !== '', $email !== ''); ?>
                 <p class="admin-login-error" role="alert"><?php echo jg_staff_e($problem); ?></p>
                 <button type="submit" class="admin-primary-btn">Sign in</button>
-                <p class="ac-hint ac-center">Forgot it? Ask the owner for a sign-in link.</p>
+                <p class="ac-hint ac-center">No account, or forgot your password? Ask the owner for a login link.</p>
             </form>
     <?php
     jg_staff_card_end();

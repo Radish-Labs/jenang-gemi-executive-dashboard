@@ -55,14 +55,26 @@ function jg_staff_card_end(): void
     exit;
 }
 
-/** A passcode field with the eye that shows what was typed. */
-function jg_staff_passcode_field(string $name, string $label, string $autocomplete, bool $wrong = false, bool $focus = false, string $hint = ''): void
+/**
+ * Email and password. The browser offers to save exactly these two, so the email is always a field that people can see,
+ * also where it cannot be changed, and it always stands right above the password.
+ */
+function jg_staff_email_field(string $email, bool $fixed = false, bool $wrong = false, bool $focus = false): void
+{
+    ?>
+                <label class="ed-signin-label" for="email">Email</label>
+                <input id="email" name="email" type="email" maxlength="190" autocomplete="username" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" required value="<?php echo jg_staff_e($email); ?>"<?php echo $fixed ? ' readonly' : ''; ?><?php echo $focus ? ' autofocus' : ''; ?><?php echo $wrong ? ' aria-invalid="true"' : ''; ?>>
+    <?php
+}
+
+/** A password field with the eye that shows what was typed. $complete is 'current-password' or 'new-password'. */
+function jg_staff_password_field(string $name, string $label, string $complete, bool $wrong = false, bool $focus = false, string $hint = ''): void
 {
     ?>
                 <label class="ed-signin-label" for="<?php echo $name; ?>"><?php echo jg_staff_e($label); ?></label>
                 <span class="ed-signin-code<?php echo $wrong ? ' is-invalid' : ''; ?>">
-                    <input id="<?php echo $name; ?>" name="<?php echo $name; ?>" type="password" maxlength="72" autocomplete="<?php echo $autocomplete; ?>" autocapitalize="none" spellcheck="false" required<?php echo $focus ? ' autofocus' : ''; ?><?php echo $wrong ? ' aria-invalid="true"' : ''; ?><?php echo $hint !== '' ? ' aria-describedby="' . $name . '-hint"' : ''; ?>>
-                    <button type="button" class="ed-signin-eye" data-ac-eye="<?php echo $name; ?>" aria-label="Show passcode" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg></button>
+                    <input id="<?php echo $name; ?>" name="<?php echo $name; ?>" type="password" maxlength="72" autocomplete="<?php echo $complete; ?>" autocapitalize="none" spellcheck="false" required<?php echo $focus ? ' autofocus' : ''; ?><?php echo $wrong ? ' aria-invalid="true"' : ''; ?><?php echo $hint !== '' ? ' aria-describedby="' . $name . '-hint"' : ''; ?>>
+                    <button type="button" class="ed-signin-eye" data-ac-eye="<?php echo $name; ?>" aria-label="Show what I typed" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg></button>
                 </span>
     <?php
     if ($hint !== '') echo '<p class="ac-hint" id="' . $name . '-hint">' . jg_staff_e($hint) . '</p>';

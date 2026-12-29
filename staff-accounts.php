@@ -2,10 +2,11 @@
 declare(strict_types=1);
 
 /*
- * The accounts of everybody who works with the Jenang Gemi dashboards.
+ * The accounts of everybody who works with the Zero Foods Dashboards.
  *
  * Executive is the only place that knows them. The other dashboards hold a signed pass (staff-pass.php) and ask here
- * whether it still counts. docs/STAFF-ACCOUNTS.md explains the whole of it.
+ * whether it still counts. An account belongs to one email address, and only the Master invites people: a login link
+ * for the first time, then email and password. docs/STAFF-ACCOUNTS.md explains the whole of it.
  */
 
 require_once __DIR__ . '/config.php';
@@ -13,7 +14,6 @@ require_once __DIR__ . '/staff-pass.php';
 
 const JG_STAFF_MASTER = 'master';
 const JG_STAFF_LINK_SECONDS = 7 * 86400;
-const JG_STAFF_OLD_PIN_SECONDS = 30 * 86400;
 
 /** The dashboards that use these accounts. One more dashboard is one more entry here. */
 function jg_staff_apps(): array
@@ -66,8 +66,8 @@ function jg_staff_schema(PDO $pdo): void
     $end = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci' : '';
     foreach ([
         // employee is the id in the order history of Store Ops. It never changes.
-        'jg_staff_accounts (id VARCHAR(64) NOT NULL PRIMARY KEY, name VARCHAR(80) NOT NULL, employee VARCHAR(64) NOT NULL, apps VARCHAR(255) NOT NULL DEFAULT \'\',
-            store_lead SMALLINT NOT NULL DEFAULT 0, shared SMALLINT NOT NULL DEFAULT 0, passcode VARCHAR(255) NULL, old_pin_until BIGINT NULL,
+        'jg_staff_accounts (id VARCHAR(64) NOT NULL PRIMARY KEY, email VARCHAR(190) NOT NULL UNIQUE, name VARCHAR(80) NOT NULL, employee VARCHAR(64) NOT NULL, apps VARCHAR(255) NOT NULL DEFAULT \'\',
+            store_lead SMALLINT NOT NULL DEFAULT 0, password VARCHAR(255) NULL,
             created_at BIGINT NOT NULL, seen_at BIGINT NULL, archived_at BIGINT NULL)',
         'jg_staff_signins (id CHAR(64) NOT NULL PRIMARY KEY, account_id VARCHAR(64) NOT NULL, device VARCHAR(80) NOT NULL, created_at BIGINT NOT NULL,
             seen_at BIGINT NOT NULL, expires_at BIGINT NOT NULL, ended_at BIGINT NULL)',
@@ -186,17 +186,18 @@ function jg_staff_person(array $account): array
     ];
 }
 
-/** People type their id or their name. Small and capital letters are the same. */
-function jg_staff_find(string $login): ?array
+function jg_staff_find(string $email): ?array
 {
-    $login = mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $login)));
-    if ($login === '') return null;
-    $named = [];
-    foreach (jg_staff_run('SELECT * FROM jg_staff_accounts')->fetchAll() as $account) {
-        if (mb_strtolower($account['id']) === $login) return $account;
-        if ($account['archived_at'] === null && mb_strtolower($account['name']) === $login) $named[] = $account;
-    }
-    return count($named) === 1 ? $named[0] : null;
+    return jg_staff_row('SELECT * FROM jg_staff_accounts WHERE email=?', [mb_strtolower(trim($email))]);
+}
+
+function jg_staff_read_email(mixed $value, string $except = ''): string
+{
+    $email = is_string($value) ? mb_strtolower(trim($value)) : '';
+    if (strlen($email) > 190 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) throw new JgStaffProblem($email === '' ? 'Type the email address.' : 'This email address is not complete: ' . mb_substr($email, 0, 80));
+    $other = jg_staff_installed() ? jg_staff_find($email) : null;
+    if ($other !== null && $other['id'] !== $except) throw new JgStaffProblem($email . ' belongs to ' . $other['name'] . ' already.' . ($other['archived_at'] !== null ? ' Look under Archived.' : ''));
+    return $email;
 }
 
 function jg_staff_read_name(mixed $value): string
@@ -222,20 +223,21 @@ function jg_staff_read_apps(mixed $value): string
     return implode(',', $apps);
 }
 
-function jg_staff_create(string $name, mixed $apps, bool $lead, string $id = '', bool $shared = false, bool $oldPin = false): array
+function jg_staff_create(mixed $name, mixed $email, mixed $apps, bool $lead, string $id = ''): array
 {
     $name = jg_staff_read_name($name);
+    $email = jg_staff_read_email($email);
     $apps = jg_staff_read_apps($apps);
     jg_staff_name_is_free($name);
-    if ($id === '') {
+    $fromStore = $id !== '';
+    if (!$fromStore) {
         $base = trim(substr(trim((string) preg_replace('/[^a-z0-9]+/', '-', strtolower((string) (iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $name) ?: ''))), '-'), 0, 48), '-') ?: 'person';
         // An id that Store Ops has used stays with its person, also when that person is gone.
         $taken = array_map('strtolower', array_merge(array_column(jg_staff_run('SELECT id FROM jg_staff_accounts')->fetchAll(), 'id'), array_column(jg_staff_store_people(true), 'id'), [JG_STAFF_MASTER, 'admin', 'shared-admin', 'branch-vincent']));
         for ($id = $base, $n = 2; in_array($id, $taken, true); $n++) $id = $base . '-' . $n;
     }
-    jg_staff_run('INSERT INTO jg_staff_accounts (id, name, employee, apps, store_lead, shared, passcode, old_pin_until, created_at) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)',
-        [$id, $name, $id, $apps, $lead ? 1 : 0, $shared ? 1 : 0, $oldPin ? JgStaffPass::now() + JG_STAFF_OLD_PIN_SECONDS : null, JgStaffPass::now()]);
-    jg_staff_log($oldPin ? 'brought-in' : 'created', $id, $name);
+    jg_staff_run('INSERT INTO jg_staff_accounts (id, email, name, employee, apps, store_lead, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [$id, $email, $name, $id, $apps, $lead ? 1 : 0, JgStaffPass::now()]);
+    jg_staff_log($fromStore ? 'brought-in' : 'created', $id, $name);
     jg_staff_store_follow($id);
     return jg_staff_account($id) ?? throw new RuntimeException('The account was not saved.');
 }
@@ -255,19 +257,20 @@ function jg_staff_store_people(bool $all = false): array
     return array_values(array_filter($rows, static fn (array $row): bool => (int) $row['active'] === 1 && !in_array(strtolower($row['id']), $here, true)));
 }
 
-/** Several people use such an account. It can stay for a while, but it should go. */
+/** Several people use such a login. It works until the owner switches the accounts on, and gets no account of its own. */
 function jg_staff_looks_shared(string $id, string $name): bool
 {
     return preg_match('/^(shared[ -]?)?admin([ -]?(all|semua))?$/i', trim($id)) === 1 || preg_match('/^(shared )?admin([ -]?(all|semua))?$/i', trim($name)) === 1;
 }
 
-function jg_staff_bring_in(string $id): array
+/** Somebody from the list of Store Ops gets an account: with the same name and id, so the history goes on. */
+function jg_staff_bring_in(string $id, mixed $email): array
 {
     foreach (jg_staff_store_people() as $row) {
         if ($row['id'] !== $id) continue;
-        $shared = jg_staff_looks_shared($row['id'], $row['display_name']);
+        if (jg_staff_looks_shared($row['id'], $row['display_name'])) throw new JgStaffProblem($row['display_name'] . ' is a shared login. Give each person an account of their own.');
         // The person can do what the person could before: Store Ops, and nothing more.
-        return jg_staff_create($row['display_name'], ['store'], in_array(strtolower($row['id']), ['admin', 'shared-admin'], true), $row['id'], $shared, true);
+        return jg_staff_create($row['display_name'], $email, ['store'], false, $row['id']);
     }
     throw new JgStaffProblem('This person is not in the list of Store Ops any more.');
 }
@@ -286,32 +289,32 @@ function jg_staff_store_follow(string $id): void
     }
 }
 
-/* ---- Passcodes ---- */
+/* ---- Passwords ---- */
 
 /** The codes from before are in public files. They must not open anything any more. */
-function jg_staff_code_is_public(string $passcode): bool
+function jg_staff_code_is_public(string $password): bool
 {
     $known = [defined('JG_ADMIN_CODE_HASH') ? JG_ADMIN_CODE_HASH : '', (string) (jg_dashboard_load_local_config()['sku_branch_password_hash'] ?? '')];
     foreach ($known as $hash) {
         if ($hash === '') continue;
-        if (hash_equals(strtolower($hash), hash('sha256', trim($passcode))) || (str_starts_with($hash, '$') && password_verify(trim($passcode), $hash))) return true;
+        if (hash_equals(strtolower($hash), hash('sha256', trim($password))) || (str_starts_with($hash, '$') && password_verify(trim($password), $hash))) return true;
     }
     return false;
 }
 
-function jg_staff_check_passcode(mixed $value, array $account): string
+function jg_staff_check_password(mixed $value, array $account): string
 {
-    $passcode = is_string($value) ? trim($value) : '';
-    if (mb_strlen($passcode) < 8) throw new JgStaffProblem('Use at least 8 characters.');
-    if (strlen($passcode) > 72) throw new JgStaffProblem('That is too long. Use at most 72 characters.');
-    $flat = (string) preg_replace('/[^\p{L}\p{N}]/u', '', mb_strtolower($passcode));
+    $password = is_string($value) ? trim($value) : '';
+    if (mb_strlen($password) < 8) throw new JgStaffProblem('Use at least 8 characters.');
+    if (strlen($password) > 72) throw new JgStaffProblem('That is too long. Use at most 72 characters.');
+    $flat = (string) preg_replace('/[^\p{L}\p{N}]/u', '', mb_strtolower($password));
     $easy = preg_match('/^(.{1,4})\1+$/u', $flat) === 1
         || preg_match('/^(password|passcode|qwerty|admin|master|rahasia|jenang|jenanggemi|gemi|zero|zerofoods|zfit|indonesia|bismillah|sayang|iloveyou|abc)\d*$/', $flat) === 1
         || preg_match('/^\d+$/', $flat) === 1 && (str_contains('01234567890123456789', $flat) || str_contains('98765432109876543210', $flat) || jg_staff_looks_like_date($flat))
-        || rtrim($flat, '0123456789') !== '' && in_array(rtrim($flat, '0123456789'), array_map(static fn (string $v): string => (string) preg_replace('/[^\p{L}]/u', '', mb_strtolower($v)), [$account['name'], $account['id']]), true);
+        || rtrim($flat, '0123456789') !== '' && in_array(rtrim($flat, '0123456789'), array_map(static fn (string $v): string => (string) preg_replace('/[^\p{L}]/u', '', mb_strtolower($v)), [$account['name'], $account['id'], strstr((string) ($account['email'] ?? ''), '@', true) ?: '']), true);
     if ($easy) throw new JgStaffProblem('That is easy to guess. Do not use a name, a date or a simple row of numbers.');
-    if (jg_staff_code_is_public($passcode)) throw new JgStaffProblem('This old code is known outside the company. Choose a new one.');
-    return $passcode;
+    if (jg_staff_code_is_public($password)) throw new JgStaffProblem('This old code is known outside the company. Choose a new one.');
+    return $password;
 }
 
 /** Birthdays are the first thing that people try. */
@@ -325,33 +328,21 @@ function jg_staff_looks_like_date(string $digits): bool
     return false;
 }
 
-function jg_staff_set_passcode(array $account, mixed $value, ?string $who = null): void
+function jg_staff_set_password(array $account, mixed $value, ?string $who = null): void
 {
-    $passcode = jg_staff_check_passcode($value, $account);
+    $password = jg_staff_check_password($value, $account);
     // Nobody is signed out by this. Whoever should be, is signed out with the button for that.
-    jg_staff_run('UPDATE jg_staff_accounts SET passcode=?, old_pin_until=NULL WHERE id=?', [password_hash($passcode, PASSWORD_DEFAULT, ['cost' => 11]), $account['id']]);
+    jg_staff_run('UPDATE jg_staff_accounts SET password=? WHERE id=?', [password_hash($password, PASSWORD_DEFAULT, ['cost' => 11]), $account['id']]);
     jg_staff_run('DELETE FROM jg_staff_links WHERE account_id=?', [$account['id']]);
-    jg_staff_log('passcode', $account['id'], '', $who);
+    jg_staff_log('password', $account['id'], '', $who);
 }
 
-function jg_staff_passcode_is(?array $account, string $passcode): bool
+function jg_staff_password_is(?array $account, string $password): bool
 {
-    $stored = (string) ($account['passcode'] ?? '');
+    $stored = (string) ($account['password'] ?? '');
     // The same work for an unknown name, so the answer does not tell who has an account.
-    $right = password_verify(trim($passcode), $stored !== '' ? $stored : jg_staff_setting('nobody'));
+    $right = password_verify(trim($password), $stored !== '' ? $stored : jg_staff_setting('nobody'));
     return $right && $stored !== '';
-}
-
-/** For 30 days, people from Store Ops may come in with the PIN that they have there. */
-function jg_staff_old_pin_is(?array $account, string $pin): bool
-{
-    if ($account === null || $account['archived_at'] !== null || $account['passcode'] !== null || (int) $account['old_pin_until'] <= JgStaffPass::now()) return false;
-    try {
-        $hash = (string) (jg_staff_row('SELECT pin_hash FROM store_ops_employees_v2 WHERE id=?', [$account['employee']])['pin_hash'] ?? '');
-    } catch (Throwable) {
-        return false;
-    }
-    return str_starts_with($hash, '$') && password_verify(trim($pin), $hash) && !jg_staff_code_is_public($pin);
 }
 
 /* ---- Set-up, and a forgotten Master passcode ---- */
@@ -370,7 +361,7 @@ function jg_staff_setup_code(): string
 }
 
 /** Makes the Master account, or gives it a new passcode. Nothing changes for anybody else. */
-function jg_staff_set_up(mixed $code, mixed $passcode, mixed $again): array
+function jg_staff_set_up(mixed $code, mixed $email, mixed $passcode, mixed $again): array
 {
     $expected = jg_staff_setup_code();
     if ($expected === '') throw new JgStaffProblem('There is no set-up code on the server, or it was used already. Make the file first.');
@@ -378,30 +369,31 @@ function jg_staff_set_up(mixed $code, mixed $passcode, mixed $again): array
         usleep(400000);
         throw new JgStaffProblem('This is not the code in the file.');
     }
-    if ($passcode !== $again) throw new JgStaffProblem('The two passcodes are not the same.');
-    $new = ['id' => JG_STAFF_MASTER, 'name' => 'Master'];
-    jg_staff_check_passcode($passcode, $new);
+    if ($passcode !== $again) throw new JgStaffProblem('The two fields are not the same.');
+    $email = jg_staff_read_email($email, JG_STAFF_MASTER);
+    jg_staff_check_password($passcode, ['id' => JG_STAFF_MASTER, 'name' => 'Master', 'email' => $email]);
     jg_staff_schema(jg_staff_db());
     if (jg_staff_setting('public-key') === '') jg_staff_new_key();
     if (jg_staff_setting('nobody') === '') jg_staff_setting('nobody', password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT, ['cost' => 11]));
     if (jg_staff_account(JG_STAFF_MASTER) === null) {
         // What the owner did in Store Ops until now is saved under this id, so the history goes on.
-        jg_staff_run('INSERT INTO jg_staff_accounts (id, name, employee, apps, store_lead, created_at) VALUES (?, ?, ?, ?, 1, ?)', [JG_STAFF_MASTER, 'Master', 'branch-vincent', '', JgStaffPass::now()]);
+        jg_staff_run('INSERT INTO jg_staff_accounts (id, email, name, employee, apps, store_lead, created_at) VALUES (?, ?, ?, ?, ?, 1, ?)', [JG_STAFF_MASTER, $email, 'Master', 'branch-vincent', '', JgStaffPass::now()]);
     }
+    jg_staff_run('UPDATE jg_staff_accounts SET email=? WHERE id=?', [$email, JG_STAFF_MASTER]);
     $master = jg_staff_account(JG_STAFF_MASTER) ?? throw new RuntimeException('The Master account was not saved.');
-    jg_staff_set_passcode($master, $passcode, 'Set-up');
+    jg_staff_set_password($master, $passcode, 'Set-up');
     jg_staff_setting('used-setup-code', hash('sha256', $expected));
     @unlink(JG_STAFF_SETUP_FILE);
     return $master;
 }
 
-/* ---- Links with which somebody chooses a passcode ---- */
+/* ---- Invitations: a login link for the first time, and for a forgotten password ---- */
 
-function jg_staff_link(string $account, int $seconds = JG_STAFF_LINK_SECONDS): string
+function jg_staff_link(string $account): string
 {
     $token = JgStaffPass::encode(random_bytes(24));
     jg_staff_run('DELETE FROM jg_staff_links WHERE account_id=? OR expires_at<?', [$account, JgStaffPass::now()]);
-    jg_staff_run('INSERT INTO jg_staff_links (id, account_id, created_at, expires_at) VALUES (?, ?, ?, ?)', [hash('sha256', $token), $account, JgStaffPass::now(), JgStaffPass::now() + $seconds]);
+    jg_staff_run('INSERT INTO jg_staff_links (id, account_id, created_at, expires_at) VALUES (?, ?, ?, ?)', [hash('sha256', $token), $account, JgStaffPass::now(), JgStaffPass::now() + JG_STAFF_LINK_SECONDS]);
     return $token;
 }
 
@@ -413,13 +405,41 @@ function jg_staff_link_account(mixed $token): ?array
     return $account === null || $account['archived_at'] !== null ? null : $account;
 }
 
+/** The login link, by email. The link comes back too: an email can get lost, and then the owner sends it another way. */
+function jg_staff_invite(array $account): array
+{
+    $first = $account['password'] === null;
+    // Never from the Host header: a stranger could write that.
+    $address = preg_replace('~^(https?://[^/]+).*$~', '$1', jg_staff_apps()['executive']['url']) . '/accounts/start/?k=' . jg_staff_link($account['id']);
+    $names = implode(', ', array_map(static fn (string $id): string => jg_staff_apps()[$id]['name'], jg_staff_app_list($account)));
+    $text = $first
+        ? "Halo {$account['name']}!\n\nKamu diundang ke Zero Foods Dashboards ($names).\n\nBuka link ini dan buat kata sandi kamu sendiri:\n$address\n\nSetelah itu kamu masuk dengan email {$account['email']} dan kata sandi itu.\n\nLink ini berlaku 7 hari dan hanya untuk kamu. Jangan dibagikan ke orang lain."
+        : "Halo {$account['name']}!\n\nIni link untuk membuat kata sandi baru di Zero Foods Dashboards:\n$address\n\nLink ini berlaku 7 hari dan hanya untuk kamu. Jangan dibagikan ke orang lain.";
+    jg_staff_log('link', $account['id']);
+    return ['id' => $account['id'], 'link' => $address, 'text' => $text, 'first' => $first, 'mailed' => jg_staff_mail($account['email'], $first ? 'Undangan: Zero Foods Dashboards' : 'Kata sandi baru: Zero Foods Dashboards', $text)];
+}
+
+/** True means that the mail server of the hosting took the email. It cannot say whether it arrives. */
+function jg_staff_mail(string $to, string $subject, string $text): bool
+{
+    $from = trim((string) (jg_dashboard_load_local_config()['accounts_mail_from'] ?? '')) ?: 'no-reply@jenanggemi.com';
+    if (PHP_SAPI === 'cli' || !function_exists('mail') || filter_var($from, FILTER_VALIDATE_EMAIL) === false) return false;
+    return @mail($to, $subject, quoted_printable_encode(str_replace("\n", "\r\n", $text)), [
+        'From' => 'Zero Foods Dashboards <' . $from . '>',
+        'MIME-Version' => '1.0',
+        'Content-Type' => 'text/plain; charset=UTF-8',
+        'Content-Transfer-Encoding' => 'quoted-printable',
+        'Auto-Submitted' => 'auto-generated',
+    ]);
+}
+
 /* ---- Archive ---- */
 
 /** Ends every sign-in at once. The account stays, so the history keeps the name. */
 function jg_staff_archive(array $account): void
 {
     if ($account['id'] === JG_STAFF_MASTER) throw new JgStaffProblem('The Master account cannot be archived.');
-    jg_staff_run('UPDATE jg_staff_accounts SET archived_at=?, old_pin_until=NULL WHERE id=?', [JgStaffPass::now(), $account['id']]);
+    jg_staff_run('UPDATE jg_staff_accounts SET archived_at=? WHERE id=?', [JgStaffPass::now(), $account['id']]);
     jg_staff_end_all($account['id']);
     jg_staff_run('DELETE FROM jg_staff_links WHERE account_id=?', [$account['id']]);
     jg_staff_store_follow($account['id']);
@@ -463,35 +483,33 @@ function jg_staff_forget_tries(string $what, string $key, bool $all = true): voi
  * Strangers count against their own address and against a limit for everybody who is new here. A browser on which this
  * person has signed in before has a count of its own, so what strangers try never keeps our people out of their work.
  */
-function jg_staff_check_login(string $login, string $passcode, string $address, array $known): array
+function jg_staff_check_login(string $email, string $password, string $address, array $known): array
 {
-    $login = mb_substr(trim($login), 0, 100);
-    $passcode = mb_substr($passcode, 0, 200);
-    $account = jg_staff_find($login);
-    $name = $account['id'] ?? mb_strtolower($login);
+    $email = mb_substr(mb_strtolower(trim($email)), 0, 190);
+    $password = mb_substr($password, 0, 200);
+    $account = jg_staff_find($email);
+    $name = $account['id'] ?? $email;
     $limits = $account !== null && in_array($account['id'], $known['people'], true)
         ? [['known', $known['browser'] . '|' . $name, 10, 900]]
         : [['new', $address . '|' . $name, 10, 900], ['address', $address, 60, 900], ['name', $name, 100, 3600]];
     foreach ($limits as [$what, $key, $most, $seconds]) {
         $wait = jg_staff_try($what, $key, $most, $seconds);
-        if ($wait > 0) throw new JgStaffProblem('Too many wrong tries. Wait ' . max(1, (int) ceil($wait / 60)) . ' min, or ask for a sign-in link.');
+        if ($wait > 0) throw new JgStaffProblem('Too many wrong tries. Wait ' . max(1, (int) ceil($wait / 60)) . ' min, or ask for a login link.');
     }
-    $right = jg_staff_passcode_is($account, $passcode);
-    $oldPin = !$right && jg_staff_old_pin_is($account, $passcode);
-    if (!$right && !$oldPin) throw new JgStaffProblem('That name or passcode is not right.');
+    if (!jg_staff_password_is($account, $password)) throw new JgStaffProblem('That email or password is not right.');
     foreach ($limits as $i => [$what, $key]) jg_staff_forget_tries($what, $key, $i === 0);
     if ($account['archived_at'] !== null) throw new JgStaffProblem('This account is archived and can no longer sign in.');
-    return ['account' => $account, 'old_pin' => $oldPin];
+    return $account;
 }
 
-/** Asks somebody who is inside already for a passcode once more. 'yes', 'no' or 'wait'. */
+/** Asks somebody who is inside already for a password once more. 'yes', 'no' or 'wait'. */
 function jg_staff_confirm(array $accounts, string $passcode, string $sid): string
 {
     if (trim($passcode) === '') return 'no';
     if (jg_staff_try('confirm', $sid, 10, 900) > 0) return 'wait';
     foreach (array_unique($accounts) as $id) {
         $account = jg_staff_account($id);
-        if ($account !== null && $account['archived_at'] === null && jg_staff_passcode_is($account, $passcode)) {
+        if ($account !== null && $account['archived_at'] === null && jg_staff_password_is($account, $passcode)) {
             jg_staff_forget_tries('confirm', $sid);
             return 'yes';
         }
@@ -651,7 +669,7 @@ function jg_staff_service(array $ask): array
     }
     if ($op === 'confirm') {
         if (is_string($found)) return $say($base + ['confirmed' => 'no']);
-        return $say($base + ['confirmed' => jg_staff_confirm([JG_STAFF_MASTER], (string) ($ask['passcode'] ?? ''), $sid)]);
+        return $say($base + ['confirmed' => jg_staff_confirm([JG_STAFF_MASTER], (string) ($ask['password'] ?? ''), $sid)]);
     }
     return $say(['error' => 'Nothing is known about this.'], 400);
 }

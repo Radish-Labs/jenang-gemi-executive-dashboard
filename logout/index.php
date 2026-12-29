@@ -11,7 +11,7 @@ $posted = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST';
 $app = isset(jg_staff_apps()[$_GET['app'] ?? '']) ? (string) $_GET['app'] : '';
 // A link on a strange page must not be able to sign anybody out.
 if ($person !== null && ($posted ? !jg_staff_own_form() : !in_array($site, ['same-origin', 'none'], true))) {
-    jg_staff_card_start('Sign out | Jenang Gemi', 'Sign out', 'This closes all dashboards in this browser.');
+    jg_staff_card_start('Sign out | Zero Foods Dashboards', 'Sign out', 'This closes all Zero Foods Dashboards in this browser.');
     ?>
             <form method="post" class="ed-signin-form">
                 <h2>You are signed in as <?php echo jg_staff_e($person['name']); ?></h2>

@@ -1114,8 +1114,8 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10.5h10a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5.5a2 2 0 0 1 2-2zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>
                                 <span class="sa-savebar-note">Read only. The Master passcode unlocks these rules, because they control the live arrangement worker.</span>
                                 <form class="sa-unlock-form" data-arrangement-unlock-form>
-                                    <?php if (jg_staff_in_use()): ?><input type="text" name="username" autocomplete="username" value="Master" hidden><?php else: ?><label class="sa-fld"><span class="ed-sr">Username</span><input name="username" autocomplete="username" placeholder="Username" required></label><?php endif; ?>
-                                    <label class="sa-fld"><span class="ed-sr">Master passcode</span><input name="password" type="password" autocomplete="current-password" placeholder="Master passcode" required></label>
+                                    <?php if (jg_staff_in_use()): ?><input type="hidden" name="username" value="Master"><?php else: ?><label class="sa-fld"><span class="ed-sr">Username</span><input name="username" autocomplete="username" placeholder="Username" required></label><?php endif; ?>
+                                    <label class="sa-fld"><span class="ed-sr">Master passcode</span><input name="password" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore style="-webkit-text-security:disc" placeholder="Master passcode" required></label>
                                     <button type="submit" class="sa-pbtn">Unlock</button>
                                 </form>
                                 <p class="sa-error" data-arrangement-unlock-error role="alert" hidden></p>
@@ -1705,8 +1705,8 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                         <div><h2 id="ed-act-lock-title" data-hard-set-access-title>Unlock the switch</h2><p data-hard-set-access-note>The same Master passcode as in the SKU database</p></div>
                     </div>
                     <form class="ed-act-lock-form" data-hard-set-unlock-form>
-                        <?php if (jg_staff_in_use()): ?><input type="text" name="username" autocomplete="username" value="Master" hidden><?php else: ?><input name="username" autocomplete="username" placeholder="Username" aria-label="Username" required><?php endif; ?>
-                        <input name="password" type="password" autocomplete="current-password" placeholder="Master passcode" aria-label="Master passcode" required>
+                        <?php if (jg_staff_in_use()): ?><input type="hidden" name="username" value="Master"><?php else: ?><input name="username" autocomplete="username" placeholder="Username" aria-label="Username" required><?php endif; ?>
+                        <input name="password" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore style="-webkit-text-security:disc" placeholder="Master passcode" aria-label="Master passcode" required>
                         <button type="submit" class="ed-act-primary">Unlock controls</button>
                     </form>
                     <div class="ed-act-signed" data-hard-set-signed hidden><span>Signed in</span><b data-hard-set-user></b></div>

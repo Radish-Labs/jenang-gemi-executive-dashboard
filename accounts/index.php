@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-/* The Master manages everybody here. Everybody else finds the own passcode, devices and dashboards. */
+/* The Master manages everybody here. Everybody else finds the own password, devices and dashboards. */
 
 require_once __DIR__ . '/frame.php';
 require_once dirname(__DIR__) . '/staff-accounts-page.php';
@@ -9,11 +9,11 @@ require_once dirname(__DIR__) . '/staff-accounts-page.php';
 try {
     $installed = jg_staff_installed() && jg_staff_account(JG_STAFF_MASTER) !== null;
     if (!$installed) {
-        jg_staff_card_start('Accounts | Jenang Gemi', 'Personal<br>accounts', 'One account for every dashboard, for everybody who works here.');
+        jg_staff_card_start('Accounts | Zero Foods Dashboards', 'Zero Foods<br>Dashboards', 'Personal accounts: one for every person, for all dashboards.');
         ?>
             <div class="ed-signin-form">
                 <h2>Not set up yet</h2>
-                <p class="ac-text">The owner sets them up once, in about five minutes. Until then everybody signs in as before.</p>
+                <p class="ac-text">The owner sets them up once. Until then everybody signs in as before.</p>
                 <a class="ed-btn is-primary ac-wide" href="/accounts/setup/">Set up the accounts</a>
                 <a class="ed-btn is-quiet ac-wide" href="/dashboard/">Back to the dashboard</a>
             </div>
@@ -39,7 +39,7 @@ jg_staff_page_headers();
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <title><?php echo $person['master'] ? 'Accounts' : 'My account'; ?> | Jenang Gemi</title>
+    <title><?php echo $person['master'] ? 'Accounts' : 'My account'; ?> | Zero Foods Dashboards</title>
     <meta name="robots" content="noindex,nofollow">
 <?php render_admin_initial_theme_script(); ?>
 <?php render_admin_favicons('dashboard'); ?>
@@ -56,7 +56,7 @@ jg_staff_page_headers();
                     </div>
                     <div class="admin-topbar-actions" data-admin-home-chrome>
                         <div class="g-top-actions">
-                            <?php if ($person['master']): ?><button type="button" class="ed-frame-btn is-primary" data-ac="new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>New account</span></button><?php endif; ?>
+                            <?php if ($person['master']): ?><button type="button" class="ed-frame-btn is-primary" data-ac="new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Invite</span></button><?php endif; ?>
                             <?php if (!$executive): ?><a class="ed-frame-btn" href="/logout/"><span>Sign out</span></a><?php endif; ?>
                         </div>
                         <?php if ($executive) render_admin_topbar_action_buttons(); ?>

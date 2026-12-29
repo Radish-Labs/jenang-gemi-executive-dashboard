@@ -74,7 +74,7 @@ function jg_admin_leave_page(string $address): void
     JgStaffPass::go($address);
 }
 
-/** One more look at who is there before something is removed: their own passcode, or the one of the Master. */
+/** One more look at who is there before something is removed: their own password, or the Master passcode. */
 function jg_admin_code_matches(string $code): bool
 {
     if (jg_staff_in_use()) {

@@ -12,7 +12,7 @@ try {
     if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         try {
             if (!jg_staff_own_form()) throw new JgStaffProblem('Please try once more.');
-            $master = jg_staff_set_up($read('setup_code'), $read('passcode'), $read('again'));
+            $master = jg_staff_set_up($read('setup_code'), $read('email'), $read('password'), $read('again'));
             JgStaffPass::remember(['key' => jg_staff_setting('public-key'), 'mode' => jg_staff_mode(), 'asked' => JgStaffPass::now(), 'pause' => 0]);
             jg_staff_sign_in($master);
             JgStaffPass::go('/accounts/');
@@ -23,7 +23,7 @@ try {
     }
     $again = jg_staff_installed() && jg_staff_account(JG_STAFF_MASTER) !== null;
     $ready = jg_staff_setup_code() !== '';
-    jg_staff_card_start('Set up the accounts | Jenang Gemi', $again ? 'New Master<br>passcode' : 'Set up<br>the accounts', $again ? 'For the owner. Everybody else stays as they are.' : 'For the owner. You choose the passcode of the Master account. Nothing changes for the others yet.');
+    jg_staff_card_start('Set up the accounts | Zero Foods Dashboards', $again ? 'New Master<br>passcode' : 'Set up<br>the accounts', $again ? 'For the owner. Everybody else stays as they are.' : 'For the owner. You choose the passcode of the Master account. Nothing changes for the others yet.');
     if (!$ready):
         ?>
             <div class="ed-signin-form">
@@ -41,11 +41,11 @@ try {
         ?>
             <form method="post" class="admin-login-form ed-signin-form" autocomplete="on">
                 <h2><?php echo $again ? 'Choose a new passcode' : 'Your Master account'; ?></h2>
-                <input type="text" name="username" autocomplete="username" value="Master" hidden>
                 <label class="ed-signin-label" for="setup_code">The sentence from the file</label>
                 <input id="setup_code" name="setup_code" type="text" maxlength="300" autocomplete="off" autocapitalize="none" spellcheck="false" required autofocus value="<?php echo jg_staff_e($read('setup_code')); ?>">
-                <?php jg_staff_passcode_field('passcode', 'Master passcode', 'new-password', $problem !== '', false, 'At least 8 characters. A few words are easy to keep in mind.'); ?>
-                <?php jg_staff_passcode_field('again', 'Once more', 'new-password', $problem !== ''); ?>
+                <?php jg_staff_email_field($read('email'), false, false, false); ?>
+                <?php jg_staff_password_field('password', 'Master passcode', 'new-password', $problem !== '', false, 'At least 8 characters. A few words are easy to keep in mind.'); ?>
+                <?php jg_staff_password_field('again', 'Once more', 'new-password', $problem !== ''); ?>
                 <p class="admin-login-error" role="alert"><?php echo jg_staff_e($problem); ?></p>
                 <button type="submit" class="admin-primary-btn"><?php echo $again ? 'Save and sign in' : 'Make the Master account'; ?></button>
             </form>

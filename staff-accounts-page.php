@@ -38,7 +38,7 @@ function jg_staff_page_state(array $person): array
     $me = jg_staff_account($person['id']);
     $state = [
         'now' => $now,
-        'me' => ['id' => $person['id'], 'name' => $person['name'], 'master' => $person['master'], 'passcode' => ($me['passcode'] ?? null) !== null, 'until' => $person['until'], 'devices' => jg_staff_devices($person['id'], $person['sid'])],
+        'me' => ['id' => $person['id'], 'name' => $person['name'], 'master' => $person['master'], 'email' => (string) ($me['email'] ?? ''), 'until' => $person['until'], 'devices' => jg_staff_devices($person['id'], $person['sid'])],
         'apps' => array_values(array_map(static fn (string $id, array $app): array => ['id' => $id, 'name' => $app['name'], 'what' => $app['what'], 'url' => $app['url'], 'mine' => in_array($id, $person['apps'], true)], array_keys(jg_staff_apps()), jg_staff_apps())),
         'on' => jg_staff_setting('mode') === 'on',
     ];
@@ -48,8 +48,7 @@ function jg_staff_page_state(array $person): array
     unset($app);
     $links = array_column(jg_staff_run('SELECT account_id, expires_at FROM jg_staff_links WHERE expires_at>?', [$now])->fetchAll(), 'expires_at', 'account_id');
     $state['people'] = array_map(static fn (array $row): array => [
-        'id' => $row['id'], 'name' => $row['name'], 'apps' => jg_staff_app_list($row), 'lead' => (int) $row['store_lead'] === 1, 'shared' => (int) $row['shared'] === 1,
-        'passcode' => $row['passcode'] !== null, 'old_pin' => $row['passcode'] === null && (int) $row['old_pin_until'] > $now ? (int) $row['old_pin_until'] : 0,
+        'id' => $row['id'], 'name' => $row['name'], 'email' => $row['email'], 'apps' => jg_staff_app_list($row), 'lead' => (int) $row['store_lead'] === 1, 'ready' => $row['password'] !== null,
         'link' => (int) ($links[$row['id']] ?? 0), 'seen' => (int) $row['seen_at'], 'archived' => (int) $row['archived_at'], 'devices' => $row['archived_at'] === null ? jg_staff_devices($row['id']) : [],
     ], jg_staff_run('SELECT * FROM jg_staff_accounts WHERE id<>? ORDER BY name', [JG_STAFF_MASTER])->fetchAll());
     $state['store'] = array_map(static fn (array $row): array => ['id' => $row['id'], 'name' => $row['display_name'], 'shared' => jg_staff_looks_shared($row['id'], $row['display_name'])],
@@ -64,14 +63,12 @@ function jg_staff_page_state(array $person): array
 function jg_staff_page_action(array $person, array $ask): array
 {
     $action = (string) ($ask['action'] ?? '');
-    if ($action === 'own-passcode') {
+    if ($action === 'own-password') {
         $me = jg_staff_account($person['id']) ?? throw new JgStaffProblem('This account is gone.');
-        if ($me['passcode'] !== null) {
-            $said = jg_staff_confirm([$me['id']], (string) ($ask['current'] ?? ''), $person['sid']);
-            if ($said === 'wait') throw new JgStaffProblem('Too many wrong tries. Wait 15 minutes.');
-            if ($said !== 'yes') throw new JgStaffProblem('Your passcode from now is not right.');
-        }
-        jg_staff_set_passcode($me, $ask['passcode'] ?? null);
+        $said = jg_staff_confirm([$me['id']], (string) ($ask['current'] ?? ''), $person['sid']);
+        if ($said === 'wait') throw new JgStaffProblem('Too many wrong tries. Wait 15 minutes.');
+        if ($said !== 'yes') throw new JgStaffProblem('The first field is not right.');
+        jg_staff_set_password($me, $ask['password'] ?? null);
         return [];
     }
     if ($action === 'own-device') {
@@ -88,12 +85,18 @@ function jg_staff_page_action(array $person, array $ask): array
         return [];
     }
     if ($action === 'bring-in') {
-        foreach (array_slice((array) ($ask['ids'] ?? []), 0, 50) as $id) jg_staff_bring_in((string) $id);
-        return [];
+        $people = array_slice(array_filter((array) ($ask['emails'] ?? []), static fn (mixed $email): bool => is_string($email) && trim($email) !== ''), 0, 50, true);
+        if ($people === []) throw new JgStaffProblem('Type at least one email address.');
+        // Look at every address first, so one typing mistake does not leave half of the list done.
+        $emails = array_map(static fn (string $email): string => jg_staff_read_email($email), $people);
+        if (count(array_unique($emails)) !== count($emails)) throw new JgStaffProblem('Two people have the same email address.');
+        $sent = [];
+        foreach ($emails as $id => $email) $sent[] = jg_staff_invite(jg_staff_bring_in((string) $id, $email));
+        return ['sent' => $sent];
     }
     if ($action === 'create') {
-        $account = jg_staff_create((string) ($ask['name'] ?? ''), $ask['apps'] ?? [], ($ask['lead'] ?? null) === true);
-        return ['id' => $account['id'], 'link' => jg_staff_link($account['id'])];
+        $account = jg_staff_create($ask['name'] ?? null, $ask['email'] ?? null, $ask['apps'] ?? [], ($ask['lead'] ?? null) === true);
+        return ['sent' => [jg_staff_invite($account)]];
     }
 
     $account = jg_staff_account((string) ($ask['id'] ?? ''));
@@ -107,18 +110,20 @@ function jg_staff_page_action(array $person, array $ask): array
         case 'save':
             $name = jg_staff_read_name($ask['name'] ?? null);
             $apps = jg_staff_read_apps($ask['apps'] ?? null);
+            $email = jg_staff_read_email($ask['email'] ?? null, $account['id']);
             jg_staff_name_is_free($name, $account['id']);
-            jg_staff_run('UPDATE jg_staff_accounts SET name=?, apps=?, store_lead=? WHERE id=?', [$name, $apps, ($ask['lead'] ?? null) === true ? 1 : 0, $account['id']]);
+            jg_staff_run('UPDATE jg_staff_accounts SET name=?, email=?, apps=?, store_lead=? WHERE id=?', [$name, $email, $apps, ($ask['lead'] ?? null) === true ? 1 : 0, $account['id']]);
             jg_staff_store_follow($account['id']);
+            if ($email !== $account['email']) {
+                // A link that went to the address from before must not open anything.
+                jg_staff_run('DELETE FROM jg_staff_links WHERE account_id=?', [$account['id']]);
+                jg_staff_log('email', $account['id'], $email);
+            }
             if ($name !== $account['name']) jg_staff_log('renamed', $account['id'], $account['name'] . ' → ' . $name);
             if ($apps !== $account['apps']) jg_staff_log('dashboards', $account['id'], implode(', ', array_map(static fn (string $id): string => jg_staff_apps()[$id]['name'], explode(',', $apps))));
             return [];
         case 'link':
-            jg_staff_log('link', $account['id']);
-            return ['id' => $account['id'], 'link' => jg_staff_link($account['id'])];
-        case 'passcode':
-            jg_staff_set_passcode($account, $ask['passcode'] ?? null);
-            return [];
+            return ['sent' => [jg_staff_invite($account)]];
         case 'device':
             jg_staff_end_device($account['id'], $ask['device'] ?? null);
             jg_staff_log('signed-out', $account['id'], 'One device');

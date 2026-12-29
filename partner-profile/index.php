@@ -147,10 +147,10 @@ $adminJsVersion = (string) @filemtime(dirname(__DIR__) . '/partner-admin.js');
                 <button type="button" class="g-icon-close" data-close-branch-tier-modal aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
             </header>
             <form class="g-form partner-branch-tier-form" data-branch-tier-form autocomplete="on">
-                <input type="text" name="username" autocomplete="username" value="<?php echo htmlspecialchars(jg_sku_branch_username(), ENT_QUOTES, 'UTF-8'); ?>" hidden>
+                <input type="hidden" name="username" value="<?php echo htmlspecialchars(jg_sku_branch_username(), ENT_QUOTES, 'UTF-8'); ?>">
                 <label class="g-field">
                     <span>Master passcode</span>
-                    <input type="password" name="branch_password" maxlength="255" autocomplete="current-password" required data-branch-tier-password>
+                    <input name="branch_password" maxlength="255" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore style="-webkit-text-security:disc" required data-branch-tier-password>
                 </label>
                 <p class="admin-form-error" data-branch-tier-error hidden></p>
                 <div class="g-dialog-foot">

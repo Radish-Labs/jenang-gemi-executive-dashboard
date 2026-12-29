@@ -522,7 +522,7 @@
       "id": "accounts",
       "title": "Accounts",
       "source": "/accounts/",
-      "description": "Who can sign in, to which dashboards, and your own passcode.",
+      "description": "Who can sign in, to which dashboards, and your own password.",
       "area": "settings",
       "section": "PREFERENCES",
       "href": "/accounts/",
