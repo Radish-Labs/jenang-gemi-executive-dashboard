@@ -10,7 +10,7 @@ if (!jg_admin_is_authenticated()) {
     echo json_encode(['ok' => false, 'error' => 'Unauthorized']);
     exit;
 }
-$csrfToken = (string) ($_SESSION['jg_blog_csrf'] ?? '');
+$csrfToken = jg_admin_csrf_token();
 jg_admin_release_session();
 
 require dirname(__DIR__, 2) . '/blog-builder-bootstrap.php';
@@ -42,6 +42,24 @@ if ($method !== 'GET') {
     if ($csrfToken === '' || !hash_equals($csrfToken, $providedToken)) {
         jg_blog_api_response(['ok' => false, 'error' => 'Your session token expired. Refresh the page and try again.'], 419);
     }
+}
+
+/** Whether this step puts something on the website, takes it off or changes what readers see there. */
+function jg_blog_api_publishes(PDO $pdo, string $action, array $payload): bool
+{
+    if ($action === 'delivery') return true;
+    if (!in_array($action, ['save', 'archive', 'restore'], true)) return false;
+    if ($action === 'save' && ($payload['status'] ?? '') === 'scheduled') return true;
+    $id = max(0, (int) ($payload['id'] ?? 0));
+    if ($id === 0) return false;
+    $status = $pdo->prepare('SELECT status FROM zero_blog_posts WHERE id = :id');
+    $status->execute([':id' => $id]);
+    if ($status->fetchColumn() === 'scheduled') return true;
+    if ($action !== 'restore') return false;
+    $revision = $pdo->prepare('SELECT snapshot_json FROM zero_blog_revisions WHERE id = :id AND post_id = :post_id');
+    $revision->execute([':id' => (int) ($payload['revision_id'] ?? 0), ':post_id' => $id]);
+    $snapshot = json_decode((string) $revision->fetchColumn(), true);
+    return is_array($snapshot) && ($snapshot['status'] ?? '') === 'scheduled';
 }
 
 try {
@@ -88,6 +106,9 @@ try {
     }
 
     $payload = jg_blog_api_json();
+    if (!jg_access_may('blogs', 'publish') && jg_blog_api_publishes($pdo, $action, $payload)) {
+        jg_access_refuse('You can write drafts. Somebody who may publish has to do this step.');
+    }
     if ($method === 'POST' && $action === 'delivery') {
         jg_blog_api_response(['ok' => true, 'delivery' => jg_blog_set_delivery(
             $pdo,

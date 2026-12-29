@@ -774,6 +774,18 @@ if (root) {
     word_count: 0
   });
 
+  // Who may only write does not touch an article that is scheduled or online; who may only read touches none.
+  // The server says the same (api/blogs/).
+  const may = root.dataset.blogMay || 'publish';
+  const applyAccess = (post) => {
+    const locked = may === 'read' || (may === 'write' && post.status === 'scheduled');
+    root.toggleAttribute('data-blog-locked', locked);
+    [root.querySelector('.blog-writing-page'), ...root.querySelectorAll('[data-inspector-panel]')].forEach((part) => { part.inert = locked; });
+    const note = root.querySelector('[data-lock-note]');
+    note.hidden = !locked;
+    note.textContent = may === 'read' ? 'Your access level is for reading.' : 'This article is scheduled or online. Somebody who may publish has to change it.';
+  };
+
   const applyPost = (post, revisions = []) => {
     state.hydrating = true;
     state.current = post;
@@ -810,6 +822,7 @@ if (root) {
     updateDerived();
     renderLibrary();
     renderHistory();
+    applyAccess(post);
     requestAnimationFrame(() => { state.hydrating = false; elements.title.focus(); });
   };
 
@@ -976,7 +989,7 @@ if (root) {
       renderHistory();
       updateDerived();
       setSaveState(hasNewerChanges ? 'Saving latest changes…' : savedAt(), hasNewerChanges ? 'saving' : 'ready');
-      if (announce) showToast(response.post.status === 'scheduled' ? `Scheduled for ${formatSchedule(response.post.scheduled_at)}.` : 'Draft saved.');
+      if (announce) showToast(response.post.status === 'scheduled' ? `Scheduled for ${formatSchedule(response.post.scheduled_at)}.` : response.post.status === 'in_review' ? 'Sent for review.' : 'Draft saved.');
       return response.post;
     } catch (error) {
       if (forcedStatus) elements.status.value = previousStatus;
@@ -1818,6 +1831,7 @@ if (root) {
 
     root.querySelector('[data-save-draft]').addEventListener('click', () => savePost({ forcedStatus: 'draft', announce: true }));
     root.querySelector('[data-schedule-post]').addEventListener('click', schedulePost);
+    root.querySelector('[data-review-post]').addEventListener('click', () => savePost({ forcedStatus: 'in_review', announce: true }));
     root.querySelector('[data-preview-post]').addEventListener('click', openPreview);
     root.querySelector('[data-preview-close]').addEventListener('click', () => elements.previewDialog.close());
     elements.previewDialog.addEventListener('click', (event) => { if (event.target === elements.previewDialog) elements.previewDialog.close(); });

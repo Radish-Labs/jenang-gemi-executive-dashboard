@@ -191,7 +191,7 @@ const JENANG_GEMI_SEARCH_INDEX = [
     section: 'Admin',
     description: 'SKU database, approvals, and source-of-truth records.',
     url: '../sku-db/',
-    keywords: ['sku', 'database', 'branch', 'approval', 'inventory']
+    keywords: ['sku', 'database', 'master', 'approval', 'inventory']
   },
   {
     title: 'Inventory Recap',

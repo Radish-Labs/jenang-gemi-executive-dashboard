@@ -582,7 +582,7 @@ document.addEventListener('DOMContentLoaded', () => {
     setText('[data-cogs-review-price]', hasValidPrice ? formatCogsMoney(newPrice) : 'Enter a cost');
     setText('[data-cogs-review-base]', hasValidPrice ? formatCogsMoney(baseCogs) : '—');
     setText('[data-cogs-review-selection]', `${affected || selected} affected${linked ? ` · ${linked} linked` : ''}`);
-    setText('[data-cogs-review-mode]', mode === 'retroactive' ? 'Branch hard set' : nextQuarterLabel);
+    setText('[data-cogs-review-mode]', mode === 'retroactive' ? 'Master hard set' : nextQuarterLabel);
     setText('[data-cogs-review-effective]', mode === 'retroactive'
       ? 'All historical periods'
       : (nextQuarterStart ? `${nextQuarterLabel} · ${nextQuarterStart}` : nextQuarterLabel));
@@ -1419,7 +1419,7 @@ document.addEventListener('DOMContentLoaded', () => {
               <button type="button" role="menuitem" class="admin-menu-item" data-change-sale-price="${escapeHtml(row.sku || '')}">Sale price</button>
               ${role === 'branch' ? `<i class="pp-menu-sep" role="separator"></i><button type="button" role="menuitem" class="admin-menu-item admin-menu-item-danger" data-delete-sku="${escapeHtml(row.sku || '')}"><span>Hide SKU</span><kbd>Branch</kbd></button>` : ''}
               <i class="pp-menu-sep" role="separator"></i>
-              <label class="pp-switch pp-menu-switch" title="${role === 'branch' ? 'Store Ops packs it without scanning' : 'Only the Branch tier can change Skip scan'}">
+              <label class="pp-switch pp-menu-switch" title="${role === 'branch' ? 'Store Ops packs it without scanning' : 'Changing Skip scan needs the permission to approve SKUs'}">
                 <span>Skip scan</span>
                 <input
                   type="checkbox"
@@ -2346,7 +2346,7 @@ document.addEventListener('DOMContentLoaded', () => {
       closeCogsModal();
       showCopyMessage(
         changeMode === 'retroactive'
-          ? 'Retroactive Branch hard set applied.'
+          ? 'Retroactive hard set applied.'
           : `COGS scheduled for ${state.database.meta?.next_quarter_label || 'the next quarter'}.`,
         false,
         'center'

@@ -1633,3 +1633,11 @@ body.ed-preview { min-height: 100vh; background: var(--ed-panel); color: var(--e
 @media (max-width: 767px) {
   .ed-kpi .ed-kpi-meta[data-health-failing-names], .ed-kpi .ed-kpi-meta[data-health-slowest-name] { overflow: visible; white-space: normal; text-overflow: clip; overflow-wrap: anywhere; }
 }
+
+/* ---------- blog studio: reading, writing, publishing (staff-access.php) ---------- */
+[data-blog-may="publish"] [data-review-post],
+[data-blog-may]:not([data-blog-may="publish"]) :is([data-schedule-post], .blog-delivery-switch, [data-sandbox-link], [data-status-option="scheduled"], .blog-schedule-card, .blog-distribution-note),
+[data-blog-may="read"] :is([data-new-post], [data-duplicate-post], [data-share-preview]),
+[data-blog-locked] :is([data-save-draft], [data-review-post], [data-archive-post], .blog-format-toolbar, [data-history-toggle]) { display: none !important; }
+.blog-lock-note { margin: 16px 16px 0; padding: 10px 14px; border: 1px solid var(--ed-line2); border-radius: 12px; color: var(--ed-ink2); font-size: 0.8125rem; line-height: 1.5; }
+.blog-lock-note[hidden] { display: none; }

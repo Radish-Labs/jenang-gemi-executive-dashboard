@@ -33,7 +33,7 @@ function jg_accounting_require_removal_intent(array $body, string $kind): array
     }
     $adminKey = trim((string) ($body['admin_key'] ?? ''));
     if ($adminKey === '' || !jg_admin_code_matches($adminKey)) {
-        jg_accounting_error('The admin login key is incorrect.', 403, 'admin_key');
+        jg_accounting_error(jg_staff_in_use() ? 'That is not your password.' : 'The admin login key is incorrect.', 403, 'admin_key');
     }
     $expected = 'REMOVE ' . strtoupper($kind) . ' ' . $id;
     $confirmation = trim(preg_replace('/\s+/', ' ', (string) ($body['confirmation'] ?? '')) ?? '');
@@ -57,7 +57,7 @@ function jg_accounting_require_receipt_admin_key(array $body): array
     }
     $adminKey = trim((string) ($body['admin_key'] ?? ''));
     if ($adminKey === '' || !jg_admin_code_matches($adminKey)) {
-        jg_accounting_error('The admin login key is incorrect.', 403, 'admin_key');
+        jg_accounting_error(jg_staff_in_use() ? 'That is not your password.' : 'The admin login key is incorrect.', 403, 'admin_key');
     }
     return ['receipt_id' => $receiptId, 'transaction_id' => $transactionId];
 }

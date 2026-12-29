@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/ed4.php';
+require_once __DIR__ . '/auth.php';
 
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 header('Pragma: no-cache');
@@ -12,6 +13,16 @@ $launchItems = [
     ['name' => 'Jenang Gemi website', 'what' => 'Storefront and blog', 'domain' => 'jenanggemi.com', 'href' => 'https://jenanggemi.com/', 'tag' => 'Public', 'secure' => false, 'external' => true, 'marks' => ['/assets/launch/jg-logo.png'], 'wide' => 'jg'],
     ['name' => 'ZERO website', 'what' => 'ZERO Foods storefront', 'domain' => 'zerofoods.id', 'href' => 'https://zerofoods.id/', 'tag' => 'Public', 'secure' => false, 'external' => true, 'marks' => ['/assets/launch/zero-logo.png'], 'wide' => 'zero'],
 ];
+// Somebody who is signed in sees only the dashboards that their account has.
+$launchPerson = JgStaffPass::person();
+if ($launchPerson !== null) {
+    $launchItems = array_values(array_filter($launchItems, static fn (array $item): bool => match ($item['name']) {
+        'Executive Dashboard' => in_array('executive', $launchPerson['apps'], true),
+        'Store Ops' => in_array('store', $launchPerson['apps'], true),
+        default => true,
+    }));
+}
+jg_admin_release_session();
 $launchEscape = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
 $launchBuild = preg_match("/\\\$dashboardBuildVersion\\s*=\\s*'([^']+)'/", (string) @file_get_contents(__DIR__ . '/dashboard/index.php'), $launchMatch) === 1 ? $launchMatch[1] : '';
 ?>

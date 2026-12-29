@@ -31,6 +31,10 @@ function jg_dashboard_post_login_location(): string
 
 $hasError = false;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    // An old login page that was still open somewhere when the personal accounts were switched on.
+    if (JgStaffPass::mode() === 'on') {
+        JgStaffPass::go('/accounts/sign-in/');
+    }
     $submittedCode = (string) ($_POST['admin_code'] ?? '');
     if (jg_admin_attempt_login($submittedCode)) {
         header('Location: ' . jg_dashboard_post_login_location());
@@ -58,7 +62,7 @@ $sidebarSection = match (true) {
     in_array($requestedView ?? '', ['website', 'site', 'home', 'campaign', 'campaigns', 'landing', 'landing-pages'], true) => 'website',
     default => 'home',
 };
-$dashboardBuildVersion = 'exec4.0.3';
+$dashboardBuildVersion = 'exec4.2.0';
 $adminCssVersion = $dashboardBuildVersion . '-' . (string) @filemtime(dirname(__DIR__) . '/admin.css');
 $adminJsVersion = $dashboardBuildVersion . '-' . (string) @filemtime(dirname(__DIR__) . '/admin.js');
 $storeOpsJsVersion = $dashboardBuildVersion . '-' . (string) @filemtime(dirname(__DIR__) . '/store-ops.js');
@@ -102,7 +106,7 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                     <input id="admin_code" name="admin_code" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="6 digits" autocomplete="current-password" required autofocus<?php echo $hasError ? ' aria-invalid="true" aria-describedby="admin-code-error"' : ''; ?>>
                     <button type="button" class="ed-signin-eye" data-ed-signin-eye aria-label="Show code" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg></button>
                 </span>
-                <p class="admin-login-error" id="admin-code-error" role="alert"><?php echo $hasError ? 'That security code is not right.' : ''; ?></p>
+                <p class="admin-login-error" id="admin-code-error" role="alert"><?php echo $hasError ? (JgStaffPass::mode() === 'old' ? 'That security code is not right.' : 'Sign-in is not possible right now. Try again in a minute.') : ''; ?></p>
                 <button type="submit" class="admin-primary-btn">Sign in</button>
             </form>
         </section>
@@ -234,6 +238,7 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                             <div class="admin-search-focus-ring" aria-hidden="true"></div>
                             <div class="admin-search-results" data-dashboard-search-results hidden></div>
                         </div>
+                        <?php if (jg_access_may('partners', 'read') || jg_access_may('sales', 'read')): ?>
                         <button type="button" class="admin-notification-button" data-billing-notification-toggle data-billing-endpoint="/api/partner-billing/" aria-label="Open notifications" aria-expanded="false">
                             <span class="admin-notification-button-icon">
                                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
@@ -241,6 +246,7 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                             </span>
                             <span class="admin-notification-button-copy"><strong>Notifications</strong><small data-billing-notification-summary>No notifications</small></span>
                         </button>
+                        <?php endif; ?>
                         <?php render_admin_theme_button(); ?>
                     </div>
                 </header>
@@ -1108,10 +1114,10 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                             </form>
                             <div class="sa-savebar sa-unlock" data-arrangement-unlock hidden>
                                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10.5h10a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5.5a2 2 0 0 1 2-2zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>
-                                <span class="sa-savebar-note">Read only. Branch-tier credentials unlock these rules, because they control the live arrangement worker.</span>
+                                <span class="sa-savebar-note">Read only. These rules need a permission of their own, because they control the live arrangement worker.</span>
                                 <form class="sa-unlock-form" data-arrangement-unlock-form>
-                                    <label class="sa-fld"><span class="ed-sr">Username</span><input name="username" autocomplete="username" placeholder="Username" required></label>
-                                    <label class="sa-fld"><span class="ed-sr">Password</span><input name="password" type="password" autocomplete="current-password" placeholder="Password" required></label>
+                                    <?php if (jg_staff_in_use()): ?><input type="hidden" name="username" value="Master"><?php else: ?><label class="sa-fld"><span class="ed-sr">Username</span><input name="username" autocomplete="username" placeholder="Username" required></label><?php endif; ?>
+                                    <label class="sa-fld"><span class="ed-sr"><?php echo jg_sku_password_label('sales-rules'); ?></span><input name="password" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore style="-webkit-text-security:disc" placeholder="<?php echo jg_sku_password_label('sales-rules'); ?>" required></label>
                                     <button type="submit" class="sa-pbtn">Unlock</button>
                                 </form>
                                 <p class="sa-error" data-arrangement-unlock-error role="alert" hidden></p>
@@ -1692,17 +1698,17 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                         <button type="button" class="ed-act-switch" role="switch" data-hard-set-switch aria-checked="false" aria-label="Turn on Big Set" disabled>
                             <span class="ed-act-knob" aria-hidden="true"><svg viewBox="0 0 24 24"><path data-hard-set-knob-icon d="M7 10.5h10a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5.5a2 2 0 0 1 2-2zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg></span>
                         </button>
-                        <span class="ed-act-note" data-hard-set-switch-note>Unlock with Branch credentials to use the switch</span>
+                        <span class="ed-act-note" data-hard-set-switch-note>Unlock this to use the switch</span>
                     </div>
                 </section>
                 <section class="ed-act-card ed-act-lock" data-hard-set-access aria-labelledby="ed-act-lock-title">
                     <div class="ed-act-lock-head">
                         <span class="ed-act-lock-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path data-hard-set-lock-icon d="M7 10.5h10a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5.5a2 2 0 0 1 2-2zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg></span>
-                        <div><h2 id="ed-act-lock-title" data-hard-set-access-title>Unlock the switch</h2><p data-hard-set-access-note>Same Branch username and password as the SKU database</p></div>
+                        <div><h2 id="ed-act-lock-title" data-hard-set-access-title>Unlock the switch</h2><p data-hard-set-access-note>Only a Master can use it</p></div>
                     </div>
                     <form class="ed-act-lock-form" data-hard-set-unlock-form>
-                        <input name="username" autocomplete="username" placeholder="Branch username" aria-label="Branch username" required>
-                        <input name="password" type="password" autocomplete="current-password" placeholder="Branch password" aria-label="Branch password" required>
+                        <?php if (jg_staff_in_use()): ?><input type="hidden" name="username" value="Master"><?php else: ?><input name="username" autocomplete="username" placeholder="Username" aria-label="Username" required><?php endif; ?>
+                        <input name="password" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore style="-webkit-text-security:disc" placeholder="<?php echo jg_sku_password_label(); ?>" aria-label="<?php echo jg_sku_password_label(); ?>" required>
                         <button type="submit" class="ed-act-primary">Unlock controls</button>
                     </form>
                     <div class="ed-act-signed" data-hard-set-signed hidden><span>Signed in</span><b data-hard-set-user></b></div>
@@ -1869,24 +1875,35 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
     </div>
     <!-- Phone tab bar: the phone boards' four tabs. Overview and Orders switch views in place; every
          other page is in the menu. data-ed-tabs tells mobile.js the bar is already in its final shape. -->
-    <nav class="admin-mobile-tabbar" data-ed-tabs="4" aria-label="Main">
+    <?php $edTabs = array_keys(array_filter(['overview' => jg_access_may('sales', 'read'), 'orders' => jg_access_may('sales', 'read'), 'new-order' => jg_access_may('sales', 'edit'), 'money' => jg_access_may('finance', 'read')])); ?>
+    <?php if ($edTabs !== []): ?>
+    <nav class="admin-mobile-tabbar" data-ed-tabs="<?php echo count($edTabs); ?>" aria-label="Main">
+        <?php if (in_array('overview', $edTabs, true)): ?>
         <button type="button" class="admin-mobile-tab is-active" data-view-switch="overview" data-ed-tab="overview">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z"/></svg>
             <span>Overview</span>
         </button>
+        <?php endif; ?>
+        <?php if (in_array('orders', $edTabs, true)): ?>
         <button type="button" class="admin-mobile-tab" data-view-switch="orders" data-ed-tab="orders">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v16H6zM9 8h6M9 12h6M9 16h4"/></svg>
             <span>Orders</span>
         </button>
+        <?php endif; ?>
+        <?php if (in_array('new-order', $edTabs, true)): ?>
         <a class="admin-mobile-tab" href="/whatsapp-orders/" data-ed-tab="new-order">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg>
             <span>New order</span>
         </a>
+        <?php endif; ?>
+        <?php if (in_array('money', $edTabs, true)): ?>
         <a class="admin-mobile-tab" href="/profit-loss/" data-ed-tab="money">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7.5h12.5a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6.5A1.5 1.5 0 0 1 5.5 5H16M16 13.25h.01"/></svg>
             <span>Money</span>
         </a>
+        <?php endif; ?>
     </nav>
+    <?php endif; ?>
     <aside class="admin-notification-drawer admin-partner-billing-drawer" data-billing-notification-drawer role="dialog" aria-label="Notifications" aria-hidden="true">
         <div class="admin-notification-head">
             <div class="admin-notification-head-main">

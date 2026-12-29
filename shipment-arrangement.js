@@ -522,7 +522,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <p id="arrangement-move-subtitle" class="sa-sub">Now ${escapeHtml(reschedule.payload?.current?.label || `${order.shipping_provider_name || 'courier'} ${windowPhrase(order)}`)} · ship by ${escapeHtml(shipByText(order))}</p></div>`;
     const actions = (submit) => `<div class="sa-dlg-actions"><button type="button" class="sa-btn" data-close-rescheduler>Cancel</button>${submit ? `<button type="button" class="sa-pbtn" data-reschedule-submit${reschedule.saving || reschedule.choice === 'current' ? ' disabled' : ''}>${reschedule.saving ? 'Updating…' : 'Update pickup'}</button>` : ''}</div>`;
     if (reschedule.locked) {
-      refs.move.innerHTML = `${head}<p class="sa-move-note">Changing a booked pickup needs Branch-tier credentials. Unlock them under Pickup rules, then come back.</p>
+      refs.move.innerHTML = `${head}<p class="sa-move-note">Changing a booked pickup needs the permission for pickup rules. Unlock it under Pickup rules, then come back.</p>
         <div class="sa-dlg-actions"><button type="button" class="sa-btn" data-close-rescheduler>Cancel</button><button type="button" class="sa-pbtn" data-open-rules>Open Pickup rules</button></div>`;
       return;
     }
@@ -988,9 +988,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const accessText = () => {
     const policy = state.data?.policy || {};
     const saved = parseUtc(policy.updated_at);
-    const by = String(policy.updated_by || '').replace(/^Branch tier:\s*/i, '').trim();
+    const by = String(policy.updated_by || '').replace(/^(Branch tier|Master access):\s*/i, '').trim();
     const revision = `revision ${Number(policy.revision || 0)}${saved ? `, saved ${dayMonth(saved)}` : ''}${by ? ` by ${by}` : ''}`;
-    return editorBranch() ? `Unlocked as ${state.data?.access?.username || 'Branch tier'} · ${revision}` : `Locked · ${revision}`;
+    return editorBranch() ? `Unlocked as ${state.data?.access?.username || 'Master'} · ${revision}` : `Locked · ${revision}`;
   };
 
   const showEditorAccess = () => {

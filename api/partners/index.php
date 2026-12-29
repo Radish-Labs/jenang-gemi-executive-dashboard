@@ -931,7 +931,7 @@ if ($action === 'update') {
         trim((string) ($request['portal_password'] ?? '')) !== ''
         && !jg_partner_consume_password_unlock_token($request['partner_password_unlock_token'] ?? null)
     ) {
-        jg_partner_fail('Branch Tier Access is required to reset a partner password.', 403);
+        jg_partner_fail('Unlock the password controls first.', 403);
     }
 
     $matchIndex = null;
@@ -969,7 +969,7 @@ if ($action === 'update') {
 
 if ($action === 'create_password_reset_key') {
     if (!jg_partner_consume_password_unlock_token($request['partner_password_unlock_token'] ?? null)) {
-        jg_partner_fail('Branch Tier Access is required to create a partner reset key.', 403);
+        jg_partner_fail('Unlock the password controls first.', 403);
     }
 
     $code = trim((string) ($request['code'] ?? ''));

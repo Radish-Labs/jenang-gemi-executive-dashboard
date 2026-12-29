@@ -199,8 +199,8 @@ document.addEventListener('DOMContentLoaded', () => {
       branchUnlockButton.hidden = state.branchUnlocked;
       branchUnlockButton.disabled = state.branchUnlocked;
       branchUnlockButton.classList.toggle('is-unlocked', state.branchUnlocked);
-      branchUnlockButton.setAttribute('aria-label', state.branchUnlocked ? 'Branch-tier password controls unlocked' : 'Unlock Branch-tier password controls');
-      branchUnlockButton.title = state.branchUnlocked ? 'Branch-tier password controls unlocked' : 'Unlock Branch-tier password controls';
+      branchUnlockButton.setAttribute('aria-label', state.branchUnlocked ? 'Password controls are unlocked' : 'Unlock password controls');
+      branchUnlockButton.title = state.branchUnlocked ? 'Password controls are unlocked' : 'Unlock password controls';
     }
   };
 
@@ -770,14 +770,14 @@ document.addEventListener('DOMContentLoaded', () => {
       });
       const unlockToken = typeof payload.unlock_token === 'string' ? payload.unlock_token : '';
       if (!payload.branch_unlocked || !unlockToken) {
-        throw new Error('Branch Tier Access unlock did not return a valid key.');
+        throw new Error('Unlocking did not work. Try again.');
       }
       state.branchUnlockToken = unlockToken;
       state.branchUnlocked = true;
       renderBranchProtection();
       closeBranchTierModal();
     } catch (error) {
-      setBranchError(error instanceof Error ? error.message : 'Branch Tier Access password is invalid.');
+      setBranchError(error instanceof Error ? error.message : 'That password is not right.');
     } finally {
       const submitButton = branchTierForm.querySelector('button[type="submit"]');
       if (submitButton instanceof HTMLButtonElement) {
@@ -788,7 +788,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   createPasswordResetKeyButton?.addEventListener('click', async () => {
-    // Reset keys need the Branch tier password: ask for it first.
+    // Reset keys are a trusted step: ask for the password first.
     if (!state.branchUnlocked) {
       openBranchTierModal();
       return;
@@ -860,7 +860,7 @@ document.addEventListener('DOMContentLoaded', () => {
       submittedPortalPassword = savedPortalPassword;
       if (savedPortalPassword && !state.branchUnlockToken) {
         setSaving(false);
-        setError('Unlock Branch Tier Access before saving a partner password.');
+        setError('Unlock the password controls first.');
         return;
       }
 

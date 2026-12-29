@@ -519,6 +519,17 @@
       "icon": "settings"
     },
     {
+      "id": "accounts",
+      "title": "Accounts",
+      "source": "/accounts/",
+      "description": "Who can sign in, to which dashboards, and your own password.",
+      "area": "settings",
+      "section": "PREFERENCES",
+      "href": "/accounts/",
+      "view": null,
+      "icon": "users"
+    },
+    {
       "id": "connections",
       "title": "Marketplace connections",
       "source": "/back-dash/",
@@ -557,6 +568,21 @@
       "id": "launcher",
       "title": "Launch Pad",
       "href": "/"
+    },
+    {
+      "id": "sign-in",
+      "title": "Sign in",
+      "href": "/accounts/sign-in/"
+    },
+    {
+      "id": "sign-in-link",
+      "title": "Sign-in link",
+      "href": "/accounts/start/"
+    },
+    {
+      "id": "accounts-setup",
+      "title": "Set up the accounts",
+      "href": "/accounts/setup/"
     },
     {
       "id": "logout",

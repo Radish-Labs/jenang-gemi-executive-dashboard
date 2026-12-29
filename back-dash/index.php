@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 require dirname(__DIR__) . '/auth.php';
-require dirname(__DIR__) . '/config.php';
+require_once dirname(__DIR__) . '/config.php';
 require_once dirname(__DIR__) . '/admin-nav.php';
 jg_admin_require_auth();
 

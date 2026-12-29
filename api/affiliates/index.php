@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 require dirname(__DIR__, 2) . '/auth.php';
-require dirname(__DIR__, 2) . '/config.php';
+require_once dirname(__DIR__, 2) . '/config.php';
 jg_admin_require_auth_json();
 
 header('Content-Type: application/json; charset=utf-8');
@@ -14,6 +14,8 @@ $headers = [
     'Accept: application/json',
     'Content-Type: application/json',
     'X-JG-Admin-Token: ' . $token,
+    // The website takes this signed line once the personal accounts are on. The one above is public knowledge.
+    'X-JG-Machine-Pass: ' . jg_staff_machine_pass('website'),
 ];
 $requestBody = file_get_contents('php://input') ?: '';
 

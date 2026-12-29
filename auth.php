@@ -3,6 +3,30 @@ declare(strict_types=1);
 
 const JG_ADMIN_CODE_HASH = 'ba7e42d060466c149e331452cc58339e64b62a3b61ed953e90f3ec274495f59d';
 
+require_once __DIR__ . '/staff-accounts.php';
+
+/*
+ * Who is here comes from the personal accounts (staff-accounts.php). JG_ADMIN_CODE_HASH is the one shared code from
+ * before. It only counts until the owner switches the accounts on, and never again after that.
+ */
+JgStaffPass::configure([
+    'app' => 'executive',
+    'service' => '',
+    'fresh' => 15,
+    'memory' => __DIR__ . '/data/staff-login.php',
+    'session' => 'jg_admin_start_session',
+    'switch' => (string) (jg_dashboard_load_local_config()['staff_accounts'] ?? ''),
+    'ask' => 'jg_staff_service',
+    'home' => '/accounts/',
+    'door' => '/accounts/sign-in/',
+]);
+
+/** Whether this request belongs to the personal accounts, or still to the old login. */
+function jg_staff_in_use(): bool
+{
+    return JgStaffPass::mode() === 'on' || JgStaffPass::person() !== null;
+}
+
 function jg_admin_start_session(): void
 {
     if (session_status() === PHP_SESSION_ACTIVE) {
@@ -23,12 +47,43 @@ function jg_admin_start_session(): void
 
 function jg_admin_is_authenticated(): bool
 {
+    $mode = JgStaffPass::mode();
+    $here = JgStaffPass::state();
     jg_admin_start_session();
+    if ($here['status'] === 'in') {
+        if (in_array('executive', $here['person']['apps'], true)) {
+            jg_access_guard($here['person']);
+            return true;
+        }
+        jg_admin_leave_page('/accounts/?closed=executive');
+        return false;
+    }
+    // There is a pass, and nobody can say right now whether it counts. That never ends in a login page.
+    if ($here['status'] === 'unknown' && $mode !== 'old') JgStaffPass::wait();
+    if ($mode === 'on') {
+        jg_admin_leave_page('/accounts/sign-in/?' . http_build_query(['next' => (string) ($_SERVER['REQUEST_URI'] ?? '/dashboard/')]));
+        return false;
+    }
     return !empty($_SESSION['jg_admin_authenticated']);
 }
 
+/** Somebody opened a page and has to go elsewhere first. An API gets its plain "no" instead. */
+function jg_admin_leave_page(string $address): void
+{
+    $path = (string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);
+    if (PHP_SAPI === 'cli' || headers_sent() || !in_array($_SERVER['REQUEST_METHOD'] ?? '', ['GET', 'HEAD'], true) || str_contains($path, '/api/') || str_contains(strtolower((string) ($_SERVER['HTTP_ACCEPT'] ?? '')), 'application/json')) {
+        return;
+    }
+    JgStaffPass::go($address);
+}
+
+/** One more look at who is there before something is removed: their own password, or that of a Master. */
 function jg_admin_code_matches(string $code): bool
 {
+    if (jg_staff_in_use()) {
+        $person = JgStaffPass::person();
+        return $person !== null && jg_staff_confirm([$person['id'], ...array_column(jg_staff_masters(), 'id')], $code, $person['sid']) === 'yes';
+    }
     return hash_equals(JG_ADMIN_CODE_HASH, hash('sha256', trim($code)));
 }
 
@@ -36,7 +91,8 @@ function jg_admin_attempt_login(string $code): bool
 {
     jg_admin_start_session();
 
-    if (!jg_admin_code_matches($code)) {
+    // The shared code opens nothing once the accounts are on, and also not while nobody can say whether they are.
+    if (JgStaffPass::mode() !== 'old' || !jg_admin_code_matches($code)) {
         $_SESSION['jg_admin_authenticated'] = false;
         return false;
     }
@@ -52,7 +108,9 @@ function jg_admin_csrf_token(): string
     jg_admin_start_session();
     $token = trim((string) ($_SESSION['jg_admin_csrf_token'] ?? ''));
     if (preg_match('/^[a-f0-9]{64}$/D', $token) !== 1) {
-        $token = bin2hex(random_bytes(32));
+        // Tied to the sign-in, so a page that was open for hours still works after PHP has cleaned up its session.
+        $pass = (string) ($_COOKIE[JgStaffPass::cookieName('jg_staff')] ?? '');
+        $token = $pass !== '' && JgStaffPass::person() !== null ? hash_hmac('sha256', 'csrf', $pass) : bin2hex(random_bytes(32));
         $_SESSION['jg_admin_csrf_token'] = $token;
     }
     return $token;
@@ -60,8 +118,7 @@ function jg_admin_csrf_token(): string
 
 function jg_admin_require_csrf_json(): void
 {
-    jg_admin_start_session();
-    $expected = trim((string) ($_SESSION['jg_admin_csrf_token'] ?? ''));
+    $expected = jg_admin_csrf_token();
     $provided = trim((string) ($_SERVER['HTTP_X_JG_CSRF_TOKEN'] ?? ''));
     if ($expected !== '' && $provided !== '' && hash_equals($expected, $provided)) {
         jg_admin_release_session();
@@ -84,6 +141,7 @@ function jg_admin_release_session(): void
 
 function jg_admin_logout(): void
 {
+    JgStaffPass::end();
     jg_admin_start_session();
     $_SESSION = [];
 

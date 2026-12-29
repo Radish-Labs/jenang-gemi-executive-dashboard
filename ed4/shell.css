@@ -971,3 +971,10 @@
   .ed-group-pages { gap: 1px; margin: 1px 0 4px 21px; }
   .ed-build { display: none; }
 }
+
+/* ---------- access levels (access.js) ---------- */
+.ed-no-access { display: none !important; }
+.ed-look-pill { margin-left: 10px; vertical-align: middle; }
+.admin-mobile-tabbar[data-ed-tabs="3"] { grid-template-columns: repeat(3, 1fr) !important; }
+.admin-mobile-tabbar[data-ed-tabs="2"] { grid-template-columns: repeat(2, 1fr) !important; }
+.admin-mobile-tabbar[data-ed-tabs="1"] { grid-template-columns: 1fr !important; }

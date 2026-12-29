@@ -52,17 +52,17 @@ function jg_shipment_arrangement_request(string $method, string $path, ?array $p
 try {
     $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
     $access = [
-        'branch' => jg_sku_is_branch(),
-        'username' => jg_sku_is_branch() ? jg_sku_session_username() : '',
+        'branch' => jg_sku_is_branch('sales-rules'),
+        'username' => jg_sku_is_branch('sales-rules') ? jg_sku_session_username() : '',
     ];
 
     if ($method === 'GET') {
         $action = trim((string) ($_GET['action'] ?? ''));
         if ($action === 'pickup-options') {
-            if (!jg_sku_is_branch()) {
+            if (!jg_sku_is_branch('sales-rules')) {
                 jg_shipment_arrangement_json([
                     'ok' => false,
-                    'error' => 'Branch-tier credentials are required to change a booked pickup.',
+                    'error' => 'Changing a booked pickup needs the permission for pickup rules.',
                     'access' => $access,
                 ], 403);
             }
@@ -99,10 +99,10 @@ try {
     }
 
     if ($method === 'POST') {
-        if (!jg_sku_is_branch()) {
+        if (!jg_sku_is_branch('sales-rules')) {
             jg_shipment_arrangement_json([
                 'ok' => false,
-                'error' => 'Branch-tier credentials are required to change arrangement rules.',
+                'error' => 'Changing these rules needs the permission for pickup rules.',
                 'access' => $access,
             ], 403);
         }
@@ -116,7 +116,7 @@ try {
                 'package_id' => (string) ($body['package_id'] ?? ''),
                 'address_id' => (string) ($body['address_id'] ?? ''),
                 'pickup_time_id' => (string) ($body['pickup_time_id'] ?? ''),
-                'updated_by' => 'Branch tier: ' . jg_sku_session_username(),
+                'updated_by' => jg_sku_session_username(),
             ]);
             $result['access'] = $access;
             jg_shipment_arrangement_json($result);
@@ -124,7 +124,7 @@ try {
         $result = jg_shipment_arrangement_request('POST', '/fulfillment/arrangement-policy', [
             'policy' => is_array($body['policy'] ?? null) ? $body['policy'] : [],
             'expected_revision' => (int) ($body['expected_revision'] ?? 0),
-            'updated_by' => 'Branch tier: ' . jg_sku_session_username(),
+            'updated_by' => jg_sku_session_username(),
         ]);
         $result['access'] = $access;
         jg_shipment_arrangement_json($result);
