@@ -148,6 +148,7 @@ function jg_access_apis(): array
         'website-orders' => [['sales'], 'sales'],
         'whatsapp-orders' => [['sales'], 'sales'],
         'zero-commerce' => [['growth', 'sales', 'products'], 'growth'],
+        'zero-payments' => [['finance'], 'finance'],
         'zero-store' => [['growth'], 'growth'],
         'zero-website-orders' => [['sales'], 'sales'],
     ];
