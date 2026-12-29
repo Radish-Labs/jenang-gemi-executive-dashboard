@@ -29,7 +29,7 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/blog-builder.js');
 </head>
 <body class="admin-body is-dashboard is-blog-builder-page ed-growth">
     <div class="admin-build-badge" aria-label="Dashboard build version">Build exec4.0.3</div>
-    <div class="admin-app admin-app-suite" data-blog-builder data-blog-mode="library" data-endpoint="../api/blogs/" data-csrf-token="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8'); ?>">
+    <div class="admin-app admin-app-suite" data-blog-builder data-blog-mode="library" data-blog-may="<?php echo jg_access_may('blogs', 'publish') ? 'publish' : (jg_access_may('blogs', 'write') ? 'write' : 'read'); ?>" data-endpoint="../api/blogs/" data-csrf-token="<?php echo htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8'); ?>">
         <div class="admin-shell">
             <?php render_admin_sidebar('blog-builder'); ?>
             <div class="admin-shell-main blog-builder-page">
@@ -76,6 +76,7 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/blog-builder.js');
                             </div>
                             <button type="button" class="ed-frame-btn" data-save-draft>Save draft</button>
                             <button type="button" class="ed-frame-btn is-primary" data-schedule-post>Schedule</button>
+                            <button type="button" class="ed-frame-btn is-primary" data-review-post>Send for review</button>
                         </div>
                         <?php render_admin_topbar_action_buttons('blog-builder'); ?>
                     </div>
@@ -170,6 +171,7 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/blog-builder.js');
                                 <input type="hidden" name="id" value="">
                                 <input type="hidden" name="version" value="0">
                                 <input type="hidden" name="featured_asset_id" value="">
+                                <p class="blog-lock-note" data-lock-note role="note" hidden></p>
                                 <div class="blog-writing-page">
                                     <div class="blog-writing-intro">
                                         <label class="blog-topic-field">

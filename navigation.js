@@ -141,7 +141,7 @@ if (rail) {
     const parent = current.parent ? pages.get(current.parent) : null;
     const previous = trail.length > 1 ? trail[trail.length - 2] : '';
     const sameRoute = (a, b) => { const x = new URL(a, location.origin), y = new URL(b, location.origin); return x.pathname === y.pathname && (x.searchParams.get('view') || '') === (y.searchParams.get('view') || ''); };
-    backLink.href = parent ? (previous && sameRoute(previous, parent.href) ? previous : parentOf(parent).id === parent.id ? parent.href : (previous || parent.href)) : (previous || pages.get('overview').href);
+    backLink.href = parent ? (previous && sameRoute(previous, parent.href) ? previous : parentOf(parent).id === parent.id ? parent.href : (previous || parent.href)) : (previous || (pages.get('overview') || map.pages[0]).href);
     showBack(parent);
     try { sessionStorage.setItem(trailKey, JSON.stringify(trail)); } catch (_) {}
   };
@@ -480,13 +480,15 @@ if (rail) {
   const syncAlerts = () => {
     const lowCredit = rail.querySelector('[data-ed-page="ads"]')?.classList.contains('is-credit-alert') || false;
     budgetAlert.hidden = !lowCredit;
-    rail.querySelector('[data-ed-budget-link]').hidden = !lowCredit;
+    const budgetLink = rail.querySelector('[data-ed-budget-link]');
+    if (budgetLink) budgetLink.hidden = !lowCredit;
     if (lowCredit) describeBudget();
     const growth = rail.querySelector('[data-ed-area="growth"]');
-    growth.classList.toggle('has-budget-alert', lowCredit);
-    growth.setAttribute('aria-label', lowCredit ? 'Growth — ad credit threshold reached' : 'Growth');
+    // Staff without this area have no such row in their menu.
+    growth?.classList.toggle('has-budget-alert', lowCredit);
+    growth?.setAttribute('aria-label', lowCredit ? 'Growth — ad credit threshold reached' : 'Growth');
     for (const [area,selector,flag] of [['sales','[data-ed-page="orders"]','has-unpaid-direct-order'],['growth','[data-ed-page="ads"]','is-credit-alert'],['products','[data-ed-page="inventory"]','has-critical-dot']]) {
-      rail.querySelector(`[data-ed-area="${area}"]`).classList.toggle('has-alert', rail.querySelector(selector)?.classList.contains(flag) || false);
+      rail.querySelector(`[data-ed-area="${area}"]`)?.classList.toggle('has-alert', rail.querySelector(selector)?.classList.contains(flag) || false);
     }
   };
   for (const selector of ['[data-ed-page="orders"]','[data-ed-page="ads"]','[data-ed-page="inventory"]']) {

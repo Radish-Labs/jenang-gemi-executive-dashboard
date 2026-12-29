@@ -747,6 +747,7 @@ function render_admin_topbar_action_buttons(string $menuContext = ''): void
     echo '<div class="admin-search-results" data-dashboard-search-results hidden></div>';
     echo '</div>';
 
+    if (!function_exists('jg_access_may') || jg_access_may('partners', 'read') || jg_access_may('sales', 'read')) {
     echo '<button type="button" class="admin-notification-button" data-billing-notification-toggle data-billing-endpoint="/api/partner-billing/" aria-label="Open partner notifications" aria-expanded="false">';
     echo '<span class="admin-notification-button-icon">';
     echo '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>';
@@ -754,6 +755,7 @@ function render_admin_topbar_action_buttons(string $menuContext = ''): void
     echo '</span>';
     echo '<span class="admin-notification-button-copy"><strong>Notifications</strong><small data-billing-notification-summary>No notifications</small></span>';
     echo '</button>';
+    }
     render_admin_theme_button();
 }
 
@@ -895,7 +897,10 @@ function render_admin_mobile_tabbar(): void
         ['new-order', '/whatsapp-orders/', 'New order', '<path d="M12 6v12M6 12h12"/>', $current === 'direct-new'],
         ['money', '/profit-loss/', 'Money', '<path d="M5 7.5h12.5a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6.5A1.5 1.5 0 0 1 5.5 5H16M16 13.25h.01"/>', $area === 'finance'],
     ];
-    echo '<nav class="admin-mobile-tabbar" aria-label="Main" data-ed-tabs="4">';
+    $open = array_column(ed_navigation_own_map()['pages'], 'href');
+    $tabs = array_values(array_filter($tabs, static fn (array $tab): bool => in_array($tab[1], $open, true)));
+    if ($tabs === []) return;
+    echo '<nav class="admin-mobile-tabbar" aria-label="Main" data-ed-tabs="' . count($tabs) . '">';
     foreach ($tabs as [$key, $href, $label, $icon, $active]) {
         echo '<a class="admin-mobile-tab' . ($active ? ' is-active' : '') . '" href="' . $href . '" data-ed-tab="' . $key . '"' . ($active ? ' aria-current="page"' : '') . '><svg viewBox="0 0 24 24" aria-hidden="true">' . $icon . '</svg><span>' . $label . '</span></a>';
     }

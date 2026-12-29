@@ -51,7 +51,10 @@ function jg_admin_is_authenticated(): bool
     $here = JgStaffPass::state();
     jg_admin_start_session();
     if ($here['status'] === 'in') {
-        if (in_array('executive', $here['person']['apps'], true)) return true;
+        if (in_array('executive', $here['person']['apps'], true)) {
+            jg_access_guard($here['person']);
+            return true;
+        }
         jg_admin_leave_page('/accounts/?closed=executive');
         return false;
     }

@@ -20,10 +20,12 @@ try {
     if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') jg_accounts_answer(['state' => jg_staff_page_state($here['person'])]);
     jg_admin_require_csrf_json();
     // Not from memory: somebody who was archived a moment ago does nothing here any more.
-    if (is_string(jg_staff_signin('executive', $here['person']['sid']))) jg_accounts_answer(['error' => 'You are signed out. Sign in again.', 'signed_out' => true], 401);
+    $found = jg_staff_signin('executive', $here['person']['sid']);
+    if (is_string($found)) jg_accounts_answer(['error' => 'You are signed out. Sign in again.', 'signed_out' => true], 401);
+    $person = jg_staff_person($found['account']) + $here['person'];
     $ask = json_decode((string) file_get_contents('php://input'), true);
-    $done = jg_staff_page_action($here['person'], is_array($ask) ? $ask : []);
-    jg_accounts_answer($done + ['state' => jg_staff_page_state($here['person'])]);
+    $done = jg_staff_page_action($person, is_array($ask) ? $ask : []);
+    jg_accounts_answer($done + ['state' => jg_staff_page_state($person)]);
 } catch (JgStaffProblem $problem) {
     jg_accounts_answer(['error' => $problem->getMessage()], 422);
 } catch (Throwable $error) {

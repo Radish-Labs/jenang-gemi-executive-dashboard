@@ -6,6 +6,12 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/accounts/frame.php';
 
 $person = JgStaffPass::person();
+try {
+    // Another dashboard ended this sign-in a moment ago and sent the browser on to here. Then there is nothing left to ask.
+    if ($person !== null && is_string(jg_staff_signin('executive', $person['sid']))) $person = null;
+} catch (Throwable) {
+    // Without the database the question below is asked.
+}
 $site = (string) ($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin');
 $posted = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST';
 $app = isset(jg_staff_apps()[$_GET['app'] ?? '']) ? (string) $_GET['app'] : '';
@@ -22,6 +28,6 @@ if ($person !== null && ($posted ? !jg_staff_own_form() : !in_array($site, ['sam
     jg_staff_card_end();
 }
 
-$accounts = $person !== null || JgStaffPass::mode() === 'on';
+$accounts = JgStaffPass::person() !== null || JgStaffPass::mode() === 'on';
 jg_admin_logout();
 JgStaffPass::go($accounts ? '/accounts/sign-in/?' . http_build_query(array_filter(['out' => '1', 'to' => $app])) : '../dashboard/?view=overview');

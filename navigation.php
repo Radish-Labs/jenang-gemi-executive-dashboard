@@ -6,6 +6,16 @@ function ed_navigation_map(): array
     static $map;
     return $map ??= json_decode((string) file_get_contents(__DIR__ . '/navigation-map.json'), true, 512, JSON_THROW_ON_ERROR);
 }
+/** The map with only the pages that the person here may open (staff-access.php). */
+function ed_navigation_own_map(): array
+{
+    $map = ed_navigation_map();
+    if (!function_exists('jg_access_has') || ($person = JgStaffPass::person()) === null || $person['master']) return $map;
+    $map['pages'] = array_values(array_filter($map['pages'], static fn (array $page): bool => jg_access_has($person, jg_access_page_need($page))));
+    $areas = array_column($map['pages'], 'area');
+    $map['areas'] = array_values(array_filter($map['areas'], static fn (array $area): bool => in_array($area['id'], $areas, true)));
+    return $map;
+}
 function ed_navigation_escape(string $value): string { return htmlspecialchars($value, ENT_QUOTES, 'UTF-8'); }
 function ed_navigation_icon(string $key): string
 {
@@ -67,6 +77,7 @@ function ed_navigation_group(array $area, array $map, array $root, bool $open): 
     $landing = null;
     foreach ($map['pages'] as $candidate) {
         if ($candidate['id'] === ($area['landing'] ?? '')) { $landing = $candidate; break; }
+        if ($candidate['area'] === $area['id'] && empty($candidate['parent'])) $landing ??= $candidate;
     }
     $landingHref = $landing['href'] ?? '/dashboard/?view=overview';
     // The phone menu (PhoneMenu board) draws some areas with their own marks.
@@ -98,8 +109,8 @@ function ed_navigation_group(array $area, array $map, array $root, bool $open): 
 }
 function render_executive_navigation(): void
 {
-    $map = ed_navigation_map();
-    $pages = array_column($map['pages'], null, 'id');
+    $map = ed_navigation_own_map();
+    $pages = array_column(ed_navigation_map()['pages'], null, 'id');
     $current = ed_navigation_current();
     $page = $pages[$current];
     $root = $page;
@@ -128,7 +139,7 @@ function render_executive_navigation(): void
     }
     echo '</nav></div>';
     echo '<div class="ed-nav-footer">';
-    echo '<a class="ed-budget-link" data-ed-budget-link href="/dashboard/?view=ad-view" data-dashboard-view-link="ad-view" title="Ad credit alert" hidden><i aria-hidden="true"></i><span><strong>Ad credit alert</strong><small data-ed-budget-who>Shopee ads · review budget</small></span></a>';
+    if (!function_exists('jg_access_may') || jg_access_may('growth', 'read')) echo '<a class="ed-budget-link" data-ed-budget-link href="/dashboard/?view=ad-view" data-dashboard-view-link="ad-view" title="Ad credit alert" hidden><i aria-hidden="true"></i><span><strong>Ad credit alert</strong><small data-ed-budget-who>Shopee ads · review budget</small></span></a>';
     echo '<span class="ed-foot-line" aria-hidden="true"></span>';
     foreach ($map['areas'] as $area) {
         if ($area['id'] === 'settings') ed_navigation_group($area, $map, $root, $area['id'] === $page['area']);
@@ -148,5 +159,13 @@ function render_executive_navigation(): void
     echo '<script type="module" src="/navigation.js?v=' . $version . '"></script>';
     echo '<script type="module" src="/mobile.js?v=' . filemtime(__DIR__ . '/mobile.js') . '"></script>';
     render_admin_mobile_sidebar_script();
-    render_admin_unpaid_order_indicator_script();
+    if (!function_exists('jg_access_may') || jg_access_may('sales', 'read')) render_admin_unpaid_order_indicator_script();
+    $person = class_exists('JgStaffPass', false) ? JgStaffPass::person() : null;
+    if ($person !== null && !jg_access_has($person, null)) {
+        $hidden = jg_access_hidden($person, $page);
+        if ($hidden !== []) echo '<style>:is(' . implode(',', $hidden) . '){display:none!important}</style>';
+        echo '<script type="application/json" id="ed-access">' . json_encode(jg_access_for_page($person, $page), JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES) . '</script>';
+        echo "<script>(()=>{const no=new Set(JSON.parse(document.getElementById('ed-access').textContent).apis),ask=window.fetch;window.fetch=function(to,how){const name=/\\/api\\/([a-z0-9-]+)\\//.exec(new URL(to&&to.url||to,location.href).pathname);return name&&no.has(name[1])?Promise.resolve(new Response('{\"ok\":false,\"access\":false,\"error\":\"Your account does not have this area.\"}',{status:403,headers:{'Content-Type':'application/json'}})):ask.call(this,to,how)}})()</script>";
+        echo '<script type="module" src="/access.js?v=' . filemtime(__DIR__ . '/access.js') . '"></script>';
+    }
 }

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-/* The Master manages everybody here. Everybody else finds the own password, devices and dashboards. */
+/* Master and Admins look after the accounts here. Staff find their own access, password, devices and dashboards. */
 
 require_once __DIR__ . '/frame.php';
 require_once dirname(__DIR__) . '/staff-accounts-page.php';
@@ -30,6 +30,7 @@ try {
 }
 
 $executive = in_array('executive', $person['apps'], true);
+$manager = jg_staff_manages($person);
 $csrf = jg_admin_csrf_token();
 jg_admin_release_session();
 jg_staff_page_headers();
@@ -39,7 +40,7 @@ jg_staff_page_headers();
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <title><?php echo $person['master'] ? 'Accounts' : 'My account'; ?> | Zero Foods Dashboards</title>
+    <title><?php echo $manager ? 'Accounts' : 'My account'; ?> | Zero Foods Dashboards</title>
     <meta name="robots" content="noindex,nofollow">
 <?php render_admin_initial_theme_script(); ?>
 <?php render_admin_favicons('dashboard'); ?>
@@ -52,11 +53,11 @@ jg_staff_page_headers();
             <div class="admin-shell-main">
                 <header class="admin-topbar">
                     <div class="admin-topbar-left g-titletab">
-                        <div class="admin-topbar-brand"><h1><?php echo $person['master'] ? 'Accounts' : 'My account'; ?></h1></div>
+                        <div class="admin-topbar-brand"><h1><?php echo $manager ? 'Accounts' : 'My account'; ?></h1></div>
                     </div>
                     <div class="admin-topbar-actions" data-admin-home-chrome>
                         <div class="g-top-actions">
-                            <?php if ($person['master']): ?><button type="button" class="ed-frame-btn is-primary" data-ac="new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Invite</span></button><?php endif; ?>
+                            <?php if ($manager): ?><button type="button" class="ed-frame-btn is-primary" data-ac="new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Invite</span></button><?php endif; ?>
                             <?php if (!$executive): ?><a class="ed-frame-btn" href="/logout/"><span>Sign out</span></a><?php endif; ?>
                         </div>
                         <?php if ($executive) render_admin_topbar_action_buttons(); ?>

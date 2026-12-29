@@ -66,7 +66,8 @@ const send = async (body, problem) => {
 
 /* ---- Parts of the page ---- */
 
-const appChips = (ids) => ids.map((id) => `<span class="ac-app">${esc(app(id)?.name ?? id)}</span>`).join('');
+const levelName = (area, access) => area.levels.find(([id]) => id === access[area.id])?.[1];
+const accessChips = (person) => person.admin ? '<span class="ac-app is-admin">Admin</span>' : state.areas.filter((area) => person.access[area.id]).map((area) => `<span class="ac-app"><b>${esc(area.name)}</b> ${esc(levelName(area, person.access))}</span>`).join('');
 
 const status = (person) => {
   if (person.archived) return `<span class="ed-pill">Archived ${esc(day(person.archived))}</span>`;
@@ -77,7 +78,7 @@ const status = (person) => {
 const personRow = (person) => `
   <button type="button" class="ac-person${person.archived ? ' is-archived' : ''}" data-ac="open" data-id="${esc(person.id)}">
     ${face(person.name)}
-    <span class="ac-person-main"><strong>${esc(person.name)}</strong><small class="ac-email">${esc(person.email)}</small><span class="ac-apps">${appChips(person.apps)}</span></span>
+    <span class="ac-person-main"><strong>${esc(person.name)}</strong><small class="ac-email">${esc(person.email)}</small><span class="ac-apps">${accessChips(person)}</span></span>
     <span class="ac-person-side">${status(person)}<small>${person.archived ? `Last here ${esc(ago(person.seen))}` : person.devices.length ? `${plural(person.devices.length, 'device', 'devices')} · ${esc(ago(person.seen))}` : 'Not signed in'}</small></span>
     <span class="ac-go">${icon('next')}</span>
   </button>`;
@@ -117,7 +118,8 @@ const LOG = {
   'brought-in': (e) => [`${e.name} came in from Store Ops`, ''],
   email: (e) => [`New email for ${e.name}`, e.detail],
   renamed: (e) => ['Renamed', e.detail],
-  dashboards: (e) => [`${e.name} now has other dashboards`, e.detail],
+  access: (e) => [`New access for ${e.name}`, e.detail],
+  tier: (e) => [`${e.name} is now ${e.detail}`, ''],
   password: (e) => [`${e.name} chose a password`, ''],
   link: (e) => [`Login link for ${e.name}`, ''],
   archived: (e) => [`${e.name} was archived`, ''],
@@ -130,15 +132,17 @@ const logRow = (entry) => {
   return `<li><strong>${esc(title)}</strong><small>${esc([detail, `${ago(entry.at)}, ${clock(entry.at)}`].filter(Boolean).join(' · '))}</small></li>`;
 };
 
+const manager = () => state.me.master || state.me.admin;
 const mine = () => `
-  <section class="g-card ac-card"><div class="g-card-head"><div><h2>${state.me.master ? 'Your sign-in' : esc(state.me.name)}</h2><p>${esc(state.me.email)}<br>Signed in until ${esc(day(state.me.until))}</p></div><button type="button" class="ed-btn is-small" data-ac="own-password">${state.me.master ? 'Change passcode' : 'Change password'}</button></div>
+  <section class="g-card ac-card"><div class="g-card-head"><div><h2>${manager() ? 'Your sign-in' : esc(state.me.name)}</h2><p>${esc(state.me.email)}<br>Signed in until ${esc(day(state.me.until))}</p></div><button type="button" class="ed-btn is-small" data-ac="own-password">${state.me.master ? 'Change passcode' : 'Change password'}</button></div>
     ${deviceRows(state.me.devices, 'own-device')}</section>`;
 
 const draw = () => {
   const own = state.apps.filter((item) => item.mine);
-  const doors = `<section class="ac-doors" aria-label="Your dashboards">${own.map((item) => `<a class="g-card ac-door" href="${esc(item.url)}"><span><strong>${esc(item.name)}</strong><small>${esc(item.what)}</small></span>${icon('out')}</a>`).join('')}</section>`;
-  if (!state.me.master) {
-    root.innerHTML = `<div class="ac-one">${doors}${mine()}</div>`;
+  const doors = `<section class="ac-doors" aria-label="Your dashboards">${own.map((item) => `<a class="g-card ac-door" href="${esc(item.url)}"><span><strong>${esc(item.name)}</strong><small>${esc(manager() ? item.what : state.areas.filter((area) => area.app === item.id && state.me.access[area.id]).map((area) => area.what).join(', '))}</small></span>${icon('out')}</a>`).join('')}</section>`;
+  if (!manager()) {
+    const may = `<section class="g-card ac-card"><div class="g-card-head"><div><h2>What you can do</h2><p>Do you need more? Ask an Admin.</p></div></div><dl class="ac-may">${state.areas.filter((area) => state.me.access[area.id]).map((area) => `<div><dt>${esc(area.name)}</dt><dd>${esc(levelName(area, state.me.access))}</dd></div>`).join('')}</dl></section>`;
+    root.innerHTML = `<div class="ac-one">${doors}${may}${mine()}</div>`;
     return;
   }
   const people = state.people.filter((person) => !person.archived);
@@ -147,11 +151,11 @@ const draw = () => {
   const openArchive = root.querySelector('[data-ac-archive]')?.open;
   const openOver = root.querySelector('.ac-over.is-on')?.open;
   root.innerHTML = `
-    ${changeOver()}
+    ${state.me.master ? changeOver() : ''}
     <div class="ac-columns"><div class="ac-main">
       <section class="g-card ac-card ac-people"><div class="g-card-head"><div><h2>People</h2><p>${people.length ? `${plural(people.length, 'account', 'accounts')}. Tap a name to change something.` : 'Nobody yet.'}</p></div></div>
         ${people.map(personRow).join('') || '<p class="ac-empty">Invite the people from Store Ops, or somebody new with the button on top.</p>'}</section>
-      ${state.on && outside.length ? `<section class="ac-note"><div><strong>${esc(outside.map((person) => person.name).join(', '))}</strong><p>In the list of Store Ops, but without an account. They cannot sign in.</p></div><button type="button" class="ed-btn is-small" data-ac="bring-in">Invite</button></section>` : ''}
+      ${(state.on || !state.me.master) && outside.length ? `<section class="ac-note"><div><strong>${esc(outside.map((person) => person.name).join(', '))}</strong><p>In the list of Store Ops, but without an account. They cannot sign in.</p></div><button type="button" class="ed-btn is-small" data-ac="bring-in">Invite</button></section>` : ''}
       ${archived.length ? `<details class="g-card ac-card ac-people" data-ac-archive><summary><strong>Archived</strong><small>${plural(archived.length, 'account', 'accounts')}</small></summary>${archived.map(personRow).join('')}</details>` : ''}
     </div><div class="ac-side">${mine()}
       <section class="g-card ac-card"><div class="g-card-head"><div><h2>What happened</h2></div></div><ul class="ac-log">${state.log.slice(0, 12).map(logRow).join('')}</ul></section>
@@ -185,16 +189,25 @@ const sure = (title, text, button, work, danger = true) => {
   onSubmit(box, async (_, problem) => { if (await work(problem)) box.close(); });
 };
 
-const appFields = (chosen, lead) => `
-  <fieldset class="ac-fields"><legend>Dashboards</legend>${state.apps.map((item) => `<label class="ac-check"><input type="checkbox" name="apps" value="${item.id}"${chosen.includes(item.id) ? ' checked' : ''}><span><strong>${esc(item.name)}</strong><small>${esc(item.what)}</small></span></label>`).join('')}
-  <label class="ac-check ac-lead"><input type="checkbox" role="switch" name="lead"${lead ? ' checked' : ''}><span><strong>Can take over orders in Store Ops</strong><small>May finish or release an order that somebody else is packing.</small></span></label></fieldset>`;
-const showLead = (box) => {
-  const store = box.querySelector('[name="apps"][value="store"]');
-  const sync = () => { box.querySelector('.ac-lead').hidden = !store.checked; };
-  store.addEventListener('change', sync);
+/** The tier (only the Master makes Admins) and one level for each area. */
+const accessFields = (person) => {
+  const level = (area) => `<label class="ac-level"><span><strong>${esc(area.name)}</strong><small>${esc(area.what)}</small></span>
+    <select name="level-${area.id}" aria-label="Access level for ${esc(area.name)}"><option value="">No access</option>${area.levels.map(([id, label]) => `<option value="${id}"${person?.access[area.id] === id ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select></label>`;
+  const inside = state.areas.filter((area) => area.app === 'executive');
+  const others = state.areas.filter((area) => area.app !== 'executive');
+  const tier = (id, name, text) => `<label class="ac-tier"><input type="radio" name="tier" value="${id}"${(person?.admin ? 'admin' : 'staff') === id ? ' checked' : ''}><span><strong>${name}</strong><small>${text}</small></span></label>`;
+  return `${state.me.master ? `<fieldset class="ac-fields ac-tiers"><legend>Tier</legend>${tier('staff', 'Staff', 'Only what you open below.')}${tier('admin', 'Admin', 'Everything, except what needs the Master passcode. Can invite people and change their access.')}</fieldset>` : ''}
+    <div class="ac-levels"><fieldset class="ac-fields"><legend>Executive</legend>${inside.map(level).join('')}</fieldset><fieldset class="ac-fields"><legend>Other dashboards</legend>${others.map(level).join('')}</fieldset></div>`;
+};
+const followTier = (box) => {
+  const sync = () => {
+    box.querySelector('.ac-levels').hidden = box.querySelector('[name="tier"][value="admin"]')?.checked ?? false;
+    box.querySelectorAll('.ac-level').forEach((row) => row.classList.toggle('is-on', row.querySelector('select').value !== ''));
+  };
+  box.addEventListener('change', sync);
   sync();
 };
-const readFields = (form) => ({ name: form.get('name'), email: form.get('email'), apps: form.getAll('apps'), lead: form.has('lead') && form.getAll('apps').includes('store') });
+const readFields = (form) => ({ name: form.get('name'), email: form.get('email'), tier: form.get('tier') ?? 'staff', access: Object.fromEntries(state.areas.map((area) => [area.id, form.get(`level-${area.id}`)]).filter(([, level]) => level)) });
 
 // The name and email of somebody else. No password stands here, so the browser has nothing to save.
 const personFields = (person) => `<label class="ac-field"><span>Name</span><input type="text" name="name" maxlength="60" required value="${esc(person?.name)}" autocomplete="off"${person ? '' : ' autofocus'}></label>
@@ -224,18 +237,22 @@ const showSent = (sent) => {
 const openPerson = (id) => {
   const person = state.people.find((item) => item.id === id);
   if (!person) return;
-  if (person.archived) {
+  if (person.archived && person.mine) {
     dialog(esc(person.name), `Archived ${esc(day(person.archived))}. Cannot sign in anywhere. The name stays in the history.`, `<div class="ac-foot"><button type="button" class="ed-btn is-quiet" data-ac="close">Close</button><button type="button" class="ed-btn is-primary" data-ac="restore" data-id="${esc(id)}">Restore</button></div>`, 'is-small');
+    return;
+  }
+  if (!person.mine) {
+    dialog(esc(person.name), 'Admin: everything, except what needs the Master passcode. Only the Master account can change an Admin.', '<div class="ac-foot"><button type="button" class="ed-btn is-primary" data-ac="close">Close</button></div>', 'is-small');
     return;
   }
   const box = dialog(esc(person.name), person.ready ? `Last here ${esc(ago(person.seen))}` : person.link ? `Invited. The login link works until ${esc(day(person.link))}.` : 'The login link ran out. Send a new one.', `
     <form>${personFields(person)}
-      ${appFields(person.apps, person.lead)}${PROBLEM}
+      ${accessFields(person)}${PROBLEM}
       <button type="submit" class="ed-btn is-primary ac-wide" disabled>Save changes</button></form>
     <section class="ac-part"><h3>${person.ready ? 'Password forgotten?' : 'Invitation'}</h3><div class="ac-row"><button type="button" class="ed-btn is-small" data-ac="link" data-id="${esc(id)}">${person.ready ? 'Send a login link' : 'Send it again'}</button></div></section>
     <section class="ac-part"><h3>Signed in on</h3>${deviceRows(person.devices, 'device', id)}${person.devices.length > 1 ? `<button type="button" class="ed-btn is-small is-quiet" data-ac="sign-out" data-id="${esc(id)}">Sign out everywhere</button>` : ''}</section>
     <section class="ac-part ac-end"><button type="button" class="ed-btn is-danger ac-wide" data-ac="archive" data-id="${esc(id)}">Archive ${esc(person.name)}</button><p>Ends every sign-in within a minute. The history keeps the name.</p></section>`);
-  showLead(box);
+  followTier(box);
   const form = box.querySelector('form');
   form.addEventListener('input', () => { form.querySelector('[type="submit"]').disabled = false; });
   onSubmit(box, async (fields, problem) => {
@@ -264,8 +281,8 @@ const actions = {
   close: (button) => button.closest('dialog').close(),
   open: (button) => openPerson(button.dataset.id),
   new: () => {
-    const box = dialog('Invite somebody', 'They get an email with a login link and choose their own password.', `<form>${personFields(null)}${appFields([], false)}${PROBLEM}<div class="ac-foot"><button type="button" class="ed-btn is-quiet" data-ac="close">Cancel</button><button type="submit" class="ed-btn is-primary">Send invitation</button></div></form>`);
-    showLead(box);
+    const box = dialog('Invite somebody', 'They get an email with a login link and choose their own password.', `<form>${personFields(null)}${accessFields(null)}${PROBLEM}<div class="ac-foot"><button type="button" class="ed-btn is-quiet" data-ac="close">Cancel</button><button type="submit" class="ed-btn is-primary">Send invitation</button></div></form>`);
+    followTier(box);
     onSubmit(box, async (form, problem) => {
       const answer = await send({ action: 'create', ...readFields(form) }, problem);
       if (answer) showSent(answer.sent);
@@ -294,7 +311,7 @@ const actions = {
   'bring-in': () => {
     const people = state.store.filter((person) => !person.shared);
     const box = dialog('Invite the people from Store Ops', 'Type an email address for everybody who still works here. Leave the others empty.', `<form>${people.map((person) => `<label class="ac-field"><span>${esc(person.name)}</span><input type="email" name="${esc(person.id)}" maxlength="190" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="name@example.com"></label>`).join('')}
-      <p class="ac-hint">They start with Store Ops only. Tap a name later to open more dashboards.</p>${PROBLEM}<div class="ac-foot"><button type="button" class="ed-btn is-quiet" data-ac="close">Cancel</button><button type="submit" class="ed-btn is-primary">Send invitations</button></div></form>`, 'is-small');
+      <p class="ac-hint">They start with packing in Store Ops. Tap a name later to change what they can do.</p>${PROBLEM}<div class="ac-foot"><button type="button" class="ed-btn is-quiet" data-ac="close">Cancel</button><button type="submit" class="ed-btn is-primary">Send invitations</button></div></form>`, 'is-small');
     onSubmit(box, async (form, problem) => {
       const answer = await send({ action: 'bring-in', emails: Object.fromEntries(form) }, problem);
       if (answer) showSent(answer.sent);
@@ -323,7 +340,7 @@ document.addEventListener('click', (event) => {
 });
 
 draw();
-if (start.closed) toast(`Your account does not have ${app(start.closed)?.name}. Ask the owner.`, 'info');
+if (start.closed) toast(`Your account does not have ${app(start.closed)?.name}. Ask an Admin.`, 'info');
 if (start.welcome) toast('You are signed in. Open one of your dashboards.');
 if (start.closed || start.welcome) history.replaceState(null, '', '/accounts/');
 // Somebody else may change something, and "2 h ago" grows old.

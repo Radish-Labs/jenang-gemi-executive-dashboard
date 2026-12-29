@@ -238,6 +238,7 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                             <div class="admin-search-focus-ring" aria-hidden="true"></div>
                             <div class="admin-search-results" data-dashboard-search-results hidden></div>
                         </div>
+                        <?php if (jg_access_may('partners', 'read') || jg_access_may('sales', 'read')): ?>
                         <button type="button" class="admin-notification-button" data-billing-notification-toggle data-billing-endpoint="/api/partner-billing/" aria-label="Open notifications" aria-expanded="false">
                             <span class="admin-notification-button-icon">
                                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
@@ -245,6 +246,7 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                             </span>
                             <span class="admin-notification-button-copy"><strong>Notifications</strong><small data-billing-notification-summary>No notifications</small></span>
                         </button>
+                        <?php endif; ?>
                         <?php render_admin_theme_button(); ?>
                     </div>
                 </header>
@@ -1873,24 +1875,35 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
     </div>
     <!-- Phone tab bar: the phone boards' four tabs. Overview and Orders switch views in place; every
          other page is in the menu. data-ed-tabs tells mobile.js the bar is already in its final shape. -->
-    <nav class="admin-mobile-tabbar" data-ed-tabs="4" aria-label="Main">
+    <?php $edTabs = array_keys(array_filter(['overview' => jg_access_may('sales', 'read'), 'orders' => jg_access_may('sales', 'read'), 'new-order' => jg_access_may('sales', 'edit'), 'money' => jg_access_may('finance', 'read')])); ?>
+    <?php if ($edTabs !== []): ?>
+    <nav class="admin-mobile-tabbar" data-ed-tabs="<?php echo count($edTabs); ?>" aria-label="Main">
+        <?php if (in_array('overview', $edTabs, true)): ?>
         <button type="button" class="admin-mobile-tab is-active" data-view-switch="overview" data-ed-tab="overview">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z"/></svg>
             <span>Overview</span>
         </button>
+        <?php endif; ?>
+        <?php if (in_array('orders', $edTabs, true)): ?>
         <button type="button" class="admin-mobile-tab" data-view-switch="orders" data-ed-tab="orders">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v16H6zM9 8h6M9 12h6M9 16h4"/></svg>
             <span>Orders</span>
         </button>
+        <?php endif; ?>
+        <?php if (in_array('new-order', $edTabs, true)): ?>
         <a class="admin-mobile-tab" href="/whatsapp-orders/" data-ed-tab="new-order">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg>
             <span>New order</span>
         </a>
+        <?php endif; ?>
+        <?php if (in_array('money', $edTabs, true)): ?>
         <a class="admin-mobile-tab" href="/profit-loss/" data-ed-tab="money">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7.5h12.5a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6.5A1.5 1.5 0 0 1 5.5 5H16M16 13.25h.01"/></svg>
             <span>Money</span>
         </a>
+        <?php endif; ?>
     </nav>
+    <?php endif; ?>
     <aside class="admin-notification-drawer admin-partner-billing-drawer" data-billing-notification-drawer role="dialog" aria-label="Notifications" aria-hidden="true">
         <div class="admin-notification-head">
             <div class="admin-notification-head-main">

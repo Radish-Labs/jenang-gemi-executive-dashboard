@@ -44,6 +44,24 @@ if ($method !== 'GET') {
     }
 }
 
+/** Whether this step puts something on the website, takes it off or changes what readers see there. */
+function jg_blog_api_publishes(PDO $pdo, string $action, array $payload): bool
+{
+    if ($action === 'delivery') return true;
+    if (!in_array($action, ['save', 'archive', 'restore'], true)) return false;
+    if ($action === 'save' && ($payload['status'] ?? '') === 'scheduled') return true;
+    $id = max(0, (int) ($payload['id'] ?? 0));
+    if ($id === 0) return false;
+    $status = $pdo->prepare('SELECT status FROM zero_blog_posts WHERE id = :id');
+    $status->execute([':id' => $id]);
+    if ($status->fetchColumn() === 'scheduled') return true;
+    if ($action !== 'restore') return false;
+    $revision = $pdo->prepare('SELECT snapshot_json FROM zero_blog_revisions WHERE id = :id AND post_id = :post_id');
+    $revision->execute([':id' => (int) ($payload['revision_id'] ?? 0), ':post_id' => $id]);
+    $snapshot = json_decode((string) $revision->fetchColumn(), true);
+    return is_array($snapshot) && ($snapshot['status'] ?? '') === 'scheduled';
+}
+
 try {
     $pdo = jg_blog_db();
 
@@ -88,6 +106,9 @@ try {
     }
 
     $payload = jg_blog_api_json();
+    if (!jg_access_may('blogs', 'publish') && jg_blog_api_publishes($pdo, $action, $payload)) {
+        jg_access_refuse('You can write drafts. Somebody who may publish has to do this step.');
+    }
     if ($method === 'POST' && $action === 'delivery') {
         jg_blog_api_response(['ok' => true, 'delivery' => jg_blog_set_delivery(
             $pdo,
