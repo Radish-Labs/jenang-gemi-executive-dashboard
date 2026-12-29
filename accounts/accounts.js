@@ -29,6 +29,8 @@ const PATHS = {
   tick: 'm5 12.5 4.5 4.5L19 7.5',
   out: 'M14 5h5v5M19 5l-8 8M17 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h4',
 };
+/** The usual sign for information: a filled circle with an "i" that has a dot and a foot. */
+const INFO = '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9"/><circle class="i" cx="10" cy="5.9" r="1.35"/><path class="i" d="M8 8.6h3.1v5h1.3v1.5H7.7v-1.5H9.2v-3.5H8z"/></svg>';
 const icon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[name]}"/></svg>`;
 const face = (name) => `<i class="ac-face" aria-hidden="true">${esc([...name][0]?.toUpperCase() ?? '')}</i>`;
 
@@ -67,7 +69,14 @@ const send = async (body, problem) => {
 /* ---- Parts of the page ---- */
 
 const levelName = (area, access) => area.levels.find(([id]) => id === access[area.id])?.[1];
-const accessChips = (person) => person.admin ? '<span class="ac-app is-admin">Admin</span>' : state.areas.filter((area) => person.access[area.id]).map((area) => `<span class="ac-app"><b>${esc(area.name)}</b> ${esc(levelName(area, person.access))}</span>`).join('');
+/** What somebody has, as pairs of a name and a level. A right that goes with another one, such as profit, stands behind it. */
+const ownAreas = (person) => state.areas.filter((area) => !area.with && person.access[area.id]).map((area) => {
+  const app = state.apps.find((item) => item.id === area.app);
+  const alone = area.app === 'executive' || area.name === app?.name;
+  const more = state.areas.filter((item) => item.with === area.id && person.access[item.id]).map((item) => item.levels[0][1].toLowerCase());
+  return [alone ? area.name : `${app?.name ?? ''} ${area.name}`, [levelName(area, person.access), ...more].join(', ')];
+});
+const accessChips = (person) => person.admin ? '<span class="ac-app is-admin">Admin</span>' : ownAreas(person).map(([name, level]) => `<span class="ac-app"><b>${esc(name)}</b> ${esc(level)}</span>`).join('');
 
 const status = (person) => {
   if (person.archived) return `<span class="ed-pill">Archived ${esc(day(person.archived))}</span>`;
@@ -139,9 +148,9 @@ const mine = () => `
 
 const draw = () => {
   const own = state.apps.filter((item) => item.mine);
-  const doors = `<section class="ac-doors" aria-label="Your dashboards">${own.map((item) => `<a class="g-card ac-door" href="${esc(item.url)}"><span><strong>${esc(item.name)}</strong><small>${esc(manager() ? item.what : state.areas.filter((area) => area.app === item.id && state.me.access[area.id]).map((area) => area.what).join(', '))}</small></span>${icon('out')}</a>`).join('')}</section>`;
+  const doors = `<section class="ac-doors" aria-label="Your dashboards">${own.map((item) => `<a class="g-card ac-door" href="${esc(item.url)}"><span><strong>${esc(item.name)}</strong><small>${esc(manager() ? item.what : state.areas.filter((area) => area.app === item.id && !area.with && state.me.access[area.id]).map((area) => area.what || area.name).join(', '))}</small></span>${icon('out')}</a>`).join('')}</section>`;
   if (!manager()) {
-    const may = `<section class="g-card ac-card"><div class="g-card-head"><div><h2>What you can do</h2><p>Do you need more? Ask an Admin.</p></div></div><dl class="ac-may">${state.areas.filter((area) => state.me.access[area.id]).map((area) => `<div><dt>${esc(area.name)}</dt><dd>${esc(levelName(area, state.me.access))}</dd></div>`).join('')}</dl></section>`;
+    const may = `<section class="g-card ac-card"><div class="g-card-head"><div><h2>What you can do</h2><p>Do you need more? Ask an Admin.</p></div></div><dl class="ac-may">${ownAreas(state.me).map(([name, level]) => `<div><dt>${esc(name)}</dt><dd>${esc(level)}</dd></div>`).join('')}</dl></section>`;
     root.innerHTML = `<div class="ac-one">${doors}${may}${mine()}</div>`;
     return;
   }
@@ -189,29 +198,106 @@ const sure = (title, text, button, work, danger = true) => {
   onSubmit(box, async (_, problem) => { if (await work(problem)) box.close(); });
 };
 
-/** The tier (only the Master makes Admins) and one level for each area. */
+/** The tier (only the Master makes Admins), then one box for each dashboard with its permissions under it. */
 const accessFields = (person) => {
-  const level = (area) => `<label class="ac-level"><span><strong>${esc(area.name)}</strong><small>${esc(area.what)}</small></span>
-    <select name="level-${area.id}" aria-label="Access level for ${esc(area.name)}"><option value="">No access</option>${area.levels.map(([id, label]) => `<option value="${id}"${person?.access[area.id] === id ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select></label>`;
-  const inside = state.areas.filter((area) => area.app === 'executive');
-  const others = state.areas.filter((area) => area.app !== 'executive');
-  const tier = (id, name, text) => `<label class="ac-tier"><input type="radio" name="tier" value="${id}"${(person?.admin ? 'admin' : 'staff') === id ? ' checked' : ''}><span><strong>${name}</strong><small>${text}</small></span></label>`;
-  return `${state.me.master ? `<fieldset class="ac-fields ac-tiers"><legend>Tier</legend>${tier('staff', 'Staff', 'Only what you open below.')}${tier('admin', 'Admin', 'Everything, except what needs the Master passcode. Can invite people and change their access.')}</fieldset>` : ''}
-    <div class="ac-levels"><fieldset class="ac-fields"><legend>Executive</legend>${inside.map(level).join('')}</fieldset><fieldset class="ac-fields"><legend>Other dashboards</legend>${others.map(level).join('')}</fieldset></div>`;
-};
-const followTier = (box) => {
-  const sync = () => {
-    box.querySelector('.ac-levels').hidden = box.querySelector('[name="tier"][value="admin"]')?.checked ?? false;
-    box.querySelectorAll('.ac-level').forEach((row) => row.classList.toggle('is-on', row.querySelector('select').value !== ''));
+  const tick = (area, [level, , label], index) => {
+    const has = area.levels.findIndex(([id]) => id === person?.access[area.id]);
+    return `<label class="ac-tick"><input type="checkbox" data-area="${esc(area.id)}" data-level="${esc(level)}"${area.with ? ` data-with="${esc(area.with)}"` : ''}${has >= index ? ' checked' : ''}><span>${esc(label)}</span></label>`;
   };
-  box.addEventListener('change', sync);
+  const row = (area, alone) => {
+    const all = [area, ...state.areas.filter((item) => item.with === area.id)];
+    const ticks = all.flatMap((item) => item.levels.map((level, index) => tick(item, level, index))).join('');
+    const why = `<button type="button" class="ac-why" aria-expanded="false" aria-controls="ac-why-${esc(area.id)}" aria-label="${esc(area.name)}: what do these permissions allow?">${INFO}</button>`;
+    const explain = `<div class="ac-explain" id="ac-why-${esc(area.id)}" hidden><dl>${all.flatMap((item) => item.levels).map(([, , label, about]) => `<div><dt>${esc(label)}</dt><dd>${esc(about)}</dd></div>`).join('')}</dl>${area.levels.length > 1 ? `<p>Each permission also includes the ones before it${all.length > 1 ? `, except ${esc(all[1].levels[0][2])}` : ''}.</p>` : ''}</div>`;
+    return `<div class="ac-area" role="group" aria-label="${esc(area.name)}">${alone ? '' : `<div class="ac-area-head"><p><strong>${esc(area.name)}</strong>${area.what ? `<small>${esc(area.what)}</small>` : ''}</p>${why}</div>`}<div class="ac-ticks">${ticks}${alone ? why : ''}</div>${explain}</div>`;
+  };
+  const dashboard = (app) => {
+    const areas = state.areas.filter((area) => area.app === app.id && !area.with);
+    return `<section class="ac-dash"><div class="ac-dash-head"><label class="ac-tick"><input type="checkbox" data-app="${esc(app.id)}" aria-label="${esc(app.name)}"${areas.some((area) => person?.access[area.id]) ? ' checked' : ''}></label>
+        <button type="button" class="ac-fold" aria-expanded="false" aria-controls="ac-in-${esc(app.id)}"><span><strong>${esc(app.name)}</strong><small data-sum></small></span>${icon('next')}</button></div>
+      <div class="ac-body" id="ac-in-${esc(app.id)}"><div class="ac-inside" role="group" aria-label="${esc(app.name)}: permissions">${areas.map((area) => row(area, areas.length === 1)).join('')}</div></div></section>`;
+  };
+  const tier = (id, name, text) => `<label class="ac-tier"><input type="radio" name="tier" value="${id}"${(person?.admin ? 'admin' : 'staff') === id ? ' checked' : ''}><span><strong>${name}</strong><small>${text}</small></span></label>`;
+  return `${state.me.master ? `<fieldset class="ac-fields ac-tiers"><legend>Tier</legend>${tier('staff', 'Staff', 'Only what you tick below.')}${tier('admin', 'Admin', 'Everything, also inviting people. Not what needs the Master passcode.')}</fieldset>` : ''}
+    <div class="ac-dashes"><p class="ac-dashes-title">Dashboards and permissions</p>${state.apps.map(dashboard).join('')}</div>`;
+};
+const ticksOf = (box, app) => [...box.querySelector(`[data-app="${app}"]`).closest('.ac-dash').querySelectorAll('[data-area]')];
+/** Opens one dashboard and folds the others, so the list stays short. */
+const unfold = (box, app) => box.querySelectorAll('.ac-dash').forEach((dash) => {
+  const open = dash.querySelector('[data-app]').dataset.app === app;
+  dash.classList.toggle('is-open', open);
+  dash.querySelector('.ac-fold').setAttribute('aria-expanded', String(open));
+});
+/** One line under the name of a dashboard: what is ticked there. */
+const ticked = (box, app) => {
+  const access = Object.fromEntries(ticksOf(box, app.id).filter((tick) => tick.checked).map((tick) => [tick.dataset.area, tick.dataset.level]));
+  const areas = state.areas.filter((area) => area.app === app.id && !area.with);
+  return areas.filter((area) => access[area.id]).map((area) => {
+    const levels = [levelName(area, access), ...state.areas.filter((item) => item.with === area.id && access[item.id]).map((item) => item.levels[0][1].toLowerCase())].join(', ');
+    return areas.length === 1 ? levels : `${area.name}: ${levels}`;
+  }).join(' · ');
+};
+const followAccess = (box) => {
+  const sync = () => {
+    box.querySelector('.ac-dashes').hidden = box.querySelector('[name="tier"][value="admin"]')?.checked ?? false;
+    // Grey without the tick of the dashboard. The "i" goes on working, so only the boxes are switched off.
+    box.querySelectorAll('[data-app]').forEach((main) => {
+      main.closest('.ac-dash').classList.toggle('is-off', !main.checked);
+      ticksOf(box, main.dataset.app).forEach((tick) => { tick.disabled = !main.checked; });
+    });
+    state.apps.forEach((app) => {
+      const on = box.querySelector(`[data-app="${app.id}"]`).checked;
+      box.querySelector(`[data-app="${app.id}"]`).closest('.ac-dash').querySelector('[data-sum]').textContent = on ? ticked(box, app) || 'Nothing ticked yet' : 'No access';
+    });
+  };
+  box.addEventListener('click', ({ target }) => {
+    const why = target.closest('.ac-why');
+    if (why) {
+      const open = why.getAttribute('aria-expanded') !== 'true';
+      box.querySelectorAll('.ac-why').forEach((button) => {
+        button.setAttribute('aria-expanded', String(open && button === why));
+        box.querySelector(`#${button.getAttribute('aria-controls')}`).hidden = !(open && button === why);
+      });
+    }
+    const fold = target.closest('.ac-fold');
+    if (fold) unfold(box, fold.getAttribute('aria-expanded') === 'true' ? '' : fold.closest('.ac-dash').querySelector('[data-app]').dataset.app);
+  });
+  box.addEventListener('change', ({ target }) => {
+    if (target.dataset.app) unfold(box, target.checked ? target.dataset.app : '');
+    if (target.dataset.app && target.checked) {
+      // With one kind of permission there is nothing to choose first.
+      const ticks = ticksOf(box, target.dataset.app);
+      if (new Set(ticks.map((tick) => tick.dataset.area)).size === 1 && !ticks.some((tick) => tick.checked)) ticks[0].checked = true;
+    }
+    if (target.dataset.area) {
+      // Whoever publishes also writes, and whoever writes also reads.
+      const all = [...target.closest('.ac-area').querySelectorAll('[data-area]')];
+      const row = all.filter((tick) => tick.dataset.area === target.dataset.area);
+      row.forEach((tick, index) => { if (target.checked ? index < row.indexOf(target) : index > row.indexOf(target)) tick.checked = target.checked; });
+      if (target.dataset.with && target.checked) all[0].checked = true;
+      if (!all[0].checked) all.forEach((tick) => { tick.checked = false; });
+    }
+    sync();
+  });
   sync();
 };
-const readFields = (form) => ({ name: form.get('name'), email: form.get('email'), tier: form.get('tier') ?? 'staff', access: Object.fromEntries(state.areas.map((area) => [area.id, form.get(`level-${area.id}`)]).filter(([, level]) => level)) });
+const readFields = (box, form) => {
+  const access = {};
+  box.querySelectorAll('[data-area]:checked:not(:disabled)').forEach((tick) => { access[tick.dataset.area] = tick.dataset.level; });
+  return { name: form.get('name'), email: form.get('email'), tier: form.get('tier') ?? 'staff', access };
+};
+/** A dashboard with a tick but nothing under it would open nothing. */
+const emptyDashboard = (box) => (box.querySelector('.ac-dashes').hidden ? null : state.apps.find((app) => box.querySelector(`[data-app="${app.id}"]`).checked && !ticksOf(box, app.id).some((tick) => tick.checked)));
+const accessProblem = (box, problem) => {
+  const app = emptyDashboard(box);
+  if (app) unfold(box, app.id);
+  if (app) problem.textContent = `Tick at least one permission under ${app.name}, or take the tick away from ${app.name}.`;
+  return !!app;
+};
 
 // The name and email of somebody else. No password stands here, so the browser has nothing to save.
-const personFields = (person) => `<label class="ac-field"><span>Name</span><input type="text" name="name" maxlength="60" required value="${esc(person?.name)}" autocomplete="off"${person ? '' : ' autofocus'}></label>
-      <label class="ac-field"><span>Email</span><input type="email" name="email" maxlength="190" required value="${esc(person?.email)}" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="name@example.com"></label>`;
+const personFields = (person) => `<div class="ac-pair"><label class="ac-field"><span>Name</span><input type="text" name="name" maxlength="60" required value="${esc(person?.name)}" autocomplete="off"${person ? '' : ' autofocus'}></label>
+      <label class="ac-field"><span>Email</span><input type="email" name="email" maxlength="190" required value="${esc(person?.email)}" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="name@example.com"></label></div>`;
 
 /** What came of an invitation: where the email went, and the link itself for WhatsApp. */
 const showSent = (sent) => {
@@ -249,15 +335,16 @@ const openPerson = (id) => {
     <form>${personFields(person)}
       ${accessFields(person)}${PROBLEM}
       <button type="submit" class="ed-btn is-primary ac-wide" disabled>Save changes</button></form>
-    <section class="ac-part"><h3>${person.ready ? 'Password forgotten?' : 'Invitation'}</h3><div class="ac-row"><button type="button" class="ed-btn is-small" data-ac="link" data-id="${esc(id)}">${person.ready ? 'Send a login link' : 'Send it again'}</button></div></section>
+    <section class="ac-part is-line"><h3>${person.ready ? 'Password forgotten?' : 'Invitation'}</h3><div class="ac-row"><button type="button" class="ed-btn is-small" data-ac="link" data-id="${esc(id)}">${person.ready ? 'Send a login link' : 'Send it again'}</button></div></section>
     <section class="ac-part"><h3>Signed in on</h3>${deviceRows(person.devices, 'device', id)}${person.devices.length > 1 ? `<button type="button" class="ed-btn is-small is-quiet" data-ac="sign-out" data-id="${esc(id)}">Sign out everywhere</button>` : ''}</section>
-    <section class="ac-part ac-end"><button type="button" class="ed-btn is-danger ac-wide" data-ac="archive" data-id="${esc(id)}">Archive ${esc(person.name)}</button><p>Ends every sign-in within a minute. The history keeps the name.</p></section>`);
-  followTier(box);
+    <section class="ac-part ac-end is-line"><p>Ends every sign-in within a minute. The history keeps the name.</p><button type="button" class="ed-btn is-danger ac-wide" data-ac="archive" data-id="${esc(id)}">Archive ${esc(person.name)}</button></section>`);
+  followAccess(box);
   const form = box.querySelector('form');
   form.addEventListener('input', () => { form.querySelector('[type="submit"]').disabled = false; });
   onSubmit(box, async (fields, problem) => {
     const email = String(fields.get('email')).trim().toLowerCase();
-    if (!await send({ action: 'save', id, ...readFields(fields) }, problem)) return;
+    if (accessProblem(box, problem)) return;
+    if (!await send({ action: 'save', id, ...readFields(box, fields) }, problem)) return;
     box.close();
     toast(email !== person.email && !person.ready ? 'Saved. Now send the invitation again.' : 'Saved. The dashboards follow within a minute.');
   });
@@ -282,9 +369,10 @@ const actions = {
   open: (button) => openPerson(button.dataset.id),
   new: () => {
     const box = dialog('Invite somebody', 'They get an email with a login link and choose their own password.', `<form>${personFields(null)}${accessFields(null)}${PROBLEM}<div class="ac-foot"><button type="button" class="ed-btn is-quiet" data-ac="close">Cancel</button><button type="submit" class="ed-btn is-primary">Send invitation</button></div></form>`);
-    followTier(box);
+    followAccess(box);
     onSubmit(box, async (form, problem) => {
-      const answer = await send({ action: 'create', ...readFields(form) }, problem);
+      if (accessProblem(box, problem)) return;
+      const answer = await send({ action: 'create', ...readFields(box, form) }, problem);
       if (answer) showSent(answer.sent);
     });
   },

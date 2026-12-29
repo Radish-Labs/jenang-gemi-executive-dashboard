@@ -46,7 +46,7 @@ function jg_staff_change_text(array $before, array $after): string
 {
     $lines = [];
     foreach (jg_access_areas() as $id => $area) {
-        if (($before[$id] ?? '') !== ($after[$id] ?? '')) $lines[] = $area['name'] . ': ' . ($area['levels'][$after[$id] ?? ''] ?? 'No access');
+        if (($before[$id] ?? '') !== ($after[$id] ?? '')) $lines[] = ($area['app'] === 'marketing' ? 'Marketing ' : '') . $area['name'] . ': ' . ($area['levels'][$after[$id] ?? ''] ?? 'No access');
     }
     return implode(', ', $lines);
 }
@@ -60,7 +60,7 @@ function jg_staff_page_state(array $person): array
         'now' => $now,
         'me' => ['id' => $person['id'], 'name' => $person['name'], 'master' => $person['master'], 'admin' => $person['admin'], 'access' => $person['access'], 'email' => (string) ($me['email'] ?? ''), 'until' => $person['until'], 'devices' => jg_staff_devices($person['id'], $person['sid'])],
         'apps' => array_values(array_map(static fn (string $id, array $app): array => ['id' => $id, 'name' => $app['name'], 'what' => $app['what'], 'url' => $id === 'executive' ? jg_access_home($person) : $app['url'], 'mine' => in_array($id, $person['apps'], true)], array_keys(jg_staff_apps()), jg_staff_apps())),
-        'areas' => array_map(static fn (string $id, array $area): array => ['id' => $id, 'app' => $area['app'], 'name' => $area['name'], 'what' => $area['what'], 'levels' => array_map(static fn (string $level, string $label): array => [$level, $label], array_keys($area['levels']), $area['levels'])], array_keys(jg_access_areas()), jg_access_areas()),
+        'areas' => array_map(static fn (string $id, array $area): array => ['id' => $id, 'app' => $area['app'], 'name' => $area['name'], 'what' => $area['what'], 'with' => $area['with'] ?? '', 'levels' => array_map(static fn (string $level, string $label): array => [$level, $label, $area['ticks'][$level], $area['about'][$level]], array_keys($area['levels']), $area['levels'])], array_keys(jg_access_areas()), jg_access_areas()),
         'on' => jg_staff_setting('mode') === 'on',
     ];
     if (!jg_staff_manages($person)) return $state;

@@ -120,14 +120,55 @@ dialog.ac-dialog.is-small { width: min(430px, calc(100vw - 24px)); }
 .ac-tier:has(input:checked) { border-color: var(--ed-ink); background: var(--ed-card2); }
 .ac-tier:has(input:focus-visible) { outline: 2px solid var(--ed-ink); outline-offset: 2px; }
 .ac-tier input { position: absolute; opacity: 0; }
-.ac-tier span, .ac-level span { display: grid; gap: 2px; min-width: 0; }
-.ac-tier strong, .ac-level strong { font-size: 0.875rem; font-weight: 550; }
-.ac-tier small, .ac-level small { color: var(--ed-ink3); font-size: 0.75rem; line-height: 1.4; }
-.ac-levels { display: grid; gap: 16px; }
-.ac-levels[hidden] { display: none; }
-.ac-level { display: grid; grid-template-columns: minmax(0, 1fr) 176px; align-items: center; gap: 12px; padding: 7px 0; border-top: 1px solid var(--ed-line); }
-.ac-level select { width: 100%; min-height: 40px; color: var(--ed-ink3); font-size: 0.8125rem; }
-.ac-level.is-on select { color: var(--ed-ink); }
+.ac-tier span { display: grid; gap: 2px; min-width: 0; }
+.ac-tier strong { font-size: 0.875rem; font-weight: 550; }
+.ac-tier small { color: var(--ed-ink3); font-size: 0.75rem; line-height: 1.4; }
+/* One card for each dashboard: its own tick, and its permissions under it. Without the tick they are grey. */
+.ac-dashes { display: grid; gap: 8px; }
+.ac-dashes[hidden] { display: none; }
+.ac-dashes-title { margin: 0; color: var(--ed-ink2); font-size: 0.8125rem; }
+.ac-dash { border: 1px solid var(--ed-line2); border-radius: 13px; }
+.ac-tick { display: inline-flex; align-items: center; gap: 9px; min-height: 34px; font-size: 0.8125rem; cursor: pointer; }
+.ac-dash-head { display: flex; align-items: stretch; }
+.ac-dash-head .ac-tick { flex: none; padding: 0 0 0 12px; }
+.ac-fold { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 8px 12px 8px 9px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ac-fold > span { flex: 1; display: grid; gap: 1px; min-width: 0; }
+.ac-fold strong { font-size: 0.875rem; font-weight: 550; }
+.ac-fold small { overflow: hidden; color: var(--ed-ink3); font-size: 0.75rem; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+.ac-fold svg { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; color: var(--ed-ink); transition: transform 0.25s var(--ed-ease, ease); }
+.ac-fold:hover, .ac-fold:active { background: none; transform: none; }
+.ac-fold:hover svg { color: var(--ed-ink); }
+.ac-fold:focus-visible { outline: 2px solid var(--ed-ink); outline-offset: -2px; border-radius: 12px; }
+.ac-dash.is-open .ac-fold svg { transform: rotate(90deg); }
+.ac-dash.is-open .ac-fold small { white-space: normal; }
+.ac-body { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows 0.28s var(--ed-ease, ease), visibility 0.28s; }
+.ac-dash.is-open .ac-body { grid-template-rows: 1fr; visibility: visible; }
+@media (prefers-reduced-motion: reduce) { .ac-body, .ac-fold svg { transition: none; } }
+.ac-tick small, .ac-area small { color: var(--ed-ink3); font-size: 0.75rem; line-height: 1.4; }
+.ac-tick input { flex: none; }
+.ac-inside { min-width: 0; min-height: 0; overflow: hidden; margin: 0 12px 0 39px; padding: 0; border: 0; }
+.ac-area:last-child { padding-bottom: 8px; }
+.ac-dash.is-off .ac-area-head p, .ac-dash.is-off .ac-ticks .ac-tick span { opacity: 0.38; }
+.ac-dash.is-off .ac-ticks .ac-tick { cursor: not-allowed; }
+.ac-area { padding: 8px 0 2px; border-top: 1px solid var(--ed-line); }
+.ac-area-head p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin: 0; }
+.ac-area strong { font-size: 0.8125rem; font-weight: 550; }
+.ac-ticks { display: flex; flex-wrap: wrap; gap: 0 18px; }
+.ac-area-head { display: flex; align-items: center; gap: 8px; }
+/* The "i": says in one box what each permission of this area allows. It also works while the dashboard has no tick. */
+.ac-why { position: relative; flex: none; display: grid; place-items: center; width: 18px; height: 18px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ed-cyan); cursor: pointer; }
+.ac-why svg { width: 18px; height: 18px; fill: currentColor; }
+.ac-why .i { fill: var(--ed-card); }
+.ac-why::after { content: ''; position: absolute; inset: -13px; }
+.ac-why:hover, .ac-why:active { background: none; transform: none; }
+.ac-why:hover, .ac-why[aria-expanded='true'] { color: var(--ed-ink); }
+.ac-why:focus-visible { outline: 2px solid var(--ed-ink); outline-offset: 2px; }
+.ac-ticks .ac-why { align-self: center; }
+.ac-explain { margin: 4px 0 10px; padding: 10px 12px; border-radius: 11px; background: var(--ed-card2); font-size: 0.8125rem; line-height: 1.45; }
+.ac-explain dl { display: grid; gap: 8px; margin: 0; }
+.ac-explain dt { font-weight: 550; }
+.ac-explain dd { margin: 0; color: var(--ed-ink2); }
+.ac-explain p { margin: 8px 0 0; color: var(--ed-ink3); font-size: 0.75rem; }
 .ac-may { display: grid; margin: 0; }
 .ac-may div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--ed-line); font-size: 0.8125rem; }
 .ac-may div:first-child { border-top: 0; }
@@ -171,6 +212,50 @@ dialog.ac-dialog.is-small { width: min(430px, calc(100vw - 24px)); }
   .ac-todo li > .ed-btn { grid-column: 2; justify-self: start; }
   .ac-page .ed-btn.is-small, .ac-dialog .ed-btn.is-small { min-height: 40px; }
   .ac-tiers { grid-template-columns: 1fr; }
-  .ac-level { grid-template-columns: minmax(0, 1fr) 150px; }
+  .ac-tick { min-height: 44px; }
+  .ac-inside { margin-left: 16px; }
   dialog.ac-dialog, dialog.ac-dialog.is-small { width: 100vw; max-width: 100vw; max-height: 92dvh; margin: auto 0 0; border-radius: 20px 20px 0 0; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+}
+/* On a computer the window is small and close-set; a phone keeps the large places to touch. */
+@media (min-width: 641px) {
+  dialog.ac-dialog { width: 500px; max-height: calc(100dvh - 64px); padding: 14px 18px; }
+  dialog.ac-dialog.is-small { width: 400px; }
+  .ac-dialog header { margin-bottom: 8px; }
+  .ac-dialog h2 { font-size: 0.9375rem; }
+  .ac-dialog header p { margin-top: 2px; font-size: 0.75rem; }
+  .ac-dialog .ac-close { width: 28px; height: 28px; border-radius: 8px; }
+  .ac-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .ac-dialog .ac-field { gap: 4px; margin-bottom: 10px; font-size: 0.75rem; }
+  .ac-dialog .ac-field input { min-height: 34px; padding: 6px 10px; border-radius: 9px; font-size: 0.8125rem; }
+  .ac-fields legend, .ac-dashes-title { margin-bottom: 4px; font-size: 0.75rem; }
+  .ac-dashes-title { margin-bottom: -2px; }
+  .ac-tiers { margin-bottom: 10px; }
+  .ac-tier { padding: 6px 10px; border-radius: 10px; }
+  .ac-tier strong, .ac-fold strong { font-size: 0.8125rem; }
+  .ac-tier small { font-size: 0.7188rem; line-height: 1.35; }
+  .ac-dashes { gap: 5px; }
+  .ac-dash { border-radius: 10px; }
+  .ac-dash input[type='checkbox'] { width: 16px; height: 16px; border-radius: 5px; }
+  .ac-dash-head .ac-tick { min-height: 0; padding-left: 10px; }
+  .ac-fold { min-height: 34px; padding: 4px 8px; }
+  .ac-fold > span, .ac-dash.is-open .ac-fold > span { display: flex; align-items: baseline; gap: 8px; }
+  .ac-fold strong { flex: none; }
+  .ac-fold small, .ac-dash.is-open .ac-fold small { flex: 1; font-size: 0.7188rem; white-space: nowrap; }
+  .ac-fold svg { width: 20px; height: 20px; }
+  .ac-inside { margin: 0 10px 0 34px; }
+  .ac-area { padding: 6px 0 2px; }
+  .ac-area:last-child { padding-bottom: 5px; }
+  .ac-ticks { gap: 0 14px; }
+  .ac-ticks .ac-tick { gap: 6px; min-height: 24px; font-size: 0.7813rem; }
+  .ac-explain { margin: 3px 0 8px; padding: 8px 10px; border-radius: 9px; font-size: 0.75rem; }
+  .ac-explain dl { gap: 5px; }
+  .ac-explain dl > div { display: grid; grid-template-columns: 92px 1fr; gap: 8px; }
+  .ac-explain p { margin-top: 6px; font-size: 0.7188rem; }
+  .ac-dialog .ac-wide { min-height: 34px; margin-top: 10px; font-size: 0.8125rem; }
+  .ac-dialog .ac-end .ac-wide { width: auto; min-height: 32px; margin: 0; font-size: 0.7813rem; }
+  .ac-part { gap: 4px; margin-top: 10px; padding-top: 10px; }
+  .ac-part.is-line { display: flex; align-items: center; justify-content: space-between; }
+  .ac-part p { font-size: 0.75rem; }
+  .ac-dialog .ac-devices li { padding: 5px 0; }
+  .ac-foot { margin-top: 12px; }
 }

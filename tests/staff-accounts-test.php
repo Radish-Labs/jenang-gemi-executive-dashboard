@@ -44,8 +44,8 @@ jg_staff_run('INSERT INTO jg_staff_accounts (id, email, name, employee, tier, ac
 $master = jg_staff_person(jg_staff_account(JG_STAFF_MASTER)) + ['sid' => '', 'until' => 0];
 
 // Invitations: an email address belongs to one person, and the link works once.
-$rina = jg_staff_create('Rina', ' Rina@Example.test ', 'staff', ['marketing' => 'write', 'finance' => 'steal', 'nonsense' => 'read']);
-staff_expect($rina['email'] === 'rina@example.test' && jg_staff_levels($rina) === ['marketing' => 'write'], 'Only levels that exist are saved');
+$rina = jg_staff_create('Rina', ' Rina@Example.test ', 'staff', ['marketing-zero' => 'write', 'marketing-zfit-profit' => 'read', 'finance' => 'steal', 'nonsense' => 'read']);
+staff_expect($rina['email'] === 'rina@example.test' && jg_staff_levels($rina) === ['marketing-zero' => 'write'], 'Only levels that exist are saved');
 staff_refused(static fn () => jg_staff_create('Other', 'rina@example.test', 'staff', ['blogs' => 'read']), 'belongs to Rina', 'One email address for two people');
 staff_refused(static fn () => jg_staff_create('Empty', 'empty@example.test', 'staff', []), 'at least one access level', 'Staff without any level');
 $link = jg_staff_link('rina');
@@ -55,6 +55,10 @@ staff_refused(static fn () => jg_staff_set_password($rina, '17081990'), 'easy to
 jg_staff_set_password($rina, 'hujan di sore');
 staff_expect(jg_staff_link_account($link) === null, 'After the password is chosen the link is dead');
 $rina = jg_staff_account('rina');
+
+// Marketing: each brand has its own permissions, and profit goes only with a brand that somebody has.
+staff_expect(jg_access_clean(['marketing-zero' => 'write', 'marketing-zero-profit' => 'read', 'marketing-jenang-gemi-profit' => 'read']) === ['marketing-zero' => 'write', 'marketing-zero-profit' => 'read'], 'Profit without the brand');
+foreach (jg_access_areas() as $id => $area) staff_expect(array_keys($area['levels']) === array_keys($area['ticks']) && array_keys($area['levels']) === array_keys($area['about']), 'Every level needs its tick and its explanation: ' . $id);
 
 // Email and password, and an end to guessing that does not lock the own browser out.
 $stranger = ['browser' => '', 'people' => []];
@@ -72,7 +76,7 @@ $code = jg_staff_code('marketing', $sid, hash('sha256', $verifier));
 $ask = static fn (array $fields, string $app = 'marketing'): array => jg_staff_service(['app' => $app] + $fields);
 staff_expect($ask(['op' => 'exchange', 'code' => $code, 'verifier' => $verifier], 'store')['status'] === 403, 'A code for Marketing opens nothing in Store Ops');
 $answer = $ask(['op' => 'exchange', 'code' => $code, 'verifier' => $verifier]);
-staff_expect($answer['status'] === 200 && $answer['body']['until'] === $now + JgStaffPass::LIFE && $answer['body']['person']['access'] === ['marketing' => 'write'], 'Marketing gets a pass with the same end and the levels');
+staff_expect($answer['status'] === 200 && $answer['body']['until'] === $now + JgStaffPass::LIFE && $answer['body']['person']['access'] === ['marketing-zero' => 'write'], 'Marketing gets a pass with the same end and the levels');
 staff_expect($ask(['op' => 'exchange', 'code' => $code, 'verifier' => $verifier])['status'] === 403, 'A code works once');
 $pass = $answer['body']['pass'];
 staff_expect($ask(['op' => 'check', 'pass' => $pass])['body']['active'] === true, 'The pass counts');
@@ -83,7 +87,7 @@ staff_expect($ask(['op' => 'exchange', 'code' => $code, 'verifier' => $verifier]
 
 // From Staff to Admin with the same account, and back.
 $save = static fn (array $who, string $id, string $tier, array $access): array => jg_staff_page_action($who, ['action' => 'save', 'id' => $id, 'name' => jg_staff_account($id)['name'], 'email' => jg_staff_account($id)['email'], 'tier' => $tier, 'access' => $access]);
-$save($master, 'rina', 'admin', ['marketing' => 'write']);
+$save($master, 'rina', 'admin', ['marketing-zero' => 'write']);
 $person = $ask(['op' => 'check', 'pass' => $pass])['body']['person'];
 staff_expect($person['admin'] && !$person['master'] && $person['access'] === jg_access_full() && $person['apps'] === array_keys(jg_staff_apps()), 'The same pass now belongs to an Admin with everything');
 $admin = $person + ['sid' => '', 'until' => 0];
@@ -95,8 +99,8 @@ $save($admin, 'budi', 'staff', ['blogs' => 'publish']);
 staff_expect(jg_staff_levels(jg_staff_account('budi')) === ['blogs' => 'publish'], 'An Admin changes the levels of Staff');
 $budi = jg_staff_person(jg_staff_account('budi')) + ['sid' => '', 'until' => 0];
 staff_refused(static fn () => $save($budi, 'budi', 'admin', []), 'Only the Master and Admins', 'Staff raise the own level');
-$save($master, 'rina', 'staff', ['marketing' => 'write']);
-staff_expect($ask(['op' => 'check', 'pass' => $pass])['body']['person']['access'] === ['marketing' => 'write'], 'Back to Staff');
+$save($master, 'rina', 'staff', ['marketing-zero' => 'write']);
+staff_expect($ask(['op' => 'check', 'pass' => $pass])['body']['person']['access'] === ['marketing-zero' => 'write'], 'Back to Staff');
 
 // Archive ends it at once, and Restore does not bring an old sign-in back.
 $watch = jg_staff_watch('marketing', 'rina');
@@ -110,8 +114,19 @@ staff_expect($ask(['op' => 'check', 'pass' => $pass])['body']['active'] === fals
 // A machine pass is good for two minutes and for one dashboard.
 $dashboard('website');
 JgStaffPass::remember(['key' => jg_staff_setting('public-key')]);
-staff_expect(JgStaffPass::machine(jg_staff_machine_pass('website')) && !JgStaffPass::machine(jg_staff_machine_pass('store')) && !JgStaffPass::machine('x'), 'Only a pass for the website opens the website');
-staff_expect(!JgStaffPass::machine(jg_staff_sign(['kind' => 'machine', 'app' => 'website', 'exp' => $now - 1])), 'An old machine pass is over');
+staff_expect(JgStaffPass::caller(jg_staff_machine_pass('website'), 'website') === 'manage' && JgStaffPass::caller(jg_staff_machine_pass('store'), 'website') === '' && JgStaffPass::caller('x', 'website') === '' && JgStaffPass::caller('', 'website') === '', 'Only a pass for the website opens the website');
+staff_expect(JgStaffPass::caller(jg_staff_sign(['kind' => 'machine', 'app' => 'website', 'exp' => $now - 1]), 'website') === '', 'An old machine pass is over');
+
+// A person's pass that the website admin hands on: the level of today, not the one from the sign-in, and nothing after the archive.
+$save($master, 'budi', 'staff', ['website' => 'edit']);
+$sid = str_repeat('b', 64);
+jg_staff_run('INSERT INTO jg_staff_signins (id, account_id, device, created_at, seen_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)', [$sid, 'budi', 'Test', $now, $now, $now + JgStaffPass::LIFE]);
+$pass = $ask(['op' => 'exchange', 'code' => jg_staff_code('website', $sid, hash('sha256', $verifier)), 'verifier' => $verifier], 'website')['body']['pass'];
+staff_expect(JgStaffPass::caller($pass, 'website') === 'edit', 'The website knows what Budi may do');
+$save($master, 'budi', 'staff', ['website' => 'read']);
+staff_expect(JgStaffPass::caller($pass, 'website') === 'read', 'A lower level counts for old passes too');
+jg_staff_archive(jg_staff_account('budi'));
+staff_expect(JgStaffPass::caller($pass, 'website') === '', 'Archived: the website refuses the pass');
 
 // Tiers and levels: every page and every API of Executive has its place, and nothing new is open by accident.
 foreach (glob($root . '/api/*/index.php') as $file) {
@@ -137,5 +152,5 @@ foreach ([
 ] as [$access, $address, $method, $expected]) {
     staff_expect($may($access, $address, $method) === $expected, json_encode($access) . ' ' . $method . ' ' . $address . ' should be ' . ($expected ? 'open' : 'closed'));
 }
-staff_expect(jg_access_home($who(['blogs' => 'read'])) === '/blog-builder/' && jg_access_home($who(['marketing' => 'read'])) === '/accounts/', 'Everybody starts on a page that is open');
+staff_expect(jg_access_home($who(['blogs' => 'read'])) === '/blog-builder/' && jg_access_home($who(['marketing-zfit' => 'read'])) === '/accounts/', 'Everybody starts on a page that is open');
 echo "Staff accounts, tiers and levels: ok\n";
