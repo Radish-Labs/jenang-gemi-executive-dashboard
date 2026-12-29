@@ -80,7 +80,18 @@ function jg_sku_password_confirmed(string $password, string $step = ''): bool
 {
     if (!jg_staff_in_use()) return jg_sku_password_matches($password, jg_sku_branch_password_hash());
     $person = JgStaffPass::person();
-    return $person !== null && jg_staff_confirm(jg_sku_own_step($step) ? [$person['id']] : array_column(jg_staff_masters(), 'id'), $password, $person['sid']) === 'yes';
+    $answer = $person === null ? 'no' : jg_staff_confirm(jg_sku_own_step($step) ? [$person['id']] : array_column(jg_staff_masters(), 'id'), $password, $person['sid']);
+    jg_sku_password_problem($step, $answer);
+    return $answer === 'yes';
+}
+
+/** What to say after a password that did not count. */
+function jg_sku_password_problem(string $step = '', string $answer = ''): string
+{
+    static $last = '';
+    if ($answer !== '') $last = $answer;
+    if ($last === 'wait') return 'Too many tries. Wait 15 minutes, then try again.';
+    return 'That password is not right.' . (jg_staff_in_use() && jg_sku_own_step($step) ? ' Use the one you sign in with.' : '');
 }
 
 function jg_sku_unlocked(): bool
@@ -267,6 +278,6 @@ function jg_sku_require_branch_password_json(mixed $password): void
 
     http_response_code(403);
     header('Content-Type: application/json; charset=utf-8');
-    echo json_encode(['error' => 'That password is not right.'], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+    echo json_encode(['error' => jg_sku_password_problem('products-approve')], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
     exit;
 }

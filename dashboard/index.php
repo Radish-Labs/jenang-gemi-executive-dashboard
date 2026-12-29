@@ -1118,7 +1118,7 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                                 <span class="sa-savebar-note">Read only. These rules need a permission of their own, because they control the live arrangement worker.</span>
                                 <form class="sa-unlock-form" data-arrangement-unlock-form>
                                     <?php if (jg_staff_in_use()): ?><input type="hidden" name="username" value="Master"><?php else: ?><label class="sa-fld"><span class="ed-sr">Username</span><input name="username" autocomplete="username" placeholder="Username" required></label><?php endif; ?>
-                                    <label class="sa-fld"><span class="ed-sr"><?php echo jg_sku_password_label('sales-rules'); ?></span><input name="password" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore style="-webkit-text-security:disc" placeholder="<?php echo jg_sku_password_label('sales-rules'); ?>" required></label>
+                                    <?php echo jg_staff_password_owner(jg_sku_own_step('sales-rules')); ?><label class="sa-fld"><span class="ed-sr"><?php echo jg_sku_password_label('sales-rules'); ?></span><input name="password" <?php echo jg_staff_password_kind(jg_sku_own_step('sales-rules')); ?> placeholder="<?php echo jg_sku_password_label('sales-rules'); ?>" required></label>
                                     <button type="submit" class="sa-pbtn">Unlock</button>
                                 </form>
                                 <p class="sa-error" data-arrangement-unlock-error role="alert" hidden></p>
@@ -1709,7 +1709,8 @@ $shipmentArrangementJsVersion = $dashboardBuildVersion . '-' . (string) @filemti
                     </div>
                     <form class="ed-act-lock-form" data-hard-set-unlock-form>
                         <?php if (jg_staff_in_use()): ?><input type="hidden" name="username" value="Master"><?php else: ?><input name="username" autocomplete="username" placeholder="Username" aria-label="Username" required><?php endif; ?>
-                        <input name="password" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore style="-webkit-text-security:disc" placeholder="<?php echo jg_sku_password_label(); ?>" aria-label="<?php echo jg_sku_password_label(); ?>" required>
+                        <?php echo jg_staff_password_owner(jg_sku_own_step('')); ?>
+                        <input name="password" <?php echo jg_staff_password_kind(jg_sku_own_step('')); ?> placeholder="<?php echo jg_sku_password_label(); ?>" aria-label="<?php echo jg_sku_password_label(); ?>" required>
                         <button type="submit" class="ed-act-primary">Unlock controls</button>
                     </form>
                     <div class="ed-act-signed" data-hard-set-signed hidden><span>Signed in</span><b data-hard-set-user></b></div>

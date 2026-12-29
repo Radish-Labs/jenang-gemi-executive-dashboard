@@ -38,7 +38,7 @@ if ($method !== 'POST') {
 $request = jg_branch_tier_request();
 $password = (string) ($request['password'] ?? '');
 if (!jg_sku_password_confirmed($password, 'partners-passwords')) {
-    jg_branch_tier_response(['error' => 'That password is not right.'], 403);
+    jg_branch_tier_response(['error' => jg_sku_password_problem('partners-passwords')], 403);
 }
 
 $unlockToken = bin2hex(random_bytes(32));
