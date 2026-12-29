@@ -42,7 +42,7 @@ jg_staff_setting('nobody', password_hash('x', PASSWORD_DEFAULT, ['cost' => 4]));
 $now = time();
 jg_staff_run('INSERT INTO jg_staff_accounts (id, email, name, employee, tier, access, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', ['ratna', 'owner@example.test', 'Ratna', JG_STAFF_OWNER_EMPLOYEE, 'master', '{}', $now]);
 $master = jg_staff_person(jg_staff_account('ratna')) + ['sid' => '', 'until' => 0];
-staff_expect(jg_staff_ready() && $master['master'] && $master['name'] === 'Ratna' && $master['access'] === jg_access_full(true), 'A Master is a person with the Master tier');
+staff_expect(jg_staff_ready() && $master['master'] && $master['name'] === 'Ratna' && $master['access'] === jg_access_full(), 'A Master is a person with the Master tier');
 
 // Invitations: an email address belongs to one person, and the link works once.
 $rina = jg_staff_create('Rina', ' Rina@Example.test ', 'staff', ['marketing-zero' => 'write', 'marketing-zfit-profit' => 'read', 'finance' => 'steal', 'nonsense' => 'read']);
@@ -88,11 +88,17 @@ staff_expect($ask(['op' => 'exchange', 'code' => $code, 'verifier' => $verifier]
 
 // From Staff to Admin with the same account, and back.
 $save = static fn (array $who, string $id, string $tier, array $access): array => jg_staff_page_action($who, ['action' => 'save', 'id' => $id, 'name' => jg_staff_account($id)['name'], 'email' => jg_staff_account($id)['email'], 'tier' => $tier, 'access' => $access]);
-$save($master, 'rina', 'admin', ['marketing-zero' => 'write']);
+$save($master, 'rina', 'staff', ['marketing-zero' => 'write', 'team' => 'manage', 'settings' => 'manage']);
+staff_expect(jg_staff_levels(jg_staff_account('rina')) === ['marketing-zero' => 'write'], 'Staff cannot get what only the Admin tier unlocks');
+$save($master, 'rina', 'admin', ['marketing-zero' => 'write', 'blogs' => 'publish', 'team' => 'manage', 'settings' => 'manage']);
 $person = $ask(['op' => 'check', 'pass' => $pass])['body']['person'];
-staff_expect($person['admin'] && !$person['master'] && $person['access'] === jg_access_full() && $person['apps'] === array_keys(jg_staff_apps()), 'The same pass now belongs to an Admin with everything');
+staff_expect($person['admin'] && !$person['master'] && $person['access'] === ['blogs' => 'publish', 'marketing-zero' => 'write', 'team' => 'manage', 'settings' => 'manage'] && $person['apps'] === ['executive', 'marketing'], 'The same pass now belongs to an Admin, with the same ticks and two more');
 $admin = $person + ['sid' => '', 'until' => 0];
 staff_refused(static fn () => $save($admin, 'rina', 'staff', ['blogs' => 'read']), 'Only a Master can change', 'An Admin changes an Admin');
+$plain = ['access' => ['blogs' => 'publish']] + $admin;
+staff_expect(!jg_staff_manages($plain) && !isset(jg_staff_page_state($plain)['people']), 'Without that tick an Admin does not see the accounts of others');
+staff_refused(static fn () => jg_staff_page_action($plain, ['action' => 'link', 'id' => 'rina']), 'Only Masters and Admins', 'An Admin without that tick');
+staff_refused(static fn () => jg_staff_page_action($admin, ['action' => 'bring-in', 'emails' => ['deo' => 'deo@example.test']]), 'Only somebody with Store Ops', 'An Admin without Store Ops invites people to it');
 staff_refused(static fn () => jg_staff_page_action($admin, ['action' => 'mode', 'on' => true]), 'Only a Master', 'An Admin uses the switch');
 staff_refused(static fn () => jg_staff_page_action($admin, ['action' => 'create', 'name' => 'Budi', 'email' => 'budi@example.test', 'tier' => 'admin']), 'Only a Master can make', 'An Admin makes an Admin');
 staff_refused(static fn () => $save($admin, 'ratna', 'staff', ['blogs' => 'read']), 'Only a Master can change', 'An Admin changes a Master');
@@ -114,7 +120,7 @@ $save($master, 'rina', 'master', []);
 $person = $ask(['op' => 'check', 'pass' => $pass])['body']['person'];
 staff_expect($person['master'] && !$person['admin'] && $person['name'] === 'Rina' && count(jg_staff_masters()) === 2, 'The same account of Rina has the Master tier now');
 $second = $person + ['sid' => '', 'until' => 0];
-$save($second, 'ratna', 'admin', []);
+$save($second, 'ratna', 'admin', ['blogs' => 'read']);
 staff_refused(static fn () => jg_staff_archive(jg_staff_account('rina')), 'the only Master', 'The last Master goes to the archive');
 $save($second, 'ratna', 'master', []);
 $save($master, 'rina', 'staff', ['marketing-zero' => 'write']);
@@ -125,17 +131,22 @@ staff_expect(jg_access_clean(['products' => 'read', 'products-approve' => 'allow
 $levels = static fn (string $id): array => jg_staff_person(jg_staff_account($id))['access'];
 $save($master, 'budi', 'staff', ['store' => 'pack', 'store-remove' => 'allow']);
 staff_expect($levels('budi') === ['store' => 'pack', 'store-remove' => 'allow'] && jg_staff_tier(jg_staff_account('budi')) === 'staff', 'Staff can remove orders without being a Master');
-$save($master, 'rina', 'admin', ['marketing-zero' => 'write']);
-staff_expect(!isset($levels('rina')['store-remove']) && $levels('rina')['store'] === 'lead', 'An Admin has no trusted step without a tick');
+$save($master, 'rina', 'admin', ['store' => 'lead', 'products' => 'edit', 'team' => 'manage']);
 $admin = jg_staff_person(jg_staff_account('rina')) + ['sid' => '', 'until' => 0];
-staff_expect(!jg_access_has($admin, [['products-approve', 'allow']]) && jg_access_has($admin, [['products', 'edit']]), 'The same in Executive');
-$save($admin, 'budi', 'staff', ['store' => 'lead', 'products' => 'edit', 'products-approve' => 'allow']);
-staff_expect($levels('budi') === ['products' => 'edit', 'store' => 'lead', 'store-remove' => 'allow'], 'An Admin without it neither gives a trusted step nor takes it away');
-$save($master, 'rina', 'admin', ['store-remove' => 'allow']);
+staff_expect(!jg_access_has($admin, [['products-approve', 'allow']]) && jg_access_has($admin, [['products', 'edit']]) && !jg_access_has($admin, [['finance', 'read']]), 'An Admin has what is ticked, and nothing else');
+$save($admin, 'budi', 'staff', ['store' => 'lead', 'products' => 'edit', 'products-approve' => 'allow', 'finance' => 'read', 'team' => 'manage']);
+staff_expect($levels('budi') === ['products' => 'edit', 'store' => 'lead', 'store-remove' => 'allow'], 'An Admin neither gives nor takes away what they do not have');
+$save($master, 'budi', 'staff', ['finance' => 'edit', 'store' => 'lead']);
+$save($admin, 'budi', 'staff', ['finance' => 'read', 'store' => 'pack']);
+staff_expect($levels('budi') === ['finance' => 'edit', 'store' => 'pack'], 'also not a part of it');
+$save($master, 'budi', 'staff', ['store' => 'pack', 'store-remove' => 'allow']);
+$save($master, 'rina', 'admin', ['store' => 'pack', 'store-remove' => 'allow', 'blogs' => 'publish', 'team' => 'manage']);
 $admin = jg_staff_person(jg_staff_account('rina')) + ['sid' => '', 'until' => 0];
-staff_expect(isset($admin['access']['store-remove']), 'An Admin gets it with a tick');
 $save($admin, 'budi', 'staff', ['blogs' => 'publish', 'store' => 'pack']);
-staff_expect($levels('budi') === ['blogs' => 'publish', 'store' => 'pack'], 'and may then give it or take it away');
+staff_expect($levels('budi') === ['blogs' => 'publish', 'store' => 'pack'], 'With the tick an Admin may give it or take it away');
+$save($master, 'rina', 'master', []);
+$save($master, 'rina', 'admin', jg_staff_levels(jg_staff_account('rina')));
+staff_expect($levels('rina') === $admin['access'], 'The ticks from before are still there after the Master tier');
 $save($master, 'rina', 'staff', ['marketing-zero' => 'write']);
 
 // Archive ends it at once, and Restore does not bring an old sign-in back.
@@ -170,14 +181,14 @@ foreach (glob($root . '/api/*/index.php') as $file) {
     if (!str_contains((string) file_get_contents($file), 'jg_admin_') || in_array($name, ['accounts', 'staff-login'], true)) continue;
     staff_expect(isset(jg_access_apis()[$name]), 'staff-access.php does not say who may use api/' . $name);
 }
-$areas = array_merge(array_keys(jg_access_areas()), ['any', 'admin']);
+$areas = array_merge(array_keys(jg_access_areas()), ['any']);
 foreach (jg_access_apis() as $name => $rule) staff_expect(array_diff([...$rule[0], $rule[1]], $areas) === [], 'Unknown area for api/' . $name);
 $who = static fn (array $access): array => ['master' => false, 'admin' => false, 'access' => $access];
 $may = static fn (array $access, string $address, string $method = 'GET'): bool => jg_access_has($who($access), jg_access_need((string) parse_url($address, PHP_URL_PATH), $method, (static function () use ($address): array { parse_str((string) parse_url($address, PHP_URL_QUERY), $query); return $query; })()));
 foreach (ed_navigation_map()['pages'] as $page) {
     staff_expect(in_array(jg_access_page_need($page)[0][0], $areas, true), 'Unknown area for the page ' . $page['id']);
     staff_expect($may([], $page['href']) === in_array($page['id'], ['preferences', 'accounts'], true), 'Without a level only the own settings are open: ' . $page['id']);
-    staff_expect(jg_access_has(['master' => false, 'admin' => true, 'access' => []], jg_access_page_need($page)), 'Admins open every page: ' . $page['id']);
+    staff_expect($may(jg_access_full(), $page['href']), 'With every tick every page is open: ' . $page['id']);
 }
 foreach ([
     [['blogs' => 'read'], '/blog-builder/', 'GET', true], [['blogs' => 'read'], '/api/blogs/?action=list', 'GET', true], [['blogs' => 'read'], '/api/blogs/?action=save', 'POST', false],
@@ -185,6 +196,7 @@ foreach ([
     [['sales' => 'read'], '/dashboard/', 'GET', true], [['sales' => 'read'], '/dashboard/?view=wallet', 'GET', false], [['sales' => 'read'], '/api/whatsapp-orders/', 'POST', false], [['sales' => 'edit'], '/api/whatsapp-orders/', 'POST', true],
     [['growth' => 'read'], '/dashboard/index.php?view=ads', 'GET', true], [['finance' => 'read'], '/api/wallet/?action=sync_releases', 'POST', true], [['finance' => 'read'], '/api/wallet/?action=set_balance', 'POST', false],
     [['finance' => 'edit'], '/api/sku-db/', 'POST', false], [['products' => 'edit'], '/api/hard-set/?action=activate', 'POST', false], [['products' => 'edit'], '/api/something-new/', 'GET', false], [['products' => 'edit'], '/dashboard/?view=something-new', 'GET', false],
+    [['products' => 'edit'], '/api-health/', 'GET', false], [['settings' => 'manage'], '/api-health/', 'GET', true], [['settings' => 'manage'], '/api/marketplace-auth/', 'POST', true], [['settings' => 'manage'], '/dashboard/', 'GET', false], [['settings' => 'manage'], '/assistant/settings/', 'GET', true], [['sales' => 'edit'], '/assistant/settings/', 'GET', false],
 ] as [$access, $address, $method, $expected]) {
     staff_expect($may($access, $address, $method) === $expected, json_encode($access) . ' ' . $method . ' ' . $address . ' should be ' . ($expected ? 'open' : 'closed'));
 }

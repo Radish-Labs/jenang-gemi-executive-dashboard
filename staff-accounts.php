@@ -171,7 +171,7 @@ function jg_staff_account(string $id): ?array
     return jg_staff_row('SELECT * FROM jg_staff_accounts WHERE id=?', [$id]);
 }
 
-/** The levels that are ticked for an account. An Admin keeps them for the day on which they are Staff again. */
+/** The levels that are ticked for an account. A Master keeps them for the day on which they are Admin or Staff again. */
 function jg_staff_levels(array $account): array
 {
     return jg_access_clean(json_decode((string) $account['access'], true), jg_staff_tier($account));
@@ -198,18 +198,13 @@ function jg_staff_ready(): bool
 function jg_staff_app_list(array $account): array
 {
     $known = array_keys(jg_staff_apps());
-    return jg_staff_tier($account) !== 'staff' ? $known : array_values(array_intersect($known, jg_access_apps(jg_staff_levels($account))));
+    return jg_staff_tier($account) === 'master' ? $known : array_values(array_intersect($known, jg_access_apps(jg_staff_levels($account))));
 }
 
 function jg_staff_person(array $account): array
 {
     $tier = jg_staff_tier($account);
-    $levels = jg_staff_levels($account);
-    $access = match ($tier) {
-        'master' => jg_access_full(true),
-        'admin' => jg_access_full() + jg_access_trusted($levels),
-        'staff' => $levels,
-    };
+    $access = $tier === 'master' ? jg_access_full() : jg_staff_levels($account);
     return [
         'id' => $account['id'],
         'employee' => $account['employee'],
@@ -252,11 +247,11 @@ function jg_staff_name_is_free(string $name, string $except = ''): void
     }
 }
 
-/** The levels as they are saved. Staff without any level could open nothing at all. */
+/** The levels as they are saved. Only a Master can do something without any. */
 function jg_staff_read_access(mixed $value, string $tier): string
 {
     $access = jg_access_clean($value, $tier);
-    if ($access === [] && $tier === 'staff') throw new JgStaffProblem('Give at least one access level.');
+    if ($access === [] && $tier !== 'master') throw new JgStaffProblem('Give at least one access level.');
     return (string) json_encode((object) $access);
 }
 

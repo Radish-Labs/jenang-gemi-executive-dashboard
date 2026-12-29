@@ -10,8 +10,8 @@ A tier belongs to an account. Going up or down changes the tier of the same acco
 
 | Tier | What it gives |
 |---|---|
-| Master | Everything. Switches the accounts on and off, and makes Admins and Masters. |
-| Admin | Opens everything, except the trusted steps without a tick. Invites Staff and changes what they may do. |
+| Master | Always everything. Switches the accounts on and off, and makes Admins and Masters. |
+| Admin | What is ticked, from the same list as Staff. The tier unlocks two more: **Team accounts** (invite Staff and change what they may do) and **Settings** (marketplace connections, API health, website orders). |
 | Staff | Only what is ticked, for each dashboard, and in Marketing for each brand. |
 
 Several people can be Master. Nobody can take the tier from themselves or archive themselves, so one Master always stays.
@@ -28,16 +28,19 @@ becoming a Master:
 | Pickup rules | Executive | Change the automatic pickup rules, change a booked pickup |
 | Partner passwords | Executive | Set the password of a partner, create reset keys |
 
-Masters have all of them. Admins and Staff have one only with a tick. An Admin can give or take one only if they have it. The
-steps that cannot be undone ask for the person's own password once more. In Executive, a Master can also type their password on the
-screen of somebody else, and all of these steps are open there for 12 hours.
+Masters have all of them, Admins and Staff only with a tick. The steps that cannot be undone ask for the person's own password
+once more. In Executive, a Master can also type their password on the screen of somebody else, and all of these steps are open
+there for 12 hours.
+
+An Admin can only give permissions that they have themselves, and cannot take away what they do not have. An Admin can send a login
+link to any Staff account, and whoever opens the link chooses its password. So make only people Admin whom you trust with that.
 
 Two things are for Masters only: Big Set, and connecting an assistant.
 
-## Permissions of Staff
+## The list of permissions
 
 `staff-access.php` has the list (`jg_access_areas()`), with the words for the accounts page and for the "i". It also says what
-each page and each API of Executive needs. An API that is not in that list is closed for Staff, and
+each page and each API of Executive needs. An API that is not in that list is open for Masters only, and
 `tests/staff-accounts-test.php` fails until somebody adds it.
 
 Marketing turns the levels into its roles: Look = Viewer, Write = Creator, Publish = Approver, Social accounts = Manager.

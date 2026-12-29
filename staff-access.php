@@ -4,16 +4,17 @@ declare(strict_types=1);
 /*
  * Access tiers: what somebody may see and do.
  *
- * Master: everything. Admin: everything except the trusted steps, unless they are ticked; invites Staff and sets their
- * levels.
- * Staff: one level for each area below, and nothing where there is none. The accounts page shows this list, and
- * jg_access_guard() enforces it for every page and every API of Executive. The other dashboards get the levels with the
- * sign-in and look at their own area.
+ * Master: always everything, and makes Admins.
+ * Admin and Staff: one level for each area below, and nothing where there is none. The list is the same for both. The Admin
+ * tier unlocks a few more areas ('tier' => 'admin'): looking after the accounts of Staff, and the settings.
+ *
+ * The accounts page shows this list, and jg_access_guard() enforces it for every page and every API of Executive. The other
+ * dashboards get the levels with the sign-in and look at their own area.
  */
 
 /*
- * A trusted step is a permission of its own: removing orders, approving SKUs, pickup rules, partner passwords. So nobody has
- * to become a Master for one of them. Only somebody who has it can give it to others, and each step asks for the password.
+ * A trusted step stands beside such an area as a permission of its own: removing orders, approving SKUs, pickup rules, partner
+ * passwords. So nobody has to become a Master for one of them, and each step asks for the password.
  */
 
 /** Each area with its levels, from least to most. One more area is one more entry here, and its addresses below. */
@@ -34,7 +35,7 @@ function jg_access_areas(): array
         'store' => ['app' => 'store', 'name' => 'Store Ops', 'what' => 'Orders, packing, shipments', 'levels' => ['pack' => 'Pack orders', 'lead' => 'Pack and take over orders'], 'ticks' => ['pack' => 'Pack orders', 'lead' => 'Take over orders'], 'about' => ['pack' => 'Open Store Ops, pack orders and arrange shipments. Cannot take over an order that somebody else is packing.', 'lead' => 'Take over an order that somebody else is packing.']],
     ];
     // 'with' is the area that a permission stands beside, 'from' the level that it needs there.
-    $trusted = static fn (string $app, string $with, string $from, string $name, string $tick, string $about): array => ['app' => $app, 'name' => $name, 'what' => '', 'levels' => ['allow' => $name], 'ticks' => ['allow' => $tick], 'about' => ['allow' => $about], 'with' => $with, 'from' => $from, 'trusted' => true];
+    $trusted = static fn (string $app, string $with, string $from, string $name, string $tick, string $about): array => ['app' => $app, 'name' => $name, 'what' => '', 'levels' => ['allow' => $name], 'ticks' => ['allow' => $tick], 'about' => ['allow' => $about], 'with' => $with, 'from' => $from];
     $areas['sales-rules'] = $trusted('executive', 'sales', 'edit', 'Pickup rules', 'Pickup rules', 'Change the automatic pickup rules, and change a pickup that is booked already.');
     $areas['products-approve'] = $trusted('executive', 'products', 'edit', 'Approve SKUs', 'Approve SKUs', 'Approve new SKU mappings, hide, restore and delete SKUs, and change locked fields and past costs.');
     $areas['partners-passwords'] = $trusted('executive', 'partners', 'edit', 'Partner passwords', 'Partner passwords', 'Set the password of a partner and create reset keys. Asks for their own password first.');
@@ -45,39 +46,39 @@ function jg_access_areas(): array
         $areas['marketing-' . $id . '-profit'] = ['app' => 'marketing', 'name' => $brand . ' profit', 'what' => '', 'levels' => ['read' => 'See profit'], 'ticks' => ['read' => 'See profit'], 'about' => ['read' => 'See margins, product costs and campaign profit of this brand. This is separate: tick it with any of the others.'], 'with' => 'marketing-' . $id];
     }
     $areas['website'] = ['app' => 'website', 'name' => 'Website admin', 'what' => 'Visits and affiliates of jenanggemi.com', 'about' => ['read' => 'Open the visits, campaigns and affiliates of jenanggemi.com. Cannot change anything.', 'edit' => 'Add, edit and delete affiliates, and leave out visits from chosen IP addresses.']] + $view;
+    // Only the Admin tier unlocks these two.
+    $areas['team'] = ['app' => 'executive', 'tier' => 'admin', 'name' => 'Team accounts', 'what' => '', 'levels' => ['manage' => 'Invite and change Staff'], 'ticks' => ['manage' => 'Invite and change Staff'], 'about' => ['manage' => 'Invite Staff, tick what they may do, send login links and archive accounts. Can only give permissions that they have themselves. Cannot make Admins.']];
+    $areas['settings'] = ['app' => 'executive', 'tier' => 'admin', 'name' => 'Settings', 'what' => '', 'levels' => ['manage' => 'Connections and API health'], 'ticks' => ['manage' => 'Connections and API health'], 'about' => ['manage' => 'Connect Shopee and TikTok, check if all connections work, and switch on website orders.']];
     return $areas;
 }
 
-/** Only areas and levels that exist. Admins have every area already, so a trusted step needs nothing beside it there. */
+/** Only areas and levels that exist, and only what the tier unlocks. */
 function jg_access_clean(mixed $access, string $tier = 'staff'): array
 {
     $clean = [];
     foreach (jg_access_areas() as $id => $area) {
         $level = is_array($access) ? ($access[$id] ?? '') : '';
-        if (is_string($level) && isset($area['levels'][$level]) && (!isset($area['with']) || ($tier !== 'staff' && !empty($area['trusted'])) || JgStaffPass::reaches($clean[$area['with']] ?? '', $area['from'] ?? 'read'))) $clean[$id] = $level;
+        if (is_string($level) && isset($area['levels'][$level]) && ($tier !== 'staff' || !isset($area['tier'])) && (!isset($area['with']) || JgStaffPass::reaches($clean[$area['with']] ?? '', $area['from'] ?? 'read'))) $clean[$id] = $level;
     }
     return $clean;
 }
 
-/** The top level everywhere: what Admins have, and with the trusted steps what Masters have. */
-function jg_access_full(bool $trusted = false): array
+/** The top level everywhere: what Masters have. */
+function jg_access_full(): array
 {
-    return array_map(static fn (array $area): string => (string) array_key_last($area['levels']), array_filter(jg_access_areas(), static fn (array $area): bool => $trusted || empty($area['trusted'])));
+    return array_map(static fn (array $area): string => (string) array_key_last($area['levels']), jg_access_areas());
 }
 
-/** The trusted steps among some levels. */
-function jg_access_trusted(array $access): array
-{
-    return array_filter($access, static fn (string $id): bool => !empty(jg_access_areas()[$id]['trusted']), ARRAY_FILTER_USE_KEY);
-}
-
-/** Nobody gives a trusted step that they do not have, or takes it away. It stays as it was. */
+/** Nobody gives a permission that they do not have, or takes it away. It stays as it was. */
 function jg_access_given_by(array $person, array $before, array $wanted): array
 {
-    foreach (jg_access_trusted(jg_access_full(true)) as $id => $level) {
-        if ($person['master'] || isset($person['access'][$id])) continue;
+    if ($person['master']) return $wanted;
+    foreach (jg_access_areas() as $id => $area) {
+        $height = static fn (mixed $level): int => (int) array_search($level, ['', ...array_keys($area['levels'])], true);
+        $own = $height($person['access'][$id] ?? '');
+        if ($height($wanted[$id] ?? '') <= $own && $height($before[$id] ?? '') <= $own) continue;
         unset($wanted[$id]);
-        if (isset($before[$id])) $wanted[$id] = $level;
+        if (isset($before[$id])) $wanted[$id] = $before[$id];
     }
     return $wanted;
 }
@@ -90,7 +91,7 @@ function jg_access_apps(array $access): array
 /* ---- What each address of Executive needs ---- */
 
 const JG_ACCESS_ANY = [['any', '']];
-const JG_ACCESS_ADMIN = [['admin', '']];
+const JG_ACCESS_SETTINGS = [['settings', 'manage']];
 
 /** Pages, by their id in navigation-map.json. Without an entry the page belongs to the area it stands in there. */
 function jg_access_page_need(array $page): array
@@ -98,11 +99,11 @@ function jg_access_page_need(array $page): array
     $area = match ($page['id']) {
         'blog', 'blog-preview' => 'blogs',
         'preferences', 'accounts' => 'any',
-        'connections', 'api', 'activation' => 'admin',
-        default => $page['area'] === 'overview' ? 'sales' : ($page['area'] === 'settings' ? 'admin' : $page['area']),
+        'connections', 'api', 'activation' => 'settings',
+        default => $page['area'] === 'overview' ? 'sales' : $page['area'],
     };
     // A page that only makes something new is of no use to somebody who may not change anything.
-    return [[$area, in_array($page['id'], ['direct-new', 'sku-new', 'expense-settings'], true) ? 'edit' : ($area === 'any' || $area === 'admin' ? '' : 'read')]];
+    return [[$area, in_array($page['id'], ['direct-new', 'sku-new', 'expense-settings'], true) ? 'edit' : ($area === 'any' ? '' : 'read')]];
 }
 
 /**
@@ -117,19 +118,19 @@ function jg_access_apis(): array
         'ads' => [['growth'], 'growth'],
         'affiliates' => [['growth'], 'growth'],
         'analytics' => [['growth', 'sales'], 'growth'],
-        'api-health' => [['admin'], 'admin'],
+        'api-health' => [['settings'], 'settings'],
         'blogs' => [['blogs'], 'blogs'],
         'branch-tier' => [['partners', 'products', 'sales'], 'any'],
         'context' => [['sales'], 'sales'],
         'customer-profiles' => [['sales'], 'sales'],
         'daily-columns' => [['sales'], 'sales'],
         // A Master who types the password there opens the pickup rules on this screen too.
-        'hard-set' => [['admin', 'sales'], 'admin', 'look' => ['unlock']],
+        'hard-set' => [['settings', 'sales'], 'settings', 'look' => ['unlock']],
         'inventory-recap' => [['products'], 'products'],
         'jenang-gemi-store' => [['growth', 'sales', 'products'], 'growth'],
         'jenang-gemi-website-orders' => [['sales'], 'sales'],
         'live' => [['growth', 'sales'], 'growth'],
-        'marketplace-auth' => [['admin', 'sales'], 'admin'],
+        'marketplace-auth' => [['settings', 'sales'], 'settings'],
         'orders' => [['sales', 'products', 'finance'], 'sales'],
         'partner-billing' => [['partners'], 'partners'],
         'partner-db-status' => [['partners'], 'partners'],
@@ -154,7 +155,7 @@ function jg_access_apis(): array
     ];
 }
 
-/** Which level somebody needs for this request. Any one of the pairs is enough. Null: nobody has said, so only Admins. */
+/** Which level somebody needs for this request. Any one of the pairs is enough. Null: nobody has said, so only Masters. */
 function jg_access_need(string $path, string $method, array $query): ?array
 {
     require_once __DIR__ . '/navigation.php';
@@ -169,6 +170,7 @@ function jg_access_need(string $path, string $method, array $query): ?array
         return [[$rule[1], $rule[1] === 'blogs' ? 'write' : 'edit']];
     }
     if ($path === '/' || str_starts_with($path, '/accounts/') || str_starts_with($path, '/logout/') || str_starts_with($path, '/sku-db/logout/') || str_starts_with($path, '/assistant/oauth/')) return JG_ACCESS_ANY;
+    if (str_starts_with($path, '/assistant/')) return JG_ACCESS_SETTINGS;
     $asked = $path === '/dashboard/' ? $path . '?view=' . jg_access_view(is_string($query['view'] ?? null) ? $query['view'] : 'overview') : $path;
     foreach (ed_navigation_map()['pages'] as $page) if ($page['href'] === $asked) return jg_access_page_need($page);
     return null;
@@ -185,9 +187,8 @@ function jg_access_view(string $view): string
 function jg_access_has(?array $person, ?array $need): bool
 {
     if ($person === null || $person['master']) return true;
-    if ($person['admin'] && array_filter($need ?? [], static fn (array $pair): bool => !empty(jg_access_areas()[$pair[0]]['trusted'])) === []) return true;
     foreach ($need ?? [] as [$area, $level]) {
-        if ($area === 'any' || ($area !== 'admin' && JgStaffPass::reaches($person['access'][$area] ?? '', $level))) return true;
+        if ($area === 'any' || JgStaffPass::reaches($person['access'][$area] ?? '', $level)) return true;
     }
     return false;
 }
@@ -208,7 +209,7 @@ function jg_access_home(array $person): string
     return '/accounts/';
 }
 
-/** What access.js needs to show Staff only what is theirs on this page. */
+/** What access.js needs to show somebody only what is theirs on this page. */
 function jg_access_for_page(array $person, array $page): array
 {
     $closed = array_values(array_map(static fn (array $other): string => $other['href'], array_filter(ed_navigation_map()['pages'], static fn (array $other): bool => !jg_access_has($person, jg_access_page_need($other)))));
@@ -225,9 +226,9 @@ function jg_access_parts(): array
     return [
         '[data-ad-monitor]' => [['growth', 'read']],
         '.ed-pref-devices' => [['growth', 'edit']],
-        '.ed-pref-shopee' => JG_ACCESS_ADMIN,
-        '.ed-pref-assistant' => JG_ACCESS_ADMIN,
-        '.ed-pref-health' => JG_ACCESS_ADMIN,
+        '.ed-pref-shopee' => JG_ACCESS_SETTINGS,
+        '.ed-pref-assistant' => JG_ACCESS_SETTINGS,
+        '.ed-pref-health' => JG_ACCESS_SETTINGS,
     ];
 }
 
@@ -244,7 +245,7 @@ function jg_access_hidden(array $person, array $page): array
 /** Runs for every request of somebody who is signed in. Returns only when the request may go on. */
 function jg_access_guard(array $person): void
 {
-    if (PHP_SAPI === 'cli' || $person['master'] || $person['admin']) return;
+    if (PHP_SAPI === 'cli' || $person['master']) return;
     $path = (string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
     // The file that really runs decides, not the way the address was written.
     $script = (string) ($_SERVER['SCRIPT_NAME'] ?? '');

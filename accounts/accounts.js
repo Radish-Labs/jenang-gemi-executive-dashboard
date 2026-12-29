@@ -74,13 +74,23 @@ const ownAreas = (person) => state.areas.filter((area) => !area.with && person.a
   const app = state.apps.find((item) => item.id === area.app);
   const alone = area.app === 'executive' || area.name === app?.name;
   const more = state.areas.filter((item) => item.with === area.id && person.access[item.id]).map((item) => item.levels[0][1].toLowerCase());
-  return [alone ? area.name : `${app?.name ?? ''} ${area.name}`, [levelName(area, person.access), ...more].join(', ')];
+  return [alone ? area.name : `${app?.name ?? ''} ${area.name}`, [levelName(area, person.access), ...more].join(', '), area];
 });
-/** Steps that need a tick of their own, for Admins too. Only somebody who has one can give it. */
-const trusted = () => state.areas.filter((area) => area.trusted);
-const mayGive = (area) => !area.trusted || state.me.master || !!state.me.access[area.id];
+/** How far somebody reaches in one area: 0 for not at all. */
+const height = (area, access) => 1 + area.levels.findIndex(([id]) => id === access?.[area.id]);
+/** Nobody gives more than they have themselves, or takes away what they do not have. */
+const mayGive = (area, level, person) => Math.max(level, height(area, person?.access)) <= height(area, state.me.access);
 const TIERS = { master: 'Master', admin: 'Admin', staff: 'Staff' };
-const accessChips = (person) => person.tier !== 'staff' ? `<span class="ac-app is-${person.tier}">${TIERS[person.tier]}</span>${person.tier === 'admin' ? trusted().filter((area) => person.access[area.id]).map((area) => `<span class="ac-app">${esc(area.name)}</span>`).join('') : ''}` : ownAreas(person).map(([name, level]) => `<span class="ac-app"><b>${esc(name)}</b> ${esc(level)}</span>`).join('');
+/** The rows of the list: the dashboards, and what only the Admin tier unlocks. */
+const TOOLS = { id: 'admin', name: 'Admin tools' };
+const inRow = (area, row) => (area.tier || area.app) === row.id;
+const accessChips = (person) => {
+  if (person.tier === 'master') return '<span class="ac-app is-master">Master</span>';
+  const all = (row) => state.areas.filter((area) => inRow(area, row));
+  const whole = state.apps.filter((row) => all(row).length > 2 && all(row).every((area) => height(area, person.access) === area.levels.length));
+  const parts = ownAreas(person).filter(([, , area]) => !area.tier && !whole.some((row) => inRow(area, row)));
+  return `${person.tier === 'admin' ? '<span class="ac-app is-admin">Admin</span>' : ''}${[...whole.map((row) => [row.name, 'Everything']), ...parts].map(([name, level]) => `<span class="ac-app"><b>${esc(name)}</b> ${esc(level)}</span>`).join('')}`;
+};
 
 const status = (person) => {
   if (person.archived) return `<span class="ed-pill">Archived ${esc(day(person.archived))}</span>`;
@@ -145,7 +155,7 @@ const logRow = (entry) => {
   return `<li><strong>${esc(title)}</strong><small>${esc([detail, `${ago(entry.at)}, ${clock(entry.at)}`].filter(Boolean).join(' · '))}</small></li>`;
 };
 
-const manager = () => state.me.master || state.me.admin;
+const manager = () => !!state.people;
 const mine = () => `
   <section class="g-card ac-card"><div class="g-card-head"><div><h2>${manager() ? 'Your sign-in' : esc(state.me.name)}</h2><p>${esc(state.me.email)}<br>Signed in until ${esc(day(state.me.until))}</p></div><button type="button" class="ed-btn is-small" data-ac="own-password">Change password</button></div>
     ${deviceRows(state.me.devices, 'own-device')}</section>`;
@@ -168,7 +178,7 @@ const draw = () => {
     <div class="ac-columns"><div class="ac-main">
       <section class="g-card ac-card ac-people"><div class="g-card-head"><div><h2>People</h2><p>${plural(people.length, 'account', 'accounts')}. Tap a name to change something.</p></div></div>
         ${people.map(personRow).join('')}${people.length === 1 ? '<p class="ac-empty">Invite the people from Store Ops, or somebody new with the button on top.</p>' : ''}</section>
-      ${(state.on || !state.me.master) && outside.length ? `<section class="ac-note"><div><strong>${esc(outside.map((person) => person.name).join(', '))}</strong><p>In the list of Store Ops, but without an account. They cannot sign in.</p></div><button type="button" class="ed-btn is-small" data-ac="bring-in">Invite</button></section>` : ''}
+      ${(state.on || !state.me.master) && state.me.access.store && outside.length ? `<section class="ac-note"><div><strong>${esc(outside.map((person) => person.name).join(', '))}</strong><p>In the list of Store Ops, but without an account. They cannot sign in.</p></div><button type="button" class="ed-btn is-small" data-ac="bring-in">Invite</button></section>` : ''}
       ${archived.length ? `<details class="g-card ac-card ac-people" data-ac-archive><summary><strong>Archived</strong><small>${plural(archived.length, 'account', 'accounts')}</small></summary>${archived.map(personRow).join('')}</details>` : ''}
     </div><div class="ac-side">${mine()}
       <section class="g-card ac-card"><div class="g-card-head"><div><h2>What happened</h2></div></div><ul class="ac-log">${state.log.slice(0, 12).map(logRow).join('')}</ul></section>
@@ -205,26 +215,24 @@ const sure = (title, text, button, work, danger = true) => {
 /** The tier (only a Master makes Admins and Masters), then one box for each dashboard with its permissions under it. */
 const accessFields = (person) => {
   const tick = (area, [level, , label], index) => {
-    const has = area.levels.findIndex(([id]) => id === person?.access[area.id]);
-    return `<label class="ac-tick"><input type="checkbox" data-area="${esc(area.id)}" data-level="${esc(level)}"${area.with ? ` data-with="${esc(area.with)}" data-from="${esc(area.from)}"` : ''}${mayGive(area) ? '' : ' data-locked'}${has >= index ? ' checked' : ''}><span>${esc(label)}</span></label>`;
+    return `<label class="ac-tick"><input type="checkbox" data-area="${esc(area.id)}" data-level="${esc(level)}"${area.with ? ` data-with="${esc(area.with)}" data-from="${esc(area.from)}"` : ''}${mayGive(area, index + 1, person) ? '' : ' data-locked'}${height(area, person?.access) > index ? ' checked' : ''}><span>${esc(label)}</span></label>`;
   };
   const row = (area, alone) => {
     const all = [area, ...state.areas.filter((item) => item.with === area.id)];
     const ticks = all.flatMap((item) => item.levels.map((level, index) => tick(item, level, index))).join('');
     const why = `<button type="button" class="ac-why" aria-expanded="false" aria-controls="ac-why-${esc(area.id)}" aria-label="${esc(area.name)}: what do these permissions allow?">${INFO}</button>`;
-    const explain = `<div class="ac-explain" id="ac-why-${esc(area.id)}" hidden><dl>${all.flatMap((item) => item.levels).map(([, , label, about]) => `<div><dt>${esc(label)}</dt><dd>${esc(about)}</dd></div>`).join('')}</dl>${area.levels.length > 1 ? `<p>Each permission also includes the ones before it${all.length > 1 ? `, except ${esc(all.slice(1).map((item) => item.levels[0][2]).join(' and '))}` : ''}.</p>` : ''}${all.every(mayGive) ? '' : `<p>You can only give ${esc(all.filter((item) => !mayGive(item)).map((item) => item.levels[0][2]).join(' and '))} if you have it yourself.</p>`}</div>`;
+    const explain = `<div class="ac-explain" id="ac-why-${esc(area.id)}" hidden><dl>${all.flatMap((item) => item.levels).map(([, , label, about]) => `<div><dt>${esc(label)}</dt><dd>${esc(about)}</dd></div>`).join('')}</dl>${area.levels.length > 1 ? `<p>Each permission also includes the ones before it${all.length > 1 ? `, except ${esc(all.slice(1).map((item) => item.levels[0][2]).join(' and '))}` : ''}.</p>` : ''}${all.every((item) => mayGive(item, item.levels.length, person)) ? '' : '<p>You can only change permissions that you have yourself.</p>'}</div>`;
     return `<div class="ac-area" role="group" aria-label="${esc(area.name)}">${alone ? '' : `<div class="ac-area-head"><p><strong>${esc(area.name)}</strong>${area.what ? `<small>${esc(area.what)}</small>` : ''}</p>${why}</div>`}<div class="ac-ticks">${ticks}${alone ? why : ''}</div>${explain}</div>`;
   };
   const dashboard = (app) => {
-    const areas = state.areas.filter((area) => area.app === app.id && !area.with);
+    const areas = state.areas.filter((area) => inRow(area, app) && !area.with);
     return `<section class="ac-dash"><div class="ac-dash-head"><label class="ac-tick"><input type="checkbox" data-app="${esc(app.id)}" aria-label="${esc(app.name)}"${areas.some((area) => person?.access[area.id]) ? ' checked' : ''}></label>
         <button type="button" class="ac-fold" aria-expanded="false" aria-controls="ac-in-${esc(app.id)}"><span><strong>${esc(app.name)}</strong><small data-sum></small></span>${icon('next')}</button></div>
       <div class="ac-body" id="ac-in-${esc(app.id)}"><div class="ac-inside" role="group" aria-label="${esc(app.name)}: permissions">${areas.map((area) => row(area, areas.length === 1)).join('')}</div></div></section>`;
   };
   const tier = (id, name, text) => `<label class="ac-tier"><input type="radio" name="tier" value="${id}"${(person?.tier ?? 'staff') === id ? ' checked' : ''}><span><strong>${name}</strong><small>${text}</small></span></label>`;
-  return `${state.me.master ? `<fieldset class="ac-fields ac-tiers"><legend>Tier</legend>${tier('staff', 'Staff', 'Only what you tick below.')}${tier('admin', 'Admin', 'Opens everything, invites Staff.')}${tier('master', 'Master', 'Everything, and makes Admins.')}</fieldset>` : ''}
-    <div class="ac-dashes"><p class="ac-dashes-title">Dashboards and permissions</p>${state.apps.map(dashboard).join('')}</div>
-    ${state.me.master ? `<div class="ac-trusted" hidden><p class="ac-dashes-title">Trusted steps</p><p class="ac-hint">Admins get these only with a tick.</p>${trusted().map((area) => `<label class="ac-tick"><input type="checkbox" data-trusted="${esc(area.id)}"${person?.access[area.id] ? ' checked' : ''}><span>${esc(area.name)}<small>${esc(area.levels[0][3])}</small></span></label>`).join('')}</div>` : ''}`;
+  return `${state.me.master ? `<fieldset class="ac-fields ac-tiers"><legend>Tier</legend>${tier('staff', 'Staff', 'Only what you tick.')}${tier('admin', 'Admin', 'Also unlocks Admin tools.')}${tier('master', 'Master', 'Always everything.')}</fieldset>` : ''}
+    <div class="ac-dashes"><p class="ac-dashes-title">Dashboards and permissions<button type="button" data-all>Tick all</button></p>${[...state.apps, ...(state.me.master ? [TOOLS] : [])].map(dashboard).join('')}</div>`;
 };
 const ticksOf = (box, app) => [...box.querySelector(`[data-app="${app}"]`).closest('.ac-dash').querySelectorAll('[data-area]')];
 /** Opens one dashboard and folds the others, so the list stays short. */
@@ -233,31 +241,49 @@ const unfold = (box, app) => box.querySelectorAll('.ac-dash').forEach((dash) => 
   dash.classList.toggle('is-open', open);
   dash.querySelector('.ac-fold').setAttribute('aria-expanded', String(open));
 });
+/** The rows that are in this window. Only Masters see the Admin tools, because only they make Admins. */
+const rowsOf = (box) => [...state.apps, TOOLS].filter((row) => box.querySelector(`[data-app="${row.id}"]`));
 /** One line under the name of a dashboard: what is ticked there. */
 const ticked = (box, app) => {
   const access = Object.fromEntries(ticksOf(box, app.id).filter((tick) => tick.checked).map((tick) => [tick.dataset.area, tick.dataset.level]));
-  const areas = state.areas.filter((area) => area.app === app.id && !area.with);
+  const areas = state.areas.filter((area) => inRow(area, app) && !area.with);
   return areas.filter((area) => access[area.id]).map((area) => {
+    if (area.tier) return area.name;
     const levels = [levelName(area, access), ...state.areas.filter((item) => item.with === area.id && access[item.id]).map((item) => item.levels[0][1].toLowerCase())].join(', ');
     return areas.length === 1 ? levels : `${area.name}: ${levels}`;
   }).join(' · ');
 };
 const followAccess = (box) => {
+  const tierNow = () => box.querySelector('[name="tier"]:checked')?.value ?? 'staff';
+  const boxes = () => [...box.querySelectorAll('[data-app], [data-area]')];
+  let kept = null;
   const sync = () => {
-    const tier = box.querySelector('[name="tier"]:checked')?.value ?? 'staff';
-    box.querySelector('.ac-dashes').hidden = tier !== 'staff';
-    if (box.querySelector('.ac-trusted')) box.querySelector('.ac-trusted').hidden = tier !== 'admin';
-    // Grey without the tick of the dashboard. The "i" goes on working, so only the boxes are switched off.
-    box.querySelectorAll('[data-app]').forEach((main) => {
-      main.closest('.ac-dash').classList.toggle('is-off', !main.checked);
-      ticksOf(box, main.dataset.app).forEach((tick) => { tick.disabled = !main.checked || 'locked' in tick.dataset; });
-    });
-    state.apps.forEach((app) => {
-      const on = box.querySelector(`[data-app="${app.id}"]`).checked;
-      box.querySelector(`[data-app="${app.id}"]`).closest('.ac-dash').querySelector('[data-sum]').textContent = on ? ticked(box, app) || 'Nothing ticked yet' : 'No access';
+    const tier = tierNow();
+    // A Master has everything whatever is ticked. The own ticks come back with another tier.
+    if (tier === 'master' && !kept) { kept = boxes().map((tick) => tick.checked); boxes().forEach((tick) => { tick.checked = true; }); }
+    if (tier !== 'master' && kept) { boxes().forEach((tick, index) => { tick.checked = kept[index]; }); kept = null; }
+    box.querySelector('[data-all]').hidden = tier === 'master';
+    rowsOf(box).forEach((row) => {
+      const main = box.querySelector(`[data-app="${row.id}"]`);
+      const ticks = ticksOf(box, row.id);
+      const closed = tier === 'master' || (row.id === TOOLS.id && tier !== 'admin');
+      if (row.id === TOOLS.id && tier === 'staff') [main, ...ticks].forEach((tick) => { tick.checked = false; });
+      const locked = ticks.filter((tick) => 'locked' in tick.dataset);
+      main.disabled = closed || locked.length === ticks.length || locked.some((tick) => tick.checked);
+      // Grey without the tick of the dashboard. The "i" goes on working, so only the boxes are switched off.
+      ticks.forEach((tick) => { tick.disabled = closed || !main.checked || 'locked' in tick.dataset; });
+      const dash = main.closest('.ac-dash');
+      dash.classList.toggle('is-off', !main.checked);
+      dash.querySelector('[data-sum]').textContent = tier === 'master' ? 'Everything' : main.checked ? ticked(box, row) || 'Nothing ticked yet' : row.id === TOOLS.id && closed ? 'Only for Admins' : 'No access';
     });
   };
+  const tickRow = (row) => [box.querySelector(`[data-app="${row.id}"]`), ...ticksOf(box, row.id)].forEach((tick) => { if (!('locked' in tick.dataset)) tick.checked = true; });
   box.addEventListener('click', ({ target }) => {
+    if (target.closest('[data-all]')) {
+      rowsOf(box).filter((row) => row.id !== TOOLS.id || tierNow() === 'admin').forEach((row) => { if (ticksOf(box, row.id).some((tick) => !('locked' in tick.dataset))) tickRow(row); });
+      sync();
+      box.querySelector('form').dispatchEvent(new Event('input'));
+    }
     const why = target.closest('.ac-why');
     if (why) {
       const open = why.getAttribute('aria-expanded') !== 'true';
@@ -270,6 +296,11 @@ const followAccess = (box) => {
     if (fold) unfold(box, fold.getAttribute('aria-expanded') === 'true' ? '' : fold.closest('.ac-dash').querySelector('[data-app]').dataset.app);
   });
   box.addEventListener('change', ({ target }) => {
+    if (target.name === 'tier') {
+      sync();
+      // The new permissions of an Admin, ticked and open, so it is clear what the tier adds.
+      if (target.value === 'admin') { tickRow(TOOLS); unfold(box, TOOLS.id); }
+    }
     if (target.dataset.app) unfold(box, target.checked ? target.dataset.app : '');
     if (target.dataset.app && target.checked) {
       // With one kind of permission there is nothing to choose first.
@@ -294,14 +325,10 @@ const followAccess = (box) => {
 const readFields = (box, form) => {
   const access = {};
   box.querySelectorAll('[data-area]:checked:not(:disabled)').forEach((tick) => { access[tick.dataset.area] = tick.dataset.level; });
-  if (form.get('tier') === 'admin') {
-    trusted().forEach((area) => { delete access[area.id]; });
-    box.querySelectorAll('[data-trusted]:checked').forEach((tick) => { access[tick.dataset.trusted] = 'allow'; });
-  }
   return { name: form.get('name'), email: form.get('email'), tier: form.get('tier') ?? 'staff', access };
 };
 /** A dashboard with a tick but nothing under it would open nothing. */
-const emptyDashboard = (box) => (box.querySelector('.ac-dashes').hidden ? null : state.apps.find((app) => box.querySelector(`[data-app="${app.id}"]`).checked && !ticksOf(box, app.id).some((tick) => tick.checked)));
+const emptyDashboard = (box) => rowsOf(box).find((row) => box.querySelector(`[data-app="${row.id}"]`).checked && !ticksOf(box, row.id).some((tick) => tick.checked));
 const accessProblem = (box, problem) => {
   const app = emptyDashboard(box);
   if (app) unfold(box, app.id);

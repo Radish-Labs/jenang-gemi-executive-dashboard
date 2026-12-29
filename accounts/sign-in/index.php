@@ -47,7 +47,7 @@ try {
             ?>
             <div class="ed-signin-form">
                 <h2><?php echo jg_staff_e($apps[$app]['name']); ?> is not open for you</h2>
-                <p class="ac-text">Your account does not have this dashboard. Ask the owner to add it, then load this page again.</p>
+                <p class="ac-text">Your account does not have this dashboard. Ask an Admin to add it, then load this page again.</p>
                 <a class="ed-btn is-primary ac-wide" href="/accounts/">Open my dashboards</a>
                 <a class="ed-btn is-quiet ac-wide" href="<?php echo jg_staff_e($self . '&switch=1'); ?>">Sign in as somebody else</a>
             </div>
@@ -72,7 +72,7 @@ try {
                 <?php jg_staff_password_field('password', 'Password', 'current-password', $problem !== '', $email !== ''); ?>
                 <p class="admin-login-error" role="alert"><?php echo jg_staff_e($problem); ?></p>
                 <button type="submit" class="admin-primary-btn">Sign in</button>
-                <p class="ac-hint ac-center">No account, or forgot your password? Ask the owner for a login link.</p>
+                <p class="ac-hint ac-center">No account, or forgot your password? Ask an Admin for a login link.</p>
             </form>
     <?php
     jg_staff_card_end();

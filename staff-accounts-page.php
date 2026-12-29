@@ -31,27 +31,27 @@ function jg_staff_end_device(string $account, mixed $device): void
     throw new JgStaffProblem('This device is signed out already.');
 }
 
-/** Masters and Admins look after the accounts: Admins those of Staff, Masters all of them. */
+/** Who looks after the accounts: Masters all of them, Admins with that permission those of Staff. */
 function jg_staff_manages(array $person): bool
 {
-    return $person['master'] || $person['admin'];
+    return $person['master'] || ($person['admin'] && isset($person['access']['team']));
 }
 
 function jg_staff_may_change(array $person, array $account): bool
 {
-    return $person['master'] || ($person['admin'] && jg_staff_tier($account) === 'staff');
+    return $person['master'] || (jg_staff_manages($person) && jg_staff_tier($account) === 'staff');
 }
 
 function jg_staff_change_text(array $before, array $after): string
 {
     $lines = [];
     foreach (jg_access_areas() as $id => $area) {
-        if (($before[$id] ?? '') !== ($after[$id] ?? '')) $lines[] = ($area['app'] === 'marketing' ? 'Marketing ' : '') . $area['name'] . ': ' . (!empty($area['trusted']) ? (isset($after[$id]) ? 'Yes' : 'No') : ($area['levels'][$after[$id] ?? ''] ?? 'No access'));
+        if (($before[$id] ?? '') !== ($after[$id] ?? '')) $lines[] = ($area['app'] === 'marketing' ? 'Marketing ' : '') . $area['name'] . ': ' . (count($area['levels']) === 1 ? (isset($after[$id]) ? 'Yes' : 'No') : ($area['levels'][$after[$id] ?? ''] ?? 'No access'));
     }
     return implode(', ', $lines);
 }
 
-/** Everything the page needs. Staff see only the own account. */
+/** Everything the page needs. Who does not look after the accounts sees only the own one. */
 function jg_staff_page_state(array $person): array
 {
     $now = JgStaffPass::now();
@@ -60,7 +60,7 @@ function jg_staff_page_state(array $person): array
         'now' => $now,
         'me' => ['id' => $person['id'], 'name' => $person['name'], 'master' => $person['master'], 'admin' => $person['admin'], 'access' => $person['access'], 'email' => (string) ($me['email'] ?? ''), 'until' => $person['until'], 'devices' => jg_staff_devices($person['id'], $person['sid'])],
         'apps' => array_values(array_map(static fn (string $id, array $app): array => ['id' => $id, 'name' => $app['name'], 'what' => $app['what'], 'url' => $id === 'executive' ? jg_access_home($person) : $app['url'], 'mine' => in_array($id, $person['apps'], true)], array_keys(jg_staff_apps()), jg_staff_apps())),
-        'areas' => array_map(static fn (string $id, array $area): array => ['id' => $id, 'app' => $area['app'], 'name' => $area['name'], 'what' => $area['what'], 'with' => $area['with'] ?? '', 'from' => $area['from'] ?? '', 'trusted' => !empty($area['trusted']), 'levels' => array_map(static fn (string $level, string $label): array => [$level, $label, $area['ticks'][$level], $area['about'][$level]], array_keys($area['levels']), $area['levels'])], array_keys(jg_access_areas()), jg_access_areas()),
+        'areas' => array_map(static fn (string $id, array $area): array => ['id' => $id, 'app' => $area['app'], 'name' => $area['name'], 'what' => $area['what'], 'with' => $area['with'] ?? '', 'from' => $area['from'] ?? '', 'tier' => $area['tier'] ?? '', 'levels' => array_map(static fn (string $level, string $label): array => [$level, $label, $area['ticks'][$level], $area['about'][$level]], array_keys($area['levels']), $area['levels'])], array_keys(jg_access_areas()), jg_access_areas()),
         'on' => jg_staff_setting('mode') === 'on',
     ];
     if (!jg_staff_manages($person)) return $state;
@@ -110,6 +110,7 @@ function jg_staff_page_action(array $person, array $ask): array
         return [];
     }
     if ($action === 'bring-in') {
+        if (!jg_access_has($person, [['store', 'pack']])) throw new JgStaffProblem('Only somebody with Store Ops can invite people to it.');
         $people = array_slice(array_filter((array) ($ask['emails'] ?? []), static fn (mixed $email): bool => is_string($email) && trim($email) !== ''), 0, 50, true);
         if ($people === []) throw new JgStaffProblem('Type at least one email address.');
         // Look at every address first, so one typing mistake does not leave half of the list done.
@@ -139,6 +140,8 @@ function jg_staff_page_action(array $person, array $ask): array
         case 'save':
             $name = jg_staff_read_name($ask['name'] ?? null);
             if ($self) [$tier, $ask['access']] = [jg_staff_tier($account), jg_staff_levels($account)];
+            // The ticks of a Master do nothing, so they stay as they were until that person is Admin or Staff again.
+            elseif ($tier === 'master') $ask['access'] = jg_staff_levels($account);
             else $ask['access'] = jg_access_given_by($person, jg_staff_levels($account), (array) ($ask['access'] ?? []));
             $access = jg_staff_read_access($ask['access'], $tier);
             $email = jg_staff_read_email($ask['email'] ?? null, $account['id']);

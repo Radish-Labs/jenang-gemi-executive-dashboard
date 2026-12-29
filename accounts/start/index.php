@@ -15,7 +15,7 @@ try {
         ?>
             <div class="ed-signin-form">
                 <h2>Do you have a password already?</h2>
-                <p class="ac-text">Then sign in with your email and password. If not, ask the owner for a new link.</p>
+                <p class="ac-text">Then sign in with your email and password. If not, ask an Admin for a new link.</p>
                 <a class="ed-btn is-primary ac-wide" href="/accounts/sign-in/">Sign in</a>
             </div>
         <?php

@@ -126,8 +126,9 @@ dialog.ac-dialog.is-small { width: min(430px, calc(100vw - 24px)); }
 .ac-tier small { color: var(--ed-ink3); font-size: 0.75rem; line-height: 1.4; }
 /* One card for each dashboard: its own tick, and its permissions under it. Without the tick they are grey. */
 .ac-dashes { display: grid; gap: 8px; }
-.ac-dashes[hidden] { display: none; }
-.ac-dashes-title { margin: 0; color: var(--ed-ink2); font-size: 0.8125rem; }
+.ac-dashes-title button { padding: 0; border: 0; background: none; color: var(--ed-ink); font: inherit; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ac-dashes-title button[hidden] { display: none; }
+.ac-dashes-title { display: flex; justify-content: space-between; margin: 0; color: var(--ed-ink2); font-size: 0.8125rem; }
 .ac-dash { border: 1px solid var(--ed-line2); border-radius: 13px; }
 .ac-tick { display: inline-flex; align-items: center; gap: 9px; min-height: 34px; font-size: 0.8125rem; cursor: pointer; }
 .ac-dash-head { display: flex; align-items: stretch; }
@@ -149,11 +150,6 @@ dialog.ac-dialog.is-small { width: min(430px, calc(100vw - 24px)); }
 .ac-tick input { flex: none; }
 .ac-inside { min-width: 0; min-height: 0; overflow: hidden; margin: 0 12px 0 39px; padding: 0; border: 0; }
 .ac-area:last-child { padding-bottom: 8px; }
-.ac-trusted { display: grid; gap: 4px; }
-.ac-trusted[hidden] { display: none; }
-.ac-trusted .ac-hint { margin: 0; }
-.ac-trusted .ac-tick { align-items: flex-start; padding: 6px 0; }
-.ac-trusted .ac-tick span { display: grid; gap: 1px; }
 .ac-ticks .ac-tick:has(input[data-locked]) { opacity: 0.5; cursor: not-allowed; }
 .ac-dash.is-off .ac-area-head p, .ac-dash.is-off .ac-ticks .ac-tick span { opacity: 0.38; }
 .ac-dash.is-off .ac-ticks .ac-tick { cursor: not-allowed; }
