@@ -436,9 +436,10 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/accounting.js');
                                 <input type="file" name="receipt_file" data-accounting-receipt-replacement-file data-accounting-receipt-capacity="1" accept="application/pdf,image/png,image/jpeg,image/webp">
                             </label>
                             <div class="admin-accounting-receipt-selection" data-accounting-receipt-selection aria-live="polite" hidden></div>
+                            <?php echo jg_staff_password_owner(true); ?>
                             <label>
                                 <span><?php echo jg_staff_in_use() ? 'Your password' : 'Admin login key'; ?></span>
-                                <input name="admin_key" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore style="-webkit-text-security:disc" required>
+                                <input name="admin_key" <?php echo jg_staff_password_kind(true); ?> required>
                             </label>
                             <p class="admin-form-error" data-accounting-receipt-management-error hidden></p>
                             <div class="admin-accounting-removal-actions">
@@ -642,7 +643,8 @@ $pageJsVersion = (string) @filemtime(__DIR__ . '/accounting.js');
                                 <p data-accounting-removal-impact>The accounting audit trail will retain the reason for this removal.</p>
                             </div>
                             <label><span>Why should this be removed?</span><textarea name="removal_reason" rows="3" minlength="10" maxlength="1000" placeholder="Explain the mistake and the intended correction…" required></textarea><small>At least 10 characters. This reason is saved in the audit trail.</small></label>
-                            <label><span><?php echo jg_staff_in_use() ? 'Your password' : 'Admin login key'; ?></span><input name="admin_key" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore style="-webkit-text-security:disc" required><small><?php echo jg_staff_in_use() ? 'The password you sign in with.' : 'The same key used to enter the admin dashboard.'; ?></small></label>
+                            <?php echo jg_staff_password_owner(true); ?>
+                            <label><span><?php echo jg_staff_in_use() ? 'Your password' : 'Admin login key'; ?></span><input name="admin_key" <?php echo jg_staff_password_kind(true); ?> required><small><?php echo jg_staff_in_use() ? 'The password you sign in with.' : 'The same key used to enter the admin dashboard.'; ?></small></label>
                             <label><span>Type this exact phrase</span><code data-accounting-removal-phrase>REMOVE TRANSACTION 0</code><input type="text" name="confirmation" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>
                             <p class="admin-form-error" data-accounting-removal-error hidden></p>
                             <div class="admin-accounting-removal-actions"><button type="button" class="admin-ghost-btn" data-accounting-removal-close>Keep entry</button><button type="submit" class="admin-danger-btn" data-accounting-removal-submit>Remove from normal views</button></div>

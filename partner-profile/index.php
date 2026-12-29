@@ -148,9 +148,10 @@ $adminJsVersion = (string) @filemtime(dirname(__DIR__) . '/partner-admin.js');
             </header>
             <form class="g-form partner-branch-tier-form" data-branch-tier-form autocomplete="on">
                 <input type="hidden" name="username" value="<?php echo htmlspecialchars(jg_sku_branch_username(), ENT_QUOTES, 'UTF-8'); ?>">
+                <?php echo jg_staff_password_owner(jg_sku_own_step('partners-passwords')); ?>
                 <label class="g-field">
                     <span><?php echo jg_sku_password_label('partners-passwords'); ?></span>
-                    <input name="branch_password" maxlength="255" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore style="-webkit-text-security:disc" required data-branch-tier-password>
+                    <input name="branch_password" maxlength="255" <?php echo jg_staff_password_kind(jg_sku_own_step('partners-passwords')); ?> required data-branch-tier-password>
                 </label>
                 <p class="admin-form-error" data-branch-tier-error hidden></p>
                 <div class="g-dialog-foot">

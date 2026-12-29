@@ -30,7 +30,7 @@ try {
         );
         if (!$authenticated || !jg_sku_is_branch('')) {
             jg_sku_logout();
-            jg_hard_set_json(['ok' => false, 'error' => 'That password is not right.'], 403);
+            jg_hard_set_json(['ok' => false, 'error' => jg_sku_password_problem()], 403);
         }
         jg_hard_set_json([
             'ok' => true,

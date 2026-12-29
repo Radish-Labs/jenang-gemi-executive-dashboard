@@ -56,11 +56,13 @@ function jg_staff_page_state(array $person): array
 {
     $now = JgStaffPass::now();
     $me = jg_staff_account($person['id']);
+    $apps = array_filter(jg_staff_apps(), static fn (array $app): bool => $app['shown'] ?? true);
+    $areas = array_filter(jg_access_areas(), static fn (array $area): bool => isset($apps[$area['app']]));
     $state = [
         'now' => $now,
         'me' => ['id' => $person['id'], 'name' => $person['name'], 'master' => $person['master'], 'admin' => $person['admin'], 'access' => $person['access'], 'email' => (string) ($me['email'] ?? ''), 'until' => $person['until'], 'devices' => jg_staff_devices($person['id'], $person['sid'])],
-        'apps' => array_values(array_map(static fn (string $id, array $app): array => ['id' => $id, 'name' => $app['name'], 'what' => $app['what'], 'url' => $id === 'executive' ? jg_access_home($person) : $app['url'], 'mine' => in_array($id, $person['apps'], true)], array_keys(jg_staff_apps()), jg_staff_apps())),
-        'areas' => array_map(static fn (string $id, array $area): array => ['id' => $id, 'app' => $area['app'], 'name' => $area['name'], 'what' => $area['what'], 'with' => $area['with'] ?? '', 'from' => $area['from'] ?? '', 'tier' => $area['tier'] ?? '', 'levels' => array_map(static fn (string $level, string $label): array => [$level, $label, $area['ticks'][$level], $area['about'][$level]], array_keys($area['levels']), $area['levels'])], array_keys(jg_access_areas()), jg_access_areas()),
+        'apps' => array_values(array_map(static fn (string $id, array $app): array => ['id' => $id, 'name' => $app['name'], 'what' => $app['what'], 'url' => $id === 'executive' ? jg_access_home($person) : $app['url'], 'mine' => in_array($id, $person['apps'], true)], array_keys($apps), $apps)),
+        'areas' => array_map(static fn (string $id, array $area): array => ['id' => $id, 'app' => $area['app'], 'name' => $area['name'], 'what' => $area['what'], 'with' => $area['with'] ?? '', 'from' => $area['from'] ?? '', 'tier' => $area['tier'] ?? '', 'levels' => array_map(static fn (string $level, string $label): array => [$level, $label, $area['ticks'][$level], $area['about'][$level]], array_keys($area['levels']), $area['levels'])], array_keys($areas), $areas),
         'on' => jg_staff_setting('mode') === 'on',
     ];
     if (!jg_staff_manages($person)) return $state;

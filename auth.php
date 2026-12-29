@@ -77,6 +77,25 @@ function jg_admin_leave_page(string $address): void
     JgStaffPass::go($address);
 }
 
+/*
+ * A field that asks for the password once more. For the own password the browser offers the one it has saved, so the email stands
+ * in front of it, unseen: Chrome needs it to know whose password this is. When a Master types theirs on somebody else's
+ * screen, the browser must neither offer nor save anything, or it would keep that password under the wrong name.
+ */
+function jg_staff_password_kind(bool $own): string
+{
+    if ($own || !jg_staff_in_use()) return 'type="password" autocomplete="current-password"';
+    return 'type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore style="-webkit-text-security:disc"';
+}
+
+/** Stands in front of the label of that field, in the same form. */
+function jg_staff_password_owner(bool $own): string
+{
+    $person = $own ? JgStaffPass::person() : null;
+    $email = $person !== null ? (string) (jg_staff_account($person['id'])['email'] ?? '') : '';
+    return $email === '' ? '' : '<input type="email" autocomplete="username" value="' . htmlspecialchars($email, ENT_QUOTES, 'UTF-8') . '" readonly tabindex="-1" aria-hidden="true" style="display:none">';
+}
+
 /** One more look at who is there before something is removed: their own password, or that of a Master. */
 function jg_admin_code_matches(string $code): bool
 {

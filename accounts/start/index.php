@@ -36,8 +36,7 @@ try {
         }
     }
     $first = $account['password'] === null;
-    $names = array_map(static fn (string $id): string => jg_staff_apps()[$id]['name'], jg_staff_app_list($account));
-    jg_staff_card_start('Choose your password | Zero Foods Dashboards', 'Hello<br>' . jg_staff_e($account['name']), 'This account opens ' . implode(', ', $names) . '.');
+    jg_staff_card_start('Choose your password | Zero Foods Dashboards', 'Hello<br>' . jg_staff_e($account['name']), 'This account opens ' . jg_staff_e(jg_staff_app_names($account)) . '.');
     ?>
             <form method="post" action="/accounts/start/" class="admin-login-form ed-signin-form" autocomplete="on">
                 <h2><?php echo $first ? 'Choose your password' : 'Choose a new password'; ?></h2>

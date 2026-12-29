@@ -363,11 +363,12 @@ $iconClose = $icon('<path d="M6 6l12 12M18 6 6 18"/>');
                 <form method="post" class="admin-sku-form-grid pp-form-grid" autocomplete="on">
                     <input type="hidden" name="username" value="<?php echo htmlspecialchars(jg_sku_branch_username(), ENT_QUOTES, 'UTF-8'); ?>">
                     <input type="hidden" name="sku_action" value="unlock_branch_tier">
+                    <?php echo jg_staff_password_owner(jg_sku_own_step('products-approve')); ?>
                     <label class="admin-sku-full-span">
                         <span><?php echo jg_sku_password_label('products-approve'); ?></span>
-                        <input name="branch_key" maxlength="255" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore style="-webkit-text-security:disc" placeholder="<?php echo jg_sku_password_label('products-approve'); ?>" required data-branch-tier-key<?php echo $tierError ? ' aria-invalid="true"' : ''; ?>>
+                        <input name="branch_key" maxlength="255" <?php echo jg_staff_password_kind(jg_sku_own_step('products-approve')); ?> placeholder="<?php echo jg_sku_password_label('products-approve'); ?>" required data-branch-tier-key<?php echo $tierError ? ' aria-invalid="true"' : ''; ?>>
                     </label>
-                    <p class="admin-form-error admin-sku-full-span" data-branch-tier-error<?php echo $tierError ? '' : ' hidden'; ?>>That password is not right.</p>
+                    <p class="admin-form-error admin-sku-full-span" data-branch-tier-error<?php echo $tierError ? '' : ' hidden'; ?>><?php echo jg_sku_password_problem('products-approve'); ?></p>
                     <div class="admin-sku-actions">
                         <button type="submit" class="admin-primary-btn">Unlock</button>
                         <button type="button" class="admin-ghost-btn" data-close-branch-tier-modal>Cancel</button>
@@ -745,9 +746,10 @@ $iconClose = $icon('<path d="M6 6l12 12M18 6 6 18"/>');
                 </div>
                 <form class="admin-sku-form-grid admin-delete-form-grid pp-form-grid" data-delete-form>
                     <input type="hidden" name="username" value="<?php echo htmlspecialchars(jg_sku_branch_username(), ENT_QUOTES, 'UTF-8'); ?>">
+                    <?php echo jg_staff_password_owner(jg_sku_own_step('products-approve')); ?>
                     <label class="admin-sku-full-span">
                         <span><?php echo jg_sku_password_label('products-approve'); ?></span>
-                        <input name="password" maxlength="255" placeholder="Enter password" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore style="-webkit-text-security:disc" required>
+                        <input name="password" maxlength="255" placeholder="Enter password" <?php echo jg_staff_password_kind(jg_sku_own_step('products-approve')); ?> required>
                     </label>
                     <div class="admin-sku-actions">
                         <button type="submit" class="admin-danger-btn" data-delete-submit>Delete</button>
