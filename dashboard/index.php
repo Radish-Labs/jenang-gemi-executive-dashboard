@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require dirname(__DIR__) . '/auth.php';
 require_once dirname(__DIR__) . '/admin-nav.php';
+require_once dirname(__DIR__) . '/sku-auth.php';
 
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 header('Pragma: no-cache');
